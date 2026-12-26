@@ -5,7 +5,7 @@ import { agentCommands } from "../../src/index.js";
 import { setup } from "./helpers.js";
 
 // Recorded GNU Bash 5.2: quoted indirect star expansion of an absent or empty
-// array fails with "!ref: unbound variable" and status 127. Shell.exec uses 1.
+// array fails with "!ref: unbound variable" and status 127.
 for (const initialize of ["unset rows", "rows=()", "declare -A rows=()"]) {
   for (const expansion of ['x="${!ref}"', 'say "${!ref}"']) {
     test(`nounset stops indirect star publication: ${initialize}, ${expansion}`, async t => {
@@ -14,7 +14,7 @@ for (const initialize of ["unset rows", "rows=()", "declare -A rows=()"]) {
       await writeFuseFile(fs, "/publication", Buffer.from("pending\n"));
       const result = await shell.exec(`set -u; ${initialize}; ref="rows[*]"; ${expansion}; say published > /publication; say published`);
       assert.equal(result.stdout, "");
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 127);
       assert.equal(result.stderr, "shell: line 1: !ref: unbound variable\n");
       assert.equal(Buffer.from(await readFuseFile(fs, "/publication")).toString(), "pending\n");
     });

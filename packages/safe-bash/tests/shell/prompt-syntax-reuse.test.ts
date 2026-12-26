@@ -37,7 +37,7 @@ test("prompt syntax follows decoded text and replaces a changed template", async
 
 for (const [name, prompt, source, stdout, exitCode] of [
   ["arithmetic and command substitution effects", "$((++n)):$i:$(say $i)", 'n=0; for i in a b c; do say "${p@P}"; done; say "$n"', "1:a:a\n2:b:b\n3:c:c\n3\n", 0],
-  ["diagnostic lines", "${MISSING}", 'set -u; MISSING=ok; say "${p@P}"\nunset MISSING\nsay "${p@P}"', "ok\n", 1],
+  ["diagnostic lines", "${MISSING}", 'set -u; MISSING=ok; say "${p@P}"\nunset MISSING\nsay "${p@P}"', "ok\n", 127],
   ["locale", "$(value=$'\\u00e9'; say \"${#value}\")", 'for LC_ALL in C.UTF-8 C C.UTF-8; do say "${p@P}"; done', "1\n6\n1\n", 0],
   ["extglob", "$(case x in @(x)) say yes;; esac)", 'for mode in -s -u; do shopt "$mode" extglob; say "${p@P}"; done', "yes\n", 127],
   ["substitution depth", "$i", 'i=outer; say "${p@P}"; (i=inner; say "${p@P}"); say "${p@P}"', "outer\ninner\nouter\n", 0],

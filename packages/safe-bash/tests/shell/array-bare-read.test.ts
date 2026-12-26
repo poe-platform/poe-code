@@ -40,7 +40,7 @@ for (const source of ['a=()', 'a=([2]=tail)', 'a=(old); unset "a[0]"']) {
     const { shell } = setup();
     context.after(() => shell.dispose());
     const result = await shell.exec(`set -u; ${source}; args "$a"; say unreachable`);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 127);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /unbound variable/u);
   });

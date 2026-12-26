@@ -5,6 +5,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
+// Recorded Bash -c statuses: SDK source has the same fatal expansion boundary.
+for (const [source, status, stdout] of [
+  ['printf "%s" "$missing"', 127, ""],
+  ['f() { printf "%s" "$missing"; }; f', 127, ""],
+  ['printf "%s" "$missing" || printf recovered', 127, ""],
+  ['(printf "%s" "$missing"; printf unreachable); printf "status=%s" "$?"', 0, "status=1continued"],
+  ['value=$(printf "%s" "$missing"; printf unreachable); printf "status=%s" "$?"', 0, "status=1continued"],
+  ['(printf "%s" "$missing"; printf unreachable) | cat; printf "status=%s" "${PIPESTATUS[0]}"', 0, "status=1continued"],
+] as const) {
+  test(`SDK nounset preserves the execution boundary: ${source}`, async t => {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
+    t.after(() => shell.dispose());
+    const result = await shell.exec(`set -u\n${source}\nprintf continued`);
+    assert.equal(result.exitCode, status);
+    assert.equal(result.stdout, stdout);
+    assert.equal(result.stderr, "shell: line 2: missing: unbound variable\n");
+  });
+}
+
 for (const command of ["sh", "bash"]) {
   for (const flags of ["-u", "-eu", "-ue", "-o nounset"]) {
     test(`${command} ${flags} runs defined variables and preserves arguments`, async () => {

@@ -5,7 +5,6 @@ import { setup } from "./helpers.js";
 
 // Recorded GNU Bash 5.2.21: an unset scalar transform under set -u emits
 // no stdout and exits 127 before the following publication command.
-// Shell.exec uses its existing fatal nounset status of 1.
 for (const transform of ["K", "k", "A", "a", "Q"]) {
   for (const declaration of ["unset x", "declare -x x", "x=([2]=present)"]) {
     test(`nounset stops before @${transform} publication: ${declaration}`, async t => {
@@ -14,7 +13,7 @@ for (const transform of ["K", "k", "A", "a", "Q"]) {
       await writeFuseFile(fs, "/publication", Buffer.from("pending\n"));
       const result = await shell.exec(`set -u; ${declaration}; say "\${x@${transform}}"; say published > /publication; say published`);
       assert.equal(result.stdout, "");
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 127);
       assert.equal(result.stderr, "shell: line 1: x: unbound variable\n");
       assert.equal(Buffer.from(await readFuseFile(fs, "/publication")).toString(), "pending\n");
     });
@@ -30,7 +29,7 @@ for (const transform of ["A", "a"]) {
     const { shell } = setup();
     t.after(() => shell.dispose());
     const result = await shell.exec(`set -u; ${declaration}; output="\${${parameter}@${transform}}"; say published`);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 127);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `shell: line 1: ${parameter}: unbound variable\n`);
   });

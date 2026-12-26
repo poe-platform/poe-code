@@ -121,7 +121,7 @@ test("set options persist without local -", async () => {
   const result = await shell.exec('f() { set -u; }; f; say "$missing"');
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /missing: unbound variable/u);
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 127);
 });
 
 for (const body of ["set -n", 'set -u; say "$missing"', "set -u; exit 3"]) {

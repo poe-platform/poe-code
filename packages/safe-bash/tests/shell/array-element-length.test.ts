@@ -66,7 +66,7 @@ for (const explicitExtension of [false, true]) {
       const { shell } = setup(explicitExtension ? { extensions: [arraysExtension()] } : {});
       t.after(() => shell.dispose());
       const result = await shell.exec(`set -u; ${source}; say end`);
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 127);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, /unbound variable/);
     });

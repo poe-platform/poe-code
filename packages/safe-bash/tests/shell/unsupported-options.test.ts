@@ -184,7 +184,7 @@ test("combined errexit and nounset options succeed without taking the failure br
   assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   for (const source of ["set -eu; false; say unsafe >after", "set -eu; say \"$missing\"; say unsafe >after"]) {
     const result = await shell.exec(source);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, source.includes("$missing") ? 127 : 1);
     assert.equal(result.stdout, "");
     if (source.includes("$missing")) assert.match(result.stderr, /missing: unbound variable/u);
     else assert.equal(result.stderr, "");

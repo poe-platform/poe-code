@@ -123,7 +123,7 @@ for (const selector of ['@', '*']) for (const nounset of [true, false]) {
     t.after(() => shell.dispose());
     const result = await shell.exec(`set ${nounset ? '-' : '+'}u; ${initialization}; args "\${#a[${selector}]}"; say end`);
     const unbound = nounset && !assigned;
-    assert.equal(result.exitCode, unbound ? 1 : 0);
+    assert.equal(result.exitCode, unbound ? 127 : 0);
     assert.equal(result.stdout, unbound ? '' : `["${count}"]end\n`);
     assert.equal(result.stderr, unbound ? 'shell: line 1: a: unbound variable\n' : '');
   });

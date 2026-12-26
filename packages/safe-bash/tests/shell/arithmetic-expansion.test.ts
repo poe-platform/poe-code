@@ -307,7 +307,7 @@ test("arithmetic expansion retains nounset diagnostics", async () => {
   const { shell } = setup();
   try {
     const result = await shell.exec('set -u\nvalue=$(($missing-1))\nsay WRONG');
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 127);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "shell: line 2: missing: unbound variable\n");
   } finally { await shell.dispose(); }

@@ -27,7 +27,7 @@ for (const body of [":", "shift; return 7", 'set -u; : "$missing"']) {
     for (let turn = 0; turn < 3; turn++) {
       const result = await session.exec('for i in {1..4}; do source /outer outer "two words"; done');
       if (body.includes("missing")) {
-        assert.equal(result.exitCode, 1);
+        assert.equal(result.exitCode, 127);
         assert.ok(result.stderr.includes("missing: unbound variable"), result.stderr);
         assert.equal(result.stdout, "");
       } else {

@@ -6786,7 +6786,7 @@ export class Runtime {
           diagnosticFailure = new NounsetDiagnosticFailure(reason);
           throw diagnosticFailure;
         }
-        throw completedExit(error instanceof NounsetFailure ? state.commandString ? 127 : error.status : state.isolated ? 1 : 127, "exit", 1, undefined, true);
+        throw completedExit(error instanceof NounsetFailure ? !state.isolated || state.commandString ? 127 : error.status : state.isolated ? 1 : 127, "exit", 1, undefined, true);
       }
       if (error instanceof ArrayFailure) await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${diagnostic ?? publicMessage}\n`);
       else {

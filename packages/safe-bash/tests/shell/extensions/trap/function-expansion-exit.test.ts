@@ -9,7 +9,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 for (const [name, functions, exitCode, diagnostic, batch, item] of [
   ["required value", 'f(){ echo "${missing:?required}"; };', 127, "missing: required", "failed\n", "ready\n"],
   ["nested required value", 'g(){ echo "${missing:?required}"; }; f(){ g item.state; };', 127, "missing: required", "failed\n", "ready\n"],
-  ["nounset", 'f(){ set -u; echo "$missing"; };', 1, "missing: unbound variable", "failed\n", "ready\n"],
+  ["nounset", 'f(){ set -u; echo "$missing"; };', 127, "missing: unbound variable", "failed\n", "ready\n"],
   ["explicit exit", 'f(){ exit 7; };', 7, "", "pending\n", "failed\n"],
   ["nested explicit exit", 'g(){ exit 7; }; f(){ g item.state; };', 7, "", "pending\n", "failed\n"],
 ] as const) {

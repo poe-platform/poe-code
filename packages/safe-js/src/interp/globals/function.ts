@@ -34,7 +34,7 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
           budget: realmBudget.forExecution(context?.execution?.budget ?? realmBudget),
           callClosure: (target, values, stack, thisValue, construct, newTarget, invocation = context) =>
             invocation?.invokeClosure !== undefined
-              ? invocation.invokeClosure(target, values, thisValue, construct, newTarget)
+              ? invocation.invokeClosure(target, values, thisValue, construct, newTarget, true)
               : invokeBuiltinClosure(target, values, invocation?.execution === undefined ? realmBudget : realmBudget.forExecution(invocation.execution.budget),
                 { ...invocation, stack, thisValue, newTarget }, thisValue, construct, newTarget)
         }, context?.stack ?? [], context)

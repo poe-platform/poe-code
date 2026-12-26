@@ -86,7 +86,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       if (!isSandboxClosure(target)) throw new TypeError("Reflect.apply requires a callable target.");
       objectProperties(values);
       return callFunctionMethod(target,"apply",[receiver,values],{budget,
-        callClosure:(callee,args,_stack,thisValue)=>context.invokeClosure!(callee,args,thisValue)
+        callClosure:(callee,args,_stack,thisValue)=>context.invokeClosure!(callee,args,thisValue,undefined,undefined,true)
       },context.stack,context);
     } },
     construct: { length: 2, call: (args,context) => {

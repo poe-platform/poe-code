@@ -273,7 +273,9 @@ export type SandboxCallContext = {
     args: readonly SandboxValue[],
     thisValue: SandboxValue,
     construct?: boolean,
-    newTarget?: SandboxClosure
+    newTarget?: SandboxClosure,
+    // Argument preparation is complete and the caller only forwards the result.
+    forwardCall?: true
   ) => Promise<SandboxValue>;
 };
 

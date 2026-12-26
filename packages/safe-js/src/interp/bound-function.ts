@@ -16,7 +16,12 @@ export function createBoundFunction(
     length,
     boundTarget: state.target,
     retainedValues,
-    call: (args, context) => callClosure(state.target, [...state.args, ...args], context?.stack ?? [], state.thisValue, undefined, undefined, context),
+    call: (args, context) => {
+      const values = [...state.args, ...args];
+      return context?.invokeClosure === undefined
+        ? callClosure(state.target, values, context?.stack ?? [], state.thisValue, undefined, undefined, context)
+        : context.invokeClosure(state.target, values, state.thisValue, undefined, undefined, true);
+    },
     ...(state.target.construct === undefined ? {} : {
       construct: (args, context) => callClosure(state.target, [...state.args, ...args], context?.stack ?? [],
         undefined, true, context?.newTarget === bound ? state.target : context?.newTarget, context)

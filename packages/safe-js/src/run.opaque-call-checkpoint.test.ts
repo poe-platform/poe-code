@@ -2,7 +2,6 @@ import {expect, it} from "vitest";
 import {declareHostOperation, dump, run} from "./index.js";
 
 it.each([
-  "function work(){mark();return 7}return work.bind(null)();",
   "class B{constructor(){mark();this.n=7}}class C extends B{}return new C().n;",
 ])("keeps an unrepresented caller out of saved frames: %s", async source => {
   let entered!: () => void;

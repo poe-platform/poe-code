@@ -9,7 +9,7 @@ import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
 import { activeFunctionRealmPrototypes, functionRealms, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
-import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
+import { getIntrinsicIdentity, getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
 import { hoistedVarDeclarations } from "../parse/bindings.js";
@@ -4900,7 +4900,8 @@ async function evaluateResolvedCallExpression(
       undefined,
       directEval,
       call.executeSyncFrame,
-      call.state.frame
+      call.state.frame,
+      node
     )
   };
 }
@@ -4983,7 +4984,8 @@ async function invokeSandboxClosure(
   newTarget?: SandboxClosure,
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
-  frame?: SandboxValue
+  frame?: SandboxValue,
+  callNode?: CallExpression
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
@@ -5023,8 +5025,22 @@ async function invokeSandboxClosure(
           argumentsList: readonly SandboxValue[],
           receiver: SandboxValue,
           asConstructor?: boolean,
-          target?: SandboxClosure
-        ) => invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target),
+          target?: SandboxClosure,
+          forwardCall?: true
+        ) => {
+          // These builtins finish their own work before invoking the target.
+          // Save that invocation in the existing call slot so argument getters
+          // and binding work do not have to run again after a checkpoint.
+          if (forwardCall && callNode !== undefined && !construct && !asConstructor &&
+              getIntrinsicIdentity(closure) !== '["eval"]') {
+            const call = createCallContinuation(callNode, closure, context, receiver);
+            call.state.args = [...argumentsList];
+            call.state.index = callNode.arguments.length;
+            return invokeSandboxClosure(closure, call.state.args, call.context, stack, span, receiver,
+              false, undefined, false, call.executeSyncFrame, call.state.frame, callNode);
+          }
+          return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
+        },
         ...(span === undefined ? {} : { span })
       }
     ]) : isSandboxGenerator(frame) && executeSyncFrame !== undefined

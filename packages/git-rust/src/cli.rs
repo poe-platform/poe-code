@@ -2509,6 +2509,13 @@ pub fn execute_git_cli_with_input(
                 let mut format = None;
                 let mut count = usize::MAX;
                 let mut skip = 0;
+                let mut author_filters = Vec::new();
+                let mut committer_filters = Vec::new();
+                let mut grep_filters = Vec::new();
+                let mut all_match = false;
+                let mut invert_grep = false;
+                let mut ignore_case = false;
+                let mut pattern_type = "basic";
                 let mut args = sub_args[1..].iter().copied();
                 while let Some(arg) = args.next() {
                     if arg == "--format" {
@@ -2518,6 +2525,15 @@ pub fn execute_git_cli_with_input(
                         format = Some(value);
                     } else if let Some(value) = arg.strip_prefix("--format=") {
                         format = Some(value);
+                    } else if arg == "--grep" || arg.starts_with("--grep=") {
+                        let Some(value) = arg.strip_prefix("--grep=").or_else(|| args.next()) else {
+                            return CliResult::err(129, "error: --grep requires a value\n");
+                        };
+                        grep_filters.extend(value.split('\n'));
+                    } else if arg == "--all-match" {
+                        all_match = true;
+                    } else if arg == "--invert-grep" {
+                        invert_grep = true;
                     } else if matches!(arg, "-n" | "--max-count")
                         || arg.starts_with("--max-count=")
                         || arg.starts_with("-n")
@@ -2545,41 +2561,126 @@ pub fn execute_git_cli_with_input(
                             return CliResult::err(128, format!("fatal: '{value}': not an integer\n"));
                         };
                         skip = usize::try_from(value).unwrap_or(0);
+                    } else if matches!(arg, "--author" | "--committer")
+                        || arg.starts_with("--author=") || arg.starts_with("--committer=")
+                    {
+                        let value = arg.split_once('=').map(|(_, value)| value)
+                            .or_else(|| args.next());
+                        let Some(value) = value else {
+                            return CliResult::err(129, format!("error: {arg} requires a value\n"));
+                        };
+                        if arg.starts_with("--author") {
+                            author_filters.push(value);
+                        } else {
+                            committer_filters.push(value);
+                        }
+                    } else if matches!(arg, "-i" | "--regexp-ignore-case") {
+                        ignore_case = true;
+                    } else if matches!(arg, "-F" | "--fixed-strings") {
+                        pattern_type = "fixed";
+                    } else if matches!(arg, "-E" | "--extended-regexp") {
+                        pattern_type = "extended";
+                    } else if arg == "--basic-regexp" {
+                        pattern_type = "basic";
                     }
                 }
-                let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))
-                    .read_stash_reflogs(fs, format.is_none());
-                let entries = entries.iter().enumerate().skip(skip).take(count);
-                let mut out = String::new();
-                if let Some(format) = format {
-                    let terminate = !format.starts_with("format:");
-                    let template = format.strip_prefix("format:")
-                        .or_else(|| format.strip_prefix("tformat:"))
-                        .unwrap_or(format);
-                    for (output_index, (index, entry)) in entries.enumerate() {
-                        let oid = entry.split_whitespace().nth(1).unwrap_or("");
-                        let commit = match crate::read_commit(fs, &gitdir, oid) {
-                            Ok(commit) => commit,
-                            Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
+                let compile = |patterns: &[&str]| -> Result<Vec<regex::Regex>, regex::Error> {
+                    patterns.iter().map(|pattern| {
+                        let pattern = match pattern_type {
+                            "fixed" => regex::escape(pattern),
+                            "basic" => {
+                                // BRE operators are escaped; unescaped ERE operators are literals.
+                                let mut converted = String::new();
+                                let mut chars = pattern.chars().peekable();
+                                let mut in_class = false;
+                                while let Some(ch) = chars.next() {
+                                    match ch {
+                                        '\\' if !in_class => {
+                                            if chars.peek().is_some_and(|ch| "()+?{}|".contains(*ch)) {
+                                                converted.push(chars.next().unwrap());
+                                            } else {
+                                                converted.push(ch);
+                                                if let Some(next) = chars.next() { converted.push(next); }
+                                            }
+                                        }
+                                        '[' => { in_class = true; converted.push(ch); }
+                                        ']' => { in_class = false; converted.push(ch); }
+                                        '(' | ')' | '+' | '?' | '{' | '}' | '|' if !in_class => {
+                                            converted.push('\\');
+                                            converted.push(ch);
+                                        }
+                                        _ => converted.push(ch),
+                                    }
+                                }
+                                converted
+                            }
+                            _ => pattern.to_string(),
                         };
+                        regex::RegexBuilder::new(&pattern).case_insensitive(ignore_case).multi_line(true).build()
+                    }).collect()
+                };
+                let (authors, committers, greps) = match (compile(&author_filters), compile(&committer_filters), compile(&grep_filters)) {
+                    (Ok(authors), Ok(committers), Ok(greps)) => (authors, committers, greps),
+                    (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => return CliResult::err(128, format!("fatal: {error}\n")),
+                };
+                let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))
+                    .read_stash_reflogs(fs, false);
+                let mut out = String::new();
+                let mut output_index = 0;
+                for (index, entry) in entries.iter().enumerate() {
+                    if output_index == count {
+                        break;
+                    }
+                    let commit = if format.is_some() || !authors.is_empty() || !committers.is_empty() || !greps.is_empty() {
+                        let oid = entry.split_whitespace().nth(1).unwrap_or("");
+                        match crate::read_commit(fs, &gitdir, oid) {
+                            Ok(commit) => Some(commit),
+                            Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(commit) = &commit
+                        && [(&authors, &commit.commit.author), (&committers, &commit.commit.committer)]
+                            .iter().any(|(patterns, identity)| !patterns.is_empty() && !patterns.iter()
+                                .any(|pattern| pattern.is_match(&format!("{} <{}>", identity.name, identity.email))))
+                    {
+                        continue;
+                    }
+                    if !greps.is_empty() {
+                        let message = &commit.as_ref().unwrap().commit.message;
+                        let matched = if all_match {
+                            greps.iter().all(|grep| grep.is_match(message))
+                        } else {
+                            greps.iter().any(|grep| grep.is_match(message))
+                        };
+                        if matched == invert_grep { continue; }
+                    }
+                    if skip > 0 {
+                        skip -= 1;
+                        continue;
+                    }
+                    let message = entry.split_once('\t').map_or("", |(_, message)| message);
+                    if let Some(format) = format {
+                        let terminate = !format.starts_with("format:");
+                        let template = format.strip_prefix("format:")
+                            .or_else(|| format.strip_prefix("tformat:"))
+                            .unwrap_or(format);
                         if output_index > 0 && !terminate {
                             out.push('\n');
                         }
-                        let message = entry.split_once('\t').map_or("", |(_, message)| message);
                         out.push_str(&format_commit(
-                            &commit,
+                            commit.as_ref().unwrap(),
                             template,
                             Some((&format!("stash@{{{index}}}"), message)),
                         ));
                         if terminate {
                             out.push('\n');
                         }
+                    } else {
+                        out.push_str(&format!("stash@{{{index}}}: {message}\n"));
                     }
-                } else {
-                    for (_, entry) in entries {
-                        out.push_str(entry);
-                        out.push('\n');
-                    }
+                    output_index += 1;
                 }
                 return CliResult::ok(out);
             }

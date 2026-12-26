@@ -80,6 +80,83 @@ fn native_stashes_list_and_resolve_newest_first() {
 }
 
 #[test]
+fn stash_identity_filters_preserve_selectors_and_limit_matching_entries() {
+    let fs = repository();
+    let original_log = fs.read_str(LOG).unwrap();
+    // Reflog writers are not necessarily the authors or committers of the commits.
+    fs.write_str(LOG, &original_log.replace("Audit A", "Reflog Writer").replace("Audit B", "Reflog Writer"));
+    let log = fs.read(LOG);
+    let stash_ref = fs.read(REF);
+    for (options, indices) in [
+        (vec![], vec![0, 1, 2, 3, 4]),
+        (vec!["--author=Audit A"], vec![0, 2, 4]),
+        (vec!["--author", "Audit B"], vec![1, 3]),
+        (vec!["--author=Nobody"], vec![]),
+        (vec!["--committer=Audit B"], vec![1, 3]),
+        (vec!["--committer", "Audit A"], vec![0, 2, 4]),
+        (vec!["--committer=Nobody"], vec![]),
+        (vec!["--author=Reflog Writer"], vec![]),
+        (vec!["--committer=Reflog Writer"], vec![]),
+        (vec!["--author=Audit A", "--committer=Audit B"], vec![]),
+        (vec!["--author=Audit A", "--committer=Audit A"], vec![0, 2, 4]),
+        (vec!["--author=Audit A", "--author=Audit B"], vec![0, 1, 2, 3, 4]),
+        (vec!["--committer=Audit B", "--committer=Audit A"], vec![0, 1, 2, 3, 4]),
+        (vec!["--author=^Audit [AB] <audit@example[.]invalid>$"], vec![0, 1, 2, 3, 4]),
+        (vec!["--author=audit a", "-i"], vec![0, 2, 4]),
+        (vec!["--author=Audit [AB]", "-F"], vec![]),
+        (vec!["--author=Audit B", "-1"], vec![1]),
+        (vec!["--author=Audit A", "--skip=1", "-1"], vec![2]),
+        (vec!["--committer=Audit B", "--skip=1", "--max-count=1"], vec![3]),
+        (vec!["--author=Audit A", "--skip=3"], vec![]),
+        (vec!["--author=Audit A", "--max-count=0"], vec![]),
+        (vec!["--author=Audit A", "--skip=1", "--max-count=-1"], vec![2, 4]),
+    ] {
+        for format in [None, Some("%gd"), Some("format:%gd")] {
+            let mut args = vec!["stash", "list"];
+            args.extend(&options);
+            if let Some(format) = format {
+                args.extend(["--format", format]);
+            }
+            let mut expected = indices.iter().map(|i| {
+                if format.is_some() {
+                    format!("stash@{{{i}}}\n")
+                } else {
+                    format!("stash@{{{i}}}: On main: {}\n", MESSAGES[4 - i])
+                }
+            }).collect::<String>();
+            if format == Some("format:%gd") {
+                expected.pop();
+            }
+            assert_eq!(git(&fs, &args), expected, "{args:?}");
+        }
+    }
+    assert_eq!(fs.read(LOG), log);
+    assert_eq!(fs.read(REF), stash_ref);
+}
+
+#[test]
+fn stash_author_and_committer_are_independent() {
+    let fs = repository();
+    let oid = fs.read_str(REF).unwrap();
+    let mut commit = git_rust::read_commit(&fs, "/repo/.git", oid.trim()).unwrap().commit;
+    commit.committer.name = "Different Committer".to_string();
+    commit.committer.email = "committer@example.invalid".to_string();
+    let replacement = git_rust::write_commit(&fs, "/repo/.git", &commit).unwrap();
+    fs.write_str(LOG, &fs.read_str(LOG).unwrap().replace(oid.trim(), &replacement));
+    fs.write_str(REF, &format!("{replacement}\n"));
+    for (options, expected) in [
+        (vec!["--author=Audit A"], "stash@{0}\nstash@{2}\nstash@{4}\n"),
+        (vec!["--committer=Audit A"], "stash@{2}\nstash@{4}\n"),
+        (vec!["--author=Different Committer"], ""),
+        (vec!["--committer=committer@example.invalid", "--author=Audit A"], "stash@{0}\n"),
+    ] {
+        let mut args = vec!["stash", "list", "--format=%gd"];
+        args.extend(options);
+        assert_eq!(git(&fs, &args), expected, "{args:?}");
+    }
+}
+
+#[test]
 fn apply_selects_native_stashes_without_changing_the_log() {
     for index in [0, 1, 4] {
         let fs = repository();

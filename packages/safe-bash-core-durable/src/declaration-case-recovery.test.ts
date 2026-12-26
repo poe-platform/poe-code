@@ -6,6 +6,7 @@ import { CommandRegistry, DurableExecution, type Boundary } from './index.js';
 
 const interruptions: { body: string; select: (event: Boundary) => boolean; stdout: string }[] = [
   { body: 'printf -v x %s AbC', select: event => event.kind === 'before-printf-assignment', stdout: 'declare -u x="ABC"\n' },
+  { body: 'declare -c x; printf -v x %s hELLO', select: event => event.kind === 'before-printf-assignment', stdout: 'declare -u x="HELLO"\n' },
   { body: 'read x <<<AbC', select: event => event.kind === 'before-read-assignment', stdout: 'declare -u x="ABC"\n' },
   { body: 'x=(AbC DeF)', select: event => event.kind === 'before-array-assignment' && event.key === '0', stdout: 'declare -au x=([0]="ABC" [1]="DEF")\n' },
 ];

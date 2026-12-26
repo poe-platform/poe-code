@@ -19,7 +19,7 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: 'l' | 'u' | null = null): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: 'l' | 'u' | 'c' | null = null): Value {
   work(name.length + 1);
   if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined)) return '';
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }
@@ -45,7 +45,7 @@ export function formatAssignmentTransform(name: string, values: Value[], declara
   work(prefix.length + values.length + 1);
   if (keys) {
     const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
-    const line = formatDeclaration(name, variable, attributes.includes('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'), undefined, attributes.includes('l') ? 'l' : attributes.includes('u') ? 'u' : null);
+    const line = formatDeclaration(name, variable, attributes.includes('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'), undefined, attributes.includes('l') ? 'l' : attributes.includes('u') ? 'u' : attributes.includes('c') ? 'c' : null);
     return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
   }
   if (vector) return [prefix];

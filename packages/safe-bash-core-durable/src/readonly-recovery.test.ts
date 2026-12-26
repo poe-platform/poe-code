@@ -187,6 +187,6 @@ for (const command of ['export x', 'declare -x x', 'export -n x', 'declare x', '
     assert.equal(state.variables.x, 'old'); assert.equal(state.variables.final, 'old');
     assert.equal(state.variables.rejected, publishes ? '1' : '0');
     assert.deepEqual(state.readonlyVariables, ["PPID","x"]);
-    assert.equal(new TextDecoder().decode(execution.result.stderr).includes('readonly variable'), publishes);
+    assert.equal(new TextDecoder().decode(execution.result.stderr).includes('readonly variable'), publishes || command === 'readonly x');
   } finally { await fs.destroy(); }
 });

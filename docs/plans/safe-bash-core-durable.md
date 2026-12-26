@@ -9981,3 +9981,60 @@ The **215-case source sweep** is running in four partitions; do not rebuild
 while it uses `dist`. The readonly/export declaration prefix baseline now has
 48 recorded cases and **76 failures / 96 tests**. Its regression file is
 uncommitted and excluded from the case-attribute commit.
+
+Case attributes are local commit `6265f5e81f387` and passed **215 source cases /
+4,241 fresh-process restarts**. Delivery is running. Indirect operators 0.0.286
+passed **350 installed cases / 9,853 restarts**; invalid writes 0.0.287 passed
+**74 installed cases / 2,515 restarts**. Both consumers are now removed.
+
+Readonly/export prefix retention now passes **967 focused tests**. Bash copies
+some retained temporary values twice; the new declaration `retaining` cursor
+stores the prepared value and remaining writes (format **211**). Raw string
+append happens before persistent integer evaluation, and `readonly` has a
+separate append rule. Repeated readonly operands preserve their diagnostic
+without changing the builtin status. Native Bash 5.2 crashes or exposes stale
+memory for some typed temporary array declarations; eight `nativeFailure`
+fixtures explicitly require deterministic retention of element zero and the
+other elements instead. Full validation and recovery sweeps remain pending.
+
+Case attributes are verified on remote main as
+`2dc6d6962eb5d695fbaca114e72ff5c63ae64895`. Root CI **52004073705**,
+publisher **52004073817** and Pages **52004073676** are running.
+Readonly prefix recovery tests now cover the separate arithmetic passes, a
+handler changing the counter, a handler protecting the destination, forged
+retention cursors and preserved budgets. Focused checks pass; full checks and
+the **100-case fresh-process sweep** are next.
+
+Prefix retention passes **14,275 full-suite tests**, lint, both typechecks and
+build. Its **100-case source sweep** is running against format-211 `dist`; do
+not rebuild until those four partitions finish. An older readonly interruption
+assertion now expects the required diagnostic while keeping status zero.
+
+A new native audit confirms the undocumented `declare -c` attribute: it
+capitalizes the first character and lowercases the rest of the value. Combining
+`-c` with `-l` or `-u` clears the case attributes, as with `-lu`. Initial
+recordings are in `out/durable-capcase-native.json`; add failing tests before
+extending the existing case state. Invalid declaration options also still throw
+an internal Unsupported-attribute SyntaxError instead of Bash diagnostics;
+readonly accepts `-n` but rejects `-x`/`-i`, and local outside a function reports
+its scope error before examining invalid options. Keep this follow-up explicit.
+
+Prefix retention is local commit `37838476a2719` and passed **100 source cases /
+1,955 fresh-process restarts**. Delivery is running. Capitalization (`-c`)
+reproduced **142 failures / 142 tests** before implementation and now passes
+**574 focused checks** with existing lower/upper case tests. The same case state
+and bounded conversion handle first-character capitalization, Unicode/raw bytes,
+clearing/combinations, arrays, locals/globals, functions, temporary declarations
+and namerefs. Snapshot format **212**. A capitalization-to-uppercase signal
+case was added; full checks and the **72-case source sweep** are next.
+
+Capitalization passes **14,419 full-suite tests**, lint, both typechecks and
+build. Its **72-case source sweep** is running against format-212 `dist`; do not
+rebuild until it completes. The declaration-option regression is a separate
+uncommitted file, with **72 failures / 100 tests** before implementation.
+
+Case attributes **0.0.288** completed CI/publication/Pages. Its downloaded
+artifact matches source/hash, passes installed tests and seven background
+scenarios; its 215-case installed sweep is running. Prefix retention is verified
+on remote main as `b6e5e18818847438d879e9379280920326a9458c`; root CI
+**52004995600**, publisher **52004995608**, Pages **52004995436** are running.

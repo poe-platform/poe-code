@@ -1749,6 +1749,7 @@ fn parse_env_options(
 ) -> Result<ParsedEnvOptions, EnvError> {
     let mut work = EnvSplitWork {
         max_bytes: limits.max_env_split_bytes,
+        max_arguments: limits.max_env_split_arguments,
         max_expansions: limits.max_env_split_expansions,
         ..EnvSplitWork::default()
     };
@@ -2147,6 +2148,7 @@ where
 
 struct EnvSplitWork {
     max_bytes: usize,
+    max_arguments: usize,
     max_expansions: usize,
     bytes: usize,
     arguments: usize,
@@ -2158,6 +2160,7 @@ impl Default for EnvSplitWork {
     fn default() -> Self {
         Self {
             max_bytes: crate::budget::ShellLimits::default().max_env_split_bytes,
+            max_arguments: crate::budget::ShellLimits::default().max_env_split_arguments,
             max_expansions: crate::budget::ShellLimits::default().max_env_split_expansions,
             bytes: 0,
             arguments: 0,
@@ -2168,7 +2171,6 @@ impl Default for EnvSplitWork {
 }
 
 impl EnvSplitWork {
-    const MAX_ARGUMENTS: usize = 10_000;
     const MAX_WORK: usize = 1_048_576;
 
     fn account(&mut self, text: &str) -> Result<(), String> {
@@ -2187,10 +2189,10 @@ impl EnvSplitWork {
 
     fn argument(&mut self) -> Result<(), String> {
         self.arguments += 1;
-        if self.arguments > Self::MAX_ARGUMENTS {
+        if self.arguments > self.max_arguments {
             return Err(format!(
                 "split-string argument limit exceeded ({})",
-                Self::MAX_ARGUMENTS
+                self.max_arguments
             ));
         }
         Ok(())

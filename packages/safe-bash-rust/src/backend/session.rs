@@ -236,6 +236,18 @@ impl HybridBackend {
         // never move an existing wall-clock origin forward.
         let seconds_origin = env.get("\0seconds_wall_origin_ms")
             .and_then(|s| s.parse::<f64>().ok()).map_or(seconds_origin, |origin| origin.min(seconds_origin));
+        let mut getopts = vec![("index", Value::Number(
+            env.get("\0getopts_index").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0) as f64,
+        ))];
+        if let Some((argument, offset)) = env.get("\0getopts_active_arg")
+            .and_then(|s| s.parse::<usize>().ok())
+            .zip(env.get("\0getopts_active_off").and_then(|s| s.parse::<usize>().ok()))
+        {
+            getopts.push(("active", object([
+                ("argument", Value::Number(argument as f64)),
+                ("offset", Value::Number(offset as f64)),
+            ])));
+        }
         stringify(&object([
             ("cwd", Value::String(jstr(cwd))),
             ("arg0", string(env.get("0").map(String::as_str).unwrap_or("virtual-bash"))),
@@ -252,6 +264,7 @@ impl HybridBackend {
                 ),
             ),
             ("variablesComplete", Value::Bool(true)),
+            ("getopts", object(getopts)),
             ("randomSeed", Value::Number(env.get("\0random_seed").and_then(|s| s.parse::<u64>().ok()).unwrap_or(1) as f64)),
             ("randomDisabled", Value::Bool(env.get("\0random_disabled").is_some_and(|v| v == "1"))),
             ("secondsOrigin", Value::Number(seconds_origin)),
@@ -328,6 +341,16 @@ impl HybridBackend {
         env.insert("OPTIND".into(), "1".into());
         if !optind_exported { env.insert("\0unexported__OPTIND".into(), "1".into()); }
         env.insert("\0getopts_int".into(), "0".into());
+        for (key, value) in [
+            ("\0getopts_index", v.get("getopts").and_then(|cursor| cursor.get("index"))),
+            ("\0getopts_active_arg", v.get("getopts").and_then(|cursor| cursor.get("active")).and_then(|active| active.get("argument"))),
+            ("\0getopts_active_off", v.get("getopts").and_then(|cursor| cursor.get("active")).and_then(|active| active.get("offset"))),
+        ] {
+            env.remove(key);
+            if let Some(Value::Number(n)) = value {
+                env.insert(key.into(), (*n as usize).to_string());
+            }
+        }
         let mut optind_attributes = if optind_exported { "x" } else { "" }.to_string();
         if v.get("variableAttributes").is_none() { optind_attributes.push('i'); }
         env.insert("\0attr__OPTIND".into(), optind_attributes);
@@ -531,6 +554,51 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn getopts_cursor_survives_session_restore() {
+        let (mut original, _) = Shell::with_memory_fs();
+        original.exec("set -- -abc; getopts abc flag").unwrap();
+        let snapshot: serde_json::Value = serde_json::from_str(&original.session_snapshot(0)).unwrap();
+        assert_eq!(snapshot["getopts"], serde_json::json!({
+            "index": 1, "active": { "argument": 0, "offset": 2 },
+        }));
+        let state = serde_json::to_vec(&snapshot).unwrap();
+        let probe = "getopts abc flag; printf '%s|%s\\n' \"$flag\" \"$OPTIND\"";
+        let (mut cold, _) = Shell::with_memory_fs();
+        for shell in [&mut original, &mut cold] {
+            shell.restore_session(&state).unwrap();
+            let restored: serde_json::Value = serde_json::from_str(&shell.session_snapshot(0)).unwrap();
+            assert_eq!(restored["getopts"], snapshot["getopts"]);
+            for expected in ["b|1\n", "c|2\n", "?|2\n"] {
+                let result = shell.exec(probe).unwrap();
+                assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                    (0, expected, ""));
+                let state = shell.session_snapshot(0);
+                shell.restore_session(state.as_bytes()).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn getopts_restore_clears_previous_cluster_cursor() {
+        let (mut shell, _) = Shell::with_memory_fs();
+        for (cursor, expected) in [
+            (None, "a|1\n"),
+            (Some(serde_json::json!({ "index": 0 })), "a|1\n"),
+            (Some(serde_json::json!({ "index": 2 })), "d|3\n"),
+        ] {
+            shell.exec("OPTIND=1; getopts abc flag -abc").unwrap();
+            let mut state = serde_json::json!({ "cwd": "/" });
+            if let Some(cursor) = cursor {
+                state["getopts"] = cursor;
+            }
+            shell.restore_session(&serde_json::to_vec(&state).unwrap()).unwrap();
+            let result = shell.exec("getopts abcd flag -abc -d; echo \"$flag|$OPTIND\"").unwrap();
+            assert_eq!(result.stdout, expected);
+            assert_eq!(result.stderr, "");
+        }
+    }
 
     #[test]
     fn random_progress_survives_session_restore() {

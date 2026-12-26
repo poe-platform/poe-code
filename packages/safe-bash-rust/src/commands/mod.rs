@@ -1745,10 +1745,11 @@ struct ParsedEnvOptions {
 fn parse_env_options(
     args: &[String],
     env: &BTreeMap<String, String>,
-    max_bytes: usize,
+    limits: &crate::budget::ShellLimits,
 ) -> Result<ParsedEnvOptions, EnvError> {
     let mut work = EnvSplitWork {
-        max_bytes,
+        max_bytes: limits.max_env_split_bytes,
+        max_expansions: limits.max_env_split_expansions,
         ..EnvSplitWork::default()
     };
     let mut frames: Vec<(Vec<String>, usize)> = vec![(args.to_vec(), 0usize)];
@@ -1967,7 +1968,7 @@ where
         }
     };
 
-    let parsed = match parse_env_options(args, env, budget.limits.max_env_split_bytes) {
+    let parsed = match parse_env_options(args, env, &budget.limits) {
         Ok(p) => p,
         Err(e) => return finish_err(e, debug_stderr),
     };
@@ -2146,6 +2147,7 @@ where
 
 struct EnvSplitWork {
     max_bytes: usize,
+    max_expansions: usize,
     bytes: usize,
     arguments: usize,
     expansions: usize,
@@ -2156,6 +2158,7 @@ impl Default for EnvSplitWork {
     fn default() -> Self {
         Self {
             max_bytes: crate::budget::ShellLimits::default().max_env_split_bytes,
+            max_expansions: crate::budget::ShellLimits::default().max_env_split_expansions,
             bytes: 0,
             arguments: 0,
             expansions: 0,
@@ -2166,7 +2169,6 @@ impl Default for EnvSplitWork {
 
 impl EnvSplitWork {
     const MAX_ARGUMENTS: usize = 10_000;
-    const MAX_EXPANSIONS: usize = 32;
     const MAX_WORK: usize = 1_048_576;
 
     fn account(&mut self, text: &str) -> Result<(), String> {
@@ -2196,10 +2198,10 @@ impl EnvSplitWork {
 
     fn expansion(&mut self) -> Result<(), String> {
         self.expansions += 1;
-        if self.expansions > Self::MAX_EXPANSIONS {
+        if self.expansions > self.max_expansions {
             return Err(format!(
                 "split-string expansion limit exceeded ({})",
-                Self::MAX_EXPANSIONS
+                self.max_expansions
             ));
         }
         if self.work > Self::MAX_WORK {

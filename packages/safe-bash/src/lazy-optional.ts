@@ -262,24 +262,24 @@ const loadpdfinfo = /* @__PURE__ */ createLazyCommandLoader(() => import("./comm
 const pdfinfoMetadata = [
   {
     name: "pdfinfo",
-    description: "Extract PDF metadata, page boxes, encryption, and structure with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdfunite",
-    description: "Merge multiple PDF documents into a single PDF with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdfseparate",
-    description: "Split PDF pages into individual PDF files with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdffonts",
-    description: "List fonts used in a PDF document with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdfdetach",
     description:
-      "List and extract embedded file attachments from PDF documents with upstream Poppler WebAssembly"
+      "Process PDF files with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdfinfoCommand: pdfinfoModule["createPdfinfoCommand"] = (...args) => {
@@ -307,11 +307,11 @@ const loadpdftotext = /* @__PURE__ */ createLazyCommandLoader(() => import("./co
 const pdftotextMetadata = [
   {
     name: "pdftotext",
-    description: "Extract PDF text, layout, XHTML bounding boxes, and TSV with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdftohtml",
-    description: "Convert PDF pages into HTML or XML layout documents with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdftotextCommand: pdftotextModule["createPdftotextCommand"] = (...args) => {
@@ -343,7 +343,7 @@ const loadpdfimages = /* @__PURE__ */ createLazyCommandLoader(() => import("./co
 const pdfimagesMetadata = [
   {
     name: "pdfimages",
-    description: "List and extract embedded images from PDF pages with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdfimagesCommand: pdfimagesModule["createPdfimagesCommand"] = (...args) => {
@@ -375,11 +375,11 @@ const loadpdftoppm = /* @__PURE__ */ createLazyCommandLoader(() => import("./com
 const pdftoppmMetadata = [
   {
     name: "pdftoppm",
-    description: "Render PDF pages to PNG, JPEG, TIFF, PPM, PGM, or PBM with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdftocairo",
-    description: "Render PDF pages to PNG, JPEG, TIFF, PDF, PS, EPS, or SVG with upstream Poppler WebAssembly"
+    description: "Process PDF files with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdftoppmCommand: pdftoppmModule["createPdftoppmCommand"] = (...args) => {
@@ -437,7 +437,7 @@ const qpdfMetadata = [
   {
     name: "qpdf",
     description:
-      "Structural PDF inspection, encryption, page selection, and transformation with upstream QPDF WebAssembly"
+      "Run upstream qpdf WebAssembly"
   }
 ] as const;
 export const createQpdfCommand: qpdfModule["createQpdfCommand"] = (...args) => {
@@ -449,7 +449,7 @@ export const createQpdfCommand: qpdfModule["createQpdfCommand"] = (...args) => {
   }, args[0])[0]!;
 };
 export const qpdfCommands: qpdfModule["qpdfCommands"] = (options = {}) =>
-  lazyCommandPlugin("qpdf", createQpdfCommands(options), options.replace ?? false);
+  lazyCommandPlugin("qpdf-commands", createQpdfCommands(options), options.replace ?? false);
 export type { QpdfCommandOptions } from "./commands/qpdf/index.js";
 export const createQpdfCommands: qpdfModule["createQpdfCommands"] = (...args) => {
   const definitions = createLazyCommands(qpdfMetadata, async () => {

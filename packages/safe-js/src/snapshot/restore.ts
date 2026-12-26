@@ -2139,8 +2139,8 @@ function restoreGuestGenerator(
   const functionNode = node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression" ? node : undefined;
   if (node === undefined || (!serialized.executionRoot && (functionNode === undefined ||
       (serialized.syncFrame ? (("generator" in functionNode && functionNode.generator)
-          ? serialized.syncFrame.callee === undefined || serialized.syncFrame.parameters === undefined
-          : functionNode.async || serialized.syncFrame.callee !== undefined)
+          ? serialized.asyncFunction !== undefined || serialized.syncFrame.callee === undefined || serialized.syncFrame.parameters === undefined
+          : (functionNode.async === true) !== (serialized.asyncFunction === true) || serialized.syncFrame.callee !== undefined)
         : serialized.asyncFunction ? !functionNode.async || ("generator" in functionNode && functionNode.generator) || serialized.async
         : !("generator" in functionNode) || !functionNode.generator || functionNode.async !== serialized.async))))
     throw new TypeError("Invalid generator AST identity.");
@@ -2180,6 +2180,7 @@ function restoreGuestGenerator(
       const evaluationContext: AsyncEvaluationContext = {
         ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
         asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
+        asyncFunctionFrame: serialized.asyncFunction && serialized.syncFrame !== undefined ? generator : undefined,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),

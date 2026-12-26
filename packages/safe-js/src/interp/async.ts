@@ -126,6 +126,7 @@ export type AsyncEvaluationContext = {
   asyncGenerator?: boolean;
   asyncGeneratorFrame?: SandboxGenerator;
   asyncFunction?: boolean;
+  asyncFunctionFrame?: SandboxGenerator;
   captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>, statements?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>) => void;
   statementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
   restoredStatementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
@@ -234,8 +235,8 @@ export function createInterpretedClosure(
   let ownsCaptureContext = false;
   // Calls install their own callee. Keeping the creating invocation's callee
   // would retain its properties outside this closure's lexical captures.
-  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
-    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined};
+  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined || context.asyncFunctionFrame !== undefined)
+    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined, asyncFunctionFrame: undefined};
   if (node.type !== "ArrowFunctionExpression") {
     context = { ...context, functionEnvironment: { homeObject } };
     ownsCaptureContext = true;
@@ -319,18 +320,19 @@ export function createInterpretedClosure(
       if (!node.async)
         return executeClosure(node, args, callContext?.thisValue, invocationContext, evaluateNode, callContext);
 
-      return startAsyncFunction(async onSuspend => {
+      const initialize = async (onSuspend?: () => void) => {
         const parent = invocationContext.compilation;
         const operation = invocationContext.budget.acquireCompileOwner(false, parent?.owner);
         const compilation = new CompileScope(operation.owner, parent);
         const executionContext = {...invocationContext, compilation, onSuspend};
-        let scope: Scope;
-        try {scope = await createClosureScope(node, args, callContext?.thisValue, executionContext, evaluateNode);}
-        catch (error) {compilation.dispose(); operation.release(); throw error;}
         const channel = createGeneratorChannel(async generatorYield => {
           try {
-          const result = await evaluateNode(node.body, {
-            ...executionContext, scope, asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
+          const frameContext: AsyncEvaluationContext = {
+            ...executionContext, asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
+            ...(callContext?.executeSyncFrame === undefined ? {} : {
+              rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint,
+              asyncFunctionFrame: generator
+            }),
             functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
             generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
             captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
@@ -341,7 +343,10 @@ export function createInterpretedClosure(
               generator.state = "suspended";
               return generatorYield(value, nodeId, yieldedResult);
             }
-          });
+          };
+          const scope = await createClosureScope(node, args, callContext?.thisValue, frameContext, evaluateNode, origin);
+          origin.scope = scope;
+          const result = await evaluateNode(node.body, {...frameContext, scope});
           const value = "hasValue" in result && result.hasValue ? result.value : undefined;
           if (invocationContext.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
             reconcileCompiledValues(invocationContext.budget, [...scope.retainedDataRoots(), value], compilation, parent, [value]);
@@ -352,10 +357,14 @@ export function createInterpretedClosure(
           } finally {compilation.dispose(); operation.release();}
         });
         const generator = createSandboxGenerator(channel);
-        const origin = registerGeneratorOrigin(generator, node, scope, invocationContext);
+        const origin = registerGeneratorOrigin(generator, node, invocationContext.scope, invocationContext);
         origin.asyncFunction = true;
+        if (callContext?.executeSyncFrame !== undefined) origin.syncFrame = {stack: [...invocationContext.callStack]};
         return generator;
-      }, invocationContext.budget, callContext, invocationContext.signal, invocationContext.onAwaitReady);
+      };
+      return callContext?.executeSyncFrame === undefined
+        ? startAsyncFunction(async onSuspend => ({generator: await initialize(onSuspend)}), invocationContext.budget, callContext, invocationContext.signal, invocationContext.onAwaitReady)
+        : initialize().then(generator => callContext.executeSyncFrame!(generator));
     }
   });
   // Only a private context copy's own data fields have stable references.

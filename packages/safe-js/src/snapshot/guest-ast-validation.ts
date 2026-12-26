@@ -53,8 +53,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
       ? (functionNode.generator === true
-        ? (record.syncFrame as {callee?: unknown}).callee === undefined
-        : functionNode.async === true || (record.syncFrame as {callee?: unknown}).callee !== undefined) || record.async !== false
+        ? record.asyncFunction !== undefined || (record.syncFrame as {callee?: unknown}).callee === undefined
+        : (functionNode.async === true) !== (record.asyncFunction === true) || (record.syncFrame as {callee?: unknown}).callee !== undefined) || record.async !== false
       : record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
       : functionNode.generator !== true || (functionNode.async === true) !== record.async))

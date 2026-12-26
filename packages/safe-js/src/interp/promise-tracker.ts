@@ -1,3 +1,5 @@
+import { asyncFunctionResultOwners } from "./async-function-driver.js";
+import { getGeneratorOrigin } from "./closure-origin.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 
 import type { ErrorSourceSpan } from "../error/shape.js";
@@ -108,6 +110,12 @@ export class SandboxPromiseRejectionTracker {
 
   snapshot(): SandboxPromise[] {
     return [...this.records]
+      // A caller-owned async prefix has not returned its Promise to guest code.
+      // The saved call frame recreates that private result when it hands off.
+      .filter(record => {
+        const generator = asyncFunctionResultOwners.get(record.promise)?.generator;
+        return generator === undefined || getGeneratorOrigin(generator)?.syncFrame === undefined;
+      })
       .filter(record => !record.observed && !observedSandboxPromises.has(record.promise) && (record.rejected || promiseStates.get(record.promise)?.status !== "fulfilled"))
       .map(record => record.promise);
   }

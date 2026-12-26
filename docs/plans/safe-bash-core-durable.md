@@ -7356,3 +7356,114 @@ remain open. The root SDK suite also reports lazy blockquote continuation and
 setext heading parity gaps. Reproduce these in a fresh remote-main checkout,
 then fix each concrete behavior with the existing reference cases. Do not
 present the HTML-focused gates as a green full toolcraft-design-rust suite.
+
+
+### Repository Markdown parity and durable option flags (2026-12-26)
+
+Reproduced the remaining native Markdown block failures on fresh remote main.
+Setext recognition now happens while consuming a paragraph, retaining multiline
+inline content, hard breaks and byte ranges, while respecting code indentation.
+The regression matrix covers LF/CRLF/CR, Unicode, nested blocks and fractional
+source offsets. Local worktree commit **67a2820c87** was delivered as
+**fbd27890b95ce899a8ce0fe4f2fb3316eeeb25ba**. The selected native comparisons,
+**25 SDK tests**, types and package lint passed before delivery.
+
+A second failing matrix reproduced unmarked blockquote continuation. The Rust
+parser now tracks unmarked line positions: only an open paragraph may consume
+them, nested quotes decide their own continuation, and other blocks stop before
+an unmarked line. An explicitly marked underline may complete a heading after
+lazy paragraph text. Commit **f88e88531e38b089e0bd29ce5ae443aa24a179f9** is verified
+on remote main. All eight native block groups, including **500 seeded block
+combinations**, passed. The full maintained owning-package route passed **422
+native tests**, **2,066 SDK tests**, Rust tests and types; package lint passed.
+Before/after terminal screenshots confirmed heading styling and both quote levels.
+Both delivery checkouts and temporary screenshots were removed. These are private
+repository corrections; no package publication is claimed for them.
+
+The earlier child-exit root run **51881366579 failed** in the HTML and Markdown
+comparisons addressed by these corrections and the previous HTML fix. Receipt
+root **51882687385 also failed** in the same package shard. Root **51883953511**
+is still running; its completed jobs are green. Pages **51883475531** and
+**51883953470 passed**.
+
+The durable core now supports `$-`, `${-}`, `${#-}`, and flag-parameter operators,
+using the current saved shell options in Bash order (`aefmuBCP`). No duplicate
+flags state was added. Coverage includes default and null semantics, named
+options, indirect references, splitting, arithmetic, conditionals, function-local
+option scopes, substitutions, pipeline stages and background jobs. Selected
+transform operands survive a signal changing the options before restoration.
+
+TDD first reproduced **18 failures**. Native comparisons then exposed direct
+`${-^}`, `${-^^}`, `${-,}`, and `${-,,}` as bad substitutions, while `${-@L}` and
+indirect case modification remain valid. Four additional failing tests established
+that the invalid forms must skip their operand effects and unwind through EXIT.
+Bad-substitution frames now support ordinary source ownership as well as expanded
+reference ownership. Snapshot format is **151**; forged source, reference and old
+format receipts reject. The previous unsupported `${#-}` assertion was replaced
+by the new supported behavior coverage.
+
+All **24 option-flag tests**, the full **4,777-test** package suite, exact-pin build,
+lint and both type checks passed. All eight success fixtures match native Bash
+recordings (with Bash's unsupported-in-this-core hash option disabled and no
+`-c` invocation flag). Ten fresh-Node scenarios passed across **335 restarts**:
+9 basic, 25 empty/default, 49 operators, 35 indirect, 29 splitting/arithmetic,
+41 function/subshell, 34 substitution, 68 pipeline/background, 23 signal and
+22 bad-substitution cleanup. Saved command and pipe ceilings survived restoration
+with larger requested ceilings.
+
+Worktree commit **f53a603920** was delivered as
+**11c1f0b3d6d8f087185fab054bcce40678757ade**. Local main commit **9f7cbdf510**
+contains the same package tree; equality and remote-main ancestry were verified.
+The delivery checkout was removed and unrelated staged files preserved. Publisher
+**51884906762**, root **51884906882**, and Pages **51884906609** remain pending or
+running. Publication and downloaded-artifact qualification are not yet claimed.
+The standalone package remains disconnected from consumers. Continue implementation
+and testing; the 96-hour goal remains active until at least **2026-12-28 04:51:24 UTC**.
+
+
+**0.0.212 publication and downloaded-artifact qualification passed.** Publisher
+**51884906762 succeeded**, publishing source
+**11c1f0b3d6d8f087185fab054bcce40678757ade** with SHA-512
+`hOxFhB9P6K1S3cMazR2M1UJjeIV+Cof7z5qqN7VCiMkt2xnlM+CZor72PJGMqiDfPlCDOaFSgjhCEvOQeOtdkQ==`.
+The downloaded 65-member archive contains runtime output, manifest, README and
+license only. **121 installed tests**, seven background-recovery scenarios and
+the same ten flag scenarios across another **335 Node restarts** passed. The
+installed consumer was removed. No consumer pin was changed.
+
+Root **51883953511** now confirms toolcraft-design-rust's full suite passes. Its
+package shard subsequently failed in **toolcraft-schema-rust**, with four
+reference test files failing: JSON Schema suite anchors, meta-schema identifiers,
+meta-schema anchors/nested schema keywords, and remote/arbitrary-key pointers.
+A fresh checkout at `out/durable-schema-check` is reproducing these before edits.
+The Rust built-in meta-schema currently omits the reference's ID/anchor constraints
+and schema-child traversal; its resolver only finds precompiled pointer targets.
+These are follow-up hypotheses, not completed fixes. The durable package root
+**51884906882** remains pending/running. The 96-hour goal remains active.
+
+**Meta-schema correction delivered:** current remote source reproduced **66
+failures** across the three targeted reference files. The Rust built-in 2020-12
+meta-schema now enforces string IDs with empty-only URI fragments, valid anchor
+names, and recursive validation through schema-bearing keyword values, including
+legacy `dependencies` arrays. Draft-07 keeps its previous rules; instance data and
+unknown-keyword payloads are not treated as nested schemas.
+
+Commit **12f58685dff4638796e6b3dbbbe7efd7ee77bfac** is verified on remote main.
+Its selected build, package lint, **2,291 focused SDK cases**, **69 native tests**,
+Rust tests, TypeScript declarations and six original type-reference fixtures
+passed. The broader package route now has **2,730 SDK tests passing and 19
+failing**, all in `remote-pointer.test.ts`. No complete package-suite success is
+claimed. The checkout was removed after delivery. This is a private repository
+correction; no separate publication was requested.
+
+Next concrete work: implement reference-driven compilation of schema targets
+under arbitrary keys in `packages/toolcraft-schema-rust/src/compile.rs`. Preserve
+the nearest indexed schema's base URI and resource scope, ignore IDs in unknown
+containers, decode percent escapes before JSON Pointer escapes, accept canonical
+array indices only, resolve newly reached references before compilation finishes,
+and charge those nodes against the existing evaluation budget. Retain original
+source only during compilation without multiplying entire subtrees per node;
+keep the runtime graph shallow. The existing 19 failing cases cover these
+requirements. Consult the TypeScript resolver in
+`packages/toolcraft-schema/src/json-schema/compiler.ts` and reproduce on fresh
+remote main before editing. Root **51883953511 failed** in that schema package;
+its Markdown package passed. The 96-hour durable-core goal remains active.

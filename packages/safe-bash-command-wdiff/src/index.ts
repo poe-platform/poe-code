@@ -60,7 +60,8 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
     async execute(context) {
       const budget = new InputByteBudget(maxInputBytes, context.inputBudget);
       return budget.run(context, async context => {
-        const args = getCommandArguments(context).args;
+        const argumentValues = getCommandArguments(context);
+        const args = argumentValues.args;
         const operands: string[] = [];
         const hidden = new Set<string>();
         const markers: Record<string, string> = {};
@@ -90,13 +91,15 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           for (let offset = 0; offset < flags.length; offset++) {
             const flag = flags[offset]!;
             if ("wxyz".includes(flag)) {
-              const value = long ? (equals < 0 ? args[++index] : arg.slice(equals + 1))
-                : (flags.slice(offset + 1) || args[++index]);
-              if (value === undefined) error = `option requires an argument: ${arg}`;
+              // Recognized option prefixes are ASCII, so their offsets are byte offsets.
+              const valueOffset = long ? (equals < 0 ? undefined : equals + 1)
+                : (offset + 1 < flags.length ? offset + 2 : undefined);
+              const bytes = valueOffset === undefined ? argumentValues.bytes(++index)
+                : argumentValues.bytes(index)!.subarray(valueOffset);
+              if (bytes === undefined) error = `option requires an argument: ${arg}`;
               else {
                 // Match the byte-preserving representation used for file contents.
                 markers[flag] = "";
-                const bytes = new TextEncoder().encode(value);
                 for (let start = 0; start < bytes.length; start += 16384) {
                   markers[flag] += String.fromCharCode(...bytes.subarray(start, start + 16384));
                   await yieldTurn(context.signal);

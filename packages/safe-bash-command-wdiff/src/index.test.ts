@@ -2,18 +2,20 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
+import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createWdiffCommand, type WdiffCommandsOptions } from "./index.js";
 import packageMetadata from "../package.json" with { type: "json" };
 
-async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal, env: Record<string, string> = {}) {
+async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args: (string | Uint8Array)[] = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal, env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/old", typeof old === "string" ? new TextEncoder().encode(old) : old);
   await writeFuseFile(fs, "/new", typeof next === "string" ? new TextEncoder().encode(next) : next);
   const bytes: number[] = [];
   let stderr = "";
+  const argumentValues = createCommandArguments(args.map(value => typeof value === "string" ? value : shellValueFromBytes(value)));
   const result = await createWdiffCommand(options).execute({
-    command: "wdiff", args: createCommandArguments(args).args,
+    command: "wdiff", args: argumentValues.args, argumentValues,
     cwd: "/", env, fs, signal, stdin,
     stdout: { async write(chunk) { bytes.push(...chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -226,6 +228,38 @@ test("less mode overstrikes internal whitespace but not newlines", async () => {
 test("encodes custom Unicode markers without changing input bytes", async () => {
   const result = await compare(Uint8Array.of(255), "", {}, ["-w", "«", "-x»,", "old", "new"]);
   expect(result.bytes).toEqual([194, 171, 255, 194, 187, 44]);
+});
+
+// Recorded GNU wdiff 1.2.2 / GNU diff 3.10 outputs, LC_ALL=C, with marker FF.
+test.each([
+  ["w", "start-delete", "a \xffold\nwords-] {+new\ntext+} z\n", "a \xffold-]\n\xffwords-] {+new+}\n{+text+} z\n"],
+  ["x", "end-delete", "a [-old\nwords\xff {+new\ntext+} z\n", "a [-old\xff\n[-words\xff {+new+}\n{+text+} z\n"],
+  ["y", "start-insert", "a [-old\nwords-] \xffnew\ntext+} z\n", "a [-old-]\n[-words-] \xffnew+}\n\xfftext+} z\n"],
+  ["z", "end-insert", "a [-old\nwords-] {+new\ntext\xff z\n", "a [-old-]\n[-words-] {+new\xff\n{+text\xff z\n"],
+])("preserves raw -%s / --%s markers and newline reopening", async (short, long, wrapped, unwrapped) => {
+  for (const marker of ["ff", "feff", "c3", "efbbbf", "c3a9", "", "3c0a3e"]) {
+    const value = Buffer.from(marker, "hex");
+    for (const flags of [
+      [`-${short}`, value],
+      ...(value.length ? [[Buffer.concat([Buffer.from(`-${short}`), value])]] : []),
+      [`--${long}`, value],
+      [Buffer.concat([Buffer.from(`--${long}=`), value])],
+    ]) {
+      for (const avoidWraps of [false, true]) {
+        const result = await compare("a old\nwords z\n", "a new\ntext z\n", {},
+          [...(avoidWraps ? ["-n"] : []), ...flags, "old", "new"]);
+        const expected = (avoidWraps ? unwrapped : wrapped).replaceAll("\xff", value.toString("latin1"));
+        expect(result).toMatchObject({ code: 1, stderr: "", bytes: [...Buffer.from(expected, "latin1")] });
+      }
+    }
+  }
+});
+
+test("preserves byte markers after combined short flags and abbreviated long options", async () => {
+  const result = await compare(Uint8Array.of(0xfd), Uint8Array.of(0xfc), {}, [
+    Uint8Array.of(45, 105, 119, 255), Uint8Array.of(...Buffer.from("--end-i="), 254), "old", "new",
+  ]);
+  expect(result).toMatchObject({ code: 1, stderr: "", bytes: [255, 253, 45, 93, 123, 43, 252, 254] });
 });
 
 test.each(["--unknown", "-w", "--printer=yes", "--toString"])("rejects invalid options %j", async flags => {

@@ -10,6 +10,13 @@ import type { JobHandle, JobOutcome, JobSnapshot, JobState, JobTarget } from "./
 
 const maximumWaitProcessId = 2147483647;
 const maximumDisownedProcessIds = 4096;
+const signals: Readonly<Record<string, number>> = Object.fromEntries([
+  ...Array.from({ length: 31 }, (_, index) => [`SIG${signalName(index + 1)}`, index + 1]),
+  ...Array.from({ length: 31 }, (_, index) => [
+    index === 0 ? "SIGRTMIN" : index === 30 ? "SIGRTMAX" : index <= 15 ? `SIGRTMIN+${index}` : `SIGRTMAX-${30 - index}`,
+    index + 34
+  ])
+]);
 
 function waitProcessId(operand: string, flexible = false): number | undefined {
   let value = 0;
@@ -163,7 +170,6 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     return result;
   };
   const kill = async (context: ShellExtensionContext): Promise<number> => {
-    const signals: Readonly<Record<string, number>> = Object.fromEntries(Array.from({ length: 31 }, (_, index) => [`SIG${signalName(index + 1)}`, index + 1]));
     const signalNumber = (name: string): number | undefined => {
       const numeric = waitProcessId(name);
       if (numeric !== undefined) return numeric === 0 || Object.values(signals).includes(numeric) ? numeric : undefined;
@@ -172,7 +178,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     let offset = 0, signal = signals.SIGTERM;
     if (context.args[0] === "-l" || context.args[0] === "-L") {
       if (context.args.length === 1) {
-        await writeText(context.stdout, `${Object.keys(signals).map(name => name.slice(3)).join(" ")}\n`);
+        await writeText(context.stdout, `${Object.entries(signals).map(([name, number], index) => `${String(number).padStart(2)}) ${name}${index % 5 === 4 ? "\n" : "\t"}`).join("")}\n`);
         return 0;
       }
       let result = 0;

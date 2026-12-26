@@ -12963,20 +12963,34 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
 
     if operands.is_empty() {
         let lang = env.get("LANG").map(|s| s.as_str()).unwrap_or("");
-        let mut out = format!("LANG={lang}\n");
+        let mut out = String::new();
+        let mut assignment = |name: &str, value: &str, quoted: bool| {
+            // GNU locale report escaping, also used by the TypeScript command.
+            let special = if quoted {
+                "$`\"\\"
+            } else {
+                "~|&;<>()$`\\\"' \t\n"
+            };
+            out.push_str(name);
+            out.push_str(if quoted { "=\"" } else { "=" });
+            for ch in value.chars() {
+                if special.contains(ch) {
+                    out.push('\\');
+                }
+                out.push(ch);
+            }
+            out.push_str(if quoted { "\"\n" } else { "\n" });
+        };
+        assignment("LANG", lang, false);
         for &cat in LC_CATEGORIES {
             let (val, implied) = match (env.get("LC_ALL").filter(|s| !s.is_empty()), env.get(cat)) {
                 (None, Some(explicit)) => (explicit.clone(), false),
                 _ => effective_for_cat(cat),
             };
-            if implied {
-                out.push_str(&format!("{cat}=\"{val}\"\n"));
-            } else {
-                out.push_str(&format!("{cat}={val}\n"));
-            }
+            assignment(cat, &val, implied);
         }
         let lc_all_val = env.get("LC_ALL").map(|s| s.as_str()).unwrap_or("");
-        out.push_str(&format!("LC_ALL={lc_all_val}\n"));
+        assignment("LC_ALL", lc_all_val, false);
         return ok_out(&out);
     }
 

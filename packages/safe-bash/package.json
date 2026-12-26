@@ -2474,7 +2474,7 @@
           ]
         },
         "safe-bash-command-caller": {
-          "version": "0.0.47",
+          "version": "0.0.48",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
@@ -4984,7 +4984,7 @@
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.43",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.38",
     "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.80",
-    "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.47",
+    "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.48",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.44",
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.59",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.59",

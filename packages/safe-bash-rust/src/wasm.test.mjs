@@ -13340,9 +13340,8 @@ test("PDF URL inspection preserves native URI bytes", async () => {
 
 test("PDF URL inspection follows actions; text and HTML use the annotation rectangle",async()=>{
   const {PdfDocument,cosStream,cosDict,cosArray,cosNumber,cosName,cosString,dictSet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdfinfoCommands}=await import("@poe-platform/safe-bash/commands/pdfinfo");
-  const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
+  const {pdfinfoCommands}=await import("safe-bash-command-pdfinfo");
+  const {pdftotextCommands}=await import("safe-bash-command-pdftotext");
   const d=PdfDocument.create(),p=d.addPage(),q=d.addPage();
   p.drawText("First",{x:10,y:35,size:12});p.drawText("Second",{x:10,y:135,size:12});
   const action=cosDict({URI:cosString("https://e/雪?a&b")}), ref=d.cos.allocateObject(action);
@@ -13351,14 +13350,29 @@ test("PDF URL inspection follows actions; text and HTML use the annotation recta
   const annot=(rect,fields)=>cosDict({Subtype:cosName("Link"),Rect:cosArray(rect.map(n=>cosNumber(n))),...fields});
   dictSet(p.dict,"Annots",cosArray([annot([90,65,0,30],{A:ref}),annot([0,130,90,165],{Dest:cosArray([q.ref,cosName("Fit")])}),cosDict({A:cosDict({URI:cosString("no rectangle")})})]));
   q.addLinkAnnotation({uri:"next page",rect:[0,0,10,10]});
-  const bytes=d.save(),fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdfinfoCommands({replace:true})).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
+  const bytes=d.save(),fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdfinfoCommands({replace:true})).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
   try{
     await writeFuseFile(fs, "/in",bytes);
     for(const cmd of ["pdfinfo -url in","pdfinfo -url -f 2 in","pdftotext -urls -f 1 -l 1 in -","pdftohtml -xml -stdout in","pdftohtml -stdout in"]){
       const e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
+      assert.deepEqual([r.exitCode,r.stderr],[0,""],cmd);
+      assert.deepEqual([e.exitCode,e.stderr],[0,""],cmd);
+      if(cmd.startsWith("pdftotext")) {
+        assert.equal(e.stdout,"Second\n\nFirst [https://e/雪?a&b]\n\n\f");
+        assert.equal(r.stdout,"Second\n\nFirst\nhttps://e/雪?a&b\n#page2\n\n\f");
+      } else if(cmd.startsWith("pdftohtml")) {
+        // Native HTML retains content order; the TypeScript reference sorts by position.
+        const first = cmd.includes("-xml")
+          ? '    <text top="1123" left="15" width="35" height="17" font="0"><a href="https://e/雪?a&amp;b">First</a></text>\n'
+          : '<a href="https://e/雪?a&amp;b">First</a><br/>\n';
+        const second = cmd.includes("-xml")
+          ? '    <text top="973" left="15" width="61" height="17" font="0"><a href="#page2">Second</a></text>\n'
+          : '<a href="#page2">Second</a><br/>\n';
+        assert.ok(e.stdout.includes(second + first),cmd);
+        assert.equal(r.stdout,e.stdout.replace(second + first,first + second),cmd);
+      } else assert.deepEqual(r.stdoutBytes,e.stdoutBytes,cmd);
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 

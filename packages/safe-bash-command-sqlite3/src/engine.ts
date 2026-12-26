@@ -7108,6 +7108,7 @@ export class SqliteDatabase {
       for (const source of schema) {
         if (source.table) {
           const row: Record<string, SqlValue> = {};
+          for (const column of [...source.columns, "rowid", "_rowid_", "oid"]) row[column] = null;
           this.rowTables.set(row, source.table);
           collationTables[source.tableAlias] = row;
         }
@@ -7120,10 +7121,10 @@ export class SqliteDatabase {
         this.expressionCollation({ kind: "column", name }, collationContext)]));
       const rightMatched = new Set<number>();
 
-      // Build O(1) hash index when joining on column equality (ON a.k = b.k or USING (k))
+      // Hash a right column against a key computed from the already-bound left row.
       let equiJoinSpec: {
-        leftTable: string | undefined;
-        leftCol: string;
+        leftExpr: ExprNode;
+        rightExpr: ExprNode;
         rightTable: string | undefined;
         rightCol: string;
         isPureSingleEqui: boolean;
@@ -7148,29 +7149,43 @@ export class SqliteDatabase {
         return undefined;
       };
 
+      const isOuterJoinKey = (expr: ExprNode): boolean => {
+        expr = this.resolveBooleanLiteral(expr, collationContext);
+        switch (expr.kind) {
+          case "column": return classifyJoinCol(expr) === "left";
+          case "literal":
+          case "param": return true;
+          case "unary":
+          case "binary":
+          case "collate":
+          case "cast":
+          case "case":
+          case "between":
+          case "in_list":
+          case "is_null":
+            return expressionChildren(expr).every(isOuterJoinKey);
+          // Functions and subqueries may be volatile or depend on other rows.
+          default: return false;
+        }
+      };
+
       const findEquiPair = (expr: ExprNode | undefined, topLevel: boolean): void => {
         if (!expr || equiJoinSpec) return;
-        if (expr.kind === "binary" && expr.op === "=" && expr.left.kind === "column" && expr.right.kind === "column") {
-          const sideA = classifyJoinCol(expr.left);
-          const sideB = classifyJoinCol(expr.right);
-          if (sideA === "left" && sideB === "right") {
+        if (expr.kind === "binary" && (expr.op === "=" || expr.op === "==")) {
+          for (const [left, right] of [[expr.left, expr.right], [expr.right, expr.left]] as const) {
+            let column = right;
+            while (column.kind === "collate") column = column.expr;
+            if (column.kind !== "column" || classifyJoinCol(column) !== "right" || !isOuterJoinKey(left)) continue;
             equiJoinSpec = {
-              leftTable: expr.left.table,
-              leftCol: expr.left.name,
-              rightTable: expr.right.table ?? resolved.alias,
-              rightCol: expr.right.name,
-              collation: this.expressionCollation(expr.left, collationContext),
+              leftExpr: left,
+              rightExpr: right,
+              rightTable: column.table ?? resolved.alias,
+              rightCol: column.name,
+              collation: this.expressionCollation(expr, collationContext,
+                this.expressionCollation(expr.left, collationContext, this.expressionCollation(expr.right, collationContext))),
               isPureSingleEqui: topLevel
             };
-          } else if (sideA === "right" && sideB === "left") {
-            equiJoinSpec = {
-              leftTable: expr.right.table,
-              leftCol: expr.right.name,
-              rightTable: expr.left.table ?? resolved.alias,
-              rightCol: expr.left.name,
-              collation: this.expressionCollation(expr.left, collationContext),
-              isPureSingleEqui: topLevel
-            };
+            break;
           }
         } else if (expr.kind === "binary" && expr.op === "AND") {
           findEquiPair(expr.left, false);
@@ -7183,8 +7198,8 @@ export class SqliteDatabase {
           findEquiPair(onExpr, true);
         } else if (usingList && usingList.length > 0) {
           equiJoinSpec = {
-            leftTable: undefined,
-            leftCol: usingList[0]!,
+            leftExpr: { kind: "column", name: usingList[0]! },
+            rightExpr: { kind: "column", table: resolved.alias, name: usingList[0]! },
             rightTable: resolved.alias,
             rightCol: usingList[0]!,
             collation: usingCollations.get(usingList[0]!)!,
@@ -7193,41 +7208,48 @@ export class SqliteDatabase {
         }
       }
 
-      const getHashJoinKeys = (val: SqlValue): string[] => {
-        if (val === null || val === undefined) return [];
-        if (typeof val === "number") {
-          return ["num:" + String(Object.is(val, -0) ? 0 : val)];
+      // Apply exactly the same affinity rules as comparison evaluation before hashing.
+      const leftAffinity = equiJoinSpec && this.expressionAffinity(equiJoinSpec.leftExpr, collationContext);
+      const rightAffinity = equiJoinSpec && this.expressionAffinity(equiJoinSpec.rightExpr, collationContext);
+      const leftCoercion = rightAffinity === "NUMERIC" && leftAffinity !== "NUMERIC" ? "NUMERIC"
+        : rightAffinity === "TEXT" && leftAffinity === undefined ? "TEXT" : undefined;
+      const rightCoercion = leftAffinity === "NUMERIC" && rightAffinity !== "NUMERIC" ? "NUMERIC"
+        : leftAffinity === "TEXT" && rightAffinity === undefined ? "TEXT" : undefined;
+      const getHashJoinKey = (val: SqlValue): string | undefined => {
+        if (val === null || val === undefined) return;
+        if (typeof val === "number" || typeof val === "bigint" || val instanceof Number) {
+          // Rounded integer keys may collide; the exact comparison below rejects them.
+          return "num:" + String(Number(val));
         }
-        if (typeof val === "string") {
-          let text = val;
+        if (typeof val === "string" || val instanceof String) {
+          let text = String(val);
           const collation = equiJoinSpec?.collation.toUpperCase();
-          if (collation === "NOCASE") text = foldAsciiCase(text);
-          if (collation === "RTRIM") {
-            while (text.endsWith(" ")) text = text.slice(0, -1);
+          if (collation === "NOCASE") {
+            text = foldAsciiCase(text);
+            const nul = text.indexOf("\0");
+            if (nul >= 0) return "nocase:" + encodeSqlText(text).byteLength + ":" + text.slice(0, nul);
           }
-          const trimmed = val.trim();
-          const num = trimmed !== "" ? Number(trimmed) : NaN;
-          if (!Number.isNaN(num)) {
-            return ["str:" + text, "num:" + String(Object.is(num, -0) ? 0 : num)];
-          }
-          return ["str:" + text];
+          if (collation === "RTRIM") text = text.replace(/ +$/, "");
+          return "str:" + text;
         }
-        return ["other:" + String(val)];
+        return "blob:" + String(val);
       };
 
       let rightHashIndex: Map<string, number[]> | undefined;
       if (equiJoinSpec && resolved.rows.length > 0) {
         rightHashIndex = new Map<string, number[]>();
         for (let rIdx = 0; rIdx < resolved.rows.length; rIdx += 1) {
-          const rVal = this.lookupColInRow(resolved.rows[rIdx]!, equiJoinSpec.rightTable, equiJoinSpec.rightCol);
-          for (const key of getHashJoinKeys(rVal)) {
-            let bucket = rightHashIndex.get(key);
-            if (!bucket) {
-              bucket = [];
-              rightHashIndex.set(key, bucket);
-            }
-            bucket.push(rIdx);
+          yield;
+          let rVal = this.lookupColInRow(resolved.rows[rIdx]!, equiJoinSpec.rightTable, equiJoinSpec.rightCol);
+          if (rightCoercion) rVal = applyColumnAffinity(rVal, rightCoercion, false);
+          const key = getHashJoinKey(rVal);
+          if (key === undefined) continue;
+          let bucket = rightHashIndex.get(key);
+          if (!bucket) {
+            bucket = [];
+            rightHashIndex.set(key, bucket);
           }
+          bucket.push(rIdx);
         }
       }
 
@@ -7248,22 +7270,10 @@ export class SqliteDatabase {
         let candidateIndices: readonly number[] | undefined;
         let leftEquiVal: SqlValue = null;
         if (rightHashIndex && equiJoinSpec) {
-          leftEquiVal = this.lookupColInRow(leftRow, equiJoinSpec.leftTable, equiJoinSpec.leftCol);
-          const probeKeys = getHashJoinKeys(leftEquiVal);
-          if (probeKeys.length === 0) {
-            candidateIndices = [];
-          } else if (probeKeys.length === 1) {
-            candidateIndices = rightHashIndex.get(probeKeys[0]!) ?? [];
-          } else {
-            const seen = new Set<number>();
-            for (const pk of probeKeys) {
-              const bucket = rightHashIndex.get(pk);
-              if (bucket) {
-                for (const idx of bucket) seen.add(idx);
-              }
-            }
-            candidateIndices = [...seen];
-          }
+          leftEquiVal = yield* this.evalExprSteps(equiJoinSpec.leftExpr, leftRow, positionalParams, cteScope);
+          if (leftCoercion) leftEquiVal = applyColumnAffinity(leftEquiVal, leftCoercion, false);
+          const key = getHashJoinKey(leftEquiVal);
+          candidateIndices = key === undefined ? [] : rightHashIndex.get(key) ?? [];
         }
 
         const totalCandidates = candidateIndices ? candidateIndices.length : candidateRightRows.length;
@@ -7273,8 +7283,9 @@ export class SqliteDatabase {
           const rightRow = candidateRightRows[rIdx]!;
 
           if (equiJoinSpec) {
-            const rVal = this.lookupColInRow(rightRow, equiJoinSpec.rightTable, equiJoinSpec.rightCol);
-            if (leftEquiVal === null || rVal === null || !sqlEquals(leftEquiVal, rVal, equiJoinSpec.collation)) {
+            let rVal = this.lookupColInRow(rightRow, equiJoinSpec.rightTable, equiJoinSpec.rightCol);
+            if (rightCoercion) rVal = applyColumnAffinity(rVal, rightCoercion, false);
+            if (leftEquiVal === null || rVal === null || compareSqlValues(leftEquiVal, rVal, equiJoinSpec.collation) !== 0) {
               continue;
             }
           }

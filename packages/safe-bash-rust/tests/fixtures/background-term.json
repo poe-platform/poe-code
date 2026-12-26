@@ -1,0 +1,104 @@
+{
+  "reference": "GNU Bash 5.3.0(1), SHA256 372aea5e0cae606f98cdbd158ea6134ee5fe734fe8fe1c4e175165d408a4dcde",
+  "originalReference": "The TERM trap exits before trailing output case also matches the recorded GNU Bash 5.3.0(1) result from binary SHA256 e377747a91bd353a4d38bfc221f5217d56748cf12e2f2ec8bba7f133788f0ee7.",
+  "cases": [
+    {
+      "name": "TERM trap exits before trailing output",
+      "script": "{ trap \"exit 9\" TERM; printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric TERM trap",
+      "script": "{ trap \"exit 9\" TERM; printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -15 \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM trap exits a running loop",
+      "script": "{ trap \"exit 9\" TERM; printf ready >ready; while :; do :; done; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM trap resumes the child",
+      "script": "{ v=before; trap \"v=after\" TERM; printf ready >ready; sleep 0.12; printf \"%s:\" \"$v\"; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "after:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "ignored TERM preserves the child",
+      "script": "{ trap \"\" TERM; printf ready >ready; sleep 0.12; printf survived:; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "reset TERM cancels the child",
+      "script": "{ trap \"exit 9\" TERM; trap - TERM; printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "143\n",
+      "stderr": ""
+    },
+    {
+      "name": "default TERM cancels the child",
+      "script": "{ printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "143\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM exit runs EXIT cleanup once",
+      "script": "{ trap 'printf \"cleanup:%s:\" \"$?\"' EXIT; trap 'printf term:; exit 9' TERM; printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "term:cleanup:9:9\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM EXIT cleanup can override status",
+      "script": "{ trap 'printf cleanup:; exit 11' EXIT; trap 'exit 9' TERM; printf ready >ready; sleep 0.12; printf missed; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "cleanup:11\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM trap after the last command",
+      "script": "{ trap \"exit 9\" TERM; printf ready >ready; sleep 0.12; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM preserves isolation and shared fd0",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { { read -r first; v=child; cd \"$original\"; trap 'printf \"%s:%s;\" \"$first\" \"$v\"; printf trapped >\"$original/trapped\"; exit 9' TERM; printf ready >\"$original/ready\"; sleep 0.12; printf missed; } <&0 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\" && test -e \"$original/trapped\"; printf '%s' \"$?\"; } <<< $'one\\ntwo' ",
+      "exitCode": 0,
+      "stdout": "one:child;wait:9;two:parent:0",
+      "stderr": ""
+    },
+    {
+      "name": "TERM preserves isolation and shared fd3",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { exec 3<&0; { read -r first; v=child; cd \"$original\"; trap 'printf \"%s:%s;\" \"$first\" \"$v\"; printf trapped >\"$original/trapped\"; exit 9' TERM; printf ready >\"$original/ready\"; sleep 0.12; printf missed; } <&3 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\" && test -e \"$original/trapped\"; printf '%s' \"$?\"; } <<< $'one\\ntwo' ",
+      "exitCode": 0,
+      "stdout": "one:child;wait:9;two:parent:0",
+      "stderr": ""
+    },
+    {
+      "name": "non-exiting TERM preserves command status and output order",
+      "script": "{ trap 'printf term:; false' TERM; printf ready >ready; sleep 0.12; printf 'status:%s:' \"$?\"; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf '%s\\n' \"$?\"",
+      "exitCode": 0,
+      "stdout": "term:status:0:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM is scoped to each virtual job",
+      "script": "{ trap 'exit 9' TERM; printf ready >ready; sleep 0.12; printf missed; } & first=$!; { trap 'exit 7' TERM; printf ready >second; sleep 0.12; printf missed; } & second=$!; while [ ! -e ready ] || [ ! -e second ]; do :; done; kill -TERM \"$first\" \"$second\"; wait \"$first\"; printf '%s:' \"$?\"; wait \"$second\"; printf '%s\\n' \"$?\"",
+      "exitCode": 0,
+      "stdout": "9:7\n",
+      "stderr": ""
+    }
+  ]
+}

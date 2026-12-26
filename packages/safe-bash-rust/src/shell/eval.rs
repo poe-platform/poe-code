@@ -1044,9 +1044,16 @@ enum InputMode {
     ParsedString,
 }
 
+#[derive(Default)]
+struct BackgroundTerm {
+    trapped: Cell<bool>,
+    pending: Cell<bool>,
+}
+
 struct BackgroundJob {
     task: crate::background::Task,
     cancel: crate::CancellationToken,
+    term: Rc<BackgroundTerm>,
     output: Rc<RefCell<Option<Result<BuiltinOutcome, EvalError>>>>,
 }
 impl Drop for BackgroundJob {
@@ -1055,6 +1062,7 @@ impl Drop for BackgroundJob {
 
 pub struct EvalState<'a> {
     background_jobs: BTreeMap<u32, BackgroundJob>,
+    background_term: Option<Rc<BackgroundTerm>>,
     pending_chld: usize,
     background_stdout: Option<Rc<RefCell<String>>>,
     background_stderr: Option<Rc<RefCell<String>>>,
@@ -1303,6 +1311,7 @@ impl<'a> EvalState<'a> {
             forwarded_output: Rc::default(),
             pending_forwarded: (0, 0),
             background_jobs: BTreeMap::new(),
+            background_term: None,
             pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
@@ -1477,6 +1486,7 @@ impl<'a> EvalState<'a> {
             forwarded_output: self.forwarded_output.clone(),
             pending_forwarded: (0, 0),
             background_jobs: BTreeMap::new(),
+            background_term: None,
             pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
@@ -1945,6 +1955,28 @@ impl<'a> EvalState<'a> {
         format_syntax_diagnostic(name, 0, script_text, syn_err, true)
     }
 
+    fn fire_term_trap(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
+        if self.in_trap || !self.background_term.as_ref().is_some_and(|term| term.pending.replace(false)) {
+            return Ok(());
+        }
+        let Some(handler) = self.traps.get("SIGTERM").filter(|handler| !handler.is_empty()).cloned() else {
+            return Ok(());
+        };
+        let saved_exit = self.last_exit;
+        self.last_exit = out.exit_code;
+        self.in_trap = true;
+        let result = self.eval_script_units(&handler, &mut String::new());
+        self.in_trap = false;
+        self.last_exit = saved_exit;
+        let trap_out = result?;
+        out.stdout.push_str(&trap_out.stdout);
+        out.stderr.push_str(&trap_out.stderr);
+        if let Some(code) = self.exit_requested {
+            out.exit_code = code;
+        }
+        Ok(())
+    }
+
     fn run_exit_trap_if_needed(&mut self, out: &mut BuiltinOutcome) {
         if self.exit_trap_ran || self.in_trap {
             return;
@@ -2261,6 +2293,9 @@ impl<'a> EvalState<'a> {
                 sub.errexit = self.errexit;
                 sub.async_default_stdin = true;
                 sub.forwarded_output = Rc::default();
+                let term = Rc::new(BackgroundTerm::default());
+                term.trapped.set(sub.traps.contains_key("SIGTERM"));
+                sub.background_term = Some(term.clone());
                 let mut fg_list = list.clone();
                 fg_list.background = false;
                 if !fg_list.rest.is_empty() || fg_list.first.commands.len() == 1
@@ -2305,7 +2340,7 @@ impl<'a> EvalState<'a> {
                     })();
                     *completed.borrow_mut() = Some(result);
                 }).map_err(EvalError::Budget)?;
-                self.background_jobs.insert(next_pid, BackgroundJob { task, cancel, output });
+                self.background_jobs.insert(next_pid, BackgroundJob { task, cancel, term, output });
                 self.env
                     .insert(format!("\0job_active__{pid_str}"), "1".to_string());
                 self.env.remove(&format!("\0job_notified__{pid_str}"));
@@ -2907,6 +2942,11 @@ impl<'a> EvalState<'a> {
             });
         }
         if let Ok(out) = &mut res
+            && let Err(e) = self.fire_term_trap(out)
+        {
+            res = Err(e);
+        }
+        if let Ok(out) = &mut res
             && let Err(e) = self.finish_output_files(out)
         {
             res = Err(e);
@@ -3010,6 +3050,20 @@ impl<'a> EvalState<'a> {
         }
         self.budget.check_cancelled().map_err(EvalError::Budget)?;
         self.budget.tick_command().map_err(EvalError::Budget)?;
+        // tick_command may resume the parent, which can signal this job.
+        if self.background_term.as_ref().is_some_and(|term| term.pending.get()) {
+            let mut signal_out = BuiltinOutcome {
+                stdout: String::new(), stderr: String::new(), exit_code: self.last_exit,
+            };
+            self.fire_term_trap(&mut signal_out)?;
+            if self.exit_requested.is_some() {
+                return Ok(signal_out);
+            }
+            self.pending_forwarded.0 += stream_byte_len(&signal_out.stdout);
+            self.pending_forwarded.1 += stream_byte_len(&signal_out.stderr);
+            self.pending_stdout.push_str(&signal_out.stdout);
+            self.pending_stderr.push_str(&signal_out.stderr);
+        }
         // A background task may have consumed an inherited descriptor while
         // this command yielded. Its shared cursor owns the current position.
         self.sync_shared_stdin(self.resolve_in_fd(0), stdin, false);
@@ -7175,6 +7229,7 @@ impl<'a> EvalState<'a> {
                     forwarded_output: self.forwarded_output.clone(),
                     pending_forwarded: (0, 0),
                     background_jobs: BTreeMap::new(),
+                    background_term: None,
                     pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
@@ -9498,7 +9553,10 @@ impl<'a> EvalState<'a> {
                 self.next_trap_version += 1;
                 self.inactive_traps.remove(&norm);
                 self.trap_versions.insert(norm.clone(), ver);
-                self.traps.insert(norm, action.to_string());
+                self.traps.insert(norm.clone(), action.to_string());
+            }
+            if norm == "SIGTERM" && let Some(term) = &self.background_term {
+                term.trapped.set(self.traps.contains_key("SIGTERM"));
             }
         }
         BuiltinOutcome {
@@ -15833,6 +15891,12 @@ impl<'a> EvalState<'a> {
                 self.env.remove(&format!("\0job_stopped__{pid}"));
             }
             if sig_num == 0 && self.background_jobs.get(&pid).is_some_and(|job| !job.task.done()) {
+                continue;
+            }
+            if sig_num == 15 && let Some(job) = self.background_jobs.get(&pid)
+                && !job.task.done() && job.term.trapped.get()
+            {
+                job.term.pending.set(true);
                 continue;
             }
             if sig_num != 0 && let Some(job) = self.background_jobs.get(&pid) { job.cancel.cancel(); }

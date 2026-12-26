@@ -63,6 +63,7 @@ import "./video-memory.wasm.test.mjs";
 import "./background-execution.wasm.test.mjs";
 import "./background-chld.wasm.test.mjs";
 import "./background-sigint.wasm.test.mjs";
+import "./background-term.wasm.test.mjs";
 import "./background-ignored-term.wasm.test.mjs";
 import "./disown-wait.wasm.test.mjs";
 import "./conditional-profiles.wasm.test.mjs";

@@ -18,7 +18,7 @@ async function search(flags: readonly string[], input: string, signal = new Abor
   return { stdout, stderr, exitCode: result.exitCode };
 }
 
-for (const flags of [["-Unb", "--column"], ["-Unob", "--column"], ["-Uc"], ["-U", "--count-matches"]]) {
+for (const flags of [["-Unb", "--column"], ["-Unob", "--column"], ["-Uc"], ["-U", "--count-matches"], ["-U", "--json"]]) {
   test(`multiline bookkeeping scales with matches: ${flags.join(" ")}`, async t => {
     let visits = 0;
     const original = Matcher.prototype.matchBuffer;
@@ -37,7 +37,21 @@ for (const flags of [["-Unb", "--column"], ["-Unob", "--column"], ["-Uc"], ["-U"
       const result = await search([...flags, "a\\nb"], "a\nb\n".repeat(count));
       const expected = flags.includes("-Uc") || flags.includes("--count-matches") ? `${count}\n`
         : Array.from({ length: count }, (_, i) => `${2 * i + 1}:1:${4 * i}:a\n${2 * i + 2}:1:${4 * i + (flags.includes("-Unob") ? 0 : 2)}:b\n`).join("");
-      assert.deepEqual(result, { stdout: expected, stderr: "", exitCode: 0 });
+      if (flags.includes("--json")) {
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        const events = result.stdout.trim().split("\n").map(line => JSON.parse(line));
+        const matches = events.filter(event => event.type === "match");
+        assert.equal(matches.length, 1);
+        assert.equal(matches[0].data.lines.text, "a\nb\n".repeat(count));
+        assert.deepEqual(matches[0].data.submatches, Array.from({ length: count }, (_, i) => ({
+          match: { text: "a\nb" }, start: 4 * i, end: 4 * i + 3,
+        })));
+        assert.equal(events.at(-1).data.stats.matches, count);
+        assert.equal(events.at(-1).data.stats.matched_lines, count * 2);
+      } else {
+        assert.deepEqual(result, { stdout: expected, stderr: "", exitCode: 0 });
+      }
       t.diagnostic(`${count} matches: ${visits} span inspections`);
       assert.ok(visits <= count * 64, `expected linear work, got ${visits} inspections for ${count} matches`);
       if (previous) assert.ok(visits <= previous * 2.1, "doubling input should approximately double bookkeeping");
@@ -46,7 +60,7 @@ for (const flags of [["-Unb", "--column"], ["-Unob", "--column"], ["-Uc"], ["-U"
   });
 }
 
-test("multiline projection retains nested and zero-width spans at record boundaries", async t => {
+test("multiline JSON retains complete nested and zero-width spans at record boundaries", async t => {
   t.mock.method(Matcher.prototype, "matchBuffer", () => [
     { start: 0, end: 9 },
     { start: 1, end: 1 },
@@ -63,17 +77,14 @@ test("multiline projection retains nested and zero-width spans at record boundar
     offset: event.data.absolute_offset,
     spans: event.data.submatches.map((match: { start: number; end: number }) => [match.start, match.end]),
   })), [
-    { line: 1, offset: 0, spans: [[0, 1], [1, 1]] },
-    { line: 2, offset: 2, spans: [[0, 1], [0, 1]] },
-    { line: 3, offset: 4, spans: [[0, 1], [0, 1]] },
-    { line: 4, offset: 6, spans: [[0, 1]] },
-    { line: 5, offset: 8, spans: [[0, 1], [1, 1]] },
+    { line: 1, offset: 0, spans: [[0, 9], [1, 1], [2, 3], [4, 5], [9, 9]] },
   ]);
   assert.equal(events.at(-1).data.stats.matches, 5);
   assert.equal(events.at(-1).data.stats.matched_lines, 5);
 });
 
 for (const [flags, input] of [
+  [["-U", "--json", "a\\nb"], "a\nb\n".repeat(512)],
   [["-Uo", "a\\nb"], "a\nb\n".repeat(512)],
   [["-Uo", "a\\nb"], `${"x".repeat(8192)}a\nb\n`],
   [["-Uo", "a[^z]*\\nb"], `a${"x".repeat(8192)}\nb\n`],

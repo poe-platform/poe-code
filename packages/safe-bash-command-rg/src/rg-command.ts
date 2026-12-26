@@ -147,11 +147,11 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   let syncBatches = source instanceof Uint8Array && !(source.length > 64 * 1024
     && crossLineMatches !== undefined && limits.maxLineBytes === Infinity)
     ? trySyncLineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf) : undefined;
-  let replacementGroups: WeakMap<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
+  let matchGroups: WeakMap<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
   let groupedIterator: AsyncIterator<Line[]> | undefined;
-  if (crossLineMatches?.length && args.replacement !== undefined && args.mode === "lines" && !args.invert && source instanceof Uint8Array) {
-    replacementGroups = new WeakMap();
-    const groups = replacementGroups;
+  if (crossLineMatches?.length && (args.mode === "json" || args.replacement !== undefined && args.mode === "lines") && !args.invert && source instanceof Uint8Array) {
+    matchGroups = new WeakMap();
+    const groups = matchGroups;
     const input = syncBatches ? syncBatches[Symbol.iterator]()
       : lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf)[Symbol.asyncIterator]();
     groupedIterator = (async function* () {
@@ -167,7 +167,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
             index = 0;
           }
           if (grouped.length >= 128) {
-            // Keep the adjacent replacement group available for merging.
+            // Keep the adjacent match group available for merging.
             const tail = grouped.at(-1)!;
             if (groups.has(tail)) {
               grouped.pop();
@@ -259,11 +259,11 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       if (binaryOutput && state.binaryOffset !== null && totals.matched_lines > 0) {
         await printer.binary(target.label, state.binaryOffset, filename); binaryPrinted = true; break records;
       }
-      const replacementGroup = replacementGroups?.get(line);
-      const matches = replacementGroup?.matches ?? results?.[index] ?? [];
-      const lineCount = replacementGroup?.lines ?? 1;
+      const matchGroup = matchGroups?.get(line);
+      const matches = matchGroup?.matches ?? results?.[index] ?? [];
+      const lineCount = matchGroup?.lines ?? 1;
       let matchCount = matches.length;
-      if (crossLineMatches && !replacementGroup) {
+      if (crossLineMatches && !matchGroup) {
         const lineStart = line.offset;
         const lineEnd = lineStart + line.content.length;
         // Admit each match once and count it only on its starting record.
@@ -293,7 +293,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       const selected = (matches.length > 0) !== args.invert || limitedInvertedTail;
       if (selected) lastSelectedEnd = line.offset + line.rawLength;
       if (selected && selectedCount < args.maxCount) {
-        selectedCount += replacementGroup?.blocks ?? 1; totals.matched_lines += lineCount; totals.matches += args.invert ? 0 : matchCount;
+        selectedCount += matchGroup?.blocks ?? 1; totals.matched_lines += lineCount; totals.matches += args.invert ? 0 : matchCount;
         if (!args.stats && (args.quiet && args.mode !== "json" || args.mode === "with" || args.mode === "without")) break records;
         if (selectedOutput) {
           await begin();
@@ -304,13 +304,13 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
           if (before) for (const previous of before) if (previous.line.number > lastPrinted) {
             await printer.record(target.label, previous.line, previous.matches, false, filename); lastPrinted = previous.line.number;
           }
-          await printer.record(target.label, line, args.invert ? [] : matches, true, filename, replacementGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1;
+          await printer.record(target.label, line, args.invert ? [] : matches, true, filename, matchGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1;
           after = args.after;
         }
       } else if ((after || args.passthru) && selectedOutput) {
         await begin();
-        if (selected) { selectedCount += replacementGroup?.blocks ?? 1; totals.matched_lines += lineCount; totals.matches += args.invert && !limitedInvertedTail ? 0 : matchCount; }
-        await printer.record(target.label, line, matches, selected, filename, replacementGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1; if (after) after--;
+        if (selected) { selectedCount += matchGroup?.blocks ?? 1; totals.matched_lines += lineCount; totals.matches += args.invert && !limitedInvertedTail ? 0 : matchCount; }
+        await printer.record(target.label, line, matches, selected, filename, matchGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1; if (after) after--;
       }
       if (binaryOutput && args.before > 0 && state.binaryOffset !== null) break records;
       if (!args.passthru && selectedCount >= args.maxCount && (!selectedOutput || after === 0)) {

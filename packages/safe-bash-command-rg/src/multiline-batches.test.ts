@@ -20,7 +20,7 @@ async function search(flags: readonly string[], input: string, options: Paramete
   return { stdout, stderr, exitCode: result.exitCode };
 }
 
-for (const [tail, flags] of [["b\na\n", ["-r", "z"]], ["b\na\n", []], ["a\na\n", []], ["a\na\n", ["-r", "z"]]] as const) {
+for (const [tail, flags] of [["b\na\n", ["--json"]], ["b\na\n", ["-r", "z"]], ["b\na\n", []], ["a\na\n", []], ["a\na\n", ["-r", "z"]]] as const) {
   test(`large multiline record scanning can cancel before splitting the entire input: ${JSON.stringify(tail)}, ${flags.join(" ")}`, async t => {
     const input = "a\n".repeat(32768) + tail;
     const controller = new AbortController();
@@ -69,7 +69,7 @@ test("large multiline JSON keeps match and searched-byte totals", async () => {
   assert.equal(result.stderr, "");
   const events = result.stdout.trim().split("\n").map(line => JSON.parse(line));
   assert.deepEqual(events.filter(event => event.type === "match").map(event => [event.data.line_number, event.data.absolute_offset, event.data.lines.text]), [
-    [32769, 65536, "b\n"], [32770, 65538, "a\n"],
+    [32769, 65536, "b\na\n"],
   ]);
   for (const event of events.filter(event => event.type === "end" || event.type === "summary")) {
     assert.equal(event.data.stats.matches, 1);
@@ -191,10 +191,6 @@ test("reused batches preserve overlapping and empty match spans", async t => {
     event.data.line_number, event.data.absolute_offset, event.data.lines.text,
     event.data.submatches.map((match: { start: number; end: number }) => [match.start, match.end]),
   ]), [
-    [32896, start, "a\n", [[0, 1], [1, 1]]],
-    [32897, start + 2, "b\n", [[0, 1], [0, 1]]],
-    [32898, start + 4, "c\n", [[0, 1], [0, 1]]],
-    [32899, start + 6, "d\n", [[0, 1]]],
-    [32900, start + 8, "z", [[0, 1], [1, 1]]],
+    [32896, start, "a\nb\nc\nd\nz", [[0, 9], [1, 1], [2, 3], [4, 5], [9, 9]]],
   ]);
 });

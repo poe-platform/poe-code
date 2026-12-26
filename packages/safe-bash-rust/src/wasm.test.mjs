@@ -8,6 +8,7 @@ import "./jq-computed-binding.wasm.test.mjs";
 import "./jq-data-import.wasm.test.mjs";
 import "./jq-module-paths.wasm.test.mjs";
 import "./jq-definition-comma.wasm.test.mjs";
+import "./jq-definition-pipeline.wasm.test.mjs";
 import "./xan-select-output.wasm.test.mjs";
 import "./pipestatus.wasm.test.mjs";
 import "./pipeline-bytes.wasm.test.mjs";

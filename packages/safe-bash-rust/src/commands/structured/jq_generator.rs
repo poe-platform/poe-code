@@ -120,7 +120,9 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
             }
         });
     }
-    if s.contains('|')
+    // Register a leading definition before splitting its continuation's pipeline.
+    if !s.starts_with("def ")
+        && s.contains('|')
         && let Some(pipes) = split_jq_top(s, '|')
     {
         vars.check_stack()?;

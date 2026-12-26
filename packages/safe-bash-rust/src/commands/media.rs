@@ -7295,7 +7295,7 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
         _ => return damaged(),
     };
     let end_p = last_p.map(|lp| total.min(lp)).unwrap_or(total);
-    if first_p > total || last_p.is_some_and(|lp| lp > total || first_p > lp) {
+    if first_p > total || last_p.is_some_and(|lp| first_p > lp) {
         return err_out(
             &format!(
                 "Command Line Error: Wrong page range given: the first page ({first_p}) can not be after the last page ({end_p}).\n"
@@ -7303,8 +7303,7 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
             99,
         );
     }
-    let count = end_p - first_p + 1;
-    if count > 1 && filename_number_spec(pat).is_none() {
+    if last_p.unwrap_or(total) > first_p && filename_number_spec(pat).is_none() {
         return err_out(
             &format!(
                 "Error: '{pat}' must contain '%d' if more than one page should be extracted\n"
@@ -7313,8 +7312,11 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
         );
     }
     let mut outputs = Vec::new();
-    let mut remaining = crate::budget::ShellLimits::default().max_output_bytes;
+    let mut remaining = budget.remaining_output_bytes();
     for pno in first_p..=end_p {
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("pdfseparate: {error}\n"), 99);
+        }
         let bytes = if let Some(s) = &mut source {
             let Some(bytes) = pdf_reader::PageOutput::separate(s, pno - 1, remaining)
             else {
@@ -7351,6 +7353,11 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
         if result.exit_code != 0 {
             return result;
         }
+    }
+    // Only an oversized selection publishes its valid prefix before failing.
+    // Generation and template failures above still discard all staged pages.
+    if last_p.is_some_and(|lp| lp > total) {
+        return err_out(&format!("Internal Error: Illegal pageNo: {}({total})\n", total + 1), 99);
     }
     ok_out("")
 }

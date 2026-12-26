@@ -1,0 +1,59 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r /St 3 >>] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 3 /Kids [4 0 R 6 0 R 8 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /CropBox [5 5 295 195] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 37 >>
+stream
+BT /F1 16 Tf 20 100 Td (Alpha) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 330 200] /CropBox [5 5 325 195] /Rotate 90 /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 36 >>
+stream
+BT /F1 16 Tf 20 100 Td (Beta) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 200] /CropBox [5 5 355 195] /Rotate 180 /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 37 >>
+stream
+BT /F1 16 Tf 20 100 Td (Gamma) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Title (First) /Author (Audit) >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000110 00000 n 
+0000000179 00000 n 
+0000000249 00000 n 
+0000000408 00000 n 
+0000000494 00000 n 
+0000000654 00000 n 
+0000000739 00000 n 
+0000000900 00000 n 
+0000000986 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R /Info 10 0 R >>
+startxref
+1039
+%%EOF

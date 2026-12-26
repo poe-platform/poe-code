@@ -4,6 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDotCommand } from "./index.js";
 import { createNeatoCommand } from "safe-bash-command-neato";
+import { PdfDocument } from "@poe-code/pdf-ast";
 async function run(command: CommandDefinition, args: string[], input = "digraph { a -> b }") {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/in.dot", new TextEncoder().encode(input));
@@ -52,6 +53,28 @@ test("DOT formats and overrides work on stdin and virtual files", async () => {
   const g = JSON.parse(r.text);
   expect(Number(g.objects[1].pos.split(",")[0])).toBeGreaterThan(Number(g.objects[0].pos.split(",")[0]));
   expect((await run(createDotCommand(), ["-Tsvg", "-Nshape=box"])).text).toContain("polygon");
+});
+test("JSON exports HTML values from stdin and files without changing PDF labels", async () => {
+  const source = 'digraph <Graph> { a [label=<<B>Hello &amp; world</B>>]; b [label="<Hello>"]; a -> b }';
+  for (const format of ["json", "json0", "dot_json", "xdot_json"]) {
+    for (const engine of ["dot", "neato"]) {
+      for (const input of [[], ["in.dot"]]) {
+        const result = await run(createDotCommand(), [`-T${format}`, `-K${engine}`, ...input], source);
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(JSON.parse(result.text)).toMatchObject({
+          name: "Graph",
+          objects: [{ name: "a", label: "<B>Hello &amp; world</B>" }, { name: "b", label: "<Hello>" }],
+          edges: [{ tail: 0, head: 1 }]
+        });
+      }
+    }
+  }
+  const pdf = await run(createDotCommand(), ["-Tpdf"], source);
+  expect(pdf.exitCode, pdf.stderr).toBe(0);
+  const text = PdfDocument.load(pdf.bytes).getPage(0).extractPage().blocks
+    .flatMap(block => block.lines).map(line => line.text).join(" ");
+  expect(text).toContain("Hello & world");
+  expect(text).toContain("<Hello>");
 });
 test("raster output preserves bytes on stdout and in files", async () => {
   for (const [format, magic] of [

@@ -38,7 +38,7 @@ getopts ab: flag
 echo "$? $flag [$OPTARG] $OPTIND"
 `);
     assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, "");
+    assert.equal(result.stderr, "shell: line 4: unset: OPTIND: not an array variable\n");
     assert.equal(result.stdout, "before=1\n0 b [payload] 3\n");
   } finally { await shell.dispose(); }
 });

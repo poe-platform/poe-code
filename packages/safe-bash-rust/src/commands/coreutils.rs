@@ -14079,6 +14079,7 @@ fn cmd_uname(
     let mut show_o = false;
     let mut show_all = false;
     let mut ended = false;
+    let mut operand = None;
     for a in args {
         let mut a = a.as_str();
         if !ended && a == "--" {
@@ -14152,7 +14153,13 @@ fn cmd_uname(
             }
             continue;
         }
-        return usage(format!("extra operand '{a}'"));
+        operand.get_or_insert(a);
+        if ended || env.contains_key("POSIXLY_CORRECT") {
+            break;
+        }
+    }
+    if let Some(operand) = operand {
+        return usage(format!("extra operand '{operand}'"));
     }
     let sysname = env.get("UNAME_S").map(|s| s.as_str()).unwrap_or("Linux");
     let nodename = env

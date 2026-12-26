@@ -98,6 +98,60 @@ fn unknown_ambiguous_and_literal_arguments_keep_their_diagnostics() {
 }
 
 #[test]
+fn operand_option_order_preserves_gnu_and_posix_scanning() {
+    // Compact GNU coreutils 9.7 expectations, evaluated entirely in memory.
+    for environment in [
+        "unset POSIXLY_CORRECT;",
+        "POSIXLY_CORRECT=''",
+        "POSIXLY_CORRECT=1",
+    ] {
+        for (arguments, gnu_message, operand) in [
+            (
+                "extra --missing",
+                "unrecognized option '--missing'",
+                "extra",
+            ),
+            ("extra second -sz", "invalid option -- 'z'", "extra"),
+            (
+                "extra --mach=x",
+                "option '--machine' doesn't allow an argument",
+                "extra",
+            ),
+            (
+                "extra --ker",
+                "option '--ker' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'",
+                "extra",
+            ),
+            (
+                "extra -s --machine second",
+                "extra operand 'extra'",
+                "extra",
+            ),
+            ("extra -- --missing", "extra operand 'extra'", "extra"),
+            ("-- --missing", "extra operand '--missing'", "--missing"),
+            ("- --missing", "unrecognized option '--missing'", "-"),
+            ("'' --missing", "unrecognized option '--missing'", ""),
+        ] {
+            let command = format!("{environment} uname {arguments}");
+            let result = shell().exec(&command).unwrap();
+            let message = if environment.starts_with("unset") {
+                gnu_message.to_owned()
+            } else {
+                format!("extra operand '{operand}'")
+            };
+            assert_eq!(result.exit_code, 1, "{command}: {result:?}");
+            assert_eq!(result.stdout, "", "{command}");
+            assert_eq!(
+                result.stderr,
+                format!("uname: {message}\nTry 'uname --help' for more information.\n"),
+                "{command}"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
 fn unique_prefixes_preserve_virtual_identity_and_information_options() {
     let profile = "UNAME_S=Kernel UNAME_N=node UNAME_R=release UNAME_V=version UNAME_M=machine UNAME_P=processor UNAME_I=hardware UNAME_O=os";
     for (options, expected) in [

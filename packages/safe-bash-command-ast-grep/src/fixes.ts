@@ -97,7 +97,11 @@ export function satisfiesConstraints(match: Match, rule: SearchRule): boolean {
   });
 }
 function converted(text: string, toCase: string, separatedBy = ['caseChange', 'dash', 'dot', 'slash', 'space', 'underscore']): string {
-  const capitalize = (s: string) => s ? s[0]!.toUpperCase() + s.slice(1) : s;
+  const capitalize = (s: string) => {
+    if (!s) return s;
+    const first = String.fromCodePoint(s.codePointAt(0)!);
+    return first.toUpperCase() + s.slice(first.length);
+  };
   if (toCase === 'lowerCase') return text.toLowerCase();
   if (toCase === 'upperCase') return text.toUpperCase();
   if (toCase === 'capitalize') return capitalize(text);

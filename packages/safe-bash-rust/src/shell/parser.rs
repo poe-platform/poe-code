@@ -224,26 +224,14 @@ pub fn validate_tokens_syntax(tokens: &[Token]) -> Result<(), String> {
                     }
                 },
                 4 => {
-                    if matches!(tokens.get(idx), Some(Token::Semi))
-                        && matches!(tokens.get(idx + 1), Some(Token::Semi))
-                    {
+                    if matches!(
+                        tokens.get(idx),
+                        Some(Token::DoubleSemi | Token::SemiAnd | Token::DoubleSemiAnd)
+                    ) {
                         *state = 2;
                         for_state = 0;
                         at_cmd_start = false;
-                        if matches!(tokens.get(idx + 2), Some(Token::Background)) {
-                            idx += 3;
-                        } else {
-                            idx += 2;
-                        }
-                        continue;
-                    }
-                    if matches!(tokens.get(idx), Some(Token::Semi))
-                        && matches!(tokens.get(idx + 1), Some(Token::Background))
-                    {
-                        *state = 2;
-                        for_state = 0;
-                        at_cmd_start = false;
-                        idx += 2;
+                        idx += 1;
                         continue;
                     }
                 }
@@ -482,6 +470,9 @@ impl AliasTokenState {
         self.check_next = false;
         match tok {
             Token::Semi
+            | Token::DoubleSemi
+            | Token::SemiAnd
+            | Token::DoubleSemiAnd
             | Token::Newline
             | Token::Pipe
             | Token::Background
@@ -788,6 +779,9 @@ pub fn is_incomplete_shell_unit_with_extglob(
                 }
             }
             Token::Semi
+            | Token::DoubleSemi
+            | Token::SemiAnd
+            | Token::DoubleSemiAnd
             | Token::Pipe
             | Token::AndIf
             | Token::OrIf
@@ -879,7 +873,7 @@ fn token_line(tokens: &[Token], idx: usize) -> usize {
 }
 
 fn skip_newlines(tokens: &[Token], pos: &mut usize) {
-    while matches!(tokens.get(*pos), Some(Token::Newline | Token::Semi)) {
+    while matches!(tokens.get(*pos), Some(Token::Newline)) {
         *pos += 1;
     }
 }
@@ -888,6 +882,9 @@ fn token_display(tok: &Token) -> &str {
     match tok {
         Token::Word(w) => w.as_str(),
         Token::Semi => ";",
+        Token::DoubleSemi => ";;",
+        Token::SemiAnd => ";&",
+        Token::DoubleSemiAnd => ";;&",
         Token::Newline => "newline",
         Token::Pipe => "|",
         Token::AndIf => "&&",
@@ -917,23 +914,20 @@ fn parse_tokens(
         }
         let prev_pos = *pos;
         let mut list = parse_and_or(tokens, pos, stops, depth, max_syntax_depth)?;
-        if matches!(tokens.get(*pos), Some(Token::Background)) {
-            list.background = true;
-            *pos += 1;
-        }
-        if !list.first.commands.is_empty() || !list.rest.is_empty() {
-            lists.push(list);
-        } else if *pos == prev_pos {
+        if list.first.commands.is_empty() && list.rest.is_empty() && *pos == prev_pos {
             if let Some(t) = tokens.get(*pos) {
                 return Err(format!("Syntax error: unexpected `{}`", token_display(t)));
             }
             break;
         }
-        while matches!(
-            tokens.get(*pos),
-            Some(Token::Semi | Token::Newline | Token::Background)
-        ) {
+        if matches!(tokens.get(*pos), Some(Token::Background)) {
+            list.background = true;
             *pos += 1;
+        } else if matches!(tokens.get(*pos), Some(Token::Semi)) {
+            *pos += 1;
+        }
+        if !list.first.commands.is_empty() || !list.rest.is_empty() {
+            lists.push(list);
         }
     }
     Ok(Script { lists })
@@ -1364,6 +1358,9 @@ fn parse_command(
                         }
                         *pos += 1;
                     }
+                    if matches!(tokens.get(*pos), Some(Token::Semi)) {
+                        *pos += 1;
+                    }
                     skip_newlines(tokens, pos);
                     if !is_stop_word(tokens.get(*pos), &["do"]) {
                         return Err(
@@ -1492,6 +1489,11 @@ fn parse_command(
                         }
                         if let Some(Token::Word(p)) = tokens.get(*pos) {
                             patterns.push(p.clone());
+                        } else if !matches!(tokens.get(*pos), Some(Token::Pipe)) {
+                            return Err(format!(
+                                "Syntax error: unexpected `{}`",
+                                token_display(&tokens[*pos])
+                            ));
                         }
                         *pos += 1;
                     }
@@ -1516,6 +1518,9 @@ fn parse_command(
                                 Some(
                                     Token::Newline
                                     | Token::Semi
+                                    | Token::DoubleSemi
+                                    | Token::SemiAnd
+                                    | Token::DoubleSemiAnd
                                     | Token::Pipe
                                     | Token::AndIf
                                     | Token::OrIf
@@ -1546,26 +1551,17 @@ fn parse_command(
                                 }
                             }
                         }
-                        if nested_case_depth == 0 {
-                            if matches!(tokens.get(*pos), Some(Token::Semi))
-                                && matches!(tokens.get(*pos + 1), Some(Token::Semi))
-                            {
-                                if matches!(tokens.get(*pos + 2), Some(Token::Background)) {
-                                    *pos += 3;
-                                    term = CaseTerminator::ContinueTesting;
-                                } else {
-                                    *pos += 2;
-                                    term = CaseTerminator::Break;
-                                }
-                                break;
+                        if nested_case_depth == 0
+                            && let Some(terminator) = match tokens.get(*pos) {
+                                Some(Token::DoubleSemi) => Some(CaseTerminator::Break),
+                                Some(Token::SemiAnd) => Some(CaseTerminator::Fallthrough),
+                                Some(Token::DoubleSemiAnd) => Some(CaseTerminator::ContinueTesting),
+                                _ => None,
                             }
-                            if matches!(tokens.get(*pos), Some(Token::Semi))
-                                && matches!(tokens.get(*pos + 1), Some(Token::Background))
-                            {
-                                *pos += 2;
-                                term = CaseTerminator::Fallthrough;
-                                break;
-                            }
+                        {
+                            *pos += 1;
+                            term = terminator;
+                            break;
                         }
                         arm_tokens.push(tokens[*pos].clone());
                         *pos += 1;
@@ -1637,6 +1633,9 @@ fn parse_command(
         match tokens.get(*pos) {
             Some(
                 Token::Semi
+                | Token::DoubleSemi
+                | Token::SemiAnd
+                | Token::DoubleSemiAnd
                 | Token::Newline
                 | Token::Pipe
                 | Token::AndIf

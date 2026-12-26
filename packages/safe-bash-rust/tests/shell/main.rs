@@ -11,3 +11,4 @@ mod shell_parameter_default;
 mod shell_positional;
 mod shell_prefix_integer;
 mod shell_read_array;
+mod shell_separators;

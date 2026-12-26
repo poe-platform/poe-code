@@ -17396,6 +17396,9 @@ fn find_incomplete_command(source: &str) -> Option<(&'static str, usize)> {
                 }
             }
             crate::shell::lexer::Token::Semi
+            | crate::shell::lexer::Token::DoubleSemi
+            | crate::shell::lexer::Token::SemiAnd
+            | crate::shell::lexer::Token::DoubleSemiAnd
             | crate::shell::lexer::Token::Background
             | crate::shell::lexer::Token::Pipe
             | crate::shell::lexer::Token::AndIf

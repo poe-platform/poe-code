@@ -9,6 +9,9 @@ pub enum DupOrigin {
 pub enum Token {
     Word(String),
     Semi,
+    DoubleSemi,
+    SemiAnd,
+    DoubleSemiAnd,
     Newline,
     Pipe,
     AndIf,
@@ -303,6 +306,9 @@ pub fn tokenize_shell_with_extglob(input: &str, extglob: bool) -> Result<Vec<Tok
             Some(
                 Token::Newline
                 | Token::Semi
+                | Token::DoubleSemi
+                | Token::SemiAnd
+                | Token::DoubleSemiAnd
                 | Token::Pipe
                 | Token::AndIf
                 | Token::OrIf
@@ -711,8 +717,29 @@ pub fn tokenize_shell_with_extglob(input: &str, extglob: bool) -> Result<Vec<Tok
                     &mut regex_class,
                     &mut db_group_depth,
                 )?;
-                tokens.push(Token::Semi);
                 i += 1;
+                // Escaped newlines do not separate the characters of an operator.
+                while chars.get(i) == Some(&'\\') && chars.get(i + 1) == Some(&'\n') {
+                    i += 2;
+                }
+                let token = if chars.get(i) == Some(&';') {
+                    i += 1;
+                    while chars.get(i) == Some(&'\\') && chars.get(i + 1) == Some(&'\n') {
+                        i += 2;
+                    }
+                    if chars.get(i) == Some(&'&') {
+                        i += 1;
+                        Token::DoubleSemiAnd
+                    } else {
+                        Token::DoubleSemi
+                    }
+                } else if chars.get(i) == Some(&'&') {
+                    i += 1;
+                    Token::SemiAnd
+                } else {
+                    Token::Semi
+                };
+                tokens.push(token);
             }
             '(' | ')' if in_double_bracket && after_regex_op => {
                 if ch == '(' {

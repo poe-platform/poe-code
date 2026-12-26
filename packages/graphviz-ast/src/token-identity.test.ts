@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { htmlIds, layoutGraph, parseDot, renderSvg, serializeDot } from "./index.js";
+import { assignAttributes, htmlIds, isHtmlId, layoutGraph, parseDot, renderSvg, serializeDot, type Attributes } from "./index.js";
+
+test("public attribute merging retains lexical kinds across independent and literal updates", () => {
+  const attributes: Attributes = { label: "<Hello>", [htmlIds]: { label: "<Hello>" } };
+  assignAttributes(attributes, { custom: "<value>", [htmlIds]: { custom: "<value>" } });
+  expect(isHtmlId(attributes, "label", attributes.label)).toBe(true);
+  expect(isHtmlId(attributes, "custom", attributes.custom)).toBe(true);
+  assignAttributes(attributes, { label: "<Hello>" });
+  expect(isHtmlId(attributes, "label", attributes.label)).toBe(false);
+  expect(isHtmlId(attributes, "custom", attributes.custom)).toBe(true);
+});
 
 test.each([
   'digraph{a[label="<B>Hello</B>"]}',

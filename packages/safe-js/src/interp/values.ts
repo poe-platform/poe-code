@@ -2655,6 +2655,11 @@ function* copyToSandboxNode(
     state.seen.set(value, copy);
 
     for (const entry of getEnumerableArrayEntries(value, path, !state.structuredClone)) {
+      if (!cloneSandboxCollections && !state.structuredClone) {
+        if (typeof entry.key === "string") {
+          if (!isArrayIndexKey(entry.key)) state.compilation?.owner?.budget.allocateString(entry.key);
+        } else if (entry.key.description !== undefined) state.compilation?.owner?.budget.allocateString(entry.key.description);
+      }
       defineOwnDataProperty(
         copy,
         entry.key,
@@ -2705,6 +2710,10 @@ function* copyToSandboxNode(
     if (errorType !== undefined) sandboxErrorTypes.set(copy, errorType);
 
     for (const entry of getEnumerableObjectEntries(value, path, !state.structuredClone)) {
+      if (!cloneSandboxCollections && !state.structuredClone) {
+        if (typeof entry.key === "string") state.compilation?.owner?.budget.allocateString(entry.key);
+        else if (entry.key.description !== undefined) state.compilation?.owner?.budget.allocateString(entry.key.description);
+      }
       defineOwnDataProperty(
         copy,
         entry.key,
@@ -3095,6 +3104,21 @@ function isSandboxPrimitive(value: unknown): value is SandboxPrimitive {
 }
 
 function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet<object>): void {
+  if (isSandboxRegex(value)) {
+    if (seen.has(value)) return;
+    seen.add(value);
+    budget.allocateString(value.source);
+    budget.allocateString(value.flags);
+    const properties = getRegexProperties(value);
+    for (const key of Reflect.ownKeys(properties)) {
+      if (typeof key === "string") {
+        if (key !== "lastIndex") budget.allocateString(key);
+      } else if (key.description !== undefined) budget.allocateString(key.description);
+      const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
+      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
+    }
+    return;
+  }
   if (isSandboxSharedArrayBuffer(value)) {
     if (seen.has(value)) return;
     seen.add(value);
@@ -3137,8 +3161,9 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
     seen.add(value);
     const primitive = boxedValue(value);
     if (typeof primitive === "string") budget.allocateString(primitive);
-    for (const [key, descriptor] of boxedDataProperties(value)) {
-      budget.allocateString(key);
+    for (const [key, descriptor] of boxedDataProperties(value, true)) {
+      if (typeof key === "string") budget.allocateString(key);
+      else if (key.description !== undefined) budget.allocateString(key.description);
       if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
     }
     return;
@@ -3165,7 +3190,8 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
 
     seen.add(value);
     budget.allocateArrayLength(value.length);
-    for (const key of Object.getOwnPropertyNames(value)) {
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key === "symbol" && internalSymbols.has(key)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (descriptor !== undefined && "value" in descriptor)
         allocateSandboxValue(descriptor.value, budget, seen);
@@ -3181,6 +3207,7 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
 
     seen.add(value);
     budget.allocateCollectionEntries(value.entries.size);
+    allocateSandboxValue(getCollectionProperties(value), budget, seen);
     for (const [key, entry] of value.entries) {
       allocateSandboxValue(key, budget, seen);
       allocateSandboxValue(entry, budget, seen);
@@ -3195,20 +3222,21 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
 
     seen.add(value);
     budget.allocateCollectionEntries(value.values.size);
+    allocateSandboxValue(getCollectionProperties(value), budget, seen);
     for (const entry of value.values) {
       allocateSandboxValue(entry, budget, seen);
     }
     return;
   }
 
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    isSandboxClosure(value) ||
-    isSandboxMap(value) ||
-    isSandboxSet(value) ||
-    isSandboxPromise(value)
-  ) {
+  if (isSandboxPromise(value)) {
+    if (seen.has(value)) return;
+    seen.add(value);
+    allocateSandboxValue(getPromiseProperties(value), budget, seen);
+    return;
+  }
+
+  if (typeof value !== "object" || value === null || isSandboxClosure(value)) {
     return;
   }
 
@@ -3222,7 +3250,8 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
       allocateSandboxValue(entry, budget, seen);
     return;
   }
-  for (const key of Object.getOwnPropertyNames(value)) {
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === "symbol" && internalSymbols.has(key)) continue;
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (descriptor !== undefined && "value" in descriptor)
       allocateSandboxValue(descriptor.value, budget, seen);

@@ -70,6 +70,7 @@ import {
 import { consumeSettledHostCall } from "./interp/promise.js";
 import {
   createSandboxPromise,
+  allocateProducedSandboxValue,
   deepCopyToSandbox,
   isSandboxClosure,
   isSandboxPromise,
@@ -435,6 +436,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           );
           budget.reconcileCompileData(inputSize, inputTickets, inputTickets, initialInputs);
           const entryPointArgs = initialInputs.values.entryPointArgs;
+          if (entryPointArgs !== undefined) allocateProducedSandboxValue(entryPointArgs, budget);
           const cancelableCallerBindings = wrapCancelableBindings(
             initialInputs.values.bindings,
             options.signal

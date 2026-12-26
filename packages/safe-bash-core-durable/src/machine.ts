@@ -193,7 +193,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 215;
+  version: 216;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -483,7 +483,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 215, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 216, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1992,20 +1992,26 @@ export class DurableExecution {
                     { kind: arrayKind, elements: orderedElements(current, amount => this.#patternWork(amount), this.#task) }, amount => this.#patternWork(amount));
                 }
                 const value = equals === -1 ? frame.assignments[name]! : this.#integerValue(frame, name, sliceValue(argument, equals + 1),
-                  append && (!temporary || frame.remove) ? current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom' || (current.kind === 'seconds' || current.kind === 'epoch-seconds' || current.kind === 'epoch-realtime')) ? current.value ?? '' : readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : undefined);
+                  append && (!temporary || frame.remove) ? frame.binding?.key !== undefined && frame.binding.key !== null
+                    ? isArrayVariable(current) ? readElement(current, frame.binding.key, amount => this.#patternWork(amount)) ?? '' : frame.binding.key === '0' ? readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : ''
+                    : current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom' || (current.kind === 'seconds' || current.kind === 'epoch-seconds' || current.kind === 'epoch-realtime')) ? current.value ?? '' : readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : undefined);
                 if (value === null) continue;
                 if (state.namerefs.includes(name) && frame.binding?.local === undefined && (typeof value === 'string' || Array.isArray(value)) && !identifier(value) && !this.#compileReference(value)) {
                   await this.#diagnostic(joinValues(['export: `', value, "': not a valid identifier\nexport: `': not a valid identifier\n"])); frame.status = 1; break exportOperand;
                 }
                 if (frame.binding?.key !== undefined && frame.binding.key !== null) this.#writeElement(state.variables, name, frame.binding.key, value as Value, frame.binding.arrayKind!, amount => this.#patternWork(amount));
                 else this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+                if (frame.arrayKind && !frame.remove && !state.exported.includes(name)) state.exported.push(name);
               }
-              if (!frame.remove && !Object.hasOwn(state.variables, name)) this.#writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
-              if (!frame.remove) readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task);
-              if (frame.remove) {
-                if (!temporary) state.exported = state.exported.filter(key => key !== name);
-              } else if (!state.exported.includes(name)) state.exported.push(name);
+              if (!frame.binding || frame.binding.reference === null) {
+                if (!frame.remove && !Object.hasOwn(state.variables, name)) this.#writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
+                if (!frame.remove) readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task);
+                if (frame.remove) {
+                  if (!temporary) state.exported = state.exported.filter(key => key !== name);
+                } else if (!state.exported.includes(name)) state.exported.push(name);
+              }
             }
+            if (!frame.remove && frame.binding && frame.binding.reference !== null) await this.#diagnostic(joinValues(['export: `', frame.binding.target, "': not a valid identifier\n"]));
             }
           }
           frame.index++; delete frame.binding;
@@ -6796,6 +6802,23 @@ export class DurableExecution {
       return null;
     }
     const subscript = sliceValue(target, reference.name.length + 1, -1);
+    if (frame.kind === 'export') {
+      const assigning = indexValue(frame.args[frame.index]!, '=') >= 0;
+      const arrayKind = frame.indexedSet ? 'indexed' : frame.arrayKind, current = variables[reference.name];
+      let failed = false;
+      if (assigning && this.#readonlyAttribute(reference.name, global)) {
+        await this.#diagnostic(`${arrayKind ? 'export: ' : ''}${reference.name}: readonly variable\n`); frame.status = 1; failed = true;
+      } else if (assigning && arrayKind && isArrayVariable(current) && current.kind !== arrayKind) {
+        await this.#diagnostic(`export: ${reference.name}: cannot convert ${current.kind} to ${arrayKind} array\n`); frame.status = 1; failed = true;
+      } else if (assigning) {
+        if (arrayKind && !isArrayVariable(current)) this.#writeVariable(variables, reference.name,
+          { kind: arrayKind, elements: orderedElements(current, amount => this.#patternWork(amount), this.#task) }, amount => this.#patternWork(amount));
+      }
+      if (!assigning || failed) {
+        if (!frame.remove) await this.#diagnostic(joinValues(['export: `', target, "': not a valid identifier\n"]));
+        return null;
+      }
+    }
     frame.binding = { ...reference, target, key: null, arrayKind: null, ready: false, unreadable: false };
     const prefix = 'prefix' in frame && frame.prefix;
     this.#task.frames.push({ kind: 'binding-reference', script: frame.script, list: frame.list, command: frame.command, phase: 'expand',

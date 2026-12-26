@@ -10223,3 +10223,35 @@ format-215 dist. Keep dist unchanged while those runs are active. Final lint
 and both typechecks are still running. Export-options Pages passed.
 
 Compound export lint and both typechecks passed. Source recovery sweep is running.
+
+
+Compound exports passed **100 source cases / 2404 fresh-process restarts**.
+Local `f7d515512c84b` is being delivered. Export-options published **0.0.294**
+and passed downloaded-artifact source/hash checks, installed tests and seven
+background recovery scenarios. Its 17-case installed sweep is running.
+
+The next export reference audit reproduced **160 failures / 180 checks**. Bare
+exports were evaluating subscripts and creating bindings; assignments marked
+whole arrays for export and appended from element zero. Explicit array flags
+need to establish the target type before evaluating an element reference;
+readonly and incompatible conversion errors must skip those side effects.
+These now pass 180 native-recorded checks; adding scope/signal and snapshot
+validation gives **385 passing focused checks** including compound exports.
+A forged bare operand was accepted with an assigning reference frame; a failing
+recovery test now rejects it. Working snapshot format **216**. Final package
+checks and fresh-process recovery are pending.
+
+
+Compound exports verified on remote main as
+`06e978e1b43d214b9281903f2693b9b0c38025d8`; publisher **52011794530**,
+root CI **52011794612**, Pages **52011794483** run. Export-options **0.0.294**
+passed **17 installed cases / 641 restarts** and its consumer was removed.
+
+Export reference full suite passed **15,540 tests**. Additional integer/streaming
+fixtures passed; **209 focused checks** now cover 103 recordings plus three
+recovery checks. The redirected native diagnostic fixture omits Bash's launcher
+prefix consistently with other fixtures. Build passed. The **104-case source
+recovery sweep** now runs against format-216 dist; keep dist unchanged. Lint
+and both typechecks are still running.
+
+Export reference lint and both typechecks passed. Compound-export root CI passed.

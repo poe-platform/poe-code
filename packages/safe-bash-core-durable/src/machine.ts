@@ -113,7 +113,7 @@ export type Frame = (
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
   | { kind: 'jobs'; script: number; list: number; command: number; phase: 'enter' | 'apply' | 'finish'; args: Value[]; options: JobsOptions; index: number; selected: string[]; transformed: Value[]; assignments: Variables; word: number; status: number }
-  | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; force: boolean; all: boolean; variable: Value | null; result: (Snapshot['inheritedJobs'][number] & { inherited?: true; pid?: string }) | null }
+  | { kind: 'wait'; completed?: string; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; force: boolean; all: boolean; variable: Value | null; result: (Snapshot['inheritedJobs'][number] & { inherited?: true; pid?: string }) | null }
 
   | { kind: 'read-target' | 'descriptor-target' | 'wait-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
       reference: number; name: string; prefix: boolean; fd?: number | null; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
@@ -186,7 +186,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 176;
+  version: 177;
   subshellLevel: number;
   aliases: Alias[];
   expand_aliases: boolean;
@@ -443,7 +443,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 176, subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 177, subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -767,7 +767,13 @@ export class DurableExecution {
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
           frame.kind === 'unwind' && !(frame === active && childCleanup && childSignal)))) {
           const children = childSignal && kill < 0 ? { remaining: state.childSignals, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) } : undefined;
-          if (children) state.childSignals = 0;
+          if (children) {
+            state.childSignals = 0;
+            if (state.traps.CHLD?.source && active?.kind === 'wait' && active.phase === 'wait' && active.next && !active.completed) {
+              const completed = state.jobs.filter(job => active.selected.includes(job.id) && job.status !== null && !job.notified && !job.stopped).sort((a, b) => a.completed! - b.completed!)[0];
+              if (completed) active.completed = completed.id;
+            }
+          }
           const signal = children ? 'CHLD' : state.signals.splice(signalIndex, 1)[0]!;
           const handler = signal === 'KILL' ? null : state.traps[signal] ?? null;
           if (!handler && (signal === 'CHLD' || signal === 'URG' || signal === 'WINCH')) {
@@ -779,7 +785,7 @@ export class DurableExecution {
             return { kind: 'signal', sequence: ++this.#state.sequence, signal, action: 'continue' };
           }
           if (signal !== 'CHLD' && active?.kind === 'wait' && active.phase === 'wait' && handler?.source) {
-            active.status = 128 + signalNumbers[signal]; active.result = null; active.selected = []; active.phase = 'finish'; state.status = active.status;
+            active.status = 128 + signalNumbers[signal]; active.result = null; active.selected = []; active.phase = 'finish'; delete active.completed; state.status = active.status;
           }
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
           state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,
@@ -4525,9 +4531,13 @@ export class DurableExecution {
             }
             if (frame.phase === 'wait') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
+          // Bash freezes its job table during CHLD handlers; wait -n cannot reap it.
+          if (frame.phase === 'wait' && frame.next && state.frames.some(entry => entry.kind === 'trap' && entry.signal === 'CHLD')) {
+            frame.status = 127; frame.result = null; frame.selected = []; frame.phase = 'finish'; delete frame.completed;
+          }
           if (frame.phase === 'wait') {
             const table = [...state.inheritedJobs, ...state.jobs];
-            const jobs = frame.selected.flatMap(id => { const job = table.find(job => job.id === id); return job && (!frame.next || !job.lastpipe && !job.stopped && (job.status === null || !job.notified)) ? [job] : []; });
+            const jobs = frame.selected.flatMap(id => { const job = table.find(job => job.id === id); return job && (!frame.next || !job.lastpipe && !job.stopped && (job.status === null || !job.notified || job.id === frame.completed)) ? [job] : []; });
             const foreign = state.inheritedJobs.filter(job => jobs.includes(job));
             const owned = jobs.filter(job => !state.inheritedJobs.includes(job));
             let done = frame.next ? jobs.filter(job => job.status !== null).sort((a, b) => a.completed! - b.completed!)[0]
@@ -4556,7 +4566,7 @@ export class DurableExecution {
             frame.status = frame.all ? 0 : foreignStatus ?? done?.status ?? stopped?.status ?? 127;
             if (owned.length && !done?.stopped) { this.#cleanupJobs(); this.#notifyCompletedJobs(); }
             for (const job of frame.next ? done ? [done] : [] : owned) if (!job.stopped) { job.notified = true; if (frame.next) this.#hideJob(job); }
-            frame.selected = [];
+            frame.selected = []; delete frame.completed;
             const pid = !frame.next && frame.index > 0 ? waitPid(frame.args[frame.index - 1]!, false) : null;
             frame.result = !frame.all && done && stopped?.publish !== false ? { ...structuredClone(done), notified: true, ...(done.processes ? { pid: pid === null ? done.processes.at(-1)!.id : String(pid) } : {}), ...(state.inheritedJobs.includes(done) ? { inherited: true } : {}) } : null;
             frame.phase = frame.all ? done ? 'select' : 'finish' : frame.next || frame.index === frame.args.length ? frame.variable !== null && frame.result !== null ? 'publish' : 'finish' : 'select';

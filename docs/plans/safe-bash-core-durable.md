@@ -9562,3 +9562,37 @@ The **114-case** fresh-process matrix is running against normal dist (200); do n
 rebuild that tree until it completes. The runner carries redirected file bytes
 and borrowed file bindings across processes. BASH_COMMAND and extdebug remain
 unimplemented; native BASH_COMMAND evidence is ready for the next scope.
+
+Format **200** local `0657e73e07b83` was delivered as verified remote main
+`f8c2a0a80513652ddce7588d2a8f4d2f64673c75`. Root **51981197304** passed;
+publisher **51981197197** and Pages **51981197231** are being watched. Source
+fresh-process sessions are **33143** (0:57) and **58564** (57:114), pinned to normal
+dist **200**. The redirection smoke case passed **33 restarts**. Downloaded
+**0.0.275** matched revision/SHA-512 and passed **250 installed tests**, seven
+background scenarios and **15 cases / 336 restarts**. Its consumer and separate
+source runtime were removed.
+
+BASH_COMMAND is implemented in format **201** with **88 native fixtures**, byte
+coverage, malformed snapshot checks and work ceilings (**180 focused tests**).
+Each environment retains the observed command; dynamic bindings distinguish the
+current spelling from the last read/assigned value inherited by external commands.
+Local shadowing, inherited locals, hidden global writes, array conversion and
+unset behavior match Bash. Trap bodies and nested substitutions retain the
+interrupted command. Command spelling includes canonical nested substitutions,
+case/for headers, arithmetic-for expressions and redirections. Rendering consumes
+the existing work budget; operation-specific budget tests tighten that budget at
+their selected checkpoint. Listings now include BASH_COMMAND.
+
+**11,798 full tests**, lint, both typechecks and a separate build pass. The
+**89-case** source fresh-process matrix is running against
+`out/durable-bash-command-runtime` (201), in partitions 0:45 and 45:89. Keep that
+runtime unchanged while the matrix runs. The package remains unconnected to Safe
+Bash. extdebug is the next implementation scope.
+
+DEBUG **0.0.276** publication, root CI and Pages passed. Downloaded revision and
+SHA-512 match; **781 installed tests** and seven background scenarios passed.
+Source recovery passed **114 cases / 5732 restarts**. The coprocess-without-reader
+fixture uses an eight-byte buffer; its four-byte write correctly blocks with a
+two-byte pipe. All other streaming fixtures retain their two-byte buffers.
+The same artifact matrix is still running in partitions 0:57 and 57:114. Its
+consumer must remain until both finish.

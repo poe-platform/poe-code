@@ -160,7 +160,7 @@ test("case matching work survives checkpoints and cannot be raised on restore", 
   let effects = 0;
   const commands = new CommandRegistry([{ name: "effect", execute: () => { effects++; return { exitCode: 0 }; } }]);
   const source = 'case target in a|b|target) effect;; esac';
-  let execution = new DurableExecution(source, { commands, fs, limits: { maxPatternSteps: 12 } });
+  let execution = new DurableExecution(source, { commands, fs, limits: { maxPatternSteps: 32 } });
   try {
     let spent = 0;
     await assert.rejects(async () => {

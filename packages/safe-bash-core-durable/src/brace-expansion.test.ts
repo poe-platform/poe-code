@@ -148,7 +148,7 @@ test('brace range work stays bounded and its ceiling carries across restores', a
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { assert.fail('Range budget admitted a command'); } }]);
   const source = 'effect {1..9223372036854775807}';
-  let execution = new DurableExecution(source, { fs, commands, limits: { maxPatternSteps: 24 } });
+  let execution = new DurableExecution(source, { fs, commands, limits: { maxPatternSteps: 64 } });
   let boundaries = 0;
   try {
     await assert.rejects(async () => {

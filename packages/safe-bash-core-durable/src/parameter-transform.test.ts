@@ -65,7 +65,7 @@ test('transform checkpoints reject malformed frames and retain work limits and n
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   try {
     const source = 'v=abc; : "${v@Q}"';
-    let execution = new DurableExecution(source, { fs, commands, limits: { maxPatternSteps: 3 } });
+    let execution = new DurableExecution(source, { fs, commands });
     while ((await execution.step()).kind !== 'before-parameter-transform') { /* Save selected transform input. */ }
     const checkpoint = execution.snapshot();
     for (const mutate of [
@@ -77,7 +77,7 @@ test('transform checkpoints reject malformed frames and retain work limits and n
       const invalid = JSON.parse(checkpoint); mutate(invalid.frames.at(-1));
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /snapshot/i);
     }
-    execution = DurableExecution.restore(source, checkpoint, { fs, commands });
+    execution = DurableExecution.restore(source, checkpoint, { fs, commands, limits: { maxPatternSteps: JSON.parse(checkpoint).patternSteps } });
     await assert.rejects(execution.step(), /Pattern work limit exceeded/);
     for (const expression of ['${missing@Q}', '${!ref@E}']) {
       const unset = `ref=missing; trap ':' EXIT; set -u; : "${expression}"; :`;

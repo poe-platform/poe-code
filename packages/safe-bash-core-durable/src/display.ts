@@ -3,7 +3,7 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: Value | null; body: number; substitution?: true } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void, lines?: Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>): Value {
+export function formatShell(target: { name: Value | null; body: number; substitution?: true } | { script: number; list: number; command?: number; lastpipe?: true; observation?: true | number }, program: Script[], work: (amount: number) => void, lines?: Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>): Value {
   const name = 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
@@ -19,7 +19,8 @@ export function formatShell(target: { name: Value | null; body: number; substitu
         try {
           put((part.operator ?? '$') + '(');
           if (program[part.script]!.lists[0]?.commands[0]?.kind === 'subshell') put(' ');
-          script(part.script, '', false, true);
+          if ('observation' in target) put(formatShell({ name: null, body: part.script, substitution: true }, program, work, lines));
+          else script(part.script, '', false, true);
           if (documents.length) newline('', false);
           put(')'); trim = false;
         } finally { documents = pending; }
@@ -42,7 +43,7 @@ export function formatShell(target: { name: Value | null; body: number; substitu
     for (const document of documents) { put(document.document); lines?.set(document, { line, endLine: line }); put(document.delimiter); put('\n'); }
     if (documents.length && blank) put('\n');
     documents.length = 0;
-    put(name === null && indent ? ' ' : indent);
+    put(name === null && !('substitution' in target && target.substitution) && indent ? ' ' : indent);
   };
   function script(id: number, indent: string, terminate = false, separators = false): void {
     const lists = program[id]!.lists;
@@ -65,6 +66,7 @@ export function formatShell(target: { name: Value | null; body: number; substitu
     const startLine = line;
     const nested = indent + '    ';
     if (value.negate) put('! ');
+    const observation = 'observation' in target ? target.observation : undefined;
     switch (value.kind) {
       case 'simple':
         value.words.forEach((entry, index) => { if (index) put(' '); word(entry); });
@@ -132,8 +134,10 @@ export function formatShell(target: { name: Value | null; body: number; substitu
           put(joinValues([value.kind, ' ', value.name]));
           if (value.words) { put(value.words.length ? ' in' : ' in '); value.words.forEach(entry => { put(' '); word(entry); }); }
           else put(' in "$@"');
+          if (observation !== undefined) break;
           put(';');
         } else {
+          if (typeof observation === 'number') { put('(('); spelling(value.expressions[observation]!.spelling ?? [], true); put('))'); break; }
           put('for (('); value.expressions.forEach((entry, index) => {
             if (index) put('; ');
             spelling(entry.spelling ?? [], true);
@@ -142,6 +146,7 @@ export function formatShell(target: { name: Value | null; body: number; substitu
         newline(indent); put('do'); newline(nested); script(value.body, nested, true); newline(indent); put('done'); break;
       case 'case':
         put('case '); word(value.words[0]!); put(' in ');
+        if (observation !== undefined) break;
         for (const clause of value.clauses) {
           newline(nested);
           clause.patterns.forEach((entry, index) => { if (index) put(' | '); word(value.words[entry]!); }); put(')');

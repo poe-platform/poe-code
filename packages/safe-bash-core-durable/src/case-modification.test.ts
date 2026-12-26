@@ -71,12 +71,13 @@ test('case conversion retains pattern ceilings and nounset decisions across rest
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   try {
     const source = 'v=abc; : "${v^^}"';
-    let execution = new DurableExecution(source, { fs, commands, limits: { maxPatternSteps: 3 } });
+    let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 30; count++) {
       const event = await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
       if (event.kind === 'before-parameter-match') break;
     }
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: JSON.parse(execution.snapshot()).patternSteps } });
     await assert.rejects(execution.step(), /Pattern work limit exceeded/);
     const unset = 'set -u; : "${missing^^}"; :';
     execution = new DurableExecution(unset, { fs, commands });

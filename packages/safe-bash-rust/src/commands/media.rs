@@ -3467,10 +3467,24 @@ fn run_audio_info(
     fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut flag = None;
+    let mut verbosity = 2u32;
     let mut files: Vec<&str> = Vec::new();
     for arg in args {
         if arg.starts_with('-') && arg != "-" {
-            for selector in arg[1..].chars() {
+            let mut selectors = arg[1..].chars();
+            while let Some(selector) = selectors.next() {
+                if selector == 'V' {
+                    let level = selectors.as_str();
+                    verbosity = if level.is_empty() {
+                        verbosity.saturating_add(1)
+                    } else {
+                        match level.trim().parse::<i32>() {
+                            Ok(level) if level >= 0 => level as u32,
+                            _ => return err_out(&format!("{prefix}: Verbosity value `{level}' is not a non-negative integer\n"), 1),
+                        }
+                    };
+                    break;
+                }
                 if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'a') {
                     return err_out(&format!("{prefix}: Unsupported info option {arg}\n"), 1);
                 }
@@ -3483,6 +3497,7 @@ fn run_audio_info(
     if files.is_empty() || files.len() > 64 {
         return err_out(&format!("{prefix}: Expected bounded input files\n"), 1);
     }
+    let failure = |message: String| err_out(if verbosity == 0 { "" } else { &message }, 1);
     let file_count = files.len();
     let mut total_duration = 0.0;
     let mut text = String::new();
@@ -3492,17 +3507,15 @@ fn run_audio_info(
         } else {
             let full = crate::vfs::path::absolute_operand(cwd, file);
             if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
-                return err_out(
-                    &format!(
+                return failure(
+                    format!(
                         "{prefix}: EISDIR: illegal operation on a directory, readFile '{full}'\n"
                     ),
-                    1,
                 );
             }
             let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
-                return err_out(
-                    &format!("{prefix}: ENOENT: no such file or directory, readFile '{full}'\n"),
-                    1,
+                return failure(
+                    format!("{prefix}: ENOENT: no such file or directory, readFile '{full}'\n"),
                 );
             };
             b
@@ -3513,7 +3526,7 @@ fn run_audio_info(
                 budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
             ) {
                 Ok(rate) => rate,
-                Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
+                Err(e) => return failure(format!("{prefix}: {e}\n")),
             };
             text.push_str(&rate.to_string());
             text.push('\n');
@@ -3526,7 +3539,7 @@ fn run_audio_info(
                 budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
             ) {
                 Ok(info) => info,
-                Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
+                Err(e) => return failure(format!("{prefix}: {e}\n")),
             };
             text.push_str(&info.rate.to_string());
             text.push('\n');
@@ -3534,7 +3547,7 @@ fn run_audio_info(
         }
         let info = match probe_wav_info(&data) {
             Ok(i) => i,
-            Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
+            Err(e) => return failure(format!("{prefix}: {e}\n")),
         };
         // SoX's WAV reader does not expose LIST/INFO tags as annotations.
         // Validate the input, but emit no annotation record or trailing newline.
@@ -18307,7 +18320,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        return ok_out("Usage: soxi [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
+        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)
 }

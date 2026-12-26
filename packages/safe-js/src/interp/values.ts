@@ -243,6 +243,8 @@ export type SandboxRegex = {
 };
 
 export type SandboxCallContext = {
+  readonly executeSyncFrame?: (frame: SandboxGenerator) => Promise<SandboxValue>;
+  readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;
   readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure) => SandboxClosure;
@@ -1708,6 +1710,7 @@ function measureSandboxDataWithSeen(
           visit(getGeneratorSourceReference(value), depth + 1);
           visit(origin?.resultPrototype, depth + 1);
           if (origin !== undefined) {
+            visit(origin.syncFrame?.stack, depth + 1);
             for (const root of (origin.suspendedScope ?? origin.closureScope).retainedDataRoots()) visit(root, depth + 1);
             for (const scope of origin.blockScopes?.values() ?? [])
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
@@ -1734,6 +1737,7 @@ function measureSandboxDataWithSeen(
                 if ("callee" in expression) visit(expression.callee, depth + 1);
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
+                if ("frame" in expression) visit(expression.frame, depth + 1);
                 if ("target" in expression) visit(expression.target, depth + 1);
                 if ("completion" in expression) visit(expression.completion?.value, depth + 1);
                 if ("closeCompletion" in expression) visit(expression.closeCompletion?.value, depth + 1);

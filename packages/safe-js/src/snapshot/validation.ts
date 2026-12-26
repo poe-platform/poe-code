@@ -293,6 +293,8 @@ function validateDumpReferences(
     const id = requireSafeInteger(record.id, `${path}.id`, 1);
     if (!heapIds.has(id)) fail("danglingReference", `${path}.id`, `unknown heap value ${id}`);
     const targetKind = String((heap[String(id)] as Record<string, unknown>).kind);
+    if (targetKind === "guest-generator" && (heap[String(id)] as Record<string, unknown>).syncFrame !== undefined && allowedContinuationKind !== "sync-frame")
+      fail("invalidValue", path, "Internal call frames cannot be guest data");
     if (internalContinuationKinds.has(targetKind) && targetKind !== allowedContinuationKind)
       fail("invalidValue", path, "Internal continuation records cannot be guest data");
     if (state.scopeResourceNodes?.has(heap[String(id)]) && allowedContinuationKind !== "resource-scope")
@@ -335,7 +337,8 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      role === "resource-state" && key === "cleanup" ? "async-cleanup"
+      role === "expression" && record.kind === "call" && key === "frame" ? "sync-frame"
+        : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);
   }

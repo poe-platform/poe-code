@@ -24,7 +24,7 @@ import { SandboxJobQueue, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { awaitSandboxValue, withCancellationSignal } from "./cancel.js";
 import { evaluateResourceScope, registerScopeResource, resourceSuspension } from "./resource-management.js";
 import { asyncGeneratorDrivers } from "./async-generator-driver.js";
-import { getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
+import { getClosureOrigin, getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
 import { retainValues, runResources } from "./resources.js";
 import { templateObject, templateRawArrays } from "./template-objects.js";
 import { evaluateClass } from "./classes.js";
@@ -204,6 +204,7 @@ import {
   type SandboxArray,
   type SandboxClosure,
   type SandboxCallContext,
+  type SandboxGenerator,
   type SandboxMap,
   type SandboxObject,
   type SandboxPrimitive,
@@ -4844,7 +4845,9 @@ async function evaluateResolvedCallExpression(
       thisValue,
       false,
       undefined,
-      directEval
+      directEval,
+      call.executeSyncFrame,
+      call.state.frame
     )
   };
 }
@@ -4925,7 +4928,9 @@ async function invokeSandboxClosure(
   thisValue: SandboxValue = undefined,
   construct = false,
   newTarget?: SandboxClosure,
-  directEval = false
+  directEval = false,
+  executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
+  frame?: SandboxValue
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
@@ -4945,11 +4950,13 @@ async function invokeSandboxClosure(
     if (invoke === undefined) throw new TypeError("Value is not a constructor.");
     const compilation = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget)
       ? foreignContext?.compilation : context.compilation;
-    const result = Reflect.apply(invoke, undefined, [
+    const result = frame === undefined ? Reflect.apply(invoke, undefined, [
       args,
       {
         stack,
         thisValue,
+        executeSyncFrame,
+        shouldCheckpoint: context.shouldCheckpoint,
         newTarget: construct ? newTarget ?? callee : undefined,
         evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm),
         createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
@@ -4968,7 +4975,8 @@ async function invokeSandboxClosure(
         ) => invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target),
         ...(span === undefined ? {} : { span })
       }
-    ]);
+    ]) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
+      ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
 
     if (result instanceof Promise)
       releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
@@ -5006,12 +5014,43 @@ function createCallContinuation(
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && ((restored.kind !== "call" && restored.kind !== "new" && restored.kind !== "tagged") || restored.kind !== kind || !Array.isArray(restored.args)))
     throw new TypeError("Invalid call expression continuation.");
-  const state = { kind, callee, thisValue,
+  const state: Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "call" | "new" | "tagged"}> & {args: SandboxValue[]} = { kind, callee, thisValue,
+    frame: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.frame : undefined,
     args: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.args as SandboxValue[] : [],
     index: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.index : 0 };
-  return { state, context: context.generatorYield === undefined || node.nodeId === undefined ? context : {
+  context = context.generatorYield === undefined || node.nodeId === undefined ? context : {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
-  } };
+  };
+  const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
+  const executeSyncFrame = kind !== "call" || context.checkpointRoot === undefined || context.generatorYield === undefined ||
+      node.nodeId === undefined || origin === undefined || origin.node.async || ("generator" in origin.node && origin.node.generator)
+    ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
+      const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
+      state.frame = frame;
+      state.index = node.type === "CallExpression" ? node.arguments.length : state.index;
+      let completion: import("./generator.js").GeneratorCompletion = {type: "normal", value: undefined};
+      const suspend = async () => {
+        context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        completion = await context.generatorYield!(undefined, node.nodeId, executionCheckpoint);
+        if (context.generatorResume !== undefined) context.generatorResume.completed = true;
+      };
+      try {
+        if (resuming) await suspend();
+        for (;;) {
+          frame.state = "running";
+          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          if (result.done) return result.value as SandboxValue;
+          if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid synchronous frame suspension.");
+          frame.state = "suspended";
+          await suspend();
+        }
+      } finally {
+        frame.state = "done";
+        delete state.frame;
+      }
+    };
+  return {state, context, executeSyncFrame};
 }
 
 async function evaluateCallArguments(

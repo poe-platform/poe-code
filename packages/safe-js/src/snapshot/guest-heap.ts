@@ -176,6 +176,7 @@ export type GuestHeapNode<T> =
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
+      syncFrame?: {stack: string[]};
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
       driver?: T;
@@ -667,10 +668,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(origin.resultPrototype === undefined ? {} : {resultPrototype: encode(origin.resultPrototype)}),
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
+      ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack]}} : {}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
       ...(origin.awaitPhase === undefined ? {} : {awaitPhase: origin.awaitPhase}),
-      objectState: captureObjectState(value, encode),
+      ...(origin.syncFrame === undefined ? {objectState: captureObjectState(value, encode)} : {}),
       scope: encode(origin.scope), closureScope: encode(origin.closureScope),
       ...(value.state !== "suspended" || origin.suspendedScope === undefined ? {} : { suspendedScope: encode(origin.suspendedScope) }),
       ...(value.state !== "suspended" || origin.blockScopes === undefined ? {} : {
@@ -739,7 +741,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}) }
             : expression.kind === "array" ? { kind: "array", values: encode(expression.values), index: expression.index }
             : expression.kind === "array-call" ? { kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
-            : { kind: expression.kind, callee: encode(expression.callee), thisValue: encode(expression.thisValue), args: encode(expression.args), index: expression.index }]))
+            : { ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: expression.kind, callee: encode(expression.callee), thisValue: encode(expression.thisValue), args: encode(expression.args), index: expression.index }]))
       }),
       sent: (value.state === "done" ? [] : channel.sent).map(completion => ({ type: completion.type, value: encode(completion.value) })),
       ...(origin.environment === undefined ? {} : { environment: {

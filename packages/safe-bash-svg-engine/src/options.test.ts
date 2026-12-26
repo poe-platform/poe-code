@@ -35,7 +35,7 @@ test("preserves embedded JPEG bytes by default and decodes with no-keep-image-da
   async function* pixels() { yield Uint8Array.of(255, 0, 0, 255); }
   for await (const chunk of encodeJpegChunks(1, 1, pixels())) chunks.push(chunk);
   const jpeg = Buffer.concat(chunks);
-  const source = `<svg width="4" height="4"><image width="4" height="4" href="data:image/jpeg;base64,${jpeg.toString('base64')}"/></svg>`;
+  const source = `<svg width="160" height="80"><text x="10" y="20">Invoice 42</text><image width="4" height="4" href="data:image/jpeg;base64,${jpeg.toString('base64')}"/></svg>`;
   const kept = await renderSvgDocument(source, "pdf");
   const decoded = await renderSvgDocument(source, "pdf", { keepImageData: false });
   expect(Buffer.from(kept).includes(jpeg)).toBe(true);
@@ -43,9 +43,17 @@ test("preserves embedded JPEG bytes by default and decodes with no-keep-image-da
   const decodedDocument = PdfDocument.load(decoded);
   const images = [...decodedDocument.cos.objects.values()].filter(object => object.value.kind === "stream" && dictGet(object.value.dict, "Subtype")?.kind === "name");
   expect(images.length).toBeGreaterThan(0);
-  for (const object of images) if (object.value.kind === "stream") expect(dictGet(object.value.dict, "Filter")).toBeUndefined();
+  for (const object of images) if (object.value.kind === "stream") {
+    expect(dictGet(object.value.dict, "Filter")).toBeUndefined();
+    expect(dictGet(object.value.dict, "DecodeParms")).toBeUndefined();
+    expect(dictGet(object.value.dict, "Width")).toMatchObject({ value: 1 });
+    expect(dictGet(object.value.dict, "Height")).toMatchObject({ value: 1 });
+    expect(object.value.rawBytes).toHaveLength(3);
+  }
   for (const bytes of [kept, decoded]) {
-    const image = decodePng(PdfDocument.load(bytes).renderPageToPng(0));
+    const doc = PdfDocument.load(bytes);
+    expect(doc.getPage(0).extractPage().blocks.flatMap(block => block.lines).map(line => line.text).join(" ")).toBe("Invoice 42");
+    const image = decodePng(doc.renderPageToPng(0));
     expect(image.data[0]).toBeGreaterThan(240);
     expect(image.data[1]).toBeLessThan(10);
   }

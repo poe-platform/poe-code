@@ -6,7 +6,7 @@ import { normalizeColor } from "./color.js";
 import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** Select the full renderer before drawing anything; never retry malformed input. */
-export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPixels: number, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>, keepImageData = false, onAllocation?: (bytes: number) => void): Promise<boolean> {
+export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPixels: number, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>, embedImages = false, onAllocation?: (bytes: number) => void): Promise<boolean> {
   let artwork = false;
   let imagePixels = 0;
   const nodes = [{ node: root, inherited: {} as Record<string, string> }];
@@ -21,7 +21,7 @@ export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPix
       }
     }
     if (["script", "foreignObject"].includes(node.localName)) throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
-    if (node.localName === "image" && (!keepImageData || !computed.href?.startsWith("data:")) || ["use", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "marker", "textPath"].includes(node.localName)
+    if (node.localName === "image" && (!embedImages || !computed.href?.startsWith("data:")) || ["use", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "marker", "textPath"].includes(node.localName)
       || node !== root && node.localName === "svg") artwork = true;
     if (node.localName === "style" && ["opacity", "clip-path", "mask", "filter", "marker", "url("].some(property => node.text.includes(property))) artwork = true;
     for (const [name, value] of Object.entries(computed)) {

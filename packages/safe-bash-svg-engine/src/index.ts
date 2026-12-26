@@ -10,7 +10,7 @@ import { parseColor } from "@poe-code/image-ast";
 import { lexer } from "css-tree";
 import { normalizeColor } from "./color.js";
 import { svgFillPath } from "./fill-path.js";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
+import { PdfDocument, decodeStreamObject, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 import { svgLayout, svgLength, type SvgRenderOptions } from "./layout.js";
@@ -128,7 +128,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
-  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf" && options.keepImageData !== false, options.onAllocation);
+  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf", options.onAllocation);
   const rootFontSize = svgLength(rootAttrs["font-size"], 16, dpiY);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX, undefined, rootFontSize);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY, undefined, rootFontSize);
@@ -372,7 +372,8 @@ export async function renderSvgDocument(source: string | readonly string[], form
       if (stream.kind !== "stream") continue;
       const subtype = dictGet(stream.dict, "Subtype");
       if (subtype?.kind !== "name" || subtype.decoded !== "Image") continue;
-      const pixels = doc.cos.decodeStream(stream);
+      // Decode JPEG samples too; the general stream reader preserves DCT bytes.
+      const pixels = decodeStreamObject(stream, doc.cos.maxDecompressedBytes, node => doc.cos.resolve(node), false, doc.cos.memory, true);
       dictDelete(stream.dict, "Filter"); dictDelete(stream.dict, "DecodeParms");
       doc.cos.setObject(number, cosStream(pixels, { dict: stream.dict, compress: false }));
     }

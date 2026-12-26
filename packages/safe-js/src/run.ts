@@ -1,3 +1,4 @@
+import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
@@ -503,10 +504,11 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               ? hashSource(source, operation.owner) : hashParsedAst(module), currentAstNodeId: 0,
               scopeChain: [{id: "root", bindings: {execution: restoredSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue,
                 ...(restoredSnapshot.hostCalls === undefined ? {} : {hostCalls: restoredSnapshot.hostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+                ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
             }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules, signal: options.signal, jobs,
-              globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, onYield: onRestoredYield}, operation.owner);
+              globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
             const binding = restored.currentScope.lookup("execution");
             if (!binding.found || !isSandboxPromise(binding.value)) throw new TypeError("Missing saved execution frame.");
             executionFrame = binding.value;
@@ -530,6 +532,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           }
 
           const topLevelResult = await interpret(createExecutableNode(module), {
+            shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
             jobs,
             compilation,
             budget,
@@ -838,6 +841,11 @@ function createRunSnapshot(input: {
     if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
     return invocation === undefined ? [] : [invocation];
   });
+  const queuedPromiseJobs = [...runResources.getStore()?.queuedPromiseJobs ?? []].filter(promise => {
+    if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+    const continuation = promiseContinuations.get(promise);
+    return continuation?.kind === "reaction" && continuation.phase === "waiting";
+  });
   const snapshot: RunSnapshot = {
     version: DUMP_FORMAT_VERSION,
     executionSemantics: input.executionSemantics,
@@ -846,6 +854,7 @@ function createRunSnapshot(input: {
     bindings: input.bindings,
     ...(input.execution === undefined ? {} : {execution: input.execution}),
     ...(input.execution === undefined || input.hostCalls.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...input.hostCalls.pendingPromises.values()]}),
+    ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
     ...(hostBindings.length === 0 ? {} : {hostBindings}),
     ...(input.completed ? {completed: true} : {}),
     clock: input.clock?.snapshot(),

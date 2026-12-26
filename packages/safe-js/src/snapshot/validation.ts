@@ -242,7 +242,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-generator-handler": { driver: "async-generator-driver" },
   "guest-generator": { driver: "async-generator-driver" },
   "guest-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver" },
-  "pending-promise": { generatorOwner: "async-generator-driver", adoption: "promise-adoption" },
+  "pending-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver", adoption: "promise-adoption" },
   "async-cleanup-handler": { cleanup: "async-cleanup" },
   "adoption-resolver": { bridge: "promise-adoption" }
 };

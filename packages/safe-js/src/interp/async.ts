@@ -64,7 +64,7 @@ import {
 } from "./values.js";
 
 export type InterpreterYieldPoint = {
-  kind: "await" | "generator-yield" | "loop-iteration";
+  kind: "await" | "generator-yield" | "loop-iteration" | "checkpoint";
   nodeId?: number;
   otelSpan?: OtelSpan;
   replayState?: unknown;
@@ -118,6 +118,8 @@ export type AsyncEvaluationContext = {
     nodeVisits: number;
     peakDataSize: number;
   };
+  checkpointRoot?: ParseResult;
+  shouldCheckpoint?: () => boolean;
   generatorYield?: (value?: SandboxValue, yieldNodeId?: number, yieldedResult?: SandboxValue) => Promise<GeneratorCompletion>;
   asyncGenerator?: boolean;
   asyncGeneratorFrame?: SandboxGenerator;
@@ -132,6 +134,7 @@ export type AsyncEvaluationContext = {
   generatorBlockScopes?: ReadonlyMap<number, Scope>;
   restoredGeneratorBlockScopes?: ReadonlyMap<number, Scope>;
   generatorResume?: {
+    checkpoint?: boolean;
     completed?: boolean;
     sent: GeneratorCompletion[];
     yieldNodeId: number;
@@ -229,8 +232,8 @@ export function createInterpretedClosure(
   let ownsCaptureContext = false;
   // Calls install their own callee. Keeping the creating invocation's callee
   // would retain its properties outside this closure's lexical captures.
-  if (context.callee !== undefined || context.evalCompletion)
-    context = {...context, callee: undefined, evalCompletion: undefined};
+  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
+    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined};
   if (node.type !== "ArrowFunctionExpression") {
     context = { ...context, functionEnvironment: { homeObject } };
     ownsCaptureContext = true;

@@ -2,6 +2,8 @@ import {fatalRejectionCleanup} from "./promise-tracker.js";
 import { enterRunningState } from "./running-state.js";
 import { createResumableJobContext } from "./jobs.js";
 
+export const executionCheckpoint = Symbol("execution checkpoint");
+
 export type GeneratorCompletion = {
   type: "normal" | "return" | "throw";
   value: unknown;

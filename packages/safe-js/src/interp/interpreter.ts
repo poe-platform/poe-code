@@ -1,5 +1,5 @@
 import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
-import { createGeneratorChannel } from "./generator.js";
+import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -262,6 +262,7 @@ export type InterpreterResult =
     };
 
 export type InterpretOptions = {
+  shouldCheckpoint?: () => boolean;
   entryPointArgs?: number;
   sourceReference?: AsyncEvaluationContext["sourceReference"];
   modulePhase?: "link" | "evaluate";
@@ -513,6 +514,7 @@ export async function interpret(
     const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
       snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
     const context: EvaluationContext = {
+      shouldCheckpoint: options.shouldCheckpoint,
       sourceReference: options.sourceReference,
       strict: options.script?.strict,
       evalCompletion: options.script !== undefined,
@@ -523,7 +525,7 @@ export async function interpret(
       callStack: [],
       onYield: point => {
         if (options.onYield === undefined) return;
-        if (point.kind === "await" && options.generatorYield === undefined) pendingYields.push(point);
+        if ((point.kind === "await" || point.kind === "checkpoint") && options.generatorYield === undefined) pendingYields.push(point);
         else reportYield(point);
       },
       onAwaitReady: () => {
@@ -567,7 +569,7 @@ export async function interpret(
       if (options.generatorYield !== undefined) return evaluate(context);
       execution ??= startAsyncFunction(async () => {
         const channel = createGeneratorChannel(generatorYield => evaluate({...context,
-          asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+          checkpointRoot: node, asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
           captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
             origin.suspendedScope = current; origin.blockScopes = blocks;
             origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
@@ -583,8 +585,8 @@ export async function interpret(
           ...(context.moduleInstantiated === undefined ? {} : {moduleInstantiated: context.moduleInstantiated})
         };
         return generator;
-      }, budget, undefined, options.signal, () => {
-        options.onSuspend?.();
+      }, budget, undefined, options.signal, checkpoint => {
+        if (!checkpoint) options.onSuspend?.();
         context.onAwaitReady?.();
       }, false);
       observeSandboxPromise(execution, true);
@@ -691,6 +693,20 @@ export async function evaluateNode(
   context: EvaluationContext,
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
+  const resumingCheckpoint = context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
+    context.generatorResume.yieldNodeId === node.nodeId;
+  if (context.checkpointRoot === context.rootNode && context.checkpointRoot !== undefined &&
+      context.functionEnvironment?.classInitializer !== true && context.generatorYield !== undefined && node.nodeId !== undefined &&
+      (node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
+      (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && context.shouldCheckpoint?.()))) {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    if (!resumingCheckpoint) emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
+    const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+    if (context.generatorResume !== undefined) context.generatorResume.completed = true;
+    if (completion.type === "throw") throw completion.value;
+    if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
+  }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
     ? undefined : SandboxJobQueue.checkpoint();
   if (checkpoint !== undefined) await checkpoint;

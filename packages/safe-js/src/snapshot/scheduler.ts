@@ -18,6 +18,7 @@ export type SnapshotSchedulerOptions = {
 };
 
 export type SnapshotScheduler<TSnapshot> = {
+  readonly checkpointDue: boolean;
   finish(): Promise<void>;
   onYield(createSnapshot: () => TSnapshot): void;
   pause(): void;
@@ -36,6 +37,7 @@ export function createSnapshotScheduler<TSnapshot>(
 
   if (snapshotBackend === undefined) {
     return {
+      checkpointDue: false,
       async finish() {},
       onYield() {},
       pause() {},
@@ -47,6 +49,7 @@ export function createSnapshotScheduler<TSnapshot>(
   const intervalMs = options.snapshotIntervalMs ?? DEFAULT_SNAPSHOT_INTERVAL_MS;
   if (intervalMs === 0) {
     return {
+      checkpointDue: false,
       async finish() {},
       onYield() {},
       pause() {},
@@ -63,6 +66,7 @@ export function createSnapshotScheduler<TSnapshot>(
   const writeErrors: unknown[] = [];
 
   return {
+    get checkpointDue() {return !isPaused && Date.now() >= nextCheckpointAt;},
     async finish() {
       await pendingWrite;
       if (writeErrors.length > 0) {

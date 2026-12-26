@@ -1,3 +1,4 @@
+import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
 import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import { promiseStates } from "./promise-state.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
@@ -21,7 +22,7 @@ export type AsyncFunctionDriver = {
 export const asyncFunctionResultOwners = new WeakMap<SandboxPromise, AsyncFunctionDriver>();
 export const asyncFunctionDrivers = new WeakMap<object, AsyncFunctionDriver>();
 export const asyncFunctionHandlers = new WeakMap<SandboxClosure, {driver: AsyncFunctionDriver; action: "fulfilled" | "rejected"; generation: number}>();
-export const asyncFunctionSuspensionNotifications = new WeakMap<AsyncFunctionDriver, () => void>();
+export const asyncFunctionSuspensionNotifications = new WeakMap<AsyncFunctionDriver, (checkpoint?: boolean) => void>();
 const asyncFunctionSignals = new WeakMap<AsyncFunctionDriver, AbortSignal>();
 const abortReleases = new WeakMap<AsyncFunctionDriver, () => void>();
 
@@ -73,7 +74,7 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   if (signal?.aborted) abort();
 }
 
-export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: () => void, trackReplay = true): SandboxPromise {
+export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: (checkpoint?: boolean) => void, trackReplay = true): SandboxPromise {
   let completePrefix!: () => void;
   let failPrefix!: (reason: unknown) => void;
   const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
@@ -134,8 +135,25 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
   try {
     const generator = driver.generator;
     if (generator === undefined) throw new TypeError("Missing async function frame.");
-    generator.state = "running";
-    const result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value);
+    let result: GeneratorChannelResult;
+    let record = true;
+    const root = getGeneratorOrigin(generator)?.executionRoot;
+    if (root !== undefined) delete root.checkpoint;
+    for (;;) {
+      generator.state = "running";
+      result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
+      if (result.done || result.yieldedResult !== executionCheckpoint) break;
+      if (root === undefined) throw new TypeError("Missing execution checkpoint owner.");
+      generator.state = "suspended";
+      driver.phase = "waiting";
+      root.checkpoint = true;
+      asyncFunctionSuspensionNotifications.get(driver)?.(true);
+      delete root.checkpoint;
+      driver.phase = "running";
+      action = "fulfilled";
+      value = undefined;
+      record = false;
+    }
     if (result.done) {
       generator.state = "done";
       if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {

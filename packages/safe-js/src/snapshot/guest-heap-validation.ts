@@ -343,7 +343,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.proxy !== null) reference(node.proxy, ["guest-proxy"]);
     state(node.state);
   } else if (node.kind === "thenable-state") {
-    fields(node, ["kind", "source", "owner", "completed"], ["settlement"]);
+    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued"]);
+    if (node.queued !== undefined) {
+      const queued = record(node.queued);
+      fields(queued, ["then", "order"]);
+      callable(queued.then);
+      if (!Number.isSafeInteger(queued.order) || (queued.order as number) < 0 || node.completed !== false || node.settlement !== undefined)
+        throw new TypeError("Invalid queued thenable invocation.");
+    }
     reference(node.source);
     if (!absent(node.owner)) {
       const owner = reference(node.owner, ["pending-promise", "promise-reaction", "guest-promise"]);
@@ -441,9 +448,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
+    if (node.kind === "pending-promise" && node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
     if (Object.hasOwn(node, "iterator")) {
       const iterator = record(node.iterator);
       fields(iterator, ["done"], ["close"]);
@@ -1256,7 +1264,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
-      fields(root, [], ["strict", "script", "moduleInstantiated", "entryPointArgs"]);
+      fields(root, [], ["strict", "script", "moduleInstantiated", "entryPointArgs", "checkpoint"]);
+      if (root.checkpoint !== undefined && (root.checkpoint !== true || node.state !== "suspended"))
+        throw new TypeError("Invalid execution checkpoint.");
       if (root.entryPointArgs !== undefined && (integer(root.entryPointArgs) < 0 || node.astNodeId !== 0))
         throw new TypeError("Invalid entry point frame.");
       if (node.asyncFunction !== true || (root.strict !== undefined && typeof root.strict !== "boolean") ||

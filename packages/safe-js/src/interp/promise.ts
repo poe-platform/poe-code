@@ -12,7 +12,7 @@ import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./acce
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "./iteration.js";
-import { retainValues } from "./resources.js";
+import { retainValues, runResources } from "./resources.js";
 import { captureJobAttribution, runPromiseJob } from "./jobs.js";
 import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
@@ -123,7 +123,7 @@ export function attachPendingPromiseReaction(
   };
   observeSandboxPromise(source, true);
   const react = (handler: SandboxValue, value: SandboxValue, status: "fulfilled" | "rejected") => {
-    continuation.queuedOrder = nextReactionOrder++;
+    queuePromiseReaction(capability.promise, continuation, budget);
     try {
       consumeSettledHostCall(source);
       if (iterator !== undefined && status === "fulfilled")
@@ -499,12 +499,12 @@ function getPromisePrototype(budget: Budget): SandboxObject {
                 : undefined;
               const completion = createSandboxPromise(target.promise.then(
                 value => attribution(() => {
-                  if (continuation !== undefined) continuation.queuedOrder = nextReactionOrder++;
+                  if (continuation !== undefined) queuePromiseReaction(completion, continuation, budget);
                   consumeSettledHostCall(target);
                   return runCapabilityReaction(onFulfilled, value, "fulfilled", capability, budget, context, continuation);
                 }),
                 (reason: SandboxValue) => attribution(() => {
-                  if (continuation !== undefined) continuation.queuedOrder = nextReactionOrder++;
+                  if (continuation !== undefined) queuePromiseReaction(completion, continuation, budget);
                   consumeSettledHostCall(target);
                   return runCapabilityReaction(onRejected, reason, "rejected", capability, budget, context, continuation);
                 })
@@ -520,12 +520,12 @@ function getPromisePrototype(budget: Budget): SandboxObject {
           const chained = createSandboxPromise(
             target.promise.then(
               (value) => attribution(() => {
-                continuation.queuedOrder = nextReactionOrder++;
+                queuePromiseReaction(chained, continuation, budget);
                 consumeSettledHostCall(target);
                 return runPromiseReaction(onFulfilled, value, "fulfilled", budget, chained, context, undefined, continuation);
               }),
               (reason: SandboxValue) => attribution(() => {
-                continuation.queuedOrder = nextReactionOrder++;
+                queuePromiseReaction(chained, continuation, budget);
                 consumeSettledHostCall(target);
                 return runPromiseReaction(onRejected, reason, "rejected", budget, chained, context, undefined, continuation);
               })
@@ -988,8 +988,21 @@ function resolveThenable(
   const state: ThenableContinuation = {source: value, owner: options.self,
     settlement: undefined, completed: false, invocationPending: true};
   const bridge = createThenableBridge(state, options);
-  callInPromiseJob(then, bridge.resolvers, value, bridge.invocation, options.context, options.budget).catch(bridge.rejectNative);
+  enqueueThenableInvocation(then, bridge, options);
   return bridge.promise;
+}
+
+export function enqueueThenableInvocation(
+  then: SandboxClosure,
+  bridge: ReturnType<typeof createThenableBridge>,
+  options: {budget?: Budget; context?: SandboxCallContext}
+): void {
+  bridge.state.invocationPending = true;
+  bridge.state.queued = {then, order: nextReactionOrder++};
+  const job = callInPromiseJob(then, bridge.resolvers, bridge.state.source, bridge.invocation,
+    options.context, options.budget, undefined, bridge.state);
+  if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);
+  void job.catch(bridge.rejectNative);
 }
 
 export function createThenableBridge(
@@ -1028,7 +1041,7 @@ export function createThenableBridge(
     const resolvers = (["fulfilled", "rejected"] as const).map(action => {
       const resolver = createSandboxClosure({
         sandbox: true, guest: true, name: "", length: 1,
-        retainedValues: () => [state.source, state.owner, state.settlement?.value],
+        retainedValues: () => [state.source, state.owner, state.settlement?.value, state.queued?.then],
         call: ([settledValue]) => {
           recordSettlement(action, settledValue);
           return undefined;
@@ -1063,6 +1076,28 @@ export function createThenableBridge(
     };
     promise.then(release, release);
     return {state, promise, resolvers, invocation, rejectNative: reject};
+}
+
+function queuePromiseReaction(
+  promise: SandboxPromise,
+  continuation: Extract<PromiseContinuation, {kind: "reaction"}>,
+  budget: Budget
+): void {
+  continuation.queuedOrder = nextReactionOrder++;
+  retainQueuedPromiseJob(promise, budget, promise.promise);
+}
+
+function retainQueuedPromiseJob(promise: SandboxPromise | SandboxClosure, budget: Budget, completion: Promise<unknown>): void {
+  const resources = runResources.getStore();
+  if (resources === undefined) return;
+  const jobs = resources.queuedPromiseJobs ??= new Set();
+  jobs.add(promise);
+  const release = retainValues(budget, () => [promise]);
+  const settled = () => {
+    jobs.delete(promise);
+    release();
+  };
+  void completion.then(settled, settled);
 }
 
 function runCapabilityReaction(
@@ -1170,9 +1205,11 @@ function callInPromiseJob(
   },
   context?: SandboxCallContext,
   budget?: Budget,
-  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
+  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>,
+  thenable?: ThenableContinuation
 ): Promise<{ value: SandboxValue | Promise<SandboxValue> }> {
   return runPromiseJob(async () => {
+    if (thenable !== undefined) delete thenable.queued;
     if (continuation !== undefined) continuation.phase = "running";
     try {
       let result = guestProxyStates.has(handler)

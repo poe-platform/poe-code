@@ -20675,6 +20675,7 @@ import "./pandoc-pdf-parity.wasm.test.mjs";
 
 
 import "./uniq-windows.wasm.test.mjs";
+import "./uniq-counts.wasm.test.mjs";
 
 
 import "./fold-diagnostics.wasm.test.mjs";

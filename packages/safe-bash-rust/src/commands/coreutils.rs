@@ -2772,8 +2772,8 @@ fn cmd_uniq(
         if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
             return Err(format!("uniq: invalid number '{val}'\n"));
         }
-        val.parse::<usize>()
-            .map_err(|_| format!("uniq: invalid number '{val}'\n"))
+        // Digit-only overflow is a count beyond any record, not invalid syntax.
+        Ok(val.parse::<usize>().unwrap_or(usize::MAX))
     };
 
     while i < args.len() {

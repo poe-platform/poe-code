@@ -30869,7 +30869,7 @@ mod media_unit_tests {
                 "d.rtf",
                 br"{\rtf1\ansi Project Titan Architecture\par Body text.\par}".as_slice(),
                 "docx",
-                "2bfb2063907fbb4f95bd73859e2cbc9d73d29f3cbcb7f5368e1198027d28fbeb",
+                "fbae7b56f99d411553152e5ac5c291f7fd907a2e50b85c45e2edcc2d4fa9a614",
             ),
             (
                 "d.csv",

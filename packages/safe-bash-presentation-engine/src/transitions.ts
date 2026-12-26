@@ -168,7 +168,7 @@ function effectKind(node: XmlElement): TransitionKind | "unsupported" {
         a.name.namespace !== "" ||
         !(kind === "push" || kind === "wipe"
           ? a.name.localName === "dir" && Object.values(directions).includes(a.value)
-          : a.name.localName === "thruBlk" && ["0", "false"].includes(a.value))
+          : a.name.localName === "thruBlk" && /^[ \t\r\n]*(?:0|false)[ \t\r\n]*$/.test(a.value))
     )
   )
     return "unsupported";
@@ -196,11 +196,9 @@ function record(doc: XmlPart, selected: SelectionRecord): TransitionRecord {
         Number(value) > 2147483647)
     )
       throw new OfficeError("invalid-xml", "Invalid transition millisecond metadata.", "parse");
-  if (
-    node &&
-    attr(node, "advClick") !== undefined &&
-    !["0", "1", "true", "false"].includes(attr(node, "advClick")!)
-  )
+  const click = node && attr(node, "advClick"),
+    clickValue = click?.match(/^[ \t\r\n]*(0|1|true|false)[ \t\r\n]*$/)?.[1];
+  if (click !== undefined && clickValue === undefined)
     throw new OfficeError("invalid-xml", "Invalid transition click metadata.", "parse");
   return {
     selector: selected.token,
@@ -216,7 +214,7 @@ function record(doc: XmlPart, selected: SelectionRecord): TransitionRecord {
         : null,
     duration: kind === "cut" ? 0 : duration === undefined ? null : Number(duration),
     advanceAfter: node && attr(node, "advTm") !== undefined ? Number(attr(node, "advTm")) : null,
-    advanceOnClick: node ? !["0", "false"].includes(attr(node, "advClick") ?? "true") : null
+    advanceOnClick: node ? !["0", "false"].includes(clickValue ?? "true") : null
   };
 }
 function selectedSlides(s: Awaited<ReturnType<typeof loadShared>>, selection: SelectionQuery) {

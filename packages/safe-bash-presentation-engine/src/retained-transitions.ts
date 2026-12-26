@@ -21,6 +21,18 @@ async function transitionRecord(document: RetainedXmlDocument) {
     return undefined;
   }
   async function token(node: RetainedXmlNode | undefined, tokens: readonly string[]) { if (node) for (const value of tokens) if (await equal(document.text(node), literal(value))) return value; return undefined; }
+  async function boolean(node: RetainedXmlNode | undefined) {
+    if (!node) return undefined;
+    let value = '', trailing = false;
+    for await (const character of characters(document.text(node))) {
+      if (' \t\r\n'.includes(character)) { if (value) trailing = true; continue; }
+      if (trailing || value.length + character.length > 5) return undefined;
+      value += character;
+    }
+    if (value === '0' || value === 'false') return false;
+    if (value === '1' || value === 'true') return true;
+    return undefined;
+  }
   let direct: RetainedXmlNode | undefined, wrapped = false;
   for await (const node of document.children(document.root)) if (node.kind === 'element' && await same(node, document.root) && await local(node, 'transition')) {
     if (direct) throw new OfficeError('invalid-xml', 'Multiple slide transitions.', 'parse'); direct = node;
@@ -50,7 +62,7 @@ async function transitionRecord(document: RetainedXmlDocument) {
       for await (const node of document.children(effect)) if (node.kind === 'element') supported = false;
       for await (const value of document.attributes(effect)) {
         const direction = candidate === 'push' || candidate === 'wipe';
-        if (!await equal(document.namespace(value), literal('')) || !await local(value, direction ? 'dir' : 'thruBlk') || await token(value, direction ? ['l', 'r', 'u', 'd'] : ['0', 'false']) === undefined) supported = false;
+        if (!await equal(document.namespace(value), literal('')) || !await local(value, direction ? 'dir' : 'thruBlk') || (direction ? await token(value, ['l', 'r', 'u', 'd']) === undefined : await boolean(value) !== false)) supported = false;
       }
     }
     if (supported) kind = candidate;
@@ -70,14 +82,14 @@ async function transitionRecord(document: RetainedXmlDocument) {
     if (!digits) invalid(); return number;
   }
   const duration = await milliseconds(await attr(direct, 'dur', durationNamespace)), advanceAfter = await milliseconds(await attr(direct, 'advTm'));
-  const click = await attr(direct, 'advClick'), clickValue = await token(click, ['0', '1', 'true', 'false']);
+  const click = await attr(direct, 'advClick'), clickValue = await boolean(click);
   if (click && clickValue === undefined) throw new OfficeError('invalid-xml', 'Invalid transition click metadata.', 'parse');
   let direction: TransitionRecord['direction'] = null;
   if (kind === 'push' || kind === 'wipe') {
     const dir = await attr(effect, 'dir'), value = dir ? await token(dir, ['l', 'r', 'u', 'd']) : 'l';
     direction = ({ l: 'left', r: 'right', u: 'up', d: 'down' } as const)[value as 'l' | 'r' | 'u' | 'd'] ?? null;
   }
-  return { kind, direction, duration: kind === 'cut' ? 0 : duration, advanceAfter, advanceOnClick: direct ? !['0', 'false'].includes(clickValue ?? 'true') : null };
+  return { kind, direction, duration: kind === 'cut' ? 0 : duration, advanceAfter, advanceOnClick: direct ? clickValue ?? true : null };
 }
 
 /** Borrow the archive and own only bounded caches and caller-backed records. */

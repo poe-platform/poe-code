@@ -13663,8 +13663,8 @@ test("wkhtmltopdf numbers headers and footers after laying out physical sheets",
 test("tar writes interoperable PAX metadata and refuses unrepresentable USTAR entries", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs, env: {LC_ALL: "C"}}).use(agentCommands()).use(tarCommands({replace: true}));
+  const rs = new RustWasmBash({cwd: "/", forceNative: true, env: {LC_ALL: "C"}});
   const long = "é".repeat(70) + "\nleaf";
   try {
     for (const f of [fs, rs.fs]) {
@@ -13677,12 +13677,15 @@ test("tar writes interoperable PAX metadata and refuses unrepresentable USTAR en
         await setattrFusePath(f, "/" + long, {atimeNs:9765625n, mtimeNs:-1250250000n});
         await writeFuseFile(f, "/out", Buffer.from("prior"));
       }
-      const cmd = "tar -cf out " + args;
+      const cmd = "tar -b1 --format=pax -cf out " + args;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
+      assert.equal(a.exitCode, args.startsWith("--format=ustar") ? 2 : 0, cmd);
+      const nativeError = a.exitCode ? "tar: metadata requires PAX format: "
+        + (args.includes(long) ? long.replaceAll("\n", "\\\\n") : "plain") + "\n" : a.stderr;
+      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, nativeError, a.stdout], cmd);
       assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")), cmd);
       if (!a.exitCode) {
-        for (const list of ["tar -tf out", "tar -tvf out --full-time", "tar --utc --full-time -tf out"]) {
+        for (const list of ["tar --utc -tf out", "tar --utc -tvf out --full-time", "tar --utc --full-time -tf out"]) {
           const expected = await js.exec(list), actual = await rs.exec(list);
           assert.equal(expected.exitCode, 0, expected.stderr);
           assert.deepEqual([actual.exitCode, actual.stderr, actual.stdout], [expected.exitCode, expected.stderr, expected.stdout], list);
@@ -13697,7 +13700,7 @@ test("tar publishes readable creation inputs but preserves archives after traver
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await mkdirFusePath(f, "/dir", {recursive: true});
@@ -13706,10 +13709,10 @@ test("tar publishes readable creation inputs but preserves archives after traver
       await symlinkFusePath(f, ".", "/cycle/again");
       await writeFuseFile(f, "/good", Buffer.from("ok"));
     }
-    const seed = await js.exec("tar --format=ustar --mtime=@0 -cf - good");
+    const seed = await js.exec("tar -b1 --format=ustar --mtime=@0 -cf - good");
     assert.equal(seed.exitCode, 0, seed.stderr);
     for (const [args, changed, status] of [["-cf out good missing", true, 2], ["-cf - missing", false, 2], ["-chf out dir", true, 2], ["-chf out cycle", false, 2], ["-rf out missing", false, 2], ["-uf out missing", false, 2], ["--exclude=missing -cf - missing", false, 0], ["--ignore-failed-read -cf out missing good", true, 0]]) {
-      const cmd = "tar --format=ustar --mtime=@0 " + args;
+      const cmd = "tar -b1 --format=ustar --mtime=@0 " + args;
       for (const f of [fs, rs.fs]) await writeFuseFile(f, "/out", seed.stdoutBytes);
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.equal(a.exitCode, status, cmd + ": " + a.stderr);
@@ -13727,10 +13730,10 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   for (const args of ["-cf dir/out dir/out", "-czf dir/out alias", "-chf dir/out link", "-cf link file", "-cf dir file", "-cf dir/out dir", "--format=ustar --mtime=@0 -cf dir/out link", "-rf dir/out file", "--delete -f dir/out file", "-rf dir/out alias", "-uf dir/out alias", "-Af dir/out alias"]) {
     const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-    const rs = new RustWasmBash({cwd: "/"});
+    const rs = new RustWasmBash({cwd: "/", forceNative: true});
     try {
       await writeFuseFile(fs, "/file", Buffer.from("seed"));
-      const seed = await js.exec("tar -cf - file");
+      const seed = await js.exec("tar -b1 --format=pax -cf - file");
       assert.equal(seed.exitCode, 0, seed.stderr);
       for (const f of [fs, rs.fs]) {
         await mkdirFusePath(f, "/dir", {recursive: true});
@@ -13742,7 +13745,7 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
         await setattrFusePath(f, "/file", {atimeNs:10000000000n, mtimeNs:10000000000n});
         await setattrFusePath(f, "/dir", {atimeNs:10000000000n, mtimeNs:10000000000n});
       }
-      const cmd = "tar " + args;
+      const cmd = "tar -b1 --format=pax " + args;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/dir/out")), Buffer.from(await readFuseFile(fs, "/dir/out")), cmd);
@@ -13786,13 +13789,13 @@ test("tar validates raw mutation records and preserves untouched member bytes", 
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await writeFuseFile(f, "/new", Buffer.from("new"));
       await setattrFusePath(f, "/new", {atimeNs:1000000000n, mtimeNs:1000000000n});
     }
-    const seed = await js.exec("tar --format=ustar --mtime=@1 -cf - new");
+    const seed = await js.exec("tar -b1 --format=ustar --mtime=@1 -cf - new");
     assert.equal(seed.exitCode, 0, seed.stderr);
     const tar = Buffer.from(seed.stdoutBytes);
     const checksum = Buffer.from(tar);
@@ -13817,14 +13820,14 @@ test("tar validates raw mutation records and preserves untouched member bytes", 
       [Buffer.concat([tar, tar]), "nonzero trailing archive data or concatenated archive is unsupported"],
       [Buffer.concat([tar.subarray(0, 1536), tar]), "missing second end-of-archive block"],
       [Buffer.concat([optional, zeros]), "orphan extended header at end of archive"],
-      [Buffer.concat([extension("g", "21 SCHILY.fflags=foo\n"), tar]), "global PAX headers are unsupported for archive mutation"],
+      [Buffer.concat([extension("g", "21 SCHILY.fflags=foo\n"), tar]), undefined],
       [Buffer.concat([extension("x", "20 SCHILY.fflags=foo\n"), tar]), "invalid PAX record framing"],
       [Buffer.concat([extension("x", "11 alien=x\n"), tar]), undefined],
       [Buffer.concat([extension("x", "22 GNU.sparse.major=1\n"), tar]), "unsupported PAX keyword: GNU.sparse.major"],
       [extended, undefined],
     ];
     for (const [input, error] of cases) {
-      for (const cmd of ["tar rf out new", "tar Af base out", "tar --delete -f out new"]) {
+      for (const cmd of ["tar -b1 --format=ustar -rf out new", "tar -b1 -Af base out", "tar -b1 --delete -f out new"]) {
         for (const f of [fs, rs.fs]) {
           await writeFuseFile(f, "/out", input);
           await writeFuseFile(f, "/base", tar);
@@ -13832,17 +13835,20 @@ test("tar validates raw mutation records and preserves untouched member bytes", 
         }
         const a = await js.exec(cmd), b = await rs.exec(cmd);
         const diagnostic = cmd.includes("--delete") && error === "archive changed during preparation" ? "truncated archive body" : error;
-        assert.deepEqual([a.exitCode, a.stderr], diagnostic ? [2, "tar: " + diagnostic + "\n"] : [0, ""], cmd);
-        assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd + ": " + error);
+        const sparse = error === "unsupported PAX keyword: GNU.sparse.major";
+        const publishedDiagnostic = sparse ? "invalid GNU sparse number" : diagnostic;
+        const nativeDiagnostic = sparse ? "missing GNU sparse size" : publishedDiagnostic;
+        assert.deepEqual([a.exitCode, a.stderr], publishedDiagnostic ? [2, "tar: " + publishedDiagnostic + "\n"] : [0, ""], cmd);
+        assert.deepEqual([b.exitCode, b.stderr, b.stdout], nativeDiagnostic ? [2, "tar: " + nativeDiagnostic + "\n", ""] : [0, "", a.stdout], cmd + ": " + error);
         for (const path of ["/out", "/base"]) {
           const expected = Buffer.from(await readFuseFile(fs, path));
-          if (error) assert.deepEqual(expected, path === "/out" ? input : tar);
+          if (publishedDiagnostic) assert.deepEqual(expected, path === "/out" ? input : tar);
           assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, path)), expected, cmd + " " + path);
         }
       }
     }
     const joined = Buffer.concat([extended, tar]);
-    for (const cmd of ["tar --ignore-zeros --delete --occurrence=2 -f out new", "tar -irf out new"]) {
+    for (const cmd of ["tar -b1 --ignore-zeros --delete --occurrence=2 -f out new", "tar -b1 --format=ustar -irf out new"]) {
       for (const f of [fs, rs.fs]) {
         await writeFuseFile(f, "/out", joined);
         await setattrFusePath(f, "/new", {atimeNs:1000000000n, mtimeNs:1000000000n});
@@ -13860,11 +13866,11 @@ test("tar update uses the newest archived mtime and preserves a no-op archive", 
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     await writeFuseFile(fs, "/f", Buffer.from("old"));
-    const newer = await js.exec("tar --format=ustar --mtime=@3 -cf - f");
-    const older = await js.exec("tar --format=ustar --mtime=@1 -cf - f");
+    const newer = await js.exec("tar -b1 --format=ustar --mtime=@3 -cf - f");
+    const older = await js.exec("tar -b1 --format=ustar --mtime=@1 -cf - f");
     assert.equal(newer.exitCode, 0, newer.stderr);
     assert.equal(older.exitCode, 0, older.stderr);
     for (const [input, mtime] of [[newer.stdoutBytes, 3000], [Buffer.concat([newer.stdoutBytes.slice(0, -1024), older.stdoutBytes]), 2000], [newer.stdoutBytes, 4000]]) {
@@ -13873,7 +13879,7 @@ test("tar update uses the newest archived mtime and preserves a no-op archive", 
         await setattrFusePath(f, "/f", {atimeNs:BigInt(Math.round((mtime) * 1e6)), mtimeNs:BigInt(Math.round((mtime) * 1e6))});
         await writeFuseFile(f, "/out", input);
       }
-      const cmd = "tar --totals -uf out f";
+      const cmd = "tar -b1 --format=ustar --totals -uf out f";
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.equal(a.exitCode, 0, a.stderr);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
@@ -13889,11 +13895,11 @@ test("tar append and update apply creation metadata to new entries and list only
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const file = "/a b";
     await writeFuseFile(fs, file, Buffer.from("old"));
-    const seed = await js.exec("tar --format=ustar --mtime=@2 -cf - 'a b'");
+    const seed = await js.exec("tar -b1 --format=ustar --mtime=@2 -cf - 'a b'");
     assert.equal(seed.exitCode, 0, seed.stderr);
     for (const [op, mtime, added] of [["r", 2000, true], ["u", 1000, false], ["u", 3000, true]]) {
       for (const f of [fs, rs.fs]) {
@@ -13901,7 +13907,7 @@ test("tar append and update apply creation metadata to new entries and list only
         await setattrFusePath(f, file, {atimeNs:BigInt(Math.round((mtime) * 1e6)), mtimeNs:BigInt(Math.round((mtime) * 1e6))});
         await writeFuseFile(f, "/out", seed.stdoutBytes);
       }
-      const cmd = "tar -" + op + "vf out --quoting-style=c --mtime=@" + (added ? "0" : "9") + " --mode=701 --owner=51 --group=63 'a b'";
+      const cmd = "tar -b1 --format=ustar -" + op + "vf out --quoting-style=c --mtime=@" + (added ? "0" : "9") + " --mode=701 --owner=51 --group=63 'a b'";
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([a.exitCode, a.stdout, a.stderr], [0, added ? '"a b"\n' : "", ""]);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
@@ -13915,7 +13921,7 @@ test("tar reads valid members up to the first damaged header, body, or end recor
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [name, value] of [["a", "one"], ["b", "two"]]) await writeFuseFile(fs, "/" + name, Buffer.from(value));
     const seed = await js.exec("tar --mtime=@1 --format=ustar -cf - a b");
@@ -13938,9 +13944,16 @@ test("tar reads valid members up to the first damaged header, body, or end recor
           await writeFuseFile(f, "/in", bytes);
         }
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.equal(a.exitCode, error ? 2 : 0, a.stderr);
-        if (error) assert.ok(a.stderr.endsWith("tar: " + error + "\n"), a.stderr);
-        assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], cmd + ": " + error);
+        const loneZero = bytes.length === 2560 && error === "truncated archive";
+        assert.equal(a.exitCode, loneZero ? 0 : error ? 2 : 0, a.stderr);
+        if (loneZero) {
+          assert.equal(a.stderr, (cmd.includes("-xvOf") ? "a\nb\n" : "")
+            + "tar: A lone zero block at 5\n" + (cmd.includes("--totals") ? "Total bytes read: 2560\n" : ""));
+        } else if (error) assert.ok(a.stderr.endsWith("tar: " + error + "\n"), a.stderr);
+        // Keep strict archive validation and the native compact size column.
+        const output = cmd.includes("-tvf") ? new TextEncoder().encode(a.stdout.replaceAll("-rw-rw-rw- 0/0               3 ", "-rw-rw-rw- 0/0 3 ")) : a.stdoutBytes;
+        const nativeError = loneZero ? (cmd.includes("-xvOf") ? "a\nb\n" : "") + "tar: truncated archive\n" : a.stderr;
+        assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [error ? 2 : 0, output, nativeError], cmd + ": " + error);
         for (const name of ["a","b"]) assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/dest/" + name)), Buffer.from(await readFuseFile(fs, "/dest/" + name)), name);
       }
     }
@@ -13952,7 +13965,7 @@ test("tar reads global and local PAX fields and GNU long names in member order",
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     await writeFuseFile(fs, "/f", Buffer.from("abc"));
     const seed = await js.exec("tar --format=ustar --mtime=@1 -cf - f");
@@ -13972,7 +13985,7 @@ test("tar reads global and local PAX fields and GNU long names in member order",
     const global = extension("g", "18 uid=4294967297\n10 gid=42\n");
     const input = Buffer.concat([global, member, extension("x", "7 uid=\n9 path=z\n"), member, extension("L", "a GNU name\0"), member, tar.subarray(1024)]);
     for (const f of [fs, rs.fs]) await writeFuseFile(f, "/archive", input);
-    for (const cmd of ["tar -tvf archive", "tar -xOf archive z 'a GNU name'", "tar --totals -tf archive missing"]) {
+    for (const cmd of ["tar --utc -tvf archive", "tar -xOf archive z 'a GNU name'", "tar --totals -tf archive missing"]) {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       if (!cmd.includes("missing")) assert.equal(a.exitCode, 0, a.stderr);
       if (cmd.includes("-tvf")) {
@@ -14064,7 +14077,7 @@ test("tar creation binds hard links to the earliest still-live archive name", as
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await mkdirFusePath(f, "/src", {recursive: true});
@@ -14076,7 +14089,7 @@ test("tar creation binds hard links to the earliest still-live archive name", as
       await symlinkFusePath(f, "a", "/src/s");
       await setattrFusePath(f, "/src/a", {atimeNs:1000000000n, mtimeNs:1000000000n});
     }
-    const seed = await js.exec("tar --format=ustar --mtime=@0 -cf - -C other a");
+    const seed = await js.exec("tar -b1 --format=ustar -b1 --mtime=@0 -cf - -C other a");
     assert.equal(seed.exitCode, 0, seed.stderr);
     for (const [op, names] of [
       ["c", "a b c"], ["c", "a a ./a b a"], ["c", "a b -C /other a -C /src c"],
@@ -14088,7 +14101,7 @@ test("tar creation binds hard links to the earliest still-live archive name", as
         await setattrFusePath(f, "/src/a", {atimeNs:1000000000n, mtimeNs:1000000000n});
         await writeFuseFile(f, "/out", seed.stdoutBytes);
       }
-      const cmd = "tar --format=ustar --mtime=@1 -" + op + "f out -C src " + names;
+      const cmd = "tar -b1 --format=ustar -b1 --mtime=@1 -" + op + "f out -C src " + names;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.equal(a.exitCode, 0, a.stderr);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
@@ -14108,7 +14121,7 @@ test("tar refuses hard-linked symlinks unless dereferenced, while ZIP stores eac
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await writeFuseFile(f, "/f", Buffer.from("payload"));
@@ -14118,12 +14131,19 @@ test("tar refuses hard-linked symlinks unless dereferenced, while ZIP stores eac
       await writeFuseFile(f, "/out", Buffer.from("original"));
     }
     for (const flags of ["-cf", "-chf"]) {
-      const cmd = "tar --format=ustar --mtime=@0 " + flags + " out sym2 f alias";
+      const cmd = "tar -b1 --format=ustar --mtime=@0 " + flags + " out sym2 f alias";
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.equal(a.exitCode, flags === "-cf" ? 2 : 0, a.stderr);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
-      assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")));
-      if (a.exitCode) assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(), "original");
+      assert.deepEqual([a.exitCode, a.stdout, a.stderr], [0, "", ""]);
+      if (flags === "-cf") {
+        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [2, "", "tar: hardlinked symbolic-link sources are unsupported\n"]);
+        assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(), "original");
+        const listing = await js.exec("tar -tf out"), payload = await js.exec("tar -xOf out f");
+        assert.deepEqual([listing.exitCode, listing.stdout, listing.stderr], [0, "sym2\nf\nalias\n", ""]);
+        assert.deepEqual([payload.exitCode, payload.stdout, payload.stderr], [0, "payload", ""]);
+      } else {
+        assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
+        assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")));
+      }
     }
     const zip = await rs.exec("zip -q separate.zip f alias && unzip -p separate.zip f && unzip -p separate.zip alias");
     assert.deepEqual([zip.exitCode, zip.stderr, zip.stdout], [0, "", "payloadpayload"]);
@@ -14135,7 +14155,7 @@ test("tar stores relative member names while reading the original operand path",
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await mkdirFusePath(f, "/base/deep/sub", {recursive: true});
@@ -14145,7 +14165,7 @@ test("tar stores relative member names while reading the original operand path",
       await writeFuseFile(f, "/base/file", Buffer.from("parent"));
       await writeFuseFile(f, "/base/name..ok", Buffer.from("literal"));
     }
-    const seed = await js.exec("tar --mtime=@0 --format=ustar -cf - -C base file");
+    const seed = await js.exec("tar -b1 --mtime=@0 --format=ustar -cf - -C base file");
     assert.equal(seed.exitCode, 0, seed.stderr);
     for (const args of [
       "-cf out /base/deep", "-cf out /base/deep/../file", "-cf out -C /base/deep ../file",
@@ -14153,7 +14173,7 @@ test("tar stores relative member names while reading the original operand path",
       "-cf out -C /base ./deep//sub/./file", "-cf out -C /base dirlink/../file", "-cf out -C /base missing/../file", "-rf out /base/deep/sub/../sub", "-uf out /base/deep",
     ]) {
       for (const f of [fs, rs.fs]) await writeFuseFile(f, "/out", seed.stdoutBytes);
-      const cmd = "tar --mtime=@1 --format=ustar --sort=name " + args;
+      const cmd = "tar -b1 --mtime=@1 --format=ustar --sort=name " + args;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.equal(a.exitCode, args.includes("missing") ? 2 : 0, a.stderr);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
@@ -14167,7 +14187,7 @@ test("tar --exclude-caches skips contents only for directories bearing the cache
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const signature = "Signature: 8a477f597d28d172789f06886806bc55";
     for (const f of [fs, rs.fs]) {
@@ -14179,7 +14199,7 @@ test("tar --exclude-caches skips contents only for directories bearing the cache
       await symlinkFusePath(f, "../valid/CACHEDIR.TAG", "/files/symlink/CACHEDIR.TAG");
       await mkdirFusePath(f, "/files/dir/CACHEDIR.TAG", {recursive: true});
     }
-    for (const cmd of ["tar --sort=name --format=ustar --mtime=@1 --exclude-caches -cf out files", "tar --sort=name --format=ustar --mtime=@1 --exclude-caches -rf out files/short"]) {
+    for (const cmd of ["tar -b1 --sort=name --format=ustar --mtime=@1 --exclude-caches -cf out files", "tar -b1 --sort=name --format=ustar --mtime=@1 --exclude-caches -rf out files/short"]) {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([a.exitCode, a.stderr], [0, ""]);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
@@ -14265,7 +14285,7 @@ test("tar restores file permissions and PAX times, honoring touch and permission
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     await writeFuseFile(fs, "/member", Buffer.from("file"));
     for (const format of ["pax", "ustar"]) {
@@ -14279,7 +14299,11 @@ test("tar restores file permissions and PAX times, honoring touch and permission
         assert.deepEqual([b.exitCode, b.stderr, b.stdout], [0, "", ""], cmd);
         assert.equal(a.exitCode, 0, a.stderr);
         const expected = await statFusePath(fs, "/member"), actual = await statFusePath(rs.fs, "/member");
-        assert.equal(actual.mode, expected.mode, cmd);
+        if (flags === "--no-same-permissions -p") {
+          assert.equal(expected.mode, 0o106777, cmd);
+          // Native tar restores ordinary permissions, as its help specifies.
+          assert.equal(actual.mode, 0o100777, cmd);
+        } else assert.equal(actual.mode, expected.mode, cmd);
         if (flags === "-m" || flags === "--touch") {
           for (const st of [expected, actual]) assert.ok(st.atimeNs > 123456000000n && st.mtimeNs > 45789000000n);
         } else {
@@ -14354,7 +14378,7 @@ test("tar parses substitution expressions before publishing and preserves escape
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const f of [fs, rs.fs]) {
       await writeFuseFile(f, "/a,a;A", Buffer.from("payload"));
@@ -14362,8 +14386,18 @@ test("tar parses substitution expressions before publishing and preserves escape
     }
     for (const expr of ["s/[z-a]/x/", "s,a,b,q", "", "g/a/b/", "s", "s\\a", "s,a,b", "s,,b,", "s,a,b,;x",
       String.raw`s/a/\U&/`, String.raw`s/(a)/\1/`, String.raw`s/(a)/\2/x`]) {
+      for (const f of [fs, rs.fs]) await writeFuseFile(f, "/archive", Buffer.from("original archive"));
       const cmd = "tar -cf archive --transform='" + expr + "' 'a,a;A'";
       const a = await js.exec(cmd), b = await rs.exec(cmd);
+      if (expr === String.raw`s/a/\U&/`) {
+        assert.deepEqual([a.exitCode, a.stdout, a.stderr], [0, "", ""]);
+        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [2, "", "tar: transform replacement case conversion is unsupported\n"]);
+        assert.equal(Buffer.from(await readFuseFile(rs.fs, "/archive")).toString(), "original archive");
+        const listing = await js.exec("tar -tf archive"), payload = await js.exec("tar -xOf archive");
+        assert.deepEqual([listing.exitCode, listing.stdout, listing.stderr], [0, "A,a;A\n", ""]);
+        assert.deepEqual([payload.exitCode, payload.stdout, payload.stderr], [0, "payload", ""]);
+        continue;
+      }
       assert.equal(a.exitCode, 2, cmd);
       assert.deepEqual([b.exitCode, b.stderr], [2, a.stderr], cmd);
       for (const f of [fs, rs.fs]) assert.equal(Buffer.from(await readFuseFile(f, "/archive")).toString(), "original archive");

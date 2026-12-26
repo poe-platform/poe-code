@@ -17,13 +17,17 @@ fn shell(setup: &str) -> Shell {
 #[test]
 fn directory_import_and_include_match_recorded_jq_results() {
     let mut shell = shell(
-        r#"mkdir -p /tests/modules/b;
-        printf '%s' 'def a: "b"; def b: "c";' > /tests/modules/b/b.jq"#,
+        r#"mkdir -p /tests/modules/b /tests/modules/c /tests/modules/b/c;
+        printf '%s' 'def a: "b"; def b: "c";' > /tests/modules/b/b.jq;
+        printf '%s' 'def meh: "meh";' > /tests/modules/c/d.jq;
+        printf '%s' 'def value: 1;' > /tests/modules/b/c/b.jq"#,
     );
     // Recorded native jq 1.8.2 results; no reference executable runs in CI.
     for (filter, stdout) in [
         (r#"import "b" as m; [m::a,m::b]"#, "[\"b\",\"c\"]\n"),
         (r#"include "b"; a"#, "\"b\"\n"),
+        (r#"import "c/d" as m; m::meh"#, "\"meh\"\n"),
+        (r#"import "b/c/b" as m; m::value"#, "1\n"),
     ] {
         let result = shell
             .exec_with_options(
@@ -45,6 +49,74 @@ fn directory_import_and_include_match_recorded_jq_results() {
         );
         assert!(!result.used_typescript_bridge);
     }
+}
+
+#[test]
+fn explicit_repeated_components_match_recorded_jq_error() {
+    let mut shell = shell(
+        r#"mkdir -p /tests/modules/b /tests/modules/c/b;
+        printf '%s' 'def a: "b"; def b: "c";' > /tests/modules/b/b.jq;
+        printf '%s' 'invalid module contents' > /tests/modules/c/b/b.jq;
+        printf '%s' '[1]' > /tests/modules/b/b.json"#,
+    );
+    // Recorded native jq 1.8.2 diagnostic. Reject the name before reading or
+    // parsing a module, whether it exists, is missing, or has invalid contents.
+    for (filter, path) in [
+        (r#"import "b/b" as m; [m::a,m::b]"#, "b/b"),
+        (r#"include "b/b"; a"#, "b/b"),
+        (r#"import "b/\u0062" as m; m::a"#, "b/b"),
+        (r#"import "c/b/b" as m; ."#, "c/b/b"),
+        (r#"import "missing/missing" as m; ."#, "missing/missing"),
+        (r#"import "b/b" as $m; $m"#, "b/b"),
+    ] {
+        let result = shell
+            .exec_with_options(
+                &format!("jq -L /tests/modules -c '{filter}'"),
+                ExecOptions {
+                    stdin: Some("null".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (3, "", format!("jq: error: module names must not have equal consecutive components: {path}\n\njq: 1 compile error\n").as_str()),
+            "{filter}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn repeated_components_are_rejected_before_reading_module_contents() {
+    let mut shell = shell(&format!(
+        "mkdir -p /modules/b; printf '%s' 'def value: 1; #{}' > /modules/b/b.jq",
+        "x".repeat(256)
+    ));
+    shell.set_limits(ShellLimits {
+        max_source_bytes: 128,
+        ..Default::default()
+    });
+    let result = shell
+        .exec(r#"jq -L /modules -nc 'import "b/b" as m; m::value'"#)
+        .unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (
+            3,
+            "",
+            "jq: error: module names must not have equal consecutive components: b/b\n\njq: 1 compile error\n"
+        )
+    );
+    assert!(!result.used_typescript_bridge);
 }
 
 #[test]

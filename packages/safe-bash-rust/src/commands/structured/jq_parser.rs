@@ -2049,6 +2049,16 @@ impl<'a> Modules<'a> {
         {
             return Err("invalid module path".into());
         }
+        if path
+            .split('/')
+            .zip(path.split('/').skip(1))
+            .any(|(previous, current)| previous == current)
+        {
+            return Err(format!(
+                "error: module names must not have equal consecutive components: {path}\n\njq: 1 compile error"
+            )
+            .into());
+        }
         let filename = crate::vfs::shell_text(path);
         let extension = if data { "json" } else { "jq" };
         let basename = filename.rsplit('/').next().expect("nonempty module path");

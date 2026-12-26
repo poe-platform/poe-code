@@ -3,6 +3,55 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn spreadsheetml_sum_propagates_range_errors_when_recalculating() {
+    let input = r#"<?xml version='1.0' encoding='utf-8'?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1"><Data ss:Type="Error">#N/A</Data></Cell><Cell ss:Index="2"><Data ss:Type="Number">2</Data></Cell><Cell ss:Index="3" ss:Formula="=SUM(RC[-2]:RC[-1])"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#;
+    for (input, cached, recalculated) in [
+        (input.to_owned(), "#N/A,2,-777\n", "#N/A,2,#N/A\n"),
+        (
+            input.replace(r#"ss:Type="Error">#N/A"#, r#"ss:Type="Number">3"#),
+            "3,2,-777\n",
+            "3,2,5\n",
+        ),
+        (
+            input.replace(r#"ss:Type="Error""#, r#"ss:Type="String""#),
+            "#N/A,2,-777\n",
+            "#N/A,2,2\n",
+        ),
+    ] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            &*fs,
+            b"/input.xml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for (option, expected) in [("", cached), ("--recalc", recalculated)] {
+            let result = shell.exec(&format!("ssconvert {option} -I Gnumeric_Excel:excel_xml -T Gnumeric_stf:stf_csv /input.xml /output.csv")).unwrap();
+            assert!(!result.used_typescript_bridge, "{result:?}");
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "");
+            let output =
+                run_fuse_future(read_fuse_file(&*fs, b"/output.csv", &Default::default())).unwrap();
+            assert_eq!(output, expected.as_bytes(), "{option}");
+            let original =
+                run_fuse_future(read_fuse_file(&*fs, b"/input.xml", &Default::default())).unwrap();
+            assert_eq!(original, input.as_bytes());
+        }
+    }
+}
+
+#[test]
 fn spreadsheetml_sum_excludes_numeric_text_when_recalculating() {
     let input = r#"<?xml version='1.0' encoding='utf-8'?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1"><Data ss:Type="Number">2</Data></Cell><Cell ss:Index="2"><Data ss:Type="String">3</Data></Cell><Cell ss:Index="3"><Data ss:Type="Number">4</Data></Cell><Cell ss:Index="4" ss:Formula="=SUM(RC[-3]:RC[-1])"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#;

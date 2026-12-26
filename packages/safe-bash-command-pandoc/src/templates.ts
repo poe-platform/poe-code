@@ -96,7 +96,7 @@ export class LocalTemplate {
           if (loop) {
             if (alternate >= 0) c.fail("E_PARSE", "Unexpected else in template loop");
             let first = true;
-            for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+            for (const item of Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]) {
               if (!first && separator >= 0) append(await render(separator + 5, finish, bindings, depth + 1));
               append(await render(i, separator < 0 ? finish : separator, {...bindings, [key]: item, it: item}, depth + 1));
               first = false;

@@ -8,7 +8,8 @@ const input = (text: string) => ({bytes: new TextEncoder().encode(text)});
 const source = input('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Hello"}]}]}');
 const variables = {
   author: [{name: "Ada", roles: ["writer", "editor"]}, {name: "Grace", roles: ["reviewer"]}],
-  title: "Straße Report", map: {name: "Ada"}, empty: [], names: ["Ada", "Grace"]
+  title: "Straße Report", map: {name: "Ada"}, empty: [], names: ["Ada", "Grace"],
+  nullable: null, emptyString: "", disabled: false, zero: 0
 };
 // Recorded with Pandoc 3.14 (pandoc-wasm 1.2.0), matching the 3.8.3 template manual.
 const cases = [
@@ -20,6 +21,8 @@ const cases = [
   ["$for(names/uppercase)$$names$:$it$$sep$, $endfor$", "ADA:ADA, GRACE:GRACE"],
   ["$for(names)$$names$$sep$[$it$]$endfor$", "Ada[]Grace"],
   ["$for(empty)$empty$sep$, $endfor$|$for(title)$$title$$sep$, $endfor$", "|Straße Report"],
+  ["$nullable$|$emptyString$|$if(nullable)$bad$else$none$endif$", "||none"],
+  ["$for(missing)$bad$endfor$|$for(emptyString)$<$it$>$endfor$|$for(disabled)$<$it$>$endfor$|$for(zero)$<$it$>$endfor$", "|<>|<false>|<0>"],
   ["$if(map.name)$$map.name$$else$missing$endif$|$if(missing.name)$bad$else$none$endif$", "Ada|none"],
   ["$for(author/uppercase)$$it.name$:$for(it.roles/lowercase)$$it$$sep$, $endfor$$sep$; $endfor$", "ADA:writer, editor; GRACE:reviewer"],
   // Preserve this package's existing body-newline contract in these neighboring cases.
@@ -41,6 +44,33 @@ it.each(cases)("renders template %s in memory and caller storage", async (templa
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+// Native Pandoc 3.15 emits no loop item for --variable-json=x:null.
+it.each([false, true])("skips null template loops (storage=%s)", async retained => {
+  const options = {from: "markdown", to: "html", variables: {x: null}, template: input("$for(x)$item<$it$>$sep$, $endfor$")};
+  const fs = createMemoryFuseFileSystem();
+  let output = "";
+  if (retained) {
+    await convertToOutput([input("Hello")], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+      async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
+    }});
+    expect(output).toBe("");
+  } else expect(await convert([input("Hello")], options, {})).toMatchObject({kind: "text", text: "", diagnostics: []});
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+it("skips null template loops through the CLI", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/template.html", input("$for(x)$item<$it$>$endfor$").bytes);
+  let stdout = "", stderr = "";
+  const result = await createPandocCommand().execute({command: "pandoc", args: ["-fmarkdown", "-thtml", "--template=/template.html", "--variable-json=x:null"], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: (async function* () {yield input("Hello").bytes;})(),
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+  });
+  expect(result).toEqual({exitCode: 0});
+  expect(stdout).toBe("");
+  expect(stderr).toBe("");
 });
 
 it("streams Unicode case pipes across storage chunks with Pandoc's context-free lowercase", async () => {

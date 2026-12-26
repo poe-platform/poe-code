@@ -220,6 +220,7 @@ export class RetainedTemplate {
           if (loop && item) {
             const header = await variables!.tree.describe(item);
             if (header.kind === "array") {arrayEnd = header.end; item = header.children ? item + 32 : 0;}
+            else if (header.kind === "literal" && await variables!.tree.smallText(item, 4) === "null") item = 0;
           }
           const selectedStart = loop ? item || value ? cursor : -1 : truthy ? cursor : alternate < 0 ? -1 : alternate + 6;
           const selectedEnd = loop && separator >= 0 ? separator : !loop && truthy && alternate >= 0 ? alternate : finish;

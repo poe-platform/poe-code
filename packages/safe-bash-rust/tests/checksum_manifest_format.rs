@@ -100,6 +100,47 @@ fn singular_mismatch_summaries_match_recorded_gnu_results() {
 }
 
 #[test]
+fn md5_warning_label_matches_recorded_gnu_diagnostics() {
+    let (mut shell, fs) = fixture();
+    // Recorded GNU coreutils 9.4 output, LC_ALL=C and TZ=UTC.
+    // Maintained tests never execute the original tools.
+    for (contents, code, stdout, stderr) in [
+        (format!("{MD5}  f\n"), 0, "f: OK\n", ""),
+        (
+            format!("bad\n{MD5}  f\n"),
+            0,
+            "f: OK\n",
+            "md5sum: checks: 1: improperly formatted MD5 checksum line\n\
+             md5sum: WARNING: 1 line is improperly formatted\n",
+        ),
+        (
+            format!("\\{MD5}  a\\qb\n"),
+            1,
+            "",
+            "md5sum: checks: 1: improperly formatted MD5 checksum line\n\
+             md5sum: checks: no properly formatted checksum lines found\n",
+        ),
+    ] {
+        manifest(&mut shell, "checks", &contents);
+        let before = fs.export_entries().unwrap();
+        for command in ["md5sum -cw checks", "md5sum -c --warn checks"] {
+            let result = shell.exec(command).unwrap();
+            assert!(!result.used_typescript_bridge, "{command}");
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (code, stdout, stderr),
+                "{command}: {contents:?}"
+            );
+            assert_eq!(fs.export_entries().unwrap(), before, "{command}");
+        }
+    }
+}
+
+#[test]
 fn stdin_manifest_matches_recorded_gnu_diagnostics() {
     let (mut shell, fs) = fixture();
     let before = fs.export_entries().unwrap();

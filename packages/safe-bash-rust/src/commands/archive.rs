@@ -436,6 +436,7 @@ impl ChecksumInputs<'_, '_> {
         report: SumReport,
         write: &mut super::CommandWriter,
     ) -> BuiltinOutcome {
+        let label = if algo == "md5" { "MD5" } else { algo };
         let read_error = |name: &str, error: &str| {
             let reason = super::coreutils::file_error_reason(error);
             if reason == error {
@@ -510,7 +511,7 @@ impl ChecksumInputs<'_, '_> {
                             && !write(
                                 2,
                                 &format!(
-                                    "{cmd}: {disp}: {line_num}: improperly formatted {algo} checksum line\n"
+                                    "{cmd}: {disp}: {line_num}: improperly formatted {label} checksum line\n"
                                 ),
                                 &mut result,
                             )

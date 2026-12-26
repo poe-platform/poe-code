@@ -195,7 +195,9 @@ it("keeps compiler row authority private across forged receivers and native Map 
     key = [...index.keys()][0]!;
   expect(Reflect.ownKeys(index)).toEqual([]);
   expect(Map.prototype.get.call(index, key)).toBeUndefined();
-  expect([...Map.prototype.entries.call(index)]).toEqual([]);
+  // Only the synthetic execution root is materialized outside the private rows.
+  expect([...Map.prototype.entries.call(index)]).toEqual([[0, index.get(0)]]);
+  expect(index.get(0)).toMatchObject({type: "BlockStatement", nodeId: 0});
   expect(() => Reflect.construct(index.constructor, [Symbol(), new Map(), () => ({})])).toThrow(
     "authority"
   );

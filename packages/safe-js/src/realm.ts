@@ -71,7 +71,7 @@ import {
 import {SourceModuleGraph, type SourceResolver} from "./modules/source-graph.js";
 import { attachSourceLoader, createImmutableEmptyModuleEnvironment, createModuleEnvironment, resolveModuleImports, type ModuleRegistry } from "./modules/registry.js";
 import { parseExecutableModule } from "./parse/parser.js";
-import { createEvalSource } from "./parse/dynamic-source.js";
+import { createEvalSource, registerModuleSource } from "./parse/dynamic-source.js";
 import { createReplayableRandom } from "./random.js";
 import { hashSource } from "./parse/hash.js";
 import { describeThrownValue } from "./error/shape.js";
@@ -1068,14 +1068,15 @@ class RealmState {
       return {ok:true,returnValue:namespace,snapshot:{bindings:{}},stats:{nodeVisits:graph.stats.nodeVisits - before,currentDataSize:this.budget.currentDataSize,peakDataSize:this.budget.peakDataSize}};
     }
     const script = this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
+    const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
+    const sourceRecord = script?.source ?? registerModuleSource(module, source);
     // Each Script owns a charged identity that survives through its saved closures.
     const sourceReference = script && this.options.sourceResolver !== undefined
       ? freezeSourceReference({ referrer: filename }) : undefined;
-    const releaseSource = script ? retainValues(this.budget, () => [script.source, sourceReference]) : undefined;
+    const releaseSource = retainValues(this.budget, () => [sourceRecord, sourceReference]);
     try {
-      if (script) this.budget.chargeDataUsage(measureSandboxData([script.source]));
+      this.budget.chargeDataUsage(measureSandboxData([sourceRecord]));
       if (sourceReference) this.budget.chargeDataUsage(measureSandboxData([sourceReference]));
-      const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
       this.initialize();
       const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
       const moduleEnvironment = script && Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
@@ -1097,11 +1098,7 @@ class RealmState {
         else if (binding.value !== value) throw new TypeError(`Conflicting import '${name}'.`);
       }
       const result = await interpret(
-        {
-          type: "BlockStatement",
-          body: module.body.filter((statement) => statement.type !== "ImportDeclaration"),
-          span: module.span
-        },
+        sourceRecord.nodes.get(0)!,
         {
           ...(script ? { script: { strict: script.strict } } : {}),
           sourceReference,
@@ -1120,7 +1117,7 @@ class RealmState {
       this.assertOpen();
       return result;
     } finally {
-      releaseSource?.();
+      releaseSource();
     }
   }
 

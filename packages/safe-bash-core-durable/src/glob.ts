@@ -12,6 +12,7 @@ export interface GlobState {
   dotglob: boolean;
   nocaseglob: boolean;
   globskipdots: boolean;
+  ignore: Value[];
   phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'descend' | 'error' | 'finish';
   index: number;
   components: Value[];
@@ -21,6 +22,26 @@ export interface GlobState {
   readPage: boolean;
   matches: Value[];
   result: Value[];
+}
+
+/** Escapes, bracket expressions and enabled extended groups protect their colons. */
+export function globIgnorePatterns(value: Value, work: (amount: number) => void, extended: boolean): Value[] {
+  work(value.length + 1);
+  if (!value.length) return [];
+  const characters = valueCharacters(value), result: Value[] = [];
+  let start = 0, bracket = false, depth = 0;
+  for (let index = 0; index < characters.length; index++) {
+    work(1);
+    const character = characters[index];
+    if (character === '\\') { index++; continue; }
+    if (character === '[') bracket = true;
+    else if (character === ']') bracket = false;
+    else if (!bracket && character === '(' && (depth > 0 || extended && ['?', '*', '+', '@', '!'].includes(characters[index - 1] as string))) depth++;
+    else if (!bracket && character === ')' && depth) depth--;
+    else if (character === ':' && !bracket && !depth) { result.push(joinValues(characters.slice(start, index))); start = index + 1; }
+  }
+  result.push(joinValues(characters.slice(start)));
+  return result;
 }
 
 export function globComponents(pattern: Value): Value[] {
@@ -124,6 +145,18 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
     if (state.phase !== 'walk') throw new Error('Invalid glob continuation');
     state.current = state.pending.pop() ?? null;
     if (!state.current) {
+      for (let index = 0; state.components.at(-1) === '' && index < state.matches.length; index++) {
+        const path = state.matches[index]!;
+        let end = path.length;
+        while (end > 1 && sliceValue(path, end - 2, end) === '//') { work(1); end--; }
+        if (end < path.length) { work(end); state.matches[index] = sliceValue(path, 0, end); }
+      }
+      if (state.ignore.length) state.matches = state.matches.filter(path => {
+        work(path.length + 1);
+        const components = globComponents(path);
+        const name = components.at(-1);
+        return name !== '.' && name !== '..' && !state.ignore.some(pattern => matchPattern(path, pattern, work, state.unicode, state.extglob, state.nocaseglob));
+      });
       state.matches.sort((left, right) => {
         work(left.length + right.length + 1);
         const a = valueBytes(left), b = valueBytes(right);

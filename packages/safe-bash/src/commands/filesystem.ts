@@ -33,7 +33,11 @@ const MV_LONG_OPTIONS = Object.freeze({
   force: "f", interactive: "i", "no-clobber": "n", update: "u", verbose: "v", backup: "backup:", suffix: "S",
   "no-target-directory": "T", "target-directory": "t",
 } as const);
-const RM_LONG_OPTIONS = Object.freeze({ recursive: "r", force: "f", dir: "d", verbose: "v" } as const);
+const RM_LONG_OPTIONS = Object.freeze({
+  recursive: "r", force: "f", dir: "d", verbose: "v",
+  // Accept GNU spellings without disabling virtual-root protection.
+  "preserve-root": false, "no-preserve-root": false,
+} as const);
 const RMDIR_LONG_OPTIONS = Object.freeze({ parents: "p", verbose: "v", "ignore-fail-on-non-empty": false } as const);
 
 async function admitEmptyDirectory(context: CommandContext, path: string | BytePath, _readDirectory: DirectoryReader): Promise<void> {

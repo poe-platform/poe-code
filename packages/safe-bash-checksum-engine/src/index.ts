@@ -318,7 +318,7 @@ function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolea
   if (algorithm === "blake2b" && (digestBits < 8 || digestBits > 512)) return undefined;
   if (algorithm === "sha3" && ![224, 256, 384, 512].includes(digestBits)) return undefined;
   if (!taggedAlgorithm) {
-    // GNU selects one untagged format per manifest, after validating the digest.
+    // GNU selects one untagged format per invocation, after validating the digest.
     if (filename.length === 1 || (filename[0] !== " " && filename[0] !== "*")) {
       if (format.reversed === false) return undefined;
       format.reversed = true;
@@ -366,14 +366,13 @@ async function report(context: CommandContext, filename: string | BytePath, stat
   await output(context, typeof filename === "string" ? text : latin1Bytes(text));
 }
 
-async function verify(context: CommandContext, manifest: string | BytePath, algorithm: Algorithm, settings: Settings, state: InputState): Promise<boolean> {
+async function verify(context: CommandContext, manifest: string | BytePath, algorithm: Algorithm, settings: Settings, state: InputState, format: ManifestFormat): Promise<boolean> {
   let malformed = 0;
   let mismatched = 0;
   let failures = 0;
   let valid = false;
   let matched = false;
   let lineNumber = 0;
-  const format: ManifestFormat = {};
   const display = quoteFilename(manifest === "-" ? "standard input" : manifest);
   for await (const line of manifestLines(source(context, manifest, state), context.signal)) {
     if (++lineNumber > Number.MAX_SAFE_INTEGER) throw new FsError("EFBIG", { message: "too many manifest lines" });
@@ -437,6 +436,7 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
     const selectedAlgorithm = selected.algorithm;
     const settings = selected.settings;
     const state: InputState = { stdinUsed: false, budget: new ByteInputBudget(maxInputBytes, context.inputBudget) };
+    const format: ManifestFormat = {};
     let failed = false;
     for (const [index, operand] of (settings.operands.length ? settings.operands : ["-"]).entries()) {
       await yieldTurn(context.signal);
@@ -448,7 +448,7 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
         try { filename = utf8.decode(bytes); } catch { filename = new BytePath(bytes); }
       }
       if (settings.check) {
-        try { if (!await verify(context, filename, selectedAlgorithm, settings, state)) failed = true; }
+        try { if (!await verify(context, filename, selectedAlgorithm, settings, state, format)) failed = true; }
         catch (error) { state.budget.assertOpen(context.signal); await readDiagnostic(context, error, filename); failed = true; }
         continue;
       }
@@ -535,6 +535,7 @@ export function evalSyncChecksum(
     return readFileSync(filename);
   };
   let out = "";
+  const format: ManifestFormat = {};
   const files = settings.operands.length ? settings.operands : ["-"];
   for (const filename of files) {
     const fileBytes = getBytes(filename);
@@ -545,7 +546,6 @@ export function evalSyncChecksum(
       const rawLines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : (text.length ? text.split("\n") : []);
       let valid = 0;
       let matched = 0;
-      const format: ManifestFormat = {};
       for (const rawLine of rawLines) {
         const parsedEntry = parseEntry(encoder.encode(rawLine), selectedAlgorithm, name === "cksum", format);
         if (parsedEntry === "skip") continue;

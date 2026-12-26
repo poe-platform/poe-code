@@ -1102,6 +1102,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "arrays",
             "ascii_downcase",
             "ascii_upcase",
+            "atan",
             "booleans",
             "builtins",
             "ceil",

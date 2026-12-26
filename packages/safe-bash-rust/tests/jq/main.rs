@@ -2,6 +2,7 @@ mod jq_abs;
 mod jq_any_all;
 mod jq_argument_generators;
 mod jq_assignment_indexes;
+mod jq_atan;
 mod jq_computed_path_context;
 mod jq_computed_paths;
 mod jq_cos;

@@ -3059,11 +3059,12 @@ fn try_eval_jq_builtin(
             };
             return Ok(Some(vec![value]));
         }
-        "cos" => {
+        "atan" | "cos" => {
             let JVal::Number(n, _) = input else {
                 return Err(format!("{} number required", jq_generator::describe(input)).into());
             };
-            return Ok(Some(vec![JVal::Number(n.cos(), None)]));
+            let result = if s == "atan" { n.atan() } else { n.cos() };
+            return Ok(Some(vec![JVal::Number(result, None)]));
         }
         "floor" | "ceil" | "round" | "fabs" | "sqrt" => {
             if let JVal::Number(n, _) = input {

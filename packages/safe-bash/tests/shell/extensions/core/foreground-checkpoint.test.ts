@@ -57,19 +57,21 @@ function setup(context: TestContext, options: {
   function instance(owner: string): ShellExtensionInstance {
     const result: ShellExtensionInstance = {
       builtins: [],
-      start(command) { if (owner === "parent") observed.parentScope = command.scope; },
+      start(command) {
+        if (owner === "parent") observed.parentScope = command.scope;
+        else {
+          // Pipeline command events run in the parent; start observes child entry.
+          observed.childRuns++;
+          observed.events.push(`run:${owner}`);
+        }
+      },
       fork(scope) {
         const child = `${scope}:${++observed.forks}`;
         observed.events.push(`fork:${child}`);
         options.failFork?.();
         return instance(child);
       },
-      event(point, command) {
-        if (point === "command" && owner !== "parent" && command.command === ":") {
-          observed.childRuns++;
-          observed.events.push(`run:${owner}`);
-        }
-      },
+
     };
     if (!options.omitCheckpoint) result.checkpoint = async (point, command) => {
       observed.events.push(`checkpoint:${owner}:${point}`);
@@ -263,7 +265,7 @@ test("pipeline failure-finally admission sentinels are not successful aggregate 
   ), "failed pipeline preparation");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, reason);
-  assert.equal(observed.forks, 2);
+  assert.equal(observed.forks, 1);
   assert.deepEqual(observed.callbacks, []);
   assert.equal(observed.childRuns, 0);
   assert.ok(observed.copies.length > 0);
@@ -285,10 +287,11 @@ for (const withPositionals of [false, true]) for (const failedPreparation of [2,
   ), "mixed pipeline preparation cleanup");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, reason);
-  assert.equal(observed.forks, 2);
-  assert.deepEqual(prepared, [3 - failedPreparation]);
+  // Extension preparation is serialized, so failure prevents later forks.
+  assert.equal(observed.forks, failedPreparation);
+  assert.deepEqual(prepared, failedPreparation === 2 ? [1] : []);
   assert.deepEqual(observed.callbacks, []);
-  assert.equal(observed.copies.length, withPositionals ? 4 : 2);
+  assert.equal(observed.copies.length, failedPreparation * (withPositionals ? 2 : 1));
   assert.ok(observed.copies.every(copy => observed.closed.has(copy)));
   assert.equal(observed.childRuns, 0, JSON.stringify(observed.events));
 });
@@ -351,7 +354,7 @@ for (const failedPreparation of [2, 1]) test(`without observers mixed preparatio
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, reason);
   assert.deepEqual(observed.callbacks, []);
-  assert.equal(observed.childRuns, 1);
+  assert.equal(observed.childRuns, failedPreparation === 2 ? 1 : 0);
   assert.ok(observed.copies.every(copy => observed.closed.has(copy)));
 });
 

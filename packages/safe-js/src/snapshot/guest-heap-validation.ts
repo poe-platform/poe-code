@@ -1520,9 +1520,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");
           } else {
             fields(expression, ["kind", "phase", "current", "index", "scope",
-            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion"]);
+            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call"]);
             if (!["left", "body", "next", "close"].includes(String(expression.phase))) throw new TypeError("Invalid for-of phase.");
-            if (expression.phase === "next" || expression.phase === "close") {
+            if (expression.call !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.phase !== "next" || expression.awaitState !== undefined)
+                throw new TypeError("Invalid iterator call suspension.");
+              const call = record(expression.call);
+              fields(call, ["callee", "thisValue", "args", "frame"]);
+              callable(call.callee);
+              if (array(reference(call.args, ["array"]).items).length !== 0) throw new TypeError("Invalid iterator call arguments.");
+              const frame = reference(call.frame, ["guest-generator"]);
+              if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                throw new TypeError("Invalid iterator call frame.");
+            } else if (expression.phase === "next" || expression.phase === "close") {
               if (expression.kind !== "for-of-iterator" || expression.async !== true) throw new TypeError("Invalid async iterator suspension.");
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
@@ -1555,7 +1565,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               iterator = record(iterator.inner);
               protocol = true;
             }
-            if (((expression.kind === "for-of-iterator" && (expression.phase === "next" || expression.phase === "close")) ||
+            if (((expression.kind === "for-of-iterator" && expression.awaitState !== undefined && (expression.phase === "next" || expression.phase === "close")) ||
                  (expression.kind === "yield-delegate" && expression.phase !== undefined && expression.phase !== "return")) &&
                 record(expression.awaitState).kind !== (depth === 1 ? "value" : "result"))
               throw new TypeError("Iterator await state does not match its adapter.");
@@ -1826,8 +1836,9 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      if (expression.frame === undefined) continue;
-      const child = String(record(expression.frame).id);
+      const frame = expression.kind === "for-of-iterator" ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
+      if (frame === undefined) continue;
+      const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
     }

@@ -1779,6 +1779,12 @@ function measureSandboxDataWithSeen(
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
+                if (expression.kind === "for-of-iterator" && expression.call !== undefined) {
+                  visit(expression.call.callee, depth + 1);
+                  visit(expression.call.thisValue, depth + 1);
+                  visit(expression.call.args, depth + 1);
+                  visit(expression.call.frame, depth + 1);
+                }
                 if ("target" in expression) visit(expression.target, depth + 1);
                 if ("completion" in expression) visit(expression.completion?.value, depth + 1);
                 if ("closeCompletion" in expression) visit(expression.closeCompletion?.value, depth + 1);

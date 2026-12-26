@@ -6,6 +6,7 @@ import {
   isSandboxMap,
   isSandboxSet,
   type SandboxGenerator,
+  type SandboxClosure,
   type SandboxCallContext,
   type SandboxValue
 } from "./values.js";
@@ -39,6 +40,7 @@ import { createThrowCompletion } from "./exceptions.js";
 export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean; result?: true};
 
 export type SandboxIterator = {
+  invokeOperation?(operation: SandboxClosure, receiver: SandboxValue, args: readonly SandboxValue[]): Promise<SandboxValue>;
   awaitValue?(value: SandboxValue, state: IteratorAwaitState): Promise<SandboxValue>;
   resumeAwait?(state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>>;
   snapshot?(): IteratorSnapshot;
@@ -186,7 +188,9 @@ function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol
     args: readonly SandboxValue[]
   ): Promise<IteratorResult<SandboxValue>> => {
     if (!isSandboxClosure(operation)) throw new TypeError("Iterator operation must be callable.");
-    const returned = await invokeBuiltinClosure(operation, args, budget, context, iterator);
+    const returned = wrapper.invokeOperation === undefined
+      ? await invokeBuiltinClosure(operation, args, budget, context, iterator)
+      : await wrapper.invokeOperation(operation, iterator, args);
     if (asyncProtocol && wrapper.awaitValue !== undefined)
       return resumeAwait({kind: "result"}, () => wrapper.awaitValue!(returned, {kind: "result"}));
     const result = asyncProtocol ? await awaitSandboxValue(returned, signal, budget, context) : returned;
@@ -340,8 +344,13 @@ function asyncFromSyncIterator(
         }
         await adapted.resolve.call([createIteratorResult(args[0], true, budget)], context);
       } else {
-        const returned = operation(...args);
-        const result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+        const previous = iterator.invokeOperation;
+        let result: IteratorResult<SandboxValue>;
+        iterator.invokeOperation = wrapper.invokeOperation;
+        try {
+          const returned = operation(...args);
+          result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+        } finally {iterator.invokeOperation = previous;}
         if ((typeof result !== "object" && typeof result !== "function") || result === null)
           throw new TypeError("Iterator result must be an object.");
         done = Boolean((await readIteratorResult(iterator, result, "done")).value);

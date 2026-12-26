@@ -260,7 +260,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
+  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "iterator-call" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -321,6 +321,7 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
+      : role === "expression" && record.kind === "for-of-iterator" && key === "call" ? "iterator-call"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
@@ -338,7 +339,7 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new") && key === "frame" ? "sync-frame"
+      (role === "iterator-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);

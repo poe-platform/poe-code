@@ -763,6 +763,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "for-of-array" ? { ...expression, values: encode(expression.values), current: encode(expression.current), scope: encode(expression.scope) }
             : expression.kind === "for-of-iterator" ? { kind: expression.kind, phase: expression.phase, async: expression.async, index: expression.index,
+              ...(expression.call === undefined ? {} : {call: {
+                callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
+                ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               ...(expression.awaitState === undefined ? {} : {awaitState: expression.awaitState}),
               value: encode(expression.value), current: encode(expression.current), scope: encode(expression.scope),
               ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: encode(expression.closeCompletion.value)}}),

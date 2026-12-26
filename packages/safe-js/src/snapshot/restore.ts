@@ -462,8 +462,10 @@ export function restore(
         const callerFrames = new Set<SandboxGenerator>();
         for (const value of state.heapValueById.values()) {
           if (!isSandboxGenerator(value)) continue;
-          for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? [])
-            if ("frame" in expression && isSandboxGenerator(expression.frame)) callerFrames.add(expression.frame);
+          for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
+            const frame = expression.kind === "for-of-iterator" ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            if (isSandboxGenerator(frame)) callerFrames.add(frame);
+          }
         }
         for (const value of state.heapValueById.values()) {
           const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
@@ -2321,6 +2323,11 @@ function restoreGuestGenerator(
         : expression.kind === "for-of-array" ? { ...expression, values: deserializeValue(expression.values, state) as SandboxValue,
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "for-of-iterator" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.call === undefined ? {} : {call: {
+            callee: deserializeValue(expression.call.callee, state) as SandboxValue,
+            thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
+            args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue) }

@@ -106,7 +106,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
       (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
-    const iteratorBoundary = representedAsync && node.type === "ForOfStatement" && node.await === true &&
+    const iteratorCall = node.type === "ForOfStatement" &&
+      (record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
+    const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true) &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
@@ -139,7 +141,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         }
       }
       if (iteratorBoundary && typeof node.nodeId === "number")
-        yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:true}]]);
+        yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:node.await===true}]]);
     }
     if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String(node.type))) continue;
     if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && typeof node.nodeId === "number") {
@@ -313,9 +315,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid completed static class key.");
       }
     }
-    if (expression.frame !== undefined) {
-      const child = heap[String((expression.frame as {id: number}).id)] as Record<string, unknown>;
-      const callee = heap[String((expression.callee as {id: number}).id)] as Record<string, unknown> | undefined;
+    const invocation = expression.kind === "for-of-iterator" ? expression.call as Record<string, unknown> | undefined : expression;
+    if (invocation?.frame !== undefined) {
+      const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
+      const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
       const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
       const constructor = classNode?.body.body.find((element): element is Extract<import("../parse.js").ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor");
       const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.value.nodeId;
@@ -323,7 +326,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const constructionRef = (child.environment as {construction?: {id: number}} | undefined)?.construction;
         const construction = constructionRef === undefined ? undefined : heap[String(constructionRef.id)] as {kind: string; constructor: {id: number}; thisScope: {id: number}};
         if (construction?.kind !== "construction-environment" ||
-            construction.constructor.id !== (expression.callee as {id: number}).id)
+            construction.constructor.id !== (invocation.callee as {id: number}).id)
           throw new TypeError("Invalid class construction frame owner.");
         const scopes = new Set<number>();
         let scope = child.scope as {id?: number};
@@ -335,11 +338,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid class construction frame scope.");
       }
       const activationCallee = (child.syncFrame as {callee?: {id: number}} | undefined)?.callee;
-      if (activationCallee !== undefined && activationCallee.id !== (expression.callee as {id: number}).id)
+      if (activationCallee !== undefined && activationCallee.id !== (invocation.callee as {id: number}).id)
         throw new TypeError("Invalid generator activation callee.");
       const parameters = (child.syncFrame as {parameters?: {args: {id: number}}} | undefined)?.parameters;
       if (parameters !== undefined) {
-        const caller = expression.args as {id: number};
+        const caller = invocation.args as {id: number};
         if (expected?.kind === "tagged") {
           const args = (heap[String(parameters.args.id)] as {items: unknown[]}).items;
           const substitutions = (heap[String(caller.id)] as {items: unknown[]}).items;
@@ -359,7 +362,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const generatorFrame = child.syncFrame === undefined && child.asyncFunction !== true && child.checkpoint === true;
       if (evalFrame) {
         const source = heap[String((child.dynamicSource as {id: number}).id)] as {body: string};
-        const args = heap[String((expression.args as {id: number}).id)] as {items: unknown[]};
+        const args = heap[String((invocation.args as {id: number}).id)] as {items: unknown[]};
         const scope = heap[String((child.scope as {id: number}).id)] as {parent: {id: number}; functionBoundary: boolean};
         const parentId = (child.closureScope as {id: number}).id;
         const compiled = dynamicNodeSources.get(resolveOrigin(child) as object);
@@ -373,12 +376,20 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             : parent.globalEnvironment !== true && parent.parent?.id !== undefined))
           throw new TypeError("Invalid eval frame scope.");
       }
-      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
+      if (expected?.kind === "for-of") {
+        let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
+        if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
+        if (expression.phase !== "next" || iterator.kind !== "guest" ||
+            iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
+            iterator.next?.id !== (invocation.callee as {id: number}).id || evalFrame)
+          throw new TypeError("Invalid iterator operation frame owner.");
+      }
+      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
-            (expected.kind !== "call" && expected.kind !== "tagged") || (expression.thisValue as {id?: number})?.id !== (expression.frame as {id: number}).id :
+            (expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
           evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
-            (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||
+            (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
             (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id) ||
           (!generatorFrame && child.realm !== callee.realm))

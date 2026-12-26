@@ -413,9 +413,9 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
                 });
             }
         }
-        for axis in sh.columns.values() {
+        for axis in sh.columns.values().chain(sh.rows.values()) {
             if let Some(style) = axis.style.as_deref() {
-                let key = ("General", Some(style));
+                let key = (style.number_format(), Some(style));
                 format_ids.entry(styles::key(key)).or_insert_with(|| {
                     let id = formats.len();
                     formats.push(key);
@@ -528,6 +528,11 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
         let default_column = default_size("Cols", 48.);
         let default_row = default_size("Rows", 12.75);
         let column_default = column_defaults[idx];
+        let size = workbook.sheet_sizes.get(idx).copied().unwrap_or((65536, 256));
+        let styled_ranges = sh.style_regions.iter().filter(|(range, style)| {
+            *range != [0, 0, size.0 - 1, size.1 - 1]
+                && Some(style.as_ref()) != formats[column_default].1
+        });
         let first_row = sh.cells.keys().map(|p| p.0).min().unwrap_or(0);
         let first_col = sh.cells.keys().map(|p| p.1).min().unwrap_or(0);
         let end_row = sh
@@ -535,6 +540,7 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
             .keys()
             .map(|p| p.0)
             .chain(sh.rows.keys().copied())
+            .chain(styled_ranges.clone().map(|(range, _)| range[2]))
             .chain(sh.merges.iter().map(|r| r[0] + r[3] - 1))
             .max()
             .unwrap_or(0);
@@ -543,6 +549,7 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
             .keys()
             .map(|p| p.1)
             .chain(sh.columns.keys().copied())
+            .chain(styled_ranges.map(|(range, _)| range[3]))
             .chain(sh.merges.iter().map(|r| r[1] + r[2] - 1))
             .max()
             .unwrap_or(0);
@@ -578,6 +585,10 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
             )
             .ok()?;
             if let Some(axis) = axis {
+                if let Some(style) = axis.style.as_deref() {
+                    let id = format_ids.get(&styles::key((style.number_format(), Some(style))))?;
+                    write!(rows, r#" s="{id}" customFormat="1""#).ok()?;
+                }
                 let original = gnumeric.and_then(|n| source_axis(n, "RowInfo", i));
                 let collapsed = original.is_some_and(|n| gnm_number(n, "Collapsed", 0.) != 0.);
                 if let Some(size) = axis.size {
@@ -603,7 +614,15 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
                 write!(rows, r#"<c r="{}{}""#, xlsx_idx_to_col_ref(j), i + 1).ok()?;
                 let style =
                     *format_ids.get(&styles::key(cell.style_key(formats[column_default])))?;
-                if style != column_default {
+                let inherited = axis
+                    .and_then(|a| a.style.as_deref())
+                    .or_else(|| sh.columns.get(&j).and_then(|a| a.style.as_deref()))
+                    .and_then(|s| format_ids.get(&styles::key((s.number_format(), Some(s)))))
+                    .copied()
+                    .unwrap_or(column_default);
+                // Gnumeric's sparse axes apply to unallocated blanks. Keep an
+                // explicit XF on populated cells, including default overrides.
+                if style != inherited || (workbook.gnumeric.is_some() && style != 0) {
                     write!(rows, r#" s="{style}""#).ok()?;
                 }
                 let array = sh.arrays.iter().find(|g| {
@@ -780,8 +799,8 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
             while end < column_count && sh.columns.get(&end).unwrap_or(&default) == axis {
                 end += 1;
             }
-            let style = if axis.style.is_some() {
-                *format_ids.get(&styles::key(("General", axis.style.as_deref())))?
+            let style = if let Some(style) = axis.style.as_deref() {
+                *format_ids.get(&styles::key((style.number_format(), Some(style))))?
             } else {
                 column_default
             };

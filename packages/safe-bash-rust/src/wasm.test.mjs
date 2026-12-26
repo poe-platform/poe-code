@@ -1,3 +1,4 @@
+import "./ssconvert-canonical-defaults.wasm.test.mjs";
 import "./grep-filename-bytes.wasm.test.mjs";
 import "./pdffonts-appearances.wasm.test.mjs";
 import "./command-limits.wasm.test.mjs";

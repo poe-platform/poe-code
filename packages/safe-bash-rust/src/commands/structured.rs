@@ -43269,7 +43269,11 @@ fn write_workbook_to_file(
                 .get(index)
                 .copied()
                 .unwrap_or((65536, 256));
-            ssconvert::sylk::expand(sheet, size, budget.limits.max_input_bytes)?;
+            if workbook.properties.gnumeric.is_some() {
+                ssconvert::gnumeric_regions::expand(sheet, size, budget)?;
+            } else {
+                ssconvert::sylk::expand(sheet, size, budget.limits.max_input_bytes)?;
+            }
         }
         &expanded
     } else {

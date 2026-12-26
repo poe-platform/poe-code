@@ -1,3 +1,4 @@
+mod ssconvert_canonical_defaults;
 mod ssconvert_export_options;
 mod ssconvert_merge_apostrophes;
 mod ssconvert_merge_charts;

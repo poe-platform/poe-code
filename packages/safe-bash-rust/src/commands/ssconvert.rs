@@ -16,6 +16,8 @@ pub(super) mod dsf;
 pub(super) mod gnumeric;
 #[path = "ssconvert_gnumeric_read.rs"]
 pub(super) mod gnumeric_read;
+#[path = "ssconvert_gnumeric_regions.rs"]
+pub(super) mod gnumeric_regions;
 #[path = "ssconvert_html.rs"]
 pub(super) mod html;
 #[path = "ssconvert_import.rs"]

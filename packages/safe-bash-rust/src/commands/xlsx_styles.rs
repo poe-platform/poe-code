@@ -67,6 +67,13 @@ pub(super) fn key<'a>((format, style): (&'a str, Option<&'a Style>)) -> Key<'a> 
     )
 }
 impl Style {
+    pub fn number_format(&self) -> &str {
+        self.attributes
+            .iter()
+            .find(|(key, _)| *key == "Format")
+            .map_or("General", |(_, value)| value.as_str())
+    }
+
     pub fn retained_bytes(&self) -> usize {
         std::mem::size_of::<Self>()
             + self.family.len()

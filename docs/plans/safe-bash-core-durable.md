@@ -10603,3 +10603,59 @@ Readonly final verification passed **16,790 full-suite tests**, build, lint and
 both typechecks, plus **123 focused checks** after fixing a nullable local type.
 The **64-case format-224 source sweep** is active (0:32 and 32:64); keep dist
 unchanged until it completes. This change is ready for delivery.
+
+
+Readonly local commit `94867aa2a200` is verified on remote main as
+`cf891877b8ba7998b23caaaf474a635dc34e6d7a`. Publisher **52022599775** and Pages
+**52022599716** are active; root CI **52022599659** passed. The 64-case source
+sweep remains active. Additional ad-hoc recorded Bash comparisons passed for
+15 unassigned-name-reference contexts and 12 tested-function fatal-error contexts;
+no behavior change was warranted, and their temporary probes were removed.
+
+
+The **0.0.301 installed sweep** passed **64 cases / 1,423 restarts**, matching
+source. An additional **12 installed streaming tests** passed, including bounded
+`yes | head`, SIGPIPE, interleaved writes, and live blocked-invocation transfer.
+The installed consumer was removed. The readonly **format-224 source sweep**
+passed **64 cases / 1803 restarts**, retaining file effects and one host key
+invocation through three recovery handoffs. Only readonly publication and its
+exact-artifact qualification remain for these delivered changes.
+
+
+Readonly publisher **52022599775** succeeded with **0.0.302**; Pages and root CI
+also passed. Its downloaded artifact matched source revision
+`cf891877b8ba7998b23caaaf474a635dc34e6d7a` and SHA-512, passed payload and empty
+consumer installation checks, **135 Node installed tests**, and seven background
+fresh-process recovery scenarios. The same **135 tests passed under Bun**, including
+streaming `yes | head`. The final **64-case installed fresh sweep** is active in
+`out/durable-readonly-descriptor-artifact`; keep that consumer until it finishes.
+
+
+The **0.0.302 installed fresh sweep** passed **64 cases / 1,803 restarts**,
+matching source. Its host command ran once across three recovery handoffs; the
+retained file marker survived. The installed consumer was removed after both
+sweep workers exited successfully. This completes exact-artifact qualification
+for the three descriptor changes; the 96-hour implementation window remains open.
+
+
+A direct-descriptor integer audit reproduced **50 failures / 98 checks** before
+implementation. Direct subscript evaluation temporarily clears the destination's
+integer attribute; valid selection restores it, while invalid selection and fatal
+arithmetic preserve its removal. The descriptor-target frame now saves this
+attribute across pauses (format **225**). Name-reference bindings and closing
+descriptors retain their distinct behavior. Removed the overly broad readonly
+precedence for declared unassigned arrays: scalar readonly variables still
+report protection, while actual arrays reject invalid indices first.
+
+All **49 recorded scripts in both modes** and three dedicated recovery tests
+pass, including local/subshell scopes, signal-installed readonly protection,
+invalid snapshot metadata, retained file effects and one host-key invocation.
+The combined descriptor regression run passed **334 tests**. Full checks, build
+and fresh-process validation follow.
+
+
+Descriptor integer verification passed **16,891 full-suite tests**, lint, both
+typechecks and build. The initial build caught the stale literal snapshot-version
+type; updating it to 225 resolved the check without changing execution behavior.
+The **52-case format-225 source fresh-process sweep** is active (0:26, 26:52).
+Do not rebuild dist while these workers run.

@@ -3510,14 +3510,34 @@ pub fn execute_git_cli_with_input(
             let exact_match = sub_args.contains(&"--exact-match");
             let long = sub_args.contains(&"--long");
             let mut abbrev = 7usize;
-            for &arg in sub_args {
+            let mut matches = Vec::new();
+            let mut excludes = Vec::new();
+            let mut target = "HEAD";
+            let mut args = sub_args.iter().copied();
+            while let Some(arg) = args.next() {
+                if arg == "--match" || arg == "--exclude" {
+                    let Some(pattern) = args.next() else {
+                        return CliResult::err(129, format!("error: option '{}' requires a value\n", &arg[2..]));
+                    };
+                    if arg == "--match" { matches.push(glob::Pattern::new(pattern)); }
+                    else { excludes.push(glob::Pattern::new(pattern)); }
+                } else if let Some(pattern) = arg.strip_prefix("--match=") {
+                    matches.push(glob::Pattern::new(pattern));
+                } else if let Some(pattern) = arg.strip_prefix("--exclude=") {
+                    excludes.push(glob::Pattern::new(pattern));
+                } else if arg == "--no-match" {
+                    matches.clear();
+                } else if arg == "--no-exclude" {
+                    excludes.clear();
+                } else if !arg.starts_with('-') {
+                    target = arg;
+                }
                 if let Some(val) = arg.strip_prefix("--abbrev=")
                     && let Ok(n) = val.parse::<usize>()
                 {
                     abbrev = n.clamp(4, crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2);
                 }
             }
-            let target = positionals.last().copied().unwrap_or("HEAD");
             let Ok(commits) = crate::commands::plumbing::log(fs, &gitdir, Some(target), None, None, None, false, false) else {
                 return CliResult::err(128, format!("fatal: Not a valid object name {target}\n"));
             };
@@ -3525,19 +3545,26 @@ pub fn execute_git_cli_with_input(
                 return CliResult::err(128, "fatal: No names found, cannot describe anything.\n");
             }
             let head_oid = &commits[0].oid;
-            let mut tag_map: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+            let mut tag_map: std::collections::BTreeMap<String, (String, Option<i64>)> = std::collections::BTreeMap::new();
             for t in list_tags(fs, &gitdir) {
+                if (!matches.is_empty() && !matches.iter().any(|p| p.as_ref().is_ok_and(|p| p.matches(&t))))
+                    || excludes.iter().any(|p| p.as_ref().is_ok_and(|p| p.matches(&t)))
+                {
+                    continue;
+                }
                 let full_ref = format!("refs/tags/{t}");
                 if let Ok(raw_oid) = resolve_ref(fs, &gitdir, &full_ref, None) {
                     if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &raw_oid) {
-                        tag_map.entry(tag_obj.tag.object).or_insert(t);
+                        let date = Some(tag_obj.tag.tagger.timestamp);
+                        let entry = tag_map.entry(tag_obj.tag.object).or_insert_with(|| (t.clone(), date));
+                        if date > entry.1 { *entry = (t, date); }
                     } else if allow_lightweight {
-                        tag_map.entry(raw_oid).or_insert(t);
+                        tag_map.entry(raw_oid).or_insert((t, None));
                     }
                 }
             }
             for (dist, c) in commits.iter().enumerate() {
-                if let Some(tag_name) = tag_map.get(&c.oid) {
+                if let Some((tag_name, _)) = tag_map.get(&c.oid) {
                     if dist == 0 && !long {
                         return CliResult::ok(format!("{tag_name}\n"));
                     } else if dist == 0 || !exact_match {

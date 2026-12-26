@@ -27,7 +27,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
         if (state === undefined) throw new TypeError("Iterator helper method requires a branded receiver.");
         if (state.status === "executing") throw new TypeError("Iterator helper is already executing.");
         if (state.status === "done") return createIteratorResult(undefined,true,budget);
-        state.status="executing";
+        state.status=operation === "return" && state.status === "start" ? "done" : "executing";
         try {
           if (state.joint !== undefined) {
             const result=await jointOperation(state,operation,context);

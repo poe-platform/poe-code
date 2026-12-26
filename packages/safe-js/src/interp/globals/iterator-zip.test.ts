@@ -2,6 +2,21 @@ import { expect, it } from "vitest";
 import { run } from "../../run.js";
 import { dump } from "../../dump.js";
 
+it.each(["zip", "zipKeyed", "map"])("completes unstarted %s helpers before closing their inputs", async method => {
+  for (const started of [false, true]) for (const operation of ["next", "return"]) {
+    const make = method === "map" ? "Iterator.from(input).map(x=>x)"
+      : method === "zip" ? "Iterator.zip([input])" : "Iterator.zipKeyed({a:input})";
+    const result = await run(`let helper;let calls=0;const events=[];
+      const input={next(){return {value:1,done:false}},return(){calls++;
+        try{const result=helper[${JSON.stringify(operation)}]();events.push([result.value,result.done])}
+        catch(error){events.push(error.name)}
+        return {done:true}}};
+      helper=${make};${started ? "helper.next();" : ""}
+      const result=helper.return();return [events,calls,result.value,result.done,helper.next().done];`);
+    expect(result).toMatchObject({ok:true,returnValue:[started ? ["TypeError"] : [[undefined,true]],1,undefined,true,true]});
+  }
+});
+
 it.each(["zip", "zipKeyed"])("replays %s through the public dump/run interface", async method => {
   const inputs=method === "zip" ? "[[1],[2,3]]" : "{a:[1],b:[2,3]}";
   const source=`const helper=Iterator.${method}(${inputs},{mode:'longest'});

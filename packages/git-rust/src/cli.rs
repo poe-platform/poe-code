@@ -680,8 +680,20 @@ pub fn execute_git_cli_with_input(
                     mode,
                 )
             };
+            let quiet = sub_args[..separator.unwrap_or(sub_args.len())]
+                .iter()
+                .any(|arg| matches!(*arg, "-q" | "--quiet"));
+            let result = result.and_then(|()| {
+                if mode == ResetMode::Hard && !quiet {
+                    let oid = resolve_ref(fs, &gitdir, "HEAD", None)?;
+                    let commit = crate::read_commit(fs, &gitdir, &oid)?;
+                    Ok(format_commit(&commit, "HEAD is now at %h %s%n", None))
+                } else {
+                    Ok(String::new())
+                }
+            });
             match result {
-                Ok(()) => CliResult::ok(""),
+                Ok(stdout) => CliResult::ok(stdout),
                 Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }

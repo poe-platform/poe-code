@@ -87,7 +87,7 @@ fn select_accepts_equal_width_records_with_quoted_delimiters_and_blank_lines() {
         )
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    assert_eq!(result.stdout, "n\n1\n\n3\n");
+    assert_eq!(result.stdout, "n\n1\n\"\"\n3\n");
     assert_eq!(result.stderr, "");
     assert!(!result.used_typescript_bridge);
 }

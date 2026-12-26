@@ -1,0 +1,46 @@
+[
+  {
+    "name": "ordinary",
+    "args": "name,score",
+    "input": "id,name,score\n1,Ada,7\n2,Zoë,9\n",
+    "output": "name,score\nAda,7\nZoë,9\n"
+  },
+  {
+    "name": "quoted and repeated",
+    "args": "score,name,name",
+    "input": "id,name,score\r\n1,\"a,b\",7\r\n2,\"a\"\"b\r\nc\",9\r\n",
+    "output": "score,name,name\n7,\"a,b\",\"a,b\"\n9,\"a\"\"b\r\nc\",\"a\"\"b\r\nc\"\n"
+  },
+  {
+    "name": "single empty field",
+    "args": "name",
+    "input": "id,name\n1,\n2,\"\"\n",
+    "output": "name\n\"\"\n\"\"\n"
+  },
+  {
+    "name": "empty selection",
+    "args": "'!id,name'",
+    "input": "id,name\n1,Ada\n",
+    "output": "\n\n"
+  },
+  {
+    "name": "multiple empty fields",
+    "args": "name,name",
+    "input": "id,name\n1,\n",
+    "output": "name,name\n,\n"
+  },
+  {
+    "name": "tab output",
+    "args": "name,score -o selected.tsv",
+    "input": "id,name,score\n1,\"a\tb\",7\n2,\"a,b\",9\n",
+    "output": "name\tscore\n\"a\tb\"\t7\na,b\t9\n",
+    "file": "selected.tsv"
+  },
+  {
+    "name": "semicolon output with Unicode cells",
+    "args": "-d '|' name,score -o selected.ssv",
+    "input": "id|name|score\n1|a;b|7\n2|猫|9\n",
+    "output": "name;score\n\"a;b\";7\n猫;9\n",
+    "file": "selected.ssv"
+  }
+]

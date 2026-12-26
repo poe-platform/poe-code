@@ -10614,6 +10614,32 @@ fn format_csv_row(row: &[String], delim: char) -> String {
     format!("{}\n", cells.join(&delim.to_string()))
 }
 
+fn append_xan_selected_row(out: &mut String, row: &[String], selected: &[usize], delim: char) {
+    if selected.len() == 1 && row.get(selected[0]).is_none_or(|cell| cell.is_empty()) {
+        out.push_str("\"\"\n");
+        return;
+    }
+    for (position, &index) in selected.iter().enumerate() {
+        if position > 0 {
+            out.push(delim);
+        }
+        let cell = row.get(index).map(String::as_str).unwrap_or("");
+        if cell.contains(delim) || cell.contains('"') || cell.contains('\n') || cell.contains('\r') {
+            out.push('"');
+            for (part_index, part) in cell.split('"').enumerate() {
+                if part_index > 0 {
+                    out.push_str("\"\"");
+                }
+                out.push_str(part);
+            }
+            out.push('"');
+        } else {
+            out.push_str(cell);
+        }
+    }
+    out.push('\n');
+}
+
 fn default_csvkit_col_name(index: usize) -> String {
     let mut n = index;
     let mut chars = Vec::new();
@@ -16620,11 +16646,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 if r.len() != width {
                     return publish(out, unequal(index + 1, offset, r.len()));
                 }
-                let projected: Vec<String> = selected
-                    .iter()
-                    .map(|&idx| r.get(idx).cloned().unwrap_or_default())
-                    .collect();
-                out.push_str(&format_csv_row(&projected, out_delim));
+                append_xan_selected_row(&mut out, &r, &selected, out_delim);
             }
             publish(out, String::new())
         }

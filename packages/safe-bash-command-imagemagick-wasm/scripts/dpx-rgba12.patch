@@ -1,0 +1,68 @@
+--- a/MagickCore/quantum-import.c
++++ b/MagickCore/quantum-import.c
+@@ -3873,6 +3873,29 @@
+       }
+       return;
+     }
++  /* Filled 12-bit components occupy the high bits of 16-bit slots. */
++  if ((quantum_info->depth == 12) &&
++      (quantum_info->pack == MagickFalse))
++    {
++      unsigned short
++        pixel;
++
++      range=GetQuantumRange(quantum_info->depth);
++      for (x=0; x < (ssize_t) number_pixels; x++)
++      {
++        p=PushShortPixel(quantum_info->endian,p,&pixel);
++        SetPixelRed(image,ScaleAnyToQuantum(pixel >> 4,range),q);
++        p=PushShortPixel(quantum_info->endian,p,&pixel);
++        SetPixelGreen(image,ScaleAnyToQuantum(pixel >> 4,range),q);
++        p=PushShortPixel(quantum_info->endian,p,&pixel);
++        SetPixelBlue(image,ScaleAnyToQuantum(pixel >> 4,range),q);
++        p=PushShortPixel(quantum_info->endian,p,&pixel);
++        SetPixelAlpha(image,ScaleAnyToQuantum(pixel >> 4,range),q);
++        p+=(ptrdiff_t) quantum_info->pad;
++        q+=(ptrdiff_t) GetPixelChannels(image);
++      }
++      return;
++    }
+   switch (quantum_info->depth)
+   {
+     case 8:
+--- a/MagickCore/quantum-export.c
++++ b/MagickCore/quantum-export.c
+@@ -3563,6 +3563,33 @@
+   ssize_t
+     x;
+ 
++  /* Filled 12-bit components occupy the high bits of 16-bit slots. */
++  if ((quantum_info->depth == 12) &&
++      (quantum_info->pack == MagickFalse))
++    {
++      unsigned short
++        pixel;
++
++      range=GetQuantumRange(quantum_info->depth);
++      for (x=0; x < (ssize_t) number_pixels; x++)
++      {
++        pixel=(unsigned short) (ScaleQuantumToAny(GetPixelRed(image,p),
++          range) << 4);
++        q=PopShortPixel(quantum_info->endian,pixel,q);
++        pixel=(unsigned short) (ScaleQuantumToAny(GetPixelGreen(image,p),
++          range) << 4);
++        q=PopShortPixel(quantum_info->endian,pixel,q);
++        pixel=(unsigned short) (ScaleQuantumToAny(GetPixelBlue(image,p),
++          range) << 4);
++        q=PopShortPixel(quantum_info->endian,pixel,q);
++        pixel=(unsigned short) (ScaleQuantumToAny(GetPixelAlpha(image,p),
++          range) << 4);
++        q=PopShortPixel(quantum_info->endian,pixel,q);
++        p+=(ptrdiff_t) GetPixelChannels(image);
++        q+=(ptrdiff_t) quantum_info->pad;
++      }
++      return;
++    }
+   switch (quantum_info->depth)
+   {
+     case 8:

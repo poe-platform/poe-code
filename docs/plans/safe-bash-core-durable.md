@@ -14192,3 +14192,74 @@ streamed source input (`out/durable-stream-nul-audit.json`). Regular sourced
 files already match. A streamed correction must retain incremental reads and
 raw source addresses, and distinguish a removable isolated NUL from adjacent
 NUL termination. Streamed input does not use regular-file binary rejection.
+
+
+Malformed substitution recovery local commit **ddb83c1ae53** is verified on
+remote main as **394ca0af780a27e4e58ac4ff329d3095099663ae**. Root CI
+**52142055145** passed. Publisher **52142055103** is pending behind external
+parameter recovery; both downloaded verification receipts remain pending.
+
+Further NUL acquisition evidence corrects the earlier assumption: actual Bash
+reads sourced pipe input through EOF before executing it, and applies binary
+rejection to that captured input too. The package intentionally has a maintained
+`source-stream.test.ts` case that requires a sourced line to acknowledge a waiting
+producer before that producer closes. Those requirements conflict. A user
+clarification is pending: native EOF-before-execution or existing early execution.
+No source streaming implementation has been changed. Evidence:
+`out/durable-stream-source-readiness-native.json` and
+`out/durable-stream-nul-native-pipe.json`.
+
+The refreshed dynamic EXIT audit still has **9 mismatches in 18 cases**, all
+associated with Bash's internal `pop_var_context` diagnostic. Do not reproduce
+an internal shell failure without separating the intended visible cleanup rules.
+
+A new independent external expansion scope audit has **40 mismatches in 44 cases**:
+external-command redirection parameter defaults/arithmetic writes leak into the
+caller; readonly and indexed/integer/indirect expansion failures still escape
+the receiving command. Evidence: `out/durable-external-expansion-scope-audit.json`.
+The new `external-redirection-scope.test.ts` records these native cases for direct
+and every-boundary restore runs. Implementation is not yet changed for this audit.
+
+## External redirection child scopes — 2026-12-27
+
+The external scope audit initially failed **80 of 88 direct/restore tests**.
+Format **296** now retains an explicit AST child frame around external command
+redirection expansion and cleanup. Argument expansion remains in the caller.
+Parameter defaults, arithmetic writes, array/nameref assignments and descriptor
+moves in the child no longer modify the caller. Fatal expansion failures retain
+that child destination through restore. Functions and builtins keep their
+existing current-shell redirection semantics.
+
+Whole pipeline stages and standalone background commands reuse their existing
+child scope. Initial prototype regressions reproduced two streaming deadlocks:
+a redirected producer retained its pipe endpoint, and a detached redirected
+writer retained its substitution capture. Both maintained tests now pass.
+Monitored foreground commands transfer the unexpanded redirect frame into the
+scheduled child, retaining STOP/fg behavior and file identity. Recursive calls
+use the nearest child scope when applying negation; four new tests first failed
+and now retain inner and outer statuses independently.
+
+The expanded scope file has **223 tests**, including every-boundary restoration,
+signal termination, recursion and malformed scope snapshots. Related checks pass
+**1,271 focused Node / 2,854 Bun tests**. Two four-process recoveries verify plain
+and byte source input: the second process pauses before the arithmetic write,
+the third completes the external command, and the fourth restores the caller.
+Earlier commands and substitutions run once; sourced input is not recreated.
+
+Native checks corrected two old fixtures that treated registered commands like
+shell functions: redirection substitution produces one parent CHLD notification,
+and an external descriptor move leaves the parent's descriptor available.
+Document signal tests now explicitly use a shell function receiver to retain
+coverage of a caught signal changing the current shell during preparation.
+Host KILL tests distinguish active external-child termination from caller
+termination. The complete suite, lint and publication verification are pending.
+
+Final full Node validation passes **29,404 tests**. The focused Bun run passes
+**2,854 tests**. Build, lint, both typechecks and both fresh-process cases pass.
+
+External-parameter publication **0.0.385** is verified against remote revision
+**f45ecbd114f8730a5f9e9c9b94514e1f43e22fb9**: downloaded SHA-512 and archive
+`gitHead` match. The installed archive passes **1,387 Node / 1,387 Bun tests**
+and three four-process recovery cases. Its 105 files contain runtime output,
+manifest, README and license. The disposable installed consumer was removed.
+Malformed-substitution publisher **52142055103** remains in progress.

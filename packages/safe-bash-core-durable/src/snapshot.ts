@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 295 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 296 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -810,7 +810,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.stacked !== undefined && (frame.stacked !== true || frame.kind !== 'call' && frame.kind !== 'source' || ['read', 'enter'].includes(String(frame.phase)))) return invalid();
     if (frame.warning !== undefined && frame.kind !== 'script') return invalid();
     if (frame.visible !== undefined && frame.kind !== 'declaration') return invalid();
-    if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined || frame.redirectionOnly !== undefined) && frame.kind !== 'subshell') return invalid();
+    if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined || frame.redirectionOnly !== undefined || frame.externalRedirection !== undefined) && frame.kind !== 'subshell') return invalid();
     if (frame.removedLocals !== undefined) {
       if (frame.kind !== 'subshell' && frame.kind !== 'substitution' || !frame.saved || !Array.isArray(frame.removedLocals) || !frame.removedLocals.length) return invalid();
       const removed = new Set<string>();
@@ -1819,6 +1819,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       } else {
         if (frame.command >= list.commands.length || parent.list !== frame.list ||
           !(parent.kind === "select" && parent.phase === "input" && frame.kind === "read" && parent.command === frame.command ||
+            frame.kind === 'subshell' && frame.externalRedirection === true && (frame.phase === 'enter' || frame.phase === 'start') && parent.kind === 'simple' && parent.phase === 'dispatch' && parent.command === frame.command ||
             parent.kind === "subshell" && parent.phase === "body" && parent.command === frame.command && frame.kind === "redirect" ||
             parent.kind === "and-or" && parent.command === frame.command + 1 || parent.kind === "background" && parent.foreground === true && parent.command === frame.command && parent.phase === "body" || parent.kind === "redirect" && frame.kind !== "redirect" && parent.command === frame.command && ["targets", "apply", "variable", "body"].includes(String(parent.phase)) ||
             parent.kind === 'directory-stack' && parent.phase === 'change' && parent.command === frame.command && frame.kind === 'directory-change' ||
@@ -2568,10 +2569,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             child?.kind !== "subshell" || child.phase !== "body" || child.script !== frame.script || child.list !== frame.list || child.command !== frame.command ||
             child.redirectFailure !== undefined || (frame.phase === "start" ? child.redirecting !== true : child.redirecting !== undefined || parent.phase !== "body" || parent.index !== command.redirects.length || parent.target !== null)) return invalid();
         } else if (frame.kind === "subshell") {
+          if (frame.externalRedirection !== undefined && (frame.externalRedirection !== true || command.kind !== 'simple' || !command.redirects.length || frame.redirectionOnly !== undefined || frame.redirecting !== undefined || frame.redirectFailure !== undefined)) return invalid();
+          if (frame.externalRedirection && (frame.phase === 'enter' || frame.phase === 'start')) {
+            const redirect = value.frames[index - 2];
+            if (parent.kind !== 'simple' || parent.phase !== 'dispatch' || !Array.isArray(parent.args) || !parent.args.length || redirect?.kind !== 'redirect' || redirect.phase !== 'targets' || redirect.index !== 0 ||
+              redirect.script !== frame.script || redirect.list !== frame.list || redirect.command !== frame.command || frame.phase === 'start' && redirect.admitted !== true) return invalid();
+          }
           if (frame.redirecting !== undefined && (frame.redirecting !== true || !["body", "finish"].includes(String(frame.phase)) || !command.redirects.length)) return invalid();
           if (frame.redirectFailure !== undefined && (frame.redirectFailure !== true || frame.redirecting !== true)) return invalid();
           if (parent.kind === "redirect") return invalid();
-          if ((command.kind === 'simple' ? !command.redirects.some(redirect => redirect.variable !== undefined) || frame.redirectionOnly !== true : command.kind !== 'subshell' || frame.redirectionOnly !== undefined) || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
+          if ((command.kind === 'simple' ? !frame.externalRedirection && (!command.redirects.some(redirect => redirect.variable !== undefined) || frame.redirectionOnly !== true) : command.kind !== 'subshell' || frame.redirectionOnly !== undefined || frame.externalRedirection !== undefined) || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
             (frame.phase === "enter" ? frame.saved !== null || Object.keys(frame.locals as object).length !== 0 : !environment(frame.saved))) return invalid();
         } else if (frame.kind === 'pipeline-join') {
           if (frame.cancelling !== undefined) {

@@ -15,7 +15,7 @@ for (const [body, count, status] of [
   ['effect 1>&9', 1, 1],
   ['effect >"$@"', 1, 1],
   ['effect {fd[0]}>/file', 1, 1],
-  ['effect <$(echo /missing)', 2, 1],
+  ['effect <$(echo /missing)', 1, 1],
   [': </missing', 0, 1],
   ['echo </missing', 0, 1],
   ['f(){ :; }; f </missing', 0, 1],

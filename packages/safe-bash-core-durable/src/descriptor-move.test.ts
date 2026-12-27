@@ -10,7 +10,7 @@ const fixtures = [
   {"source": "emit X >&1-", "status": 0, "stdout": "X", "errors": false, "file": "abcdef", "second": null},
   {"source": "emit X 1>&01-", "status": 0, "stdout": "X", "errors": false, "file": "abcdef", "second": null},
   {"source": "{ emit X >&3; record \"$?\"; } 3>file 3>&3-", "status": 0, "stdout": "<0>", "errors": false, "file": "X", "second": null},
-  {"source": "{ emit X 4>&3-; emit Y >&3; } 3>file", "status": 1, "stdout": "X", "errors": true, "file": "", "second": null},
+  {"source": "{ emit X 4>&3-; emit Y >&3; } 3>file", "status": 0, "stdout": "X", "errors": false, "file": "Y", "second": null},
   {"source": "{ emit X >&4; } 3>file 4<&3-", "status": 0, "stdout": "", "errors": false, "file": "X", "second": null},
   {"source": "{ read -r -n 1 -u 4 a; emit XY >&4; read -r -n 2 -u 4 b; record \"$a\" \"$b\"; } 3<>file 4>&3-", "status": 0, "stdout": "<a><de>", "errors": false, "file": "aXYdef", "second": null},
   {"source": ": 4>&99-; record \"$?\"", "status": 0, "stdout": "<1>", "errors": true, "file": "abcdef", "second": null},

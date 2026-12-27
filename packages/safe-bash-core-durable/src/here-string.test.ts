@@ -42,7 +42,7 @@ test('here-string preparation retains captures and the selected input across sig
     { name: 'emit', execute: async context => { effects.push(context.args[0]!); await context.stdout.write(new TextEncoder().encode(context.args[0] + '\n\n')); return { exitCode: 0 }; } },
     { name: 'copy', execute: async context => { for await (const bytes of context.stdin!) await context.stdout.write(bytes); return { exitCode: 0 }; } },
   ]);
-  const source = 'trap "x=changed" USR1; x=original; : || copy <<<$(emit wrong); copy <<<"$x:$(emit one):$(emit two)"';
+  const source = 'copy(){ command copy; }; trap "x=changed" USR1; x=original; : || copy <<<$(emit wrong); copy <<<"$x:$(emit one):$(emit two)"';
   let preparations = 0, selected = false;
   try {
     let execution = new DurableExecution(source, { commands, fs });

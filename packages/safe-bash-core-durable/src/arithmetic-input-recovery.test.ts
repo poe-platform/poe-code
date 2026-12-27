@@ -577,8 +577,9 @@ for (const external of [false, true]) for (const boundary of ['before-arithmetic
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, action === 'KILL' ? 137 : 0);
-      assert.equal(effects, 1); assert.equal(dispatches, 0); assert.deepEqual(rows, action === 'KILL' ? [] : [['after']]);
+      // Host signals address the active scope: external redirects run in a child.
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, action === 'KILL' && !external ? 137 : 0);
+      assert.equal(effects, 1); assert.equal(dispatches, 0); assert.deepEqual(rows, action === 'KILL' && !external ? [] : [['after']]);
       assert.equal(new TextDecoder().decode(execution.result.stderr).split('division by 0').length - 1, action === 'KILL' && boundary === 'before-arithmetic-error' ? 0 : 1);
     } finally { await fs.destroy(); }
   });

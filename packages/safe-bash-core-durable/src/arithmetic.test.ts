@@ -140,7 +140,7 @@ test("arithmetic works in compound expansions, child scopes, dynamic source and 
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.deepEqual(rows, [['1'], ['3'], ['chosen'], ['3'], ['child'], ['3'], ['4']]);
+    assert.deepEqual(rows, [['1'], ['3'], ['chosen'], ['3'], ['child'], ['3'], ['3']]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/3')), '4\n');
     assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }

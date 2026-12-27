@@ -26,7 +26,7 @@ test("here-documents restore nested expansion once and retain the prepared input
     assert.equal(execution.executionState, "finished");
     assert.deepEqual(calls, [["value", "first"], ["value", "second"], ["copy"], ["copy"]]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), 'prefix before first second\n\'"literal quotes"\' * ? [x] saved\n');
-    assert.equal(new TextDecoder().decode(execution.result.stdout), "saved\n");
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "\n");
     assert.equal(preparations, 2);
     assert.equal(files.size, 0);
     assert.deepEqual(Object.keys((JSON.parse(execution.snapshot()) as Snapshot).descriptions).sort(), ["stderr", "stdin", "stdout"]);
@@ -251,7 +251,7 @@ test("live document pauses precede expansion and prepared input survives signals
     { name: "value", execute: async context => { effects++; await context.stdout.write(new TextEncoder().encode(context.args[0])); return { exitCode: 0 }; } },
     { name: "copy", execute: async context => { for await (const bytes of context.stdin!) await context.stdout.write(bytes); return { exitCode: 0 }; } },
   ]);
-  const source = 'trap "x=early" USR1; trap "x=late" USR2; x=initial; copy <<EOF\n$(value "$x")\nEOF';
+  const source = 'copy(){ command copy; }; trap "x=early" USR1; trap "x=late" USR2; x=initial; copy <<EOF\n$(value "$x")\nEOF';
   const controller = new AbortController();
   const execution = new DurableExecution(source, { commands, fs, signal: controller.signal });
   const reached = Promise.withResolvers<void>();

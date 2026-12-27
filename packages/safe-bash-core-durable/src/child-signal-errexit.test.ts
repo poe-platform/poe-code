@@ -115,7 +115,7 @@ test('KILL bypasses pending child cleanup and closes the failed command descript
   try {
     for (let step = 0; step < 250 && execution.executionState !== 'finished'; step++) {
       const event = await execution.step();
-      if (!killed && event.kind === 'before-unwind') { execution.deliverSignal('KILL'); killed = true; }
+      if (!killed && event.kind === 'after-command' && JSON.parse(execution.snapshot()).frames.at(-1)?.kind === 'unwind') { execution.deliverSignal('KILL'); killed = true; }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(killed, true); assert.equal(failures, 1); assert.equal(effects, 0); assert.equal(files.size, 0);

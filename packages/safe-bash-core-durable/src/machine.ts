@@ -210,7 +210,7 @@ export type Frame = (
   | { kind: "redirect"; descriptorResolution?: string; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; opening?: { id: string; fd: number; occupied?: number }; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
-  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; externalRedirection?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
   | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
@@ -228,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 295;
+  version: 296;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -581,7 +581,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 295, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 296, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1426,7 +1426,7 @@ export class DurableExecution {
             if (redirect?.kind !== 'redirect' || redirect.phase !== 'targets') throw new Error('Invalid failed redirection owner');
             this.#admitCommand(); state.frames.splice(-2, 2); redirect.phase = 'body';
             const list = this.#program[pending.script]!.lists[pending.list]!;
-            state.status = list.commands[pending.command]!.negate && !(list.background && list.commands.length === 1) ? 0 : frame.status;
+            state.status = list.commands[pending.command]!.negate && !(list.background && list.commands.length === 1) && !this.#inExternalRedirection(pending) ? 0 : frame.status;
             this.#childChanged(state, state.frames.length - 1);
             return this.#completed(pending, true);
           }
@@ -1751,7 +1751,7 @@ export class DurableExecution {
           frame.kind === 'select' && frame.phase === 'expand' || frame.kind === 'for' && frame.phase === 'assign' || frame.kind === 'arithmetic-for' && frame.phase === 'expand') {
           const event = this.#startDebugTrap(frame); if (event) return event;
         }
-        const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1);
+        const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1) && !this.#inExternalRedirection(frame);
         if (frame.kind === 'coproc-cleanup') {
           const job = state.jobs.find(job => job.id === frame.child)!, coprocess = job.coprocess!;
           if (frame.phase === 'fds') {
@@ -4862,7 +4862,10 @@ export class DurableExecution {
         const wrapper = state.frames.at(-2);
         if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && (frame.phase === "arguments" || frame.phase === "assignments"))) {
           const task = this.#state.tasks[this.#taskId];
-          if (task && (task.kind === 'pipeline' || this.#program[wrapper.script]!.lists[wrapper.list]!.commands.length === 1) && state.frames.indexOf(wrapper) === task.scope + (task.kind === 'background' ? 2 : 3) + Number(frame.kind === 'subshell-body')) {
+          const scope = task?.frames[task.scope];
+          const childCommand = task && (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[wrapper.script]!.lists[wrapper.list]!.commands.length === 1) &&
+            state.frames.indexOf(wrapper) === task.scope + (task.kind === 'background' ? scope?.kind === 'background' && scope.foreground ? 1 : 2 : 3) + Number(frame.kind === 'subshell-body');
+          if (childCommand) {
             // A redirection on the entire stage has no later shell command to restore its pipe for.
             if (wrapper.close !== undefined) {
               const descriptor = this.#state.descriptions[wrapper.close];
@@ -4887,6 +4890,24 @@ export class DurableExecution {
                 phase: 'enter', saved: null, locals: {}, redirectionOnly: true });
               continue;
             }
+          }
+          const child = state.frames.at(-3);
+          // A whole pipeline stage or standalone background command already owns its child scope.
+          if (frame.kind === 'simple' && wrapper.index === 0 && wrapper.phase === 'targets' && this.#externalCommand(frame) &&
+            !childCommand &&
+            !(child?.kind === 'subshell' && child.externalRedirection && child.script === frame.script && child.list === frame.list && child.command === frame.command)) {
+            if (state.jobControl) {
+              // Transfer the unexpanded redirections with the foreground child so STOP can return to its caller.
+              state.frames.splice(-2, 2, frame); state.fds = wrapper.saved;
+              const selected = this.#forkJob(frame), foreground = this.#state.tasks[selected]!;
+              foreground.subshellLevel = state.subshellLevel;
+              wrapper.saved = foreground.fds; foreground.fds = { ...foreground.fds };
+              foreground.frames.splice(foreground.scope + 1, 0, wrapper);
+              return { kind: 'foreground-started', sequence: ++this.#state.sequence, offset: command.offset, job: selected };
+            }
+            state.frames.push({ kind: 'subshell', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'enter', saved: null, locals: {}, externalRedirection: true });
+            continue;
           }
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
@@ -5707,6 +5728,11 @@ export class DurableExecution {
         if (frame.kind === "subshell" && (command.kind === "subshell" || command.kind === "simple")) {
           if (frame.phase === "enter") {
             this.#admitCommand();
+            if (frame.externalRedirection) {
+              const redirect = state.frames.at(-3);
+              if (redirect?.kind !== 'redirect') throw new Error('Invalid external redirection scope');
+              redirect.admitted = true;
+            }
             frame.saved = this.#environment();
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             frame.phase = "start";
@@ -5724,7 +5750,7 @@ export class DurableExecution {
               scope?.kind === 'pipeline' && enclosing?.kind === 'pipeline' && enclosing.stages[scope.index] === frame.script && frame.list === 0 && frame.command === 0;
             if (!shared) {
               state.random = { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }; state.processId = String(this.#state.nextTask++);
-              if (frame.redirectionOnly === undefined) state.subshellLevel = (state.subshellLevel + 1) | 0;
+              if (frame.redirectionOnly === undefined && !frame.externalRedirection) state.subshellLevel = (state.subshellLevel + 1) | 0;
             }
             state.variables = { ...state.variables };
             for (const name of ['RANDOM', 'SRANDOM', 'SECONDS', 'EPOCHSECONDS', 'EPOCHREALTIME']) {
@@ -5745,7 +5771,13 @@ export class DurableExecution {
             state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
             state.jobs = [];
             frame.phase = "body";
-            if (command.redirects.length) {
+            if (frame.externalRedirection) {
+              const pending = state.frames.splice(-3, 2);
+              const redirect = pending[0], simple = pending[1];
+              if (redirect?.kind !== 'redirect' || simple?.kind !== 'simple') throw new Error('Invalid external redirection scope');
+              redirect.saved = state.fds; state.fds = { ...state.fds };
+              state.frames.push(redirect, simple);
+            } else if (command.redirects.length) {
               frame.redirecting = true;
               state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: frame.command,
                 phase: "targets", index: 0, target: null, admitted: true, resources: [], saved: state.fds, undo: [] });
@@ -7409,6 +7441,8 @@ export class DurableExecution {
   #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number | null }, redirectFailure = false, statuses?: number[], errorHandled = false): FrameBoundary {
     const state = this.#task;
     const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+    if (this.#inExternalRedirection(frame))
+      return { kind: 'after-command', sequence: ++this.#state.sequence, offset: command.offset, exitCode: state.status };
     if (command.kind === 'simple') state.diagnosticName = '';
     else if (command.kind === 'arithmetic-command') state.diagnosticName = '((';
     else if (command.kind === 'conditional') state.diagnosticName = '[[';
@@ -8787,6 +8821,16 @@ export class DurableExecution {
       break;
     }
     return 'fg';
+  }
+
+  #inExternalRedirection(frame: { script: number; list: number; command: number }): boolean {
+    for (let index = this.#task.frames.length - 1; index >= 0; index--) {
+      const owner = this.#task.frames[index]!;
+      if (owner === frame) continue;
+      if ((owner.kind === 'subshell' || owner.kind === 'substitution') && (owner.phase === 'body' || owner.phase === 'finish') || owner.kind === 'pipeline' || owner.kind === 'background')
+        return owner.kind === 'subshell' && owner.externalRedirection === true && owner.script === frame.script && owner.list === frame.list && owner.command === frame.command;
+    }
+    return false;
   }
 
   #externalCommand(frame: Extract<Frame, { kind: 'simple' }>): boolean {
@@ -10493,7 +10537,7 @@ export class DurableExecution {
       const target = this.#task.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
       const continues = launchFailure && this.#task.execfail && target < 0;
       const owner = this.#task.frames.at(-2);
-      this.#task.status = command.negate && !(owner?.kind === 'background' && owner.foreground) && !(this.#program[frame.script]!.lists[frame.list]!.background && this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && (!replacement || continues) ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
+      this.#task.status = command.negate && !this.#inExternalRedirection(frame) && !(owner?.kind === 'background' && owner.foreground) && !(this.#program[frame.script]!.lists[frame.list]!.background && this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && (!replacement || continues) ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
       if (replacement && continues) {
         this.#task.traps = replacement.traps; this.#task.exitTrapFired = replacement.exitTrapFired;
       }

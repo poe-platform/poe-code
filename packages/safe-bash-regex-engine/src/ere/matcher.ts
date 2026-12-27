@@ -65,6 +65,7 @@ interface State {
 }
 
 const initialCharacters = /* @__PURE__ */ new WeakMap<EreNode, readonly boolean[]>();
+const unicodeInitialCharacters = /* @__PURE__ */ new WeakMap<EreNode, readonly boolean[]>();
 const sequenceNullNextTasks = /* @__PURE__ */ new WeakMap<EreNode, Task>();
 const SINGLE_NULL_CAPTURES: readonly (EreSpan | null)[] = /* @__PURE__ */ Object.freeze([null]);
 const SINGLE_NULL_HISTORIES: readonly (History | null)[] = /* @__PURE__ */ Object.freeze([null]);
@@ -661,10 +662,11 @@ function tryMatchEreAsciiRangeNfaSync(
   return undefined;
 }
 
-async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal?: AbortSignal): Promise<readonly boolean[] | undefined> {
+async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal?: AbortSignal, unicode = false): Promise<readonly boolean[] | undefined> {
   // Nullable patterns must still try every cursor, including end of input.
   if (root.nullable) return undefined;
-  const cached = initialCharacters.get(root);
+  const cache = unicode ? unicodeInitialCharacters : initialCharacters;
+  const cached = cache.get(root);
   if (cached) return cached;
   // ASCII codes plus a conservative bucket for all Unicode scalars (128). This table
   // belongs to the program's ledger and is reused across rows and cursors.
@@ -680,6 +682,8 @@ async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal
     switch (node.kind) {
       case "backreference": return undefined;
       case "literal": {
+        // Unicode folding can cross the ASCII/non-ASCII bucket boundary.
+        if (unicode && node.insensitive) return undefined;
         codes[Math.min(node.code, 128)] = true;
         const folded = foldAscii(node.code);
         if (node.insensitive && folded >= 97 && folded <= 122) {
@@ -689,6 +693,8 @@ async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal
       }
       case "dot":
       case "set":
+        // Unicode classes and collation require their full scalar predicates.
+        if (unicode && node.kind === "set" && node.unicode) return undefined;
         for (let code = 0; code < codes.length; code++) {
           ledger.charge("work", 1, signal);
           { const c = ledger.checkpoint(signal); if (c) await c; }
@@ -716,7 +722,7 @@ async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal
   // Anchors only constrain candidates further; the matcher checks them along
   // with capture preference and word boundaries after this conservative filter.
   ledger.check(signal);
-  initialCharacters.set(root, Object.freeze(codes));
+  cache.set(root, Object.freeze(codes));
   return codes;
 }
 
@@ -1258,7 +1264,10 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     ledger.charge("allocationUnits", characters.length * 2 + 1, signal);
     required = characters.join("");
   }
-  const initial = !program.ascii ? undefined : await prepareInitialCharacters(root, ledger, signal);
+  // Finite profiles retain their existing traversal and exact logical charges.
+  const filterInitial = program.ascii || !decoded && ledger.limits.work === Infinity &&
+    ledger.limits.states === Infinity && ledger.limits.allocationUnits === Infinity;
+  const initial = filterInitial ? await prepareInitialCharacters(root, ledger, signal, !program.ascii) : undefined;
   const isWord = (position: number): boolean => {
     const code = codeAt(position);
     return code !== undefined && code <= 0x10ffff && (program.unicodeLocale ? code === 95 || unicodeClasses.alnum!(String.fromCodePoint(code)) : isAsciiWord(code));

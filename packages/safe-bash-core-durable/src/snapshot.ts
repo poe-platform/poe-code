@@ -757,7 +757,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (word.array) { parameters += 2; words.push(...word.array.words); }
     for (const part of word.parts) if (part.kind === "parameter" || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { parameters++; words.push(part.word); if (part.kind === 'parameter' && part.subscript) words.push(part.subscript); }
   }
-  if (calls.length > value.commands || value.frames.length > (program.length * 7 + parameters) * (calls.length + value.frames.filter(frame => frame.kind === 'prompt').length + 1) + 1) return invalid();
+  const externalScopes = value.frames.filter(frame => frame.kind === 'subshell' && frame.externalRedirection === true).length;
+  if (calls.length > value.commands || value.frames.length > (program.length * 7 + parameters) * (calls.length + value.frames.filter(frame => frame.kind === 'prompt').length + 1) + externalScopes + 1) return invalid();
   const identityFrames: Record<string, unknown>[] = [];
   for (const frame of value.frames) {
     if (frame.stacked || frame.argumentCount !== undefined) identityFrames.push(frame);

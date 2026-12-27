@@ -14460,3 +14460,47 @@ pass. Four three-process read/write recoveries cover direct and monitored
 commands, pausing before descriptor duplication and again before invocation.
 They preserve earlier effects exactly once and reject access to both original
 coprocess slots from the external command.
+
+Coprocess redirection is local commit **9e78c651144**, verified on remote main as
+**4fa879e880949e10495f248ac9860146b1472b06**. Latest publisher **52151055824**
+replaces pending process-status publisher **52150225214** and contains both
+follow-ups. Root CI **52151055754** is pending. The delivery checkout was removed.
+A repeated **28-case native comparison** now matches across process input/output,
+process functions, coprocesses, pipeline functions and background scopes.
+
+The four three-process coprocess exchanges also pass with **one-byte pipes**,
+covering blocked producer/consumer progress across restart. Status publisher
+**52149475330** passed; exact artifact verification is running. Latest publisher
+**52151055824** has started. The exact root run **52151055754** was cancelled by
+queue replacement; a newer descendant is pending.
+
+Downloaded **0.0.390** verifies SHA-512 and `gitHead` against
+**76a6e81a3c7b1de6af0de8a4042488188a9a19b6**. The archive passes **1,686 Node /
+1,686 Bun tests** and the external-scope, monitored-status, admission and
+prompt-option process recoveries. The monitored restart fixture was corrected
+to expect the deliberately fixed PIPESTATUS 127 instead of the previous 1.
+Verification then passed and the isolated consumer was removed.
+
+## Background list error context — 2026-12-27
+
+A native comparison distinguishes an asynchronous `&&`/`||` list from a single
+background command or function. The list owns a real child-shell execution
+context and reports expansion failures as 1. The recorded matrix reproduced
+**12 failures in 64 direct/restore tests**, including two rejected nounset
+snapshots; foreground monitored, function, negation, timing and arithmetic
+controls were already correct. The existing status selector now recognizes
+multi-command asynchronous lists while excluding single foreground jobs.
+
+The nounset recovery failures came from the structural frame ceiling: a simple
+source unit with no parameter-operator nodes can hold an additional explicit
+external-redirection scope during unwind. The ceiling now counts those scope
+frames separately; existing ownership validation still checks each scope against
+its command and redirections. The status selector alone fixed 10 of the 12
+failures; this frame accounting addresses the remaining two restore failures.
+
+Background status checks pass **890 focused Node tests**, plus the subsequent
+scope-forgery test (**65/65** in the new file), and **543 Bun tests**. Six
+two-process `&&`/`||` recoveries retain one earlier marker, skip the failed
+receiving command and preserve the child status seen by the branch and waiter.
+Duplicating the retained external scope before or after its original is rejected.
+Build, lint and both typechecks pass. Format remains 297.

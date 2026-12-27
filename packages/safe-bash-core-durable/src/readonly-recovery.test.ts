@@ -16,7 +16,7 @@ for (const source of [
       if (!delivered && event.kind === 'before-dispatch' && event.offset === source.indexOf('x=new')) {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot()), temporary = source.includes('target');
@@ -38,7 +38,7 @@ test('signal protection rejects a pending arithmetic write without repeating its
       if (!delivered && event.kind === 'before-arithmetic-assignment' && event.name === 'x') {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
@@ -52,7 +52,7 @@ test('a readonly failure retains prior assignments and fires EXIT cleanup once',
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     const state = JSON.parse(execution.snapshot());
@@ -66,7 +66,7 @@ test('readonly local and hidden global flags restore through nested calls', asyn
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot());
@@ -83,7 +83,7 @@ test('readonly state stays isolated across child scopes without intermediate res
     assert.equal((await execution.run()).exitCode, 0);
     const state = JSON.parse(execution.snapshot());
     assert.equal(state.variables.x, 'new'); assert.deepEqual(state.readonlyVariables, ["PPID"]);
-    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }));
+    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }));
   } finally { await fs.destroy(); }
 });
 
@@ -117,7 +117,7 @@ for (const args of ['--help', '-p --help', '-a --help', '-n --help']) test('read
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
     assert.match(new TextDecoder().decode(execution.result.stdout), /^readonly: readonly /);
@@ -144,7 +144,7 @@ for (const entry of [
       if (!delivered && event.kind === entry.event && 'offset' in event && event.offset === source.indexOf(entry.command, prefix.length)) {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
@@ -162,7 +162,7 @@ test('readonly array keys and scalar values preserve raw bytes through rejected 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot());
@@ -180,7 +180,7 @@ for (const command of ['export x', 'declare -x x', 'export -n x', 'declare x', '
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-declaration') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());

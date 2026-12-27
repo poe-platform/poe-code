@@ -14,11 +14,11 @@ test('file write ownership rejects stale snapshots and duplicate recovery before
     const before = execution.snapshot();
     assert.equal((await execution.step()).kind, 'file-write-started');
     const started = execution.snapshot(), state = JSON.parse(started), id = Object.keys(state.descriptions).find(id => state.descriptions[id].write)!;
-    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Incompatible file write/);
-    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings,
+    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Incompatible file write/);
+    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
       fileWriteRecoveries: new Map([[state.descriptions[id].write.id, () => { throw new Error('Duplicate recovery'); }]]) }), /Incompatible file write recovery/);
     assert.equal(execution.snapshot(), started);
-    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.throws(() => execution.snapshot(), /transferred/);
     finish.resolve(); await restored.run();
     assert.equal(writes, 1); assert.equal(restored.files.size, 0);
@@ -47,12 +47,12 @@ for (const point of ['before-file-write', 'after-file-write']) test(`file write 
       state => { state.descriptions[id].write.result = { count: 0 }; },
     ] as ((state: ReturnType<typeof JSON.parse>) => void)[]) {
       const state = JSON.parse(snapshot); mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
       assert.equal(execution.snapshot(), snapshot);
     }
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 37 } }), /Invalid/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, limits: { maxPendingOperations: 1 } }), /Invalid/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 37 } }), /Invalid/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingOperations: 1 } }), /Invalid/);
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
     await restored.run(); const final = JSON.parse(restored.snapshot());
     assert.equal(final.limits.maxPendingBytes, 64); assert.equal(final.pendingBytes, 0); assert.equal(final.pendingOperations, 0);
   } finally { await fs.destroy(); }
@@ -76,7 +76,7 @@ test('file output bounds backend chunks and preserves raw bytes across restorati
   const source = 'emit > /result'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(sizes, [65536, 4]);
     assert.deepEqual(await readFuseFile(fs, '/result'), payload);
@@ -176,7 +176,7 @@ for (const append of [false, true]) for (const point of ['before-file-write', 'f
       ...(point === 'after-file-write' ? {} : { fileWriteRecoveries: new Map([[request.id, recovery]]) }) });
     assert.equal(recoveries, 0);
     for (let count = 0; count < 80 && recovered.executionState !== 'finished'; count++) {
-      await recovered.step(); recovered = DurableExecution.restore(source, recovered.snapshot(), { fs: recoveredFs, commands, files: recovered.files, fileOpenings: recovered.fileOpenings, directoryOpenings: recovered.directoryOpenings });
+      await recovered.step(); recovered = DurableExecution.restore(source, recovered.snapshot(), { fs: recoveredFs, commands, files: recovered.files, fileOpenings: recovered.fileOpenings, globStats: recovered.globStats, directoryOpenings: recovered.directoryOpenings });
     }
     assert.equal(recovered.executionState, 'finished'); assert.equal(writes, 0); assert.equal(recoveries, point === 'after-file-write' ? 0 : 1);
     assert.equal(releases, 1); assert.equal(recovered.files.size, 0);
@@ -196,7 +196,7 @@ for (const append of [false, true]) test(`partial ${append ? 'append' : 'write'}
   const source = `emit ${append ? '>>' : '>'} /result`; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(writes, 3); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')), 'abc');
@@ -233,7 +233,7 @@ test('a pending file write lets a sibling pipeline command publish output before
   const source = 'emit > /result | supply'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(writes, 1);
     assert.deepEqual(execution.result.stdout, Uint8Array.of(98)); assert.deepEqual(await readFuseFile(fs, '/result'), Uint8Array.of(97));
@@ -247,7 +247,7 @@ test('concurrent partial writes share one retained cursor through recovery', asy
   const source = 'exec 3<> /result; emit 12 >&3 & emit ab >&3 & wait; exec 3>&-'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 260 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.equal(writes, 4);
     assert.deepEqual([...await readFuseFile(fs, '/result')].sort(), [...new TextEncoder().encode('12ab')]);
@@ -264,7 +264,7 @@ test('read/write aliases observe the accepted write cursor after restoration', a
   const source = 'exec 3<> /result; emit >&3; read -N1 value <&3; record "$value"; exec 3>&-'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(values, [['b']]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')), 'Xbc');

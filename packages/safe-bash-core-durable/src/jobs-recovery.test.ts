@@ -17,7 +17,7 @@ for (const next of ['wait -n', 'wait -n %1']) test('listing a running job keeps 
       if (frame?.kind === 'wait' && frame.phase === 'wait' && state.jobs[0]?.status === null) {
         assert.equal(state.jobs[0].notified, true); selected = true; released.resolve();
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(selected, true); assert.equal(calls, 1);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
@@ -36,7 +36,7 @@ for (const selector of ['jobs', 'wait']) test(selector + ' selects raw byte job 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
     assert.deepEqual([...execution.result.stdout], selector === 'jobs' ? [...bytes('[1]+  Running                 gate '), 255, ...bytes(' &\n')] : []);
@@ -58,7 +58,7 @@ test('jobs -x preserves prefix assignments, literal arguments and one redirected
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-command' && rows.length) released.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 9);
     assert.deepEqual(rows, [["3","$HOME","two words"]]);
@@ -80,7 +80,7 @@ test('job listings stream through bounded pipes and preserve their output cursor
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'after-shell-write') writes++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(readers, 1); assert.ok(writes > 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Running                 gate &\n');
@@ -117,7 +117,7 @@ test('a job completion becomes reportable again after its running state was list
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'background-leave') settled.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Running                 gate &\n[1]+  Exit 7                  gate\n');
@@ -139,7 +139,7 @@ test('jobs -x retains earlier replacements when a signal removes a later selecto
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step(); const state = JSON.parse(execution.snapshot()) as Snapshot, frame = state.frames.at(-1);
       if (!delivered && frame?.kind === 'jobs' && frame.index === 2) { delivered = true; released.resolve(); execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(delivered, true); assert.equal(effects, 1); assert.deepEqual(rows, [["3","%1"]]);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7); assert.equal(execution.result.stderr.length, 0);
@@ -156,7 +156,7 @@ test('jobs byte diagnostics retain the offending byte through partial piped writ
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'after-shell-write') writes++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     const expected = [...new TextEncoder().encode('jobs: -'), 195, ...new TextEncoder().encode(': invalid option\nusage: jobs [-lnprs] [jobspec ...] or jobs -x command [args]\n')];
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);

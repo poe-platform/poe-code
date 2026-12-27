@@ -16,7 +16,7 @@ ref=__proto__; record "\${!ref:=safe}" "\${!ref}"`;
       let execution = new DurableExecution(source, { fs, commands, argv0: 'runner' });
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(execution.result.exitCode, 0);
@@ -40,7 +40,7 @@ ref=missing; record "\${!ref:=$(emit)}" "\${!ref:-$(emit)}" "$missing"`;
     for (let count = 0; count < 240 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'parameter-reference' && !signalled) { signalled = true; assert.equal(event.target, 'value'); execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(signalled, true); assert.equal(effects, 1);
@@ -70,7 +70,7 @@ test('indirect references distinguish missing names, invalid targets and nounset
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', expression);
       const status = message.source.includes('unbound variable') ? 127 : 1;
@@ -91,7 +91,7 @@ set -- $'a\\tb' $'c\\nd'; ref=@; record \${!ref#*}`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['', '', '', 'fallback', '', ''], ['a', 'b', 'c:d'], [''], ['a\tb', 'c\nd']]);
@@ -107,7 +107,7 @@ set -- $'\\x7f' '' x; record \${!ref#*}; record "\${!ref#*}"; set -- $'\\x01' x;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['ab', 'cd'], ['a c'], ['', 'x'], ['\x7f', '', 'x'], [' x']]);
@@ -125,7 +125,7 @@ set -- value; record "\${!@}" "\${!*}"; ref='?'; record "\${!ref}"`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['a', 'b c', 'a:b c', ''], ['a:b c', 'new'], ['local', ''], ['a:b c', ''], ['one two', '', 'three', ''],
@@ -167,7 +167,7 @@ test('nounset unwinds an indirect special reference after a signal removes its s
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'parameter-reference') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 127);
@@ -186,7 +186,7 @@ set --; i=0; ref=@; record "\${!ref:$((i++))}" "$i"; ref='*'; record "\${!ref:$(
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['abc def ghi', 'abc def', '  '], ['ab de gh'], ['abc def ghi', 'abc def', '\x7f \x7f \x7f'],

@@ -24,7 +24,7 @@ for (const [body, status, stdout, file] of [
   let execution = new DurableExecution(source, { fs, files, commands });
   try {
     for (let step = 0; step < 600 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), stdout);
@@ -45,7 +45,7 @@ for (const [action, status] of [['exit 9', 9], ['return 8', 8], ['false', 7]] as
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 400 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status);
       assert.deepEqual(rows, [['child'], ['exit', String(status)]]);
@@ -60,7 +60,7 @@ for (const source of [
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 9);
   } finally { await fs.destroy(); }
@@ -72,7 +72,7 @@ test('EXIT can override a status restored by an automatic child handler', async 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 42);
   } finally { await fs.destroy(); }
@@ -116,7 +116,7 @@ test('KILL bypasses pending child cleanup and closes the failed command descript
     for (let step = 0; step < 250 && execution.executionState !== 'finished'; step++) {
       const event = await execution.step();
       if (!killed && event.kind === 'before-unwind') { execution.deliverSignal('KILL'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(killed, true); assert.equal(failures, 1); assert.equal(effects, 0); assert.equal(files.size, 0);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);

@@ -24,7 +24,7 @@ test('associative compound assignments pair expanded keys and values without fie
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.splice(0), fixture.extra ? [fixture.expected, fixture.extra] : [fixture.expected], fixture.source);
@@ -39,7 +39,7 @@ test('associative append retains earlier writes when a later expansion fails and
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
     assert.deepEqual(rows, [['127', 'new']]);
@@ -56,7 +56,7 @@ test('associative assignment checkpoints retain byte keys, substitutions and the
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-array-assignment' && event.key === 'key' && !signalled) { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1); assert.equal(signalled, true);
     const output = new TextDecoder().decode(execution.result.stdout);
@@ -114,7 +114,7 @@ test('invalid associative compound entries diagnose and continue without discard
     for (const source of fixtures) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.splice(0), [['0', 'one', 'two']], source);
@@ -131,7 +131,7 @@ test('associative entry warnings stream through bounded pipes without repeating 
   try {
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'before-array-error') warnings++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(warnings, 2);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- count="3"\n');

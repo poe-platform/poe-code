@@ -52,7 +52,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, argv0: 'bash' });
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(Array.from(execution.result.stdout), fixture.stdout, fixture.source);
@@ -69,7 +69,7 @@ test('getopts retains its diagnostic name when a signal changes BASH_ARGV0 after
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-getopts-assignment') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(signalled, true); assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '<after>');

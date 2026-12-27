@@ -32,7 +32,7 @@ for (const fixture of fixtures) test('substitutions retain numeric receipts afte
     try {
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step(); if (event.kind === 'background-leave') settled.resolve();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(finishes, 1); assert.equal(gates, fixture.before === 'gate &' ? 1 : 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);

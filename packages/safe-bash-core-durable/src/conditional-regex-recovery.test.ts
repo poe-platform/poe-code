@@ -21,7 +21,7 @@ test('capture publication survives a signal match and a restore at every event',
         publications++;
         if (!signaled) { signaled = true; execution.deliverSignal('USR1'); }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(publications, 2);
     assert.deepEqual(rows, [['trap', 'r', 'r'], ['done', 'b', 'b']]);
@@ -38,7 +38,7 @@ test('capture events own their raw bytes independently of the saved publication'
       if (event.kind !== 'before-regex-captures') continue;
       assert.deepEqual(event.captures, [[255], [255]]);
       (event.captures[0] as number[])[0] = 97;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       await execution.step();
       const saved = JSON.parse(execution.snapshot()) as Snapshot;
       assert.deepEqual(saved.variables.BASH_REMATCH, { kind: 'indexed', elements: [['0', [255]], ['1', [255]]] });
@@ -108,7 +108,7 @@ test('pipeline task capture publication retains stage isolation through every ch
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows.slice(0, 2).sort(), [['left', 'b', 'b'], ['right', 'e', 'e']]);
@@ -128,7 +128,7 @@ test('function display and eval preserve regex quote provenance and nested effec
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.deepEqual(rows, [['0', 'a.b', 'a.b']]);

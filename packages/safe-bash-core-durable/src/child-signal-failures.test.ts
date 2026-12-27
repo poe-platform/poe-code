@@ -39,7 +39,7 @@ for (const [body, count, status] of [
   let execution = new DurableExecution(source, { fs, files, commands });
   try {
     for (let step = 0; step < 500 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows.at(-1), ['result', String(count), String(status)]);
@@ -58,7 +58,7 @@ for (const body of ['effect >/output', 'set -m; effect >/output', 'effect >/outp
     let execution = new DurableExecution(source, { fs, files, commands });
     try {
       for (let step = 0; step < 300 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, files, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(new TextDecoder().decode(execution.result.stdout), body.startsWith('{') ? 'done\n' : 'child\ndone\n');

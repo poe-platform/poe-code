@@ -25,7 +25,7 @@ for (const entry of cases) test('read option order and numeric parsing survive e
   let execution = new DurableExecution(source, { fs, commands, stdin: entry.input + '\n' });
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [entry.first, [entry.tail]]);
     const error = new TextDecoder().decode(execution.result.stderr);

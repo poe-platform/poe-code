@@ -18,7 +18,7 @@ for (const entry of cases) test('mapfile distinguishes descriptor selection from
   let execution = new DurableExecution(entry.source, { fs, commands, stdin: 'one\ntwo\n' });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, entry.rows);
     const diagnostic = new TextDecoder().decode(execution.result.stderr);

@@ -41,6 +41,7 @@ import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, ty
 import { advanceArithmetic, createArithmetic, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
+import { GlobStat, type GlobStatBinding, type GlobStatCheckpoint, type GlobStatRecovery, type GlobStatResult } from './glob-stat.js';
 import { DirectoryOpen, type DirectoryOpenBinding, type DirectoryOpenCheckpoint, type DirectoryOpenRecovery } from './directory-open.js';
 import { DirectoryRead, type DirectoryBinding, type DirectoryState, type DirectoryReadRecovery } from './directory-read.js';
 import { sourcePaths } from './source-paths.js';
@@ -102,6 +103,8 @@ export interface ExecutionOptions {
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
   fileWriteRecoveries?: ReadonlyMap<string, FileWriteRecovery>;
   fileProbeRecoveries?: ReadonlyMap<string, FileProbeRecovery>;
+  globStats?: Map<string, GlobStatBinding>;
+  globStatRecoveries?: ReadonlyMap<string, GlobStatRecovery>;
   directoryOpenings?: Map<string, DirectoryOpenBinding>;
   directoryOpenRecoveries?: ReadonlyMap<string, DirectoryOpenRecovery>;
   fileOpenings?: Map<string, FileOpenBinding>;
@@ -209,7 +212,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 251;
+  version: 252;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -295,6 +298,7 @@ export interface Snapshot {
   fds: Record<string, string>;
   descriptions: Record<string, Description>;
   directories: Record<string, DirectoryState>;
+  globStats: Record<string, GlobStatCheckpoint>;
   directoryOpenings: Record<string, DirectoryOpenCheckpoint>;
   openings: Record<string, FileOpenCheckpoint>;
   closingDirectory: string | null;
@@ -366,6 +370,7 @@ type FrameBoundary = (
   | { kind: 'before-directory-read' | 'directory-read-started' | 'after-directory-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-directory-close'; sequence: number; binding: string }
   | { kind: 'before-file-open' | 'file-open-started' | 'after-file-open' | 'file-open-cancelled'; sequence: number; operation: string }
+  | { kind: 'before-glob-inspect' | 'glob-inspect-started' | 'after-glob-inspect' | 'glob-inspect-cancelled'; sequence: number; operation: string }
   | { kind: 'before-directory-open' | 'directory-open-started' | 'after-directory-open' | 'directory-open-cancelled'; sequence: number; operation: string }
   | { kind: 'before-file-probe' | 'file-probe-started' | 'after-file-probe'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-write' | 'file-write-started' | 'after-file-write'; sequence: number; binding: string; operation: string }
@@ -431,9 +436,9 @@ export interface RunOptions {
 
 export class DurableExecution {
   static readonly #invocationFileSystems = new WeakMap<Invocation, CommandContext['fs']>();
-  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding | DirectoryOpenBinding, { busy: boolean }>();
+  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
-  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding | DirectoryOpenBinding>();
+  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding>();
   static readonly #fileProbes = new WeakMap<FileBinding, FileProbe>();
   static readonly #fileWrites = new WeakMap<FileBinding, FileWrite>();
   static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
@@ -447,6 +452,9 @@ export class DurableExecution {
   readonly #owner = { busy: false };
   readonly #io = new Map<string, Promise<void>>();
   readonly files: Map<string, FileBinding>;
+  readonly globStats: Map<string, GlobStatBinding>;
+  static readonly #globStatHosts = new WeakMap<GlobStatBinding, DurableExecution>();
+  readonly #globStatRecoveries = new Map<string, GlobStatRecovery>();
   readonly directoryOpenings: Map<string, DirectoryOpenBinding>;
   static readonly #directoryOpenHosts = new WeakMap<DirectoryOpenBinding, DurableExecution>();
   readonly #directoryOpenRecoveries = new Map<string, DirectoryOpenRecovery>();
@@ -500,6 +508,7 @@ export class DurableExecution {
     this.files = options.files ?? new Map();
     this.fileOpenings = options.fileOpenings ?? new Map();
     this.directoryOpenings = options.directoryOpenings ?? new Map();
+    this.globStats = options.globStats ?? new Map();
     this.directories = options.directories ?? new Map();
     this.invocations = options.invocations ?? new Map();
     const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576, maxArithmeticSteps: options.limits?.maxArithmeticSteps ?? 1000000, maxArithmeticDepth: options.limits?.maxArithmeticDepth ?? 128, maxGlobEntries: options.limits?.maxGlobEntries ?? 10000, maxGlobBytes: options.limits?.maxGlobBytes ?? 1048576,
@@ -529,7 +538,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 251, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 252, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -537,7 +546,7 @@ export class DurableExecution {
       descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
         ...(stdin !== undefined && inputFile === undefined ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(Uint8Array.prototype.values.call(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin as Uint8Array)), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
-      directories: {}, directoryOpenings: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      directories: {}, directoryOpenings: {}, globStats: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     this.#task = this.#state;
     if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
@@ -601,6 +610,19 @@ export class DurableExecution {
         if (pending.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible file open recovery: ${id}`);
         execution.#fileOpenRecoveries.set(id, recovery);
       } else if (pending.phase === 'started') throw new Error(`Missing file open recovery: ${id}`);
+    }
+    const globStats: GlobStatBinding[] = [];
+    for (const [id, pending] of Object.entries(execution.#state.globStats)) {
+      const binding = execution.globStats.get(id), recovery = options.globStatRecoveries?.get(id);
+      if (binding) {
+        if (binding.fs !== options.fs || DurableExecution.#released.has(binding) || DurableExecution.#owners.get(binding)?.busy ||
+          pending.phase !== 'started' || !binding.observation.matches(id, pending)) throw new Error(`Missing or incompatible pathname inspection: ${id}`);
+        if (recovery !== undefined) throw new Error(`Incompatible pathname inspection recovery: ${id}`);
+        globStats.push(binding);
+      } else if (recovery !== undefined) {
+        if (pending.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible pathname inspection recovery: ${id}`);
+        execution.#globStatRecoveries.set(id, recovery);
+      } else if (pending.phase === 'started') throw new Error(`Missing pathname inspection recovery: ${id}`);
     }
     const directoryOpenings: DirectoryOpenBinding[] = [];
     for (const [id, pending] of Object.entries(execution.#state.directoryOpenings)) {
@@ -670,6 +692,11 @@ export class DurableExecution {
       const previous = DurableExecution.#fileOpenHosts.get(binding);
       if (previous) previous.#transferred = true;
       DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#fileOpenHosts.set(binding, execution);
+    }
+    for (const binding of globStats) {
+      const previous = DurableExecution.#globStatHosts.get(binding);
+      if (previous) previous.#transferred = true;
+      DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#globStatHosts.set(binding, execution);
     }
     for (const binding of directoryOpenings) {
       const previous = DurableExecution.#directoryOpenHosts.get(binding);
@@ -814,6 +841,8 @@ export class DurableExecution {
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
+        const globStatEvent = this.#finishGlobStat();
+        if (globStatEvent) return globStatEvent;
         const directoryOpenEvent = this.#finishDirectoryOpen();
         if (directoryOpenEvent) return directoryOpenEvent;
         const openEvent = this.#finishFileOpen();
@@ -948,7 +977,7 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const deferHandler = publishingCoprocess || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const deferHandler = publishingCoprocess || state.frames.some(entry => entry.kind === 'glob' && entry.stat) || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
@@ -1079,6 +1108,9 @@ export class DurableExecution {
           if (pending.kind === 'read' && pending.probe?.readiness !== undefined) { delete pending.probe; this.#state.pendingOperations--; }
           if (pending.kind === 'and-or') {
             const event = this.#releaseProcesses(pending); if (event) return event;
+          }
+          if (pending.kind === 'glob' && pending.stat) {
+            const event = this.#cancelGlobStat(pending); if (event === false) return; if (event) return event;
           }
           if (pending.kind === 'glob' && pending.opening) {
             const event = this.#cancelDirectoryOpen(pending); if (event === false) return; if (event) return event;
@@ -3332,7 +3364,6 @@ export class DurableExecution {
           if (frame.phase === 'read' || frame.phase === 'stat' || frame.phase === 'descend') {
             const reading = frame.phase === 'read';
             const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
-            const controls = this.#options.signal ? { signal: this.#options.signal } : {};
             if (reading) {
               if (frame.directory) return this.#advanceGlobDirectory(frame, command.offset, path);
               const opened = this.#advanceDirectoryOpen(frame, path);
@@ -3341,25 +3372,14 @@ export class DurableExecution {
               frame.phase = 'walk'; frame.current = null;
               return { kind: 'after-glob-directory', sequence: ++this.#state.sequence, offset: command.offset, path };
             }
-            const fs = this.#descriptorFileSystem(state.fds);
-            try {
-              let resolved;
-              try { resolved = await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...controls, followFinal: sliceValue(path, -1) === '/' }); }
-              catch (reason) {
-                this.#options.signal?.throwIfAborted();
-                if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
-              }
-              if (resolved) {
-                let failed = false;
-                try {
-                  if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
-                  else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
-                } catch (reason) { failed = true; throw reason; }
-                finally { try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; } }
-              }
-              frame.phase = 'walk'; frame.current = null;
-              return { kind: 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
-            } finally { try { await fs.destroy(); } catch (reason) { this.#failure = { reason }; throw reason; } }
+            const inspected = this.#advanceGlobStat(frame, path);
+            if (inspected === undefined || typeof inspected === 'object' && inspected !== null) return inspected;
+            if (inspected !== null) {
+              if (frame.phase === 'descend') finishGlobDescent(frame, inspected, amount => this.#patternWork(amount), path => this.#globRetain(path));
+              else if (sliceValue(path, -1) !== '/' || inspected === 'directory') frame.matches.push(frame.current!.path);
+            }
+            frame.phase = 'walk'; frame.current = null;
+            return { kind: 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
           }
 
           const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
@@ -7604,6 +7624,83 @@ export class DurableExecution {
     }
   }
 
+  #advanceGlobStat(frame: GlobState, path: Value): GlobStatResult | FrameBoundary | undefined {
+    if (!frame.stat) {
+      this.#admitPending(valueBytes(path).length);
+      const id = crypto.randomUUID(); this.#state.globStats[id] = { path, followFinal: sliceValue(path, -1) === '/', cancelled: false, phase: 'prepared' }; frame.stat = id;
+      return { kind: 'before-glob-inspect', sequence: ++this.#state.sequence, operation: id };
+    }
+    const id = frame.stat, pending = this.#state.globStats[id]!;
+    if (pending.phase === 'done') {
+      delete frame.stat; delete this.#state.globStats[id]; this.#state.pendingOperations--; this.#state.pendingBytes -= valueBytes(pending.path).length;
+      return pending.result;
+    }
+    const binding = this.globStats.get(id);
+    if (binding) {
+      if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Pathname inspection was transferred: ${id}`);
+      return;
+    }
+    return this.#startGlobStat(id);
+  }
+
+  #startGlobStat(id: string): FrameBoundary {
+    const pending = this.#state.globStats[id]!, recovery = this.#globStatRecoveries.get(id), fs = this.#options.fs;
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing pathname inspection recovery: ${id}`);
+    const tasks: [string, Snapshot | Snapshot['tasks'][string]][] = [['0', this.#state], ...Object.entries(this.#state.tasks)];
+    const owner = tasks.find(([, task]) => task.frames.slice(('scope' in task ? task.scope : -1) + 1).some(frame => frame.kind === 'glob' && frame.stat === id));
+    if (!owner) throw new Error(`Missing pathname inspection owner: ${id}`);
+    const directoryOwner: { task: string; stat?: GlobStatBinding } = { task: owner[0] };
+    const observation = new GlobStat(id, pending, async (signal, cleanupFailures) => {
+      if (recovery) return recovery({ fs, signal }, { id, path: typeof pending.path === 'string' ? pending.path : valueBytes(pending.path), followFinal: pending.followFinal });
+      signal.throwIfAborted();
+      const scoped = this.#descriptorFileSystem(owner[1].fds, undefined, directoryOwner);
+      let resolved: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false;
+      try {
+        resolved = await resolveFusePath(scoped, typeof pending.path === 'string' ? pending.path : new BytePath(valueBytes(pending.path)), { signal, followFinal: pending.followFinal });
+        signal.throwIfAborted(); return resolved.attr.type;
+      } catch (reason) { failed = true; throw reason; }
+      finally {
+        if (resolved) try { await resolved.forget(); } catch (reason) { cleanupFailures.push(reason); }
+        try { await scoped.destroy(); } catch (reason) { cleanupFailures.push(reason); }
+        if (!failed && cleanupFailures.length) throw cleanupFailures[0];
+      }
+    }, () => { const host = DurableExecution.#globStatHosts.get(binding); if (host) host.#notify(); });
+    const binding: GlobStatBinding = { fs, observation }; directoryOwner.stat = binding;
+    this.globStats.set(id, binding); DurableExecution.#owners.set(binding, this.#owner); DurableExecution.#globStatHosts.set(binding, this);
+    pending.phase = 'started'; this.#globStatRecoveries.delete(id);
+    return { kind: 'glob-inspect-started', sequence: ++this.#state.sequence, operation: id };
+  }
+
+  #finishGlobStat(): FrameBoundary | undefined {
+    for (const [id, pending] of Object.entries(this.#state.globStats)) {
+      if (pending.phase !== 'started') continue;
+      const binding = this.globStats.get(id);
+      if (!binding) return this.#startGlobStat(id);
+      if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Pathname inspection was transferred: ${id}`);
+      const observation = binding.observation, reason = observation.failure?.reason;
+      if (observation.failure && (observation.failure.fatal || !(pending.cancelled && reason === observation.controller.signal.reason) &&
+        (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)))) throw reason;
+      if (!observation.failure && observation.result === undefined) continue;
+      this.#state.globStats[id] = { ...pending, phase: 'done', result: observation.result ?? null };
+      this.globStats.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#globStatHosts.delete(binding); DurableExecution.#released.add(binding);
+      this.#eventSource = this.#state.source;
+      return { kind: 'after-glob-inspect', sequence: ++this.#state.sequence, operation: id };
+    }
+  }
+
+  #cancelGlobStat(frame: GlobState): FrameBoundary | false | undefined {
+    const id = frame.stat!, pending = this.#state.globStats[id]!;
+    if (pending.phase === 'started') {
+      if (!pending.cancelled) {
+        pending.cancelled = true; this.globStats.get(id)?.observation.controller.abort(new Error('Pathname inspection cancelled'));
+        return { kind: 'glob-inspect-cancelled', sequence: ++this.#state.sequence, operation: id };
+      }
+      return false;
+    }
+    delete frame.stat; delete this.#state.globStats[id]; this.#globStatRecoveries.delete(id);
+    this.#state.pendingOperations--; this.#state.pendingBytes -= valueBytes(pending.path).length;
+  }
+
   #advanceDirectoryOpen(frame: GlobState, path: Value): boolean | FrameBoundary | undefined {
     if (!frame.opening) {
       this.#admitPending(valueBytes(path).length);
@@ -8202,7 +8299,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8265,7 +8362,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8327,7 +8424,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8386,7 +8483,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -9297,19 +9394,19 @@ export class DurableExecution {
     delete frame.invocation; delete frame.exec; delete frame.external; delete frame.close; frame.phase = 'complete';
   }
 
-  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding; opening?: DirectoryOpenBinding }): CommandContext['fs'] {
+  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding; opening?: DirectoryOpenBinding; stat?: GlobStatBinding }): CommandContext['fs'] {
     const descriptorSources = new Map<string, FuseDescriptorSource>();
     return createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => {
         const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
-        const host = acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening);
+        const host = acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat);
         const current = host ? (directoryOwner!.task === '0' ? host.#state : host.#state.tasks[directoryOwner!.task])?.fds ?? {} : fds;
         return Object.keys(current).map(Number);
       },
       get: fd => {
         const invocation = getInvocation?.();
         const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
-        const host = invocation === undefined ? acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || this : DurableExecution.#invocationHosts.get(invocation)!;
+        const host = invocation === undefined ? acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat) || this : DurableExecution.#invocationHosts.get(invocation)!;
         const current = directoryOwner ? (directoryOwner.task === '0' ? host.#state : host.#state.tasks[directoryOwner.task])?.fds ?? {} : fds;
         const id = current[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
@@ -9739,6 +9836,12 @@ export class DurableExecution {
     this.#failure = { reason };
     this.#owner.busy = true;
     const errors = [reason];
+    for (const binding of this.globStats.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.observation.controller.abort(reason);
+    for (const [id, binding] of this.globStats) if (DurableExecution.#owners.get(binding) === this.#owner) {
+      await binding.observation.finished;
+      this.globStats.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#globStatHosts.delete(binding); DurableExecution.#released.add(binding);
+      if (binding.observation.failure?.fatal && binding.observation.failure.reason !== reason) errors.push(binding.observation.failure.reason);
+    }
     for (const binding of this.directoryOpenings.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.opening.controller.abort(reason);
     for (const [id, binding] of this.directoryOpenings) if (DurableExecution.#owners.get(binding) === this.#owner) {
       await binding.opening.finished;

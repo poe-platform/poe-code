@@ -446,7 +446,7 @@ for (const entry of cases) test('pipeline statuses survive every checkpoint: ' +
   let execution = new DurableExecution(entry.source, { fs, commands });
   try {
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), entry.output);

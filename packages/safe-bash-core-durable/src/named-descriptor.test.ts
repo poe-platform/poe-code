@@ -668,7 +668,7 @@ for (const fixture of fixtures) test('named descriptors restore recorded Bash be
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);

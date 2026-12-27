@@ -86,7 +86,7 @@ for (const child of ['(record child) &', 'record child | :', 'source <(record ch
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'file-read-started') { execution.deliverSignal('USR1', '0'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(calls.toSorted(), [['child'], ['translated']]); assert.equal(execution.files.size, 0);
@@ -131,7 +131,7 @@ for (const streamed of [false, true]) test(`catalogue loading rejects forged own
       else if (mutation === 'retained') bad.retained = [];
       else if (mutation === 'language') (streamed ? frame.stream.translation : bad.rootTranslation).language = 'C';
       else request[streamed ? 'index' : 'translating'] = 1;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
     }
     assert.equal(execution.snapshot(), snapshot); await execution.run();
   } finally { await fs.destroy(); }
@@ -150,7 +150,7 @@ for (const streamed of [false, true]) test(`catalogue loading restores each read
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       events.push((await execution.step()).kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['translated']]);
     assert.equal(reads, 2); assert.equal(releases, 1); assert.equal(execution.files.size, 0);

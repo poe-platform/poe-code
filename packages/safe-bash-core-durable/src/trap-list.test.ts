@@ -19,7 +19,7 @@ test('trap listings retain signal order, explicit duplicates and ignored actions
       const source = "trap ':' USR1; trap '' TERM; " + fixture.command;
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status ?? 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.command);
@@ -41,7 +41,7 @@ test('child trap listings preserve inherited handlers until the first attempted 
       const source = "trap ':' USR1; trap '' TERM; (" + fixture.command + ')';
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.command);
@@ -58,7 +58,7 @@ test('inherited trap display state never reactivates a parent handler in a child
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-dispatch' && event.args[1] === 'marker') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(rows, [['138']]);
@@ -72,7 +72,7 @@ test('trap actions retain literal quote, newline and raw bytes in reusable outpu
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const encoder = new TextEncoder();
@@ -93,7 +93,7 @@ test('trap installation and reset pause before each operand without repeating co
         if (signals.length === 2) assert.ok(JSON.parse(execution.snapshot()).traps.USR1);
         if (signals.length === 4) assert.equal(JSON.parse(execution.snapshot()).traps.USR1, undefined);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(signals, ['USR1', 'USR2', '10', '12', 'TERM', 'TERM']);
@@ -107,7 +107,7 @@ test('trap listings stream inherited definitions through bounded pipes and early
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let count = 0; count < 900 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- line="trap -- \':\' SIGUSR1"\n');
@@ -179,7 +179,7 @@ test('sourced trap definitions retain captured source and file output across res
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'source-enter') await writeFuseFile(fs, '/handlers', new TextEncoder().encode('exit 77'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/listing')), "trap -- ': retained' SIGUSR1\n");

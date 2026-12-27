@@ -18,7 +18,7 @@ set --; record "\${@:0}"; record "\${@:1}"; record "\${*:0}" "\${*:1}"; set -u; 
       let execution = new DurableExecution(source, { fs, commands, argv0: 'runner' });
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, argv0: 'ignored', fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, argv0: 'ignored', fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(execution.result.exitCode, 0);
@@ -37,7 +37,7 @@ record "\${@:2:9223372036854775806}"; record "\${@:2:9223372036854775805}"; reco
     let execution = new DurableExecution(source, { fs, commands, argv0: 'runner' });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['runner', 'a', 'b', 'c'], ['a'], ['b'], ['b', 'c'], []]);
@@ -53,7 +53,7 @@ f() { local x=1; record "$0" "$1" "\${@:0:2}"; (record "$0"); }; f inner; eval '
     let execution = new DurableExecution(source, { fs, commands, argv0: 'a🙂éz' });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['a🙂éz', 'a🙂éz', '4', '🙂é', 'a🙂éz', 'A🙂ÉZ'], ['a🙂éz', 'inner', 'a🙂éz', 'inner'], ['a🙂éz'], ['a🙂éz'], ['a🙂éz']]);
@@ -79,7 +79,7 @@ set --; i=0; j=0; record "\${@:$((i+=1)):$((j+=1))}" "$i" "$j"; record "\${@:0:1
     let execution = new DurableExecution(source, { fs, commands, argv0: 'runner' });
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['a', 'b', 'c', '3'], ['b'], [], ['4', '1'], ['1', '1'], ['runner']]);
@@ -97,7 +97,7 @@ test('vector slices retain the selected arguments while a signal changes positio
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment' && !signalled) { signalled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(signalled, true);
@@ -129,7 +129,7 @@ test('negative vector lengths fail at a restorable boundary and reject corrupt s
     execution = DurableExecution.restore(source, checkpoint, { fs, commands });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.result.exitCode, 1);
     assert.match(new TextDecoder().decode(execution.result.stderr), /substring expression < 0/);
@@ -150,7 +150,7 @@ test('shell identity and positional slices survive scheduled pipelines, substitu
     let execution = new DurableExecution(source, { fs, commands, argv0: 'runner' });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);

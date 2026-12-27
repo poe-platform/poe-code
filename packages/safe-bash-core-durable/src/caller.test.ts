@@ -107,7 +107,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
   try {
     for (let count = 0; count < 2000; count++) {
       const event = await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

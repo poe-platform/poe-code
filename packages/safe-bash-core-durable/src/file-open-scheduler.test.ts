@@ -65,7 +65,7 @@ for (const operator of ['<', '>', '>>', '<>']) test(`redirection ${operator} res
   const commands = new CommandRegistry(), source = `: ${operator} /result`; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(opens, 1); assert.equal(releases, 1);
     assert.equal(execution.files.size, 0); assert.equal(execution.fileOpenings.size, 0);
@@ -95,7 +95,7 @@ for (const point of ['before-file-open', 'file-open-started', 'after-file-open']
       ...(point === 'after-file-open' ? {} : { fileOpenRecoveries: new Map([[id, recovery]]) }) });
     assert.equal(recoveries, 0);
     for (let count = 0; count < 100 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, directoryOpenings: restored.directoryOpenings });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(recoveries, point === 'after-file-open' ? 0 : 1); assert.equal(opens, 0); assert.equal(releases, 1);
     recoveredFs.open = open; assert.equal(new TextDecoder().decode(await readFuseFile(recoveredFs, '/retained')), 'declare -- x="abc"\n');
@@ -148,10 +148,10 @@ test('a cancelled opening restores its pending cleanup and releases a late acqui
     for (let count = 0; count < 100 && !opens; count++) await Promise.resolve();
     execution.deliverSignal('KILL', '0');
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'file-open-cancelled') break;
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     finish.resolve();
     for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(opens, 1); assert.equal(releases, 1);
     assert.equal(execution.files.size, 0); assert.equal(execution.fileOpenings.size, 0); assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
@@ -178,11 +178,11 @@ for (const point of ['before-file-open', 'after-file-open']) test(`file acquisit
       state => { state.frames.find((frame: { kind: string }) => frame.kind === 'redirect').opening.fd = 99; },
     ] as ((state: ReturnType<typeof JSON.parse>) => void)[]) {
       const state = JSON.parse(snapshot); mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
       assert.equal(execution.snapshot(), snapshot);
     }
-    for (const limits of [{ maxPendingBytes: 6 }, { maxPendingOperations: 0 }]) assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, limits }), /Invalid/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
+    for (const limits of [{ maxPendingBytes: 6 }, { maxPendingOperations: 0 }]) assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits }), /Invalid/);
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
     await restored.run(); const final = JSON.parse(restored.snapshot()); assert.equal(final.limits.maxPendingBytes, 7); assert.equal(final.pendingBytes, 0); assert.equal(final.pendingOperations, 0);
   } finally { await fs.destroy(); }
 });
@@ -195,11 +195,11 @@ test('live acquisition ownership rejects stale snapshots and duplicate recoverie
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-file-open') break;
     const before = execution.snapshot(); assert.equal((await execution.step()).kind, 'file-open-started');
     const started = execution.snapshot(), state = JSON.parse(started), id = Object.keys(state.openings)[0]!;
-    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /incompatible file opening/);
-    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings,
+    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /incompatible file opening/);
+    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
       fileOpenRecoveries: new Map([[id, () => { throw new Error('Unexpected recovery'); }]]) }), /Incompatible file open recovery/);
     assert.equal(execution.snapshot(), started);
-    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.throws(() => execution.snapshot(), /transferred/); finish.resolve(); await restored.run();
     assert.equal(opens, 1); assert.equal(restored.files.size, 0); assert.equal(restored.fileOpenings.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
@@ -210,7 +210,7 @@ test('prepared forks sharing an opening map reject an operation dispatched by th
   const commands = new CommandRegistry(), source = ': < /result', execution = new DurableExecution(source, { fs, commands }), controller = new AbortController();
   try {
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-file-open') break;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, signal: controller.signal });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, signal: controller.signal });
     assert.equal((await execution.step()).kind, 'file-open-started');
     const rejected = assert.rejects(restored.step(), /File opening was transferred/);
     for (let count = 0; count < 100; count++) await Promise.resolve();
@@ -236,7 +236,7 @@ test('completed acquisition failures restore their shell diagnostic without retr
   const source = ': < /result; record "$?"'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(opens, 1); assert.deepEqual(statuses, ['1']);
     assert.equal(new TextDecoder().decode(execution.result.stderr), "redirection: EACCES: denied acquisition '/result'\n");

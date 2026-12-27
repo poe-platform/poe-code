@@ -18,7 +18,7 @@ for (const restore of [false, true]) for (const detached of [false, true]) {
     try {
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.deepEqual(rows, [['marker', '1'], ['next', '127'], ['waited', '3']]);
@@ -54,10 +54,10 @@ for (const pipefail of [false, true]) test(`lastpipe explicit waits retain all p
           else if (edit === 'marker') invalid.currentJob = invalid.previousJob = job.id;
           else if (edit === 'mode') job.lastpipe = false;
           else { job.status = 0; job.completed = state.sequence; }
-          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), TypeError, edit);
+          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), TypeError, edit);
         }
       }
-      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(checked, true);
     assert.deepEqual(rows, [[pipefail ? '3' : '0']]);
@@ -77,7 +77,7 @@ test('lastpipe producer job signals survive enabling monitor mode and losing the
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['143']]);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]   Stopped                 : | gate\n');
@@ -95,7 +95,7 @@ test('lastpipe rechecks job capacity after a signal starts a job during stage ad
       for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step();
         if (!sent && event.kind === 'pipeline-stage-enter' && event.index === 1) { execution.deliverSignal('USR1'); sent = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /Job limit exceeded/);
     assert.equal(sent, true);
@@ -114,7 +114,7 @@ test('lastpipe producer receipts retain their owning shell during command substi
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [["3"],[""],["3"]]);
     assert.equal(execution.result.stderr.length, 0);

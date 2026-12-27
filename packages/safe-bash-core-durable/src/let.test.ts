@@ -20,7 +20,7 @@ for (const [source, expected] of fixtures) test('let retains arithmetic effects 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, expected);
   } finally { await fs.destroy(); }
@@ -36,7 +36,7 @@ test('let array subscript effects run once and retain temporary-prefix arithmeti
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.deepEqual(environments, ['3']); assert.deepEqual(rows, [['3', '5', '2'], ['4']]);
   } finally { await fs.destroy(); }
@@ -51,7 +51,7 @@ for (const [source, status] of [
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status); assert.deepEqual(rows, [['exit', String(status)]]);
   } finally { await fs.destroy(); }
@@ -78,7 +78,7 @@ test('let snapshot validation rejects forged evaluation cursors and preserves cu
       const invalid = structuredClone(saved); Object.assign(invalid.frames[index]!, change);
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /snapshot/i);
     }
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxArithmeticSteps: saved.arithmeticSteps }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxArithmeticSteps: saved.arithmeticSteps }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     await assert.rejects(execution.run(), /Arithmetic work limit/);
   } finally { await fs.destroy(); }
 });
@@ -92,7 +92,7 @@ test('let resumes a selected assignment after a signal without reevaluating its 
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment' && event.name === 'y' && !sent) { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['3', '101', '100']]);
   } finally { await fs.destroy(); }
@@ -108,7 +108,7 @@ test('let completes all argument expansions before evaluating expressions and sk
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.deepEqual(rows, [['1', '1'], ['0'], ['1']]);
   } finally { await fs.destroy(); }
@@ -126,7 +126,7 @@ for (const [source, status, expected] of [
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status); assert.deepEqual(rows, expected);
   } finally { await fs.destroy(); }

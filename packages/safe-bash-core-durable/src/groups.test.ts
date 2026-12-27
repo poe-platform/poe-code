@@ -15,7 +15,7 @@ test("nested group frames survive destruction at every event and share variables
   for (let count = 0; count < 50; count++) {
     const event = await execution.step();
     events.push(event.kind);
-    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     if (event.kind === "finished") break;
   }
   assert.equal(events.at(-1), "finished");

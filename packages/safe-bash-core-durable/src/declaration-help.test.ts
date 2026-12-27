@@ -12,7 +12,7 @@ for (const builtin of ['declare', 'typeset', 'local', 'readonly', 'export']) for
     try {
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
       assert.equal(execution.result.stderr.length, 0);
@@ -30,7 +30,7 @@ for (const builtin of ['declare', 'typeset', 'local', 'readonly', 'export']) tes
   try {
     for (let count = 0; count < 4000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'after-shell-write') writes++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
     assert.equal(execution.result.stderr.length, 0);
@@ -64,7 +64,7 @@ for (const fixture of cases) test(`help respects argument ordering: ${fixture.so
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);

@@ -29,7 +29,7 @@ for (const [tail, boundary, hidden] of [
       } else if (seen && !checked) {
         assert.ok(job); assert.equal(job.listed, !hidden); checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(seen, true); assert.equal(checked, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 7); assert.equal(effects, tail === 'external' || tail === 'printf' ? 1 : 0);
@@ -79,7 +79,7 @@ test('live pause preserves selector visibility until the external invocation is 
     assert.equal(state.jobs[0]!.listed, true); assert.equal(state.jobs[0]!.notified, true);
     execution.resume(); await completed;
     assert.equal(execution.result.exitCode, 7); assert.equal(effects, 1);
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.equal(execution.result.exitCode, 7);
   } finally { await fs.destroy(); }
 });

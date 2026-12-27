@@ -25,9 +25,9 @@ test('direct descriptor recovery retains a resolved name reference and its file 
         const saved = JSON.parse(execution.snapshot());
         assert.equal(saved.frames.at(-1).binding.name, 'arr'); assert.equal(saved.integers.includes('arr'), false);
         saved.frames.at(-1).binding.reference = saved.frames.at(-1).reference;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(opened); assert.ok(selected); assert.equal(calls, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
@@ -44,7 +44,7 @@ for (const readonly of [false, true]) test(`direct descriptor keeps its selected
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-array-assignment' && event.name === 'ref' && event.value === '10') { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), (readonly ? 'declare -air arr=([0]="5")\n' : 'declare -ai arr=([0]="10")\n') + 'declare -a other=([0]="7")\ndeclare -n ref="other"\n');
@@ -65,7 +65,7 @@ test('an invalid referenced descriptor root retains its selected diagnostic acro
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands }), /snapshot/i);
         execution.deliverSignal('USR1'); interrupted = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -n ref="other"\n');

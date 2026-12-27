@@ -16,7 +16,7 @@ test('declaration listings retain variable kinds, quoting and unassigned state a
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -30,7 +30,7 @@ test('local declaration listings select the current function scope and preserve 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- x="one"\ndeclare -- x="one"\ndeclare -- x="global"\n');
@@ -53,7 +53,7 @@ test('unassigned declarations remain distinct from initialized empty arrays unde
       const source = fixture.setup + '; set -u; record "$((x))"';
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status, fixture.setup);
       assert.deepEqual(rows.splice(0), fixture.rows, fixture.setup);
@@ -69,7 +69,7 @@ test('declaration listings distinguish local declarations from temporary scopes 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), [
@@ -89,7 +89,7 @@ test('empty appends, element removals and local restoration preserve declaration
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), [
@@ -115,7 +115,7 @@ test('repeated local declarations retain array types and failed local declaratio
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -129,7 +129,7 @@ test('name enumeration skips unassigned declarations while listings include them
   let execution = new DurableExecution(source, { fs, commands, env: { 'bad-name': 'hidden' } });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout).split('\n').filter(line => !line.startsWith('declare -i RANDOM=') && !line.startsWith('declare -i SRANDOM=') && !line.startsWith('declare -i SECONDS=') && !line.startsWith('declare -- EPOCHSECONDS=') && !line.startsWith('declare -- EPOCHREALTIME=')).join('\n'), "declare -i BASHPID=\"2\"\ndeclare -a BASH_ARGC=([0]=\"0\")\ndeclare -a BASH_ARGV=()\ndeclare -- BASH_ARGV0=\"safe-bash-core-durable\"\ndeclare -- BASH_COMMAND=\"declare -p\"\ndeclare -a BASH_LINENO=()\ndeclare -a BASH_SOURCE=()\ndeclare -- BASH_SUBSHELL=\"0\"\ndeclare -a FUNCNAME\ndeclare -- LINENO=\"1\"\ndeclare -- OPTERR=\"1\"\ndeclare -i OPTIND=\"1\"\ndeclare -a PIPESTATUS=([0]=\"0\")\ndeclare -ir PPID=\"1\"\ndeclare -- pre_a\ndeclare -a pre_b\ndeclare -a pre_c=()\ndeclare -x pre_d\ndeclare -- pre_names=\"pre_c\"\n");
@@ -147,7 +147,7 @@ test('declaration output resumes through bounded pipes, closed descriptors and r
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands, limits: { maxPipelineBytes: 3 } });
       for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);

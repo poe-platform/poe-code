@@ -18,12 +18,12 @@ test('the invocation identity is checkpointed before the first host effect', asy
       if (event.kind === 'before-invocation') id = event.invocation;
     }
     assert.equal(calls, 0); assert.ok(id);
-    const restored = DurableExecution.restore(source, original.snapshot(), { invocations: original.invocations, commands, fs, fileOpenings: original.fileOpenings, directoryOpenings: original.directoryOpenings });
+    const restored = DurableExecution.restore(source, original.snapshot(), { invocations: original.invocations, commands, fs, fileOpenings: original.fileOpenings, globStats: original.globStats, directoryOpenings: original.directoryOpenings });
     const started: string[] = [];
     await restored.run({ onBoundary: event => { if (event.kind === 'command-started') started.push(event.invocation); } });
     assert.deepEqual(started, [id]); assert.equal(calls, 1);
     const reconciled = DurableExecution.restore(source, original.snapshot(), { invocations: original.invocations, commands, fs,
-      recoveries: new Map([[id, () => ({ exitCode: 0 })]]), fileOpenings: original.fileOpenings, directoryOpenings: original.directoryOpenings });
+      recoveries: new Map([[id, () => ({ exitCode: 0 })]]), fileOpenings: original.fileOpenings, globStats: original.globStats, directoryOpenings: original.directoryOpenings });
     await reconciled.run();
     assert.equal(calls, 1, 'the host may reconcile a call whose outcome was not checkpointed');
   } finally { await fs.destroy(); }
@@ -67,7 +67,7 @@ test('a non-pipeline host call can pause while external work is outstanding', as
     const paused = original.pause(); void paused.catch(() => {});
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(original.executionState, 'paused'); await paused;
-    const execution = DurableExecution.restore('hold', original.snapshot(), { commands, fs, invocations: original.invocations, fileOpenings: original.fileOpenings, directoryOpenings: original.directoryOpenings });
+    const execution = DurableExecution.restore('hold', original.snapshot(), { commands, fs, invocations: original.invocations, fileOpenings: original.fileOpenings, globStats: original.globStats, directoryOpenings: original.directoryOpenings });
     controller.abort(); await assert.rejects(running);
     finish.resolve(); await execution.run();
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'A');
@@ -84,7 +84,7 @@ test('completed invocations retain dynamic-source identity when restoration rese
     for (let count = 0; count < 50 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-command') { assert.equal(typeof event.source, "string"); completed.push(event.source as string); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(completed, ['effect', source]);
   } finally { await fs.destroy(); }
@@ -181,11 +181,11 @@ test('recovered reads consume saved pipe bytes and the continuation can transfer
     }]]);
     let execution = DurableExecution.restore(source, checkpoint, { commands, fs, recoveries });
     // Recovery itself can be persisted again without starting a continuation.
-    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, recoveries, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, recoveries, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs,
-        invocations: execution.invocations, ...(execution.invocations.size ? {} : { recoveries }), fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        invocations: execution.invocations, ...(execution.invocations.size ? {} : { recoveries }), fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'missing: command not found\n');
@@ -207,7 +207,7 @@ test('reconciliation of an external outcome keeps the saved command status and d
     assert.equal(frame.kind, 'simple'); assert.ok(frame.invocation);
     const id = frame.invocation.id;
     const recoveries = new Map<string, InvocationContinuation>([[id, (_context, pending) => { reconciled++; assert.equal(pending.length, 0); return { exitCode: 23 }; }]]);
-    assert.throws(() => DurableExecution.restore(source, checkpoint, { commands, fs, recoveries, invocations: original.invocations, fileOpenings: original.fileOpenings, directoryOpenings: original.directoryOpenings }), /incompatible/i);
+    assert.throws(() => DurableExecution.restore(source, checkpoint, { commands, fs, recoveries, invocations: original.invocations, fileOpenings: original.fileOpenings, globStats: original.globStats, directoryOpenings: original.directoryOpenings }), /incompatible/i);
     assert.equal(reconciled, 0);
     for (const change of ['cwd', 'env', 'fds'] as const) {
       const forged = structuredClone(state);
@@ -249,7 +249,7 @@ test('terminating a stage releases pending IO without starting a deferred contin
       execution.deliverSignal('TERM', taskId);
       for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, ...(recoveries ? { recoveries } : {}), fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, ...(recoveries ? { recoveries } : {}), fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
       assert.equal(execution.invocations.size, 0); assert.equal(resumed, 0);

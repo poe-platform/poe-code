@@ -42,7 +42,7 @@ for (const fixture of cases) for (const restore of [false, true]) {
       let execution = new DurableExecution(fixture.source, { commands, fs });
       for (let count = 0; count < 1200; count++) {
         const event = await execution.step();
-        if (restore) execution = DurableExecution.restore(fixture.source, JSON.parse(JSON.stringify(execution.snapshot())), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(fixture.source, JSON.parse(JSON.stringify(execution.snapshot())), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -64,7 +64,7 @@ for (const source of ['set +B; record "${-:=value}"', 'set +B; record "${-:?requ
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 120; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, JSON.parse(JSON.stringify(execution.snapshot())), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, JSON.parse(JSON.stringify(execution.snapshot())), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -87,7 +87,7 @@ for (const operator of ['^', '^^', ',', ',,']) {
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -111,7 +111,7 @@ test('a sampled flag transform survives a signal changing options before restore
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-parameter-transform') { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(sent, true);

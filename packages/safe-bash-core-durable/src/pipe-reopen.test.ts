@@ -26,7 +26,7 @@ for (const restore of [false, true]) for (const [source, expected] of fixtures) 
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 650 && execution.executionState !== 'finished'; steps++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), expected); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -81,7 +81,7 @@ test('restore rejects closing an endpoint retained by replacement command I/O', 
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /Invalid durable shell snapshot/);
         checked = true;
       }
-      execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(checked);
   } finally { await fs.destroy(); }
@@ -94,7 +94,7 @@ test('source reopens a write-only pipe path for reading and returns before EOF',
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 64 } });
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- value="ok"\n'); assert.equal(execution.result.stderr.length, 0);

@@ -17,7 +17,7 @@ test('raw eval, sourced and trap text restores active AST frames without replaci
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows, [[[255]]]); assert.equal(execution.result.stderr.length, 0);
@@ -36,7 +36,7 @@ test('decoded raw ANSI-C parameter syntax retains expansions and substitution pr
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [[[255,111,107], [255,254]]]); assert.equal(effects, 1);
@@ -56,7 +56,7 @@ test('sourced byte here-document delimiters and literal bodies retain file and i
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual([...execution.result.stdout], [254,10]); assert.equal(effects, 1);
@@ -80,11 +80,11 @@ test('root byte sources own their input and retain byte offsets and detached eve
       assert.deepEqual(event.source, [...original]);
       if (event.kind === 'before-command') offsets.push(event.offset);
       assert.ok(Array.isArray(event.source)); event.source.fill(0);
-      execution = DurableExecution.restore(original, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(original, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(offsets, [0, prefix.length]);
     assert.deepEqual(rows, [[[240,159,152,128]], [[255]]]);
-    assert.throws(() => DurableExecution.restore(new Uint8Array([...original, 32]), execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands }), /source/i);
+    assert.throws(() => DurableExecution.restore(new Uint8Array([...original, 32]), execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands }), /source/i);
   } finally { await fs.destroy(); }
 });
 
@@ -97,7 +97,7 @@ test('text source offsets remain UTF-16 through supplementary characters and dec
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command') offsets.push(event.offset);
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(offsets, [0, source.indexOf('record "'), source.indexOf('record)'), source.indexOf('record end')]);
@@ -164,11 +164,11 @@ test('raw signal handlers and nested eval functions retain bytes inside streamin
               const frame = task.frames.find(frame => frame.kind === 'trap')!;
               assert.equal(frame.kind, 'trap'); frame.source = [255];
             }
-            assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+            assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
           }
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(delivered, true); assert.equal(emits, 2); assert.equal(copies, 1);
@@ -195,11 +195,11 @@ test('raw queued shell output validates byte source identities before resuming p
           const task = Object.values(state.tasks).find(task => task.writes.length)!;
           if (field === 'boundary') task.boundary!.source = value;
           else task.writes[0]!.source = value;
-          assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+          assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
         }
         checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(checked, true);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'missing: command not found\n');
@@ -229,12 +229,12 @@ test('source reads join split multibyte characters and retain raw bytes without 
           assert.equal(Array.isArray(event.source), raw);
           assert.equal(event.offset, 65528);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(reads, 3);
       assert.deepEqual(rows, [[[240,159,152,128, ...(raw ? [255] : [])]]]);
       assert.equal((JSON.parse(execution.snapshot()) as Snapshot).inputBytes, bytes.length);
-      assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, limits: { maxInputBytes: bytes.length - 1 } }), /snapshot/i);
+      assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, limits: { maxInputBytes: bytes.length - 1 } }), /snapshot/i);
     }
   } finally { await fs.destroy(); }
 });

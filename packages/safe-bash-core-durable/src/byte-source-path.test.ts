@@ -41,7 +41,7 @@ test('source and dot preserve raw file operands and PATH candidates through ever
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [[[253]], [[252]], [[251]]]);
@@ -59,7 +59,7 @@ test('raw missing source paths produce byte-preserving shell failures and contin
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1']]);
     assert.deepEqual([...execution.result.stderr.slice(0, 11)], [115,111,117,114,99,101,58,32,47,255,58]);

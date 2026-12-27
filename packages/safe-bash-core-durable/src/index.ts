@@ -11,3 +11,4 @@ export type { FileWriteRequest, FileWriteResult, FileWriteRecovery } from './fil
 export type { FileProbeRequest, FileProbeResult, FileProbeRecovery } from './file-probe.js';
 export type { FileOpenRequest, FileOpenResult, FileOpenRecovery, FileOpenBinding } from './file-open.js';
 export type { DirectoryOpenRequest, DirectoryOpenRecovery, DirectoryOpenBinding } from './directory-open.js';
+export type { GlobStatRequest, GlobStatResult, GlobStatRecovery, GlobStatBinding } from './glob-stat.js';

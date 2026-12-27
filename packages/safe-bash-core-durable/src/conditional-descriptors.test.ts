@@ -32,7 +32,7 @@ test('closed standard aliases keep link identity through relative and symlinked 
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
   } finally { await fs.destroy(); }
@@ -46,7 +46,7 @@ for (const mode of ['<', '>']) for (const restore of [false, true]) test('proces
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 500 && execution.executionState !== 'finished'; steps++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, predicates.map(([, status]) => [String(status)]));
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).pipes, {});
@@ -70,7 +70,7 @@ for (const restore of [false, true]) test('descriptor identity follows retained 
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 450 && execution.executionState !== 'finished'; steps++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'], ['1'], ['0'], ['0'], ['1'], ['1']]);
     assert.equal(execution.files.size, 0);
@@ -92,7 +92,7 @@ test('regular descriptor access uses the supplied filesystem without reopening o
       const event = await execution.step();
       if (event.kind === 'before-conditional-test') checking = true;
       if (event.kind === 'after-conditional-test') { checking = false; assert.equal(accesses, 1); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1); assert.equal(accesses, 1); assert.equal(opens, 0); assert.equal(forgets, 0);
   } finally { fs.access = access; fs.open = open; fs.forget = forget; await fs.destroy(); }
@@ -115,7 +115,7 @@ test('virtual stream timestamps and creator identities survive restoration', asy
     for (let steps = 0; steps < 300 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'before-conditional-test') identity = { effectiveUid: 99, effectiveGid: 17 };
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, predicateIdentity: identity, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, predicateIdentity: identity, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'], ['0'], ['1'], ['0']]);
   } finally { await fs.destroy(); }
@@ -130,7 +130,7 @@ test('completed descriptor predicates survive restoration without rereading chan
     for (let steps = 0; steps < 70 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'after-conditional-test') { checked = true; await writeFuseFile(fs, '/file', new Uint8Array()); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(checked); assert.equal(execution.result.exitCode, 0); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
@@ -177,7 +177,7 @@ for (const source of [
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
   } finally { await fs.destroy(); }
@@ -201,7 +201,7 @@ for (const restore of [false, true]) test(`conditional paths traverse the descri
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, ['directory', 'relative', 'normalized', 'alias', 'link', 'standard', 'trailing', 'closed'].map(label => [label, '0']));
@@ -226,7 +226,7 @@ test('conditional descriptor aliases retain renamed file identity and shadow clo
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'], ['0'], ['0']]); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }

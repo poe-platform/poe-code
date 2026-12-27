@@ -18,7 +18,7 @@ for (const source of [
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), source.includes('declare') ? 'declare -- value="abc"\n' : 'abc');
@@ -39,7 +39,7 @@ test('shell descriptor paths reopen retained regular inodes with independent rea
         assert.equal(replaced, false); replaced = true;
         await renameFusePath(fs, '/input', '/moved'); await writeFuseFile(fs, '/input', new TextEncoder().encode('new'));
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(replaced); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot()) as Snapshot;
@@ -60,7 +60,7 @@ for (const [redirect, expected, status] of [
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 120 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status); assert.equal(calls, status ? 0 : 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/file')), expected); assert.equal(execution.files.size, 0);
@@ -80,7 +80,7 @@ for (const [source, stdout, stderr] of [
   try {
     let execution = new DurableExecution(source, { fs, commands, stdin: 'abc' });
     for (let steps = 0; steps < 100 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), stdout); assert.equal(new TextDecoder().decode(execution.result.stderr), stderr);
@@ -104,7 +104,7 @@ test('named descriptor reopened through a path outlives the original scope and r
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal((JSON.parse(execution.snapshot()) as Snapshot).variables.value, 'abc'); assert.equal(execution.files.size, 0);

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Budget, SandboxError } from "./budget.js";
 import { runResources, withRunResources } from "./resources.js";
-import { waitForAtomicValue } from "./atomic-wait.js";
+import { waitForAtomicValue, notifyAtomicWaiters } from "./atomic-wait.js";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
 import { declareHostOperation } from "./host-bridge.js";
@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   created: [] as Array<{ emit: (event: string, ...args: unknown[]) => boolean; terminate: ReturnType<typeof vi.fn>; posts: Array<{ id: number }> }>,
   startupError: undefined as Error | undefined,
   postError: undefined as Error | undefined,
-  onPost: undefined as (() => void) | undefined
+  onPost: undefined as ((message: {id: number}) => void) | undefined
 }));
 
 vi.mock("node:worker_threads", async () => {
@@ -26,7 +26,7 @@ vi.mock("node:worker_threads", async () => {
     postMessage(message: { id: number }) {
       if (state.postError !== undefined) throw state.postError;
       this.posts.push(message);
-      state.onPost?.();
+      state.onPost?.(message);
     }
   } };
 });
@@ -150,7 +150,13 @@ it("restores a pending atomic checkpoint with controlled worker registration", a
   const controller = new AbortController();
   let posted!: () => void;
   let registration = new Promise<void>(resolve => { posted = resolve; });
-  state.onPost = () => posted();
+  state.onPost = message => {
+    if ("notify" in message) {
+      const notification = message as {id: number; buffer: SharedArrayBuffer; offset: number; count?: number};
+      const value = Atomics.notify(new Int32Array(notification.buffer, notification.offset, 1), 0, notification.count);
+      state.created.at(-1)!.emit("message", {id: message.id, kind: "notified", value});
+    } else posted();
+  };
   let entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
   let resume!: () => void;
@@ -204,4 +210,45 @@ it("restores a pending atomic checkpoint with controlled worker registration", a
     for (const view of views) Atomics.notify(view, 0);
     await Promise.all([outcome, replayOutcome, ...settlements]);
   }
+});
+
+it("delivers notification accounting failure through the operation", async () => {
+  const budget = new Budget();
+  const failure = new SandboxError({budget: "dataSize", current: 3, limit: 2});
+  await withRunResources(undefined, async () => {
+    const view = new Int32Array(new SharedArrayBuffer(4));
+    const waiting = waitForAtomicValue(view, 0, 0, Infinity, budget);
+    const worker = state.created[0];
+    worker.emit("message", {id: worker.posts[0].id, kind: "registered", async: true});
+    const result = await waiting;
+    const notification = notifyAtomicWaiters(view, 0, 1);
+    const retain = budget.setRetainedDataUsage.bind(budget);
+    const check = vi.spyOn(budget, "setRetainedDataUsage").mockImplementation((owner, usage) => {
+      if (usage === 2) throw failure;
+      retain(owner, usage);
+    });
+    try {
+      expect(() => worker.emit("message", {id: worker.posts[1].id, kind: "notified", value: 1})).not.toThrow();
+      await expect(notification).rejects.toBe(failure);
+      await expect(result.value).rejects.toBe(failure);
+    } finally {check.mockRestore();}
+  });
+});
+
+it.each(["abort", "worker", "post"])("rejects an active notification after %s failure", async phase => {
+  const controller = new AbortController();
+  const failure = new Error("notification interrupted");
+  await withRunResources(controller.signal, async () => {
+    const view = new Int32Array(new SharedArrayBuffer(4));
+    const waiting = waitForAtomicValue(view, 0, 0, Infinity, new Budget());
+    const worker = state.created[0];
+    worker.emit("message", {id: worker.posts[0].id, kind: "registered", async: true});
+    await waiting;
+    if (phase === "post") state.postError = failure;
+    const notification = notifyAtomicWaiters(view, 0, 1);
+    if (phase === "abort") controller.abort(failure);
+    else if (phase === "worker") worker.emit("error", failure);
+    await expect(notification).rejects.toBe(failure);
+  });
+  expect(state.created[0].terminate).toHaveBeenCalledTimes(1);
 });

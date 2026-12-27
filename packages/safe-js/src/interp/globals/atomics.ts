@@ -2,7 +2,7 @@ import type { Budget } from "../budget.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, registerIntrinsicFunction, registerIntrinsicObject } from "../object-model.js";
 import { retainValues, runResources } from "../resources.js";
-import { waitForAtomicValue } from "../atomic-wait.js";
+import { waitForAtomicValue, notifyAtomicWaiters } from "../atomic-wait.js";
 import { atomicWaitStates, atomicWaitOrders } from "../atomic-wait-state.js";
 import { promiseReplayContext } from "../promise-replay.js";
 import { sandboxNumber } from "../string-coercion.js";
@@ -53,7 +53,7 @@ export function createAtomicsGlobal(realmBudget: Budget): SandboxObject {
           if (name === "notify") {
             const count=args[2]===undefined?undefined:await sandboxNumber(args[2], budget, context);
             // Non-shared notify returns zero without revalidating after coercion.
-            return shared?Reflect.apply(method,Atomics,[nativeTypedArrayView(view),index,count]) as number:0;
+            return shared?await notifyAtomicWaiters(view as Int32Array | BigInt64Array,index,count):0;
           }
           if (name === "wait" || name === "waitAsync") {
             const expected=storage.Native===BigInt64Array?await sandboxBigInt(args[2],budget,context):await sandboxNumber(args[2],budget,context);

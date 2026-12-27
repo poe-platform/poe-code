@@ -1,1 +1,1 @@
-export { waitForAtomicValue } from "#safe-js-atomic-wait";
+export { waitForAtomicValue, notifyAtomicWaiters } from "#safe-js-atomic-wait";

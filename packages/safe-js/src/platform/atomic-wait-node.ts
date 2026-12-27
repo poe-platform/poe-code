@@ -13,12 +13,30 @@ type Registration = {
   value: Promise<string>;
 };
 const nativeWait = Reflect.get(Atomics, "waitAsync") as (...args: unknown[]) => WaitResult;
+const nativeNotify = Atomics.notify;
+const typedArrayPrototype = Object.getPrototypeOf(Int32Array.prototype);
+const readBuffer = Object.getOwnPropertyDescriptor(typedArrayPrototype, "buffer")!.get!;
+const readOffset = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteOffset")!.get!;
+const readTag = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag)!.get!;
 const workers = new WeakMap<RunResources, AtomicWaiter>();
 const workerSource = `
 const { parentPort } = require("node:worker_threads");
-parentPort.on("message", ({ id, buffer, offset, bigint, expected, timeout }) => {
+parentPort.on("message", async ({ id, buffer, offset, bigint, expected, timeout, notify, count }) => {
   try {
     const view = bigint ? new BigInt64Array(buffer, offset, 1) : new Int32Array(buffer, offset, 1);
+    if (notify) {
+      const value = Atomics.notify(view, 0, count);
+      if (value !== 0) {
+        // Node delivers native wakeups through an ordered per-isolate queue.
+        // Wait for earlier wakeups before acknowledging the guest notification.
+        const fence = new Int32Array(new SharedArrayBuffer(4));
+        const settled = Atomics.waitAsync(fence, 0, 0);
+        Atomics.notify(fence, 0);
+        await settled.value;
+      }
+      parentPort.postMessage({ id, kind: "notified", value });
+      return;
+    }
     const startedAt = performance.timeOrigin + performance.now();
     const result = Atomics.waitAsync(view, 0, expected, timeout);
     parentPort.postMessage({ id, kind: "registered", async: result.async, startedAt, value: result.async ? undefined : result.value });
@@ -31,6 +49,7 @@ parentPort.on("message", ({ id, buffer, offset, bigint, expected, timeout }) => 
 class AtomicWaiter {
   private readonly worker: Worker;
   private readonly pending = new Map<number, Registration>();
+  private readonly notifications = new Map<number, {resolve: (value: number) => void; reject: (reason: unknown) => void}>();
   private nextId = 1;
   private closing?: Promise<void>;
   private failure?: { reason: unknown };
@@ -59,7 +78,19 @@ class AtomicWaiter {
       throw error;
     }
     budget.setRetainedValues(this, () => [...this.pending.values()].map(entry => entry.buffer));
-    this.worker.on("message", (message: { id: number; kind: string; async?: boolean; startedAt?: number; value: string; name?: string; message?: string }) => {
+    this.worker.on("message", (message: { id: number; kind: string; async?: boolean; startedAt?: number; value: string | number; name?: string; message?: string }) => {
+      const notification = this.notifications.get(message.id);
+      if (notification !== undefined) {
+        try { this.budget.setRetainedDataUsage(this, this.pending.size + this.notifications.size); }
+        catch (error) { this.fail(error); return; }
+        this.notifications.delete(message.id);
+        if (message.kind === "failed") {
+          const error = new Error(message.message);
+          error.name = message.name ?? "Error";
+          notification.reject(error);
+        } else notification.resolve(message.value as number);
+        return;
+      }
       const entry = this.pending.get(message.id);
       if (entry === undefined) return;
       if (message.kind === "registered" && message.async) {
@@ -67,7 +98,7 @@ class AtomicWaiter {
           startedAt: message.startedAt === undefined ? performance.now() : message.startedAt - performance.timeOrigin });
         return;
       }
-      try { this.budget.setRetainedDataUsage(this, this.pending.size); }
+      try { this.budget.setRetainedDataUsage(this, this.pending.size + this.notifications.size); }
       catch (error) { this.fail(error); return; }
       this.pending.delete(message.id);
       if (message.kind === "failed") {
@@ -76,8 +107,8 @@ class AtomicWaiter {
         entry.failed(error);
         entry.reject(error);
       } else {
-        if (message.kind === "registered") entry.ready({ async: false, value: message.value });
-        entry.resolve(message.value);
+        if (message.kind === "registered") entry.ready({ async: false, value: message.value as string });
+        entry.resolve(message.value as string);
       }
     });
     this.worker.on("error", error => this.fail(error));
@@ -88,21 +119,46 @@ class AtomicWaiter {
 
   wait(view: Int32Array | BigInt64Array, index: number, expected: number | bigint, timeout: number): Promise<WaitResult> {
     if (this.failure !== undefined) return Promise.reject(this.failure.reason);
-    this.budget.setRetainedDataUsage(this, 2 + this.pending.size);
+    const native = nativeTypedArrayView(view);
+    const buffer = Reflect.apply(readBuffer, native, []) as ArrayBufferLike;
+    const byteOffset = Reflect.apply(readOffset, native, []) as number;
+    const bigint = Reflect.apply(readTag, native, []) === "BigInt64Array";
+    this.budget.setRetainedDataUsage(this, 2 + this.pending.size + this.notifications.size);
     const id = this.nextId++;
     let resolve!: (value: string) => void;
     let reject!: (reason: unknown) => void;
     const value = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
     void value.catch(() => undefined);
     return new Promise<WaitResult>((ready, failed) => {
-      this.pending.set(id, { buffer: view.buffer, ready, failed, resolve, reject, value });
+      this.pending.set(id, { buffer, ready, failed, resolve, reject, value });
       try {
-        this.worker.postMessage({ id, buffer: view.buffer, offset: view.byteOffset + index * view.BYTES_PER_ELEMENT,
-          bigint: typeof expected === "bigint", expected, timeout });
+        this.worker.postMessage({ id, buffer, offset: byteOffset + index * (bigint ? 8 : 4),
+          bigint, expected, timeout });
       } catch (error) {
         this.pending.delete(id);
-        this.budget.setRetainedDataUsage(this, 1 + this.pending.size);
+        this.budget.setRetainedDataUsage(this, 1 + this.pending.size + this.notifications.size);
         failed(error);
+        reject(error);
+      }
+    });
+  }
+
+  notify(view: Int32Array | BigInt64Array, index: number, count: number | undefined): Promise<number> {
+    if (this.failure !== undefined) return Promise.reject(this.failure.reason);
+    const native = nativeTypedArrayView(view);
+    const buffer = Reflect.apply(readBuffer, native, []) as ArrayBufferLike;
+    const byteOffset = Reflect.apply(readOffset, native, []) as number;
+    const bigint = Reflect.apply(readTag, native, []) === "BigInt64Array";
+    this.budget.setRetainedDataUsage(this, 2 + this.pending.size + this.notifications.size);
+    const id = this.nextId++;
+    return new Promise<number>((resolve, reject) => {
+      this.notifications.set(id, {resolve, reject});
+      try {
+        this.worker.postMessage({id, notify: true, buffer,
+          offset: byteOffset + index * (bigint ? 8 : 4), bigint, count});
+      } catch (error) {
+        this.notifications.delete(id);
+        this.budget.setRetainedDataUsage(this, 1 + this.pending.size + this.notifications.size);
         reject(error);
       }
     });
@@ -116,6 +172,8 @@ class AtomicWaiter {
       entry.reject(reason);
     }
     this.pending.clear();
+    for (const notification of this.notifications.values()) notification.reject(reason);
+    this.notifications.clear();
   }
 
   private close(): Promise<void> {
@@ -142,4 +200,11 @@ export async function waitForAtomicValue(
     workers.set(resources, worker);
   }
   return worker.wait(view, index, expected, timeout);
+}
+
+export function notifyAtomicWaiters(view: Int32Array | BigInt64Array, index: number, count: number | undefined): number | Promise<number> {
+  const native = nativeTypedArrayView(view) as Int32Array | BigInt64Array;
+  const resources = runResources.getStore();
+  const worker = resources === undefined ? undefined : workers.get(resources);
+  return worker === undefined ? Reflect.apply(nativeNotify, Atomics, [native, index, count]) as number : worker.notify(native, index, count);
 }

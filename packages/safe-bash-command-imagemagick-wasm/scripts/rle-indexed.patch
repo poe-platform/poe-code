@@ -1,0 +1,19 @@
+--- a/coders/rle.c
++++ b/coders/rle.c
+@@ -515,7 +515,6 @@
+         */
+         mask=(MagickStatusType) (map_length-1);
+         p=pixels;
+-        x=(ssize_t) number_planes;
+         if (number_colormaps == 1)
+           for (i=0; i < (ssize_t) number_pixels; i++)
+           {
+@@ -531,8 +530,6 @@
+                   *p=colormap[x*(ssize_t) map_length+(ssize_t) (*p & mask)];
+                 p++;
+               }
+-        if ((i < (ssize_t) number_pixels) || (x < (ssize_t) number_planes))
+-          ThrowRLEException(CorruptImageError,"UnableToReadImageData");
+       }
+     /*
+       Initialize image structure.

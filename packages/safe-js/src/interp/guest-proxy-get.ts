@@ -41,7 +41,8 @@ export function sandboxGetProperty(
       continue;
     }
     const descriptor = Object.getOwnPropertyDescriptor(objectProperties(current as SandboxValue), key);
-    if (descriptor !== undefined) return readPropertyDescriptor(descriptor, receiver, context);
+    if (descriptor !== undefined) return readPropertyDescriptor(descriptor, receiver,
+      context === undefined || invokeGet === undefined ? context : {...context, invokeClosure: invokeGet});
     if (isNumericTypedArray(current) && typeof key !== "symbol" && isTypedArrayIndex(String(key))) return undefined;
     const prototype = getSandboxPrototype(current, budget);
     if (prototype === null) return undefined;

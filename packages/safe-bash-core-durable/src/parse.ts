@@ -586,6 +586,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (literalArithmetic) position = operandEnd!;
     let quote: "'" | '"' | undefined = quotedUnit ? '"' : undefined;
     let quotedContent = false;
+    let parameterSingleQuote = false;
+    const literalProcesses = new Set<number>();
     let plain = true;
     let parentheses = 0;
     let indexQuote = false;
@@ -631,6 +633,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     while (position < (operandEnd ?? source.length)) {
       const character = source[position]!;
+      if (parameterQuote === true && !here && !arithmetic && quote === undefined && character === "'") parameterSingleQuote = !parameterSingleQuote;
       if (arithmetic && quote === undefined) {
         if (operandEnd !== undefined && character === "'") indexQuote = !indexQuote;
         if (character === '[' && !indexQuote && (operandEnd === undefined || position < lastSubscriptClose)) {
@@ -683,6 +686,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (next !== '\n') plain = false;
         if (here || arithmetic ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n" && !(arithmetic && next === '"')
           : (quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
+          if (parameterQuote === true && (next === '<' || next === '>')) literalProcesses.add(offsets[position + 1]!);
           text("\\", true); position++; continue;
         }
         if (next === '\n') continuation(position);
@@ -721,7 +725,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (quote === '"') quotedContent = true;
         continue;
       }
-      if (!here && !arithmetic && quote === undefined && parameterQuote !== true && (token('<(') || token('>('))) {
+      if (!here && !arithmetic && quote === undefined && !literalProcesses.has(offsets[position]!) && (token('<(') || token('>('))) {
         const begin = offsets[position]!, operator = character as '<' | '>';
         position += token(operator + '('); plain = false;
         const captured = { source, offsets, position, aliases, enclosingLine, enclosingCallLine, enclosingPhysicalLine }; aliases = [];
@@ -738,6 +742,24 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         };
         position++;
         printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
+        if (parameterQuote === true) {
+          // Expand the printed body as a quoted operand without moving the
+          // enclosing source's array, parameter or input-unit boundaries.
+          const inserted = units(formatShell({ name: null, body, substitution: true }, scripts, () => {}));
+          const next = offsets[position]!, addresses = inserted.map(() => address++);
+          for (let index = 0; index < inserted.length; index++) {
+            const offset = addresses[index]!;
+            raw.set(offset, { value: inserted[index]!, next: addresses[index + 1] ?? next });
+            locations.set(offset, locations.get(begin) ?? begin);
+          }
+          const saved = { source, offsets, position };
+          source = inserted; offsets = [...addresses, next]; position = 0;
+          text(operator + '(', true);
+          try { parts.push(...word(depth + 1, caseWord, true, false, false, context, decodedContinuations, expandedReference, undefined, source.length).parts); }
+          finally { ({ source, offsets, position } = saved); }
+          text(')', true);
+          continue;
+        }
         parts.push({ kind: 'process', script: body, mode: operator === '<' ? 'r' : 'w', quoted: false });
         continue;
       }
@@ -1077,7 +1099,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (maxSyntaxDepth !== undefined && depth + brackets > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
           text(character, false); position++; continue;
         }
-        if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
+        if (parameterQuote !== undefined && character === "}" && operandEnd === undefined && !parameterSingleQuote || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote === undefined && quotedUnit !== 'translation' && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
       text(character, here || quote !== undefined || parameterQuote === true);

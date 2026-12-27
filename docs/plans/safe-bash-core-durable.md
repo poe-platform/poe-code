@@ -15213,3 +15213,40 @@ pass across reference, process-substitution, coprocess, snapshot and streaming
 pipeline suites. Build, lint and source/test typechecks pass. Text and byte-source
 three-process recoveries retain the pending printf write and execute each marker
 once. The quoted-process parser work remains separate and uncommitted.
+
+
+### Quoted process operands — 2026-12-27
+
+Recorded Bash comparisons reproduced literal process-body formatting differences
+inside quoted parameter operands: `${missing:-<(printf a >&2)}` remains text,
+but its command body is parsed and printed as `printf a 1>&2`. Ordinary quoted
+text, escaped process markers and explicitly quoted operands preserve spelling.
+Nested command/arithmetic/parameter expansions still execute when selected;
+malformed process bodies reject even when the fallback is not selected.
+
+The parser expands the printed body in an isolated word buffer, retaining source
+addresses without shifting enclosing array assignments or input-unit boundaries.
+Literal braces in process groups and single-quoted fallback text no longer end
+the surrounding parameter early. Snapshot format **309** binds the changed
+compiled script inventory; older snapshots reject before resumed effects.
+
+The regression passes **102 Node / 102 Bun tests**, covering compound commands,
+redirect formatting, nested processes, arrays, multiple operands, selected and
+unselected effects, raw source/output bytes, depth and cumulative command quotas,
+and cancellation before a nested effect. Two four-process recoveries preserve
+invalid bytes and execute before/child/after markers once. The **31,066-test full
+Node suite** passed before the final six coverage additions; final focused Node
+coverage passes **2,535 tests**. Expanded Bun coverage passes **2,534 tests**, with
+the final cancellation case also passing in the 102-case Bun regression. Build,
+lint and source/test typechecks pass. A separate 91-case recorded comparison
+matches Bash after the reference child source fix.
+
+Reference-source local **7f77f399ba54** is verified on remote main as
+**6f3afbce34594836885f95750a157141878a4cdb**. Root **52176952992** passed.
+Publisher **52176952850** failed while parsing a truncated registry metadata
+response, before package checks/publication; its failed job was restarted.
+Sole-negation publisher **52175380818** passed with **0.0.407**. The downloaded
+artifact verifies SHA-512 and gitHead against
+**85a6d85beb3c255c64300fbda01bab103594b795**, contains 105 payload files,
+and passes **3,493 Node / 3,493 Bun tests** and selected fresh-process recoveries.
+Its isolated consumer was removed.

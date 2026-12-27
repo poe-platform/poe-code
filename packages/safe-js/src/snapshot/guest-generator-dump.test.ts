@@ -3,7 +3,7 @@ import { run } from "../run.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
 
-it("preserves generator aliases, origins, suspended lexical frames and channel history", async () => {
+it("preserves generator aliases, origins and suspended lexical frames without channel history", async () => {
   const source = "function* values(seed){const next=yield seed;yield next}const iterator=values(3);const alias=iterator;iterator.next();await 0;return alias.next(4).value";
   const pending = run(source);
   try {
@@ -11,7 +11,7 @@ it("preserves generator aliases, origins, suspended lexical frames and channel h
     expect(snapshot.bindings.iterator).toEqual(snapshot.bindings.alias);
     const node = snapshot.heap[String(snapshot.bindings.iterator.id)];
     expect(node).toMatchObject({ kind: "guest-generator", state: "suspended", astNodeId: expect.any(Number), yieldNodeId: expect.any(Number),
-      sent: [{ type: "normal", value: { kind: "undefined" } }] });
+      sent: [] });
     const scope = snapshot.heap[String(node.suspendedScope.id)];
     const next = scope.bindings.find(([name]: [string, number]) => name === "next");
     expect(scope.cells[next[1]]).toEqual({ kind: "const", initialized: false });
@@ -27,7 +27,7 @@ it.each(["history", "origin", "yield"])("rejects forged generator %s", async cor
     const snapshot = JSON.parse(await dump(pending));
     const node = snapshot.heap[String(snapshot.bindings.iterator.id)];
     let message: string;
-    if (corruption === "history") { node.sent[0].type = "invalid"; message = "Invalid generator completion type"; }
+    if (corruption === "history") { node.sent.push({type: "invalid", value: {kind: "undefined"}}); message = "Invalid generator completion type"; }
     else if (corruption === "origin") {
       const ordinary = snapshot.heap[String(snapshot.bindings.ordinary.id)];
       node.astNodeId = ordinary.astNodeId;
@@ -48,13 +48,13 @@ it.each(["start", "done"])("captures a %s generator without inventing a yield po
   expect(await run(source, { snapshot: restore(snapshot, { source }) })).toMatchObject({ ok: true, returnValue: 3 });
 });
 
-it("captures an async generator's completed-run suspension and history", async () => {
+it("captures an async generator's completed-run suspension without channel history", async () => {
   const source = "async function* values(seed){yield seed}const iterator=values(3);return (await iterator.next()).value";
   const pending = run(source);
   expect(await pending).toMatchObject({ ok: true, returnValue: 3 });
   const snapshot = JSON.parse(await dump(pending));
   const node = snapshot.heap[String(snapshot.bindings.iterator.id)];
   expect(node).toMatchObject({ kind: "guest-generator", state: "suspended", async: true, yieldNodeId: expect.any(Number),
-    sent: [{ type: "normal", value: { kind: "undefined" } }] });
+    sent: [] });
   expect(await run(source, { snapshot: restore(snapshot, { source }) })).toMatchObject({ ok: true, returnValue: 3 });
 });

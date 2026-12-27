@@ -174,6 +174,46 @@ for (const [source, stdout] of [
   } finally { await fs.destroy(); }
 });
 
+for (const [command, stdout] of [
+  ['cat <<< value', 'value\n:0:0'],
+  ['! cat <<< value', 'value\n:1:0'],
+  ['! cat </missing', ':0:1'],
+  ['cat <<< value && printf yes', 'value\nyes:0:0'],
+  ['! cat <<< value || printf no', 'value\nno:0:0'],
+] as const) for (const restore of [false, true]) test(`monitored external redirection status: ${command}, restore=${restore}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const source = `set -m; ${command}; printf ":%s:%s" "$?" "\${PIPESTATUS[*]}"`;
+  const commands = new CommandRegistry([createPrintfCommand(), { name: 'cat', async execute(context) {
+    for await (const bytes of context.stdin) await context.stdout.write(bytes); return { exitCode: 0 };
+  } }]);
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+    assert.equal(new TextDecoder().decode(execution.result.stdout), stdout); assert.equal(execution.files.size, 0);
+  } finally { await fs.destroy(); }
+});
+
+for (const expression of ['$((1/0))', '${missing:?required}', '${x@z}']) for (const restore of [false, true])
+  test(`failed external redirection consumes one command admission: ${expression}, restore=${restore}`, async () => {
+    const fs = createMemoryFuseFileSystem(); let calls = 0;
+    const commands = new CommandRegistry([{ name: 'cat', execute() { calls++; return { exitCode: 0 }; } }]);
+    const source = `cat <<< "${expression}"`;
+    try {
+      let execution = new DurableExecution(source, { fs, commands, env: { x: 'abc' }, limits: { maxCommands: 1 } });
+      for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
+        await execution.step();
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 100 } });
+      }
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+      assert.equal(calls, 0); assert.ok(execution.result.stderr.length);
+      const state = JSON.parse(execution.snapshot()); assert.equal(state.commands, 1); assert.equal(state.limits.maxCommands, 1);
+    } finally { await fs.destroy(); }
+  });
+
 test('external redirection snapshots reject contradictory scope ownership', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const source = 'cat <<< value';

@@ -85,8 +85,7 @@ it.each([
     scopeChain: [{ id: "external", bindings: { iterator: binding.value as RuntimeSnapshotValue } }],
     callStack: [], pendingPromises: [], moduleBindings: {} });
   const generator = Object.values(recaptured.heap!).find(node => node.kind === "guest-generator")!;
-  expect(generator.sent).toHaveLength(2);
-  expect(generator.sent[1]).toEqual({ type: operation.includes(".return") ? "return" : operation.includes(".throw") ? "throw" : "normal", value: 4 });
+  expect(generator.sent).toEqual([]);
   expect(() => restore(JSON.parse(JSON.stringify(recaptured)), { source })).not.toThrow();
 });
 

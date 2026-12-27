@@ -5570,13 +5570,11 @@ function createCallFrameExecutor(
       };
       const advanceFrame = async (): Promise<import("./generator.js").GeneratorChannelResult> => {
         if (resuming) await suspend();
-        let record = generatorBody && !resuming;
         for (;;) {
           frame.state = "running";
           if (generatorDriver !== undefined) generatorDriver.phase = "running";
           if (generatorBody) delete frameOrigin!.checkpoint;
-          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, record);
-          record = false;
+          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
           if (generatorBody && (result.done || result.yieldedResult !== executionCheckpoint)) {
             frame.state = result.done ? "done" : "suspended";
             return result;

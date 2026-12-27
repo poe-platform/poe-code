@@ -176,7 +176,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       if (request !== undefined && prototype !== undefined) request.resultPrototype = prototype as SandboxValue & (object | null);
     }
     const origin = getGeneratorOrigin(generator);
-    if (origin?.checkpoint) record = false;
+    if (origin !== undefined) record = false;
     let result: GeneratorChannelResult;
     for (;;) {
       generator.state = "running";

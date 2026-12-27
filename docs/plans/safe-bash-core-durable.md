@@ -14263,3 +14263,65 @@ External-parameter publication **0.0.385** is verified against remote revision
 and three four-process recovery cases. Its 105 files contain runtime output,
 manifest, README and license. The disposable installed consumer was removed.
 Malformed-substitution publisher **52142055103** remains in progress.
+
+The child-scope fix is local commit **5d08d82fcb6**, verified on remote main as
+**639d402a01d21bd74ff541678495ab6d43ee62e9** with matching scoped trees. Root CI
+**52144959174** passed; publisher **52144959138** is running. The disposable
+delivery checkout was removed. Malformed-substitution publisher **52142055103**
+passed and published **0.0.386**; downloaded verification is running.
+
+## Monitored redirected command status — 2026-12-27
+
+A follow-up recorded Bash comparison found **six failures in ten direct/restore
+cases**. `set -m; ! cat <<< value` inverted the command status in both the child
+and the foreground waiter, returning 0 with PIPESTATUS 1 instead of 1 with
+PIPESTATUS 0. Redirection failures and OR branches were inverted too.
+
+Completion now leaves raw status in a foreground child that owns the redirect;
+its parent waiter applies negation once. The nearest-child ownership check also
+continues to stop at recursive substitution boundaries. Snapshot format remains
+296 because the serialized state is unchanged. The focused **1,360 Node tests**
+pass; full checks and fresh-process verification are running.
+
+Malformed-substitution artifact **0.0.386** now verifies downloaded SHA-512 and
+`gitHead` against **394ca0af780a27e4e58ac4ff329d3095099663ae**. Its fresh consumer
+passes **2,106 Node / 2,106 Bun tests**, three malformed-status four-process
+recoveries, and three external-parameter four-process recoveries. The installed
+consumer was removed. These receipts cover publication separately from remote
+commit delivery.
+
+The monitored-status follow-up passes **29,414 full Node / 312 focused Bun
+tests**. Its completed build passes two four-process recoveries: a successful
+negated command restores status 1 / PIPESTATUS 0, while a failed redirection
+restores status 0 / PIPESTATUS 1 without dispatching the command. Both restore
+the caller's unset variable and execute the earlier marker once.
+
+The monitored-status correction is local commit **df39c909df2**, verified on
+remote main as **ef1a1442050b8d2a9a128350e269a9f898a68dca**. Root CI
+**52145569977** passed. Its publisher **52145569875** is pending behind
+child-scope publisher **52144959138**. Both releases still need downloaded
+artifact verification. The delivery checkout was removed.
+
+A further native comparison of **81 external-redirection cases** across monitor,
+pipeline and background contexts found no mismatches. Nine prefix-assignment
+scope/order comparisons also match Bash; no prefix implementation change is
+needed. Evidence from these completed comparisons was temporary.
+
+## Failed external redirection admission — 2026-12-27
+
+A one-command ceiling exposed a second charge when an admitted external command
+failed during redirection expansion. The discard continuation called admission
+again while the unwind frame obscured the redirect owner. It now consults and
+retains the redirect's existing admission before charging. Snapshot shape and
+format 296 remain unchanged.
+
+The corrected regression fixtures cover arithmetic errors, required parameters,
+and an invalid transform of a populated variable, directly and after every
+restore. An initially unset transform operand was corrected after native Bash
+confirmed it is empty rather than an error. Checks pass **3,414 focused Node /
+250 Bun tests**, build, lint and both typechecks. Three two-process recoveries
+retain one earlier effect and two total admissions under a saved ceiling of two;
+restoring with a larger requested limit does not raise it.
+
+Child-scope publisher **52144959138** passed and published **0.0.387**. Downloaded
+artifact validation is running. The monitored-status publisher remains pending.

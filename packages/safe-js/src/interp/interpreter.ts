@@ -5356,6 +5356,21 @@ async function acquireIterator(
   ])};
   const base = createCoercionContext(context);
   const callContext = {...base};
+  callContext.getProperty = (target, key) => {
+    // A completed lookup must not run again: an active getter can replace itself.
+    if (state.phase !== undefined && state.call !== undefined) {
+      if (!isSandboxClosure(state.call.callee) || !Array.isArray(state.call.args)) throw new TypeError("Invalid iterator getter call.");
+      return callContext.invokeClosure!(state.call.callee, state.call.args, state.call.thisValue);
+    }
+    const lookup = target !== null && target !== undefined && typeof target !== "object"
+      ? getBoxedPrototype(target, context.budget) : target;
+    let proxy = false;
+    const descriptor = getSandboxPropertyDescriptor(lookup, key, context.budget, () => {proxy = true;});
+    // Proxy reads still need their trap and post-call invariant checks.
+    return !proxy && descriptor !== undefined
+      ? readPropertyDescriptor(descriptor, target, callContext, true)
+      : base.getProperty!(target, key);
+  };
   callContext.invokeClosure = async (callee, args, receiver) => {
     const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator factory call.");
@@ -5366,11 +5381,12 @@ async function acquireIterator(
         false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
     } finally {delete state.call;}
   };
-  const release = retainValues(context.budget, () => [state.value, state.factory]);
+  const release = retainValues(context.budget, () => [state.value, state.factory, state.iteratorObject]);
   try {return await acquireSandboxIterator(state.value, context.budget, callContext, asyncProtocol, context.signal, state);}
   finally {
     // Iterators retain this context for later protocol and Promise operations.
     callContext.invokeClosure = base.invokeClosure;
+    callContext.getProperty = base.getProperty;
     release();
   }
 }

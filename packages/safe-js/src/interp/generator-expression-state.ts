@@ -1,14 +1,14 @@
 import type { SandboxValue } from "./values.js";
 import type { Scope } from "./scope.js";
 import type { CompletionResult } from "./exceptions.js";
-import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState } from "./iteration.js";
+import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcquisition } from "./iteration.js";
 
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
   | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};
       phase?: "await" | "close" | "return"; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
-  | { kind: "iterator-acquire"; value: T; async: boolean; factory?: T; fromSync?: true; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true} }
+  | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true} } & IteratorAcquisition<T>)
   | { kind: "spread"; value: T; values: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true} }
   | { kind: "declaration"; index: number }
   | { kind: "pattern-source"; value: T }

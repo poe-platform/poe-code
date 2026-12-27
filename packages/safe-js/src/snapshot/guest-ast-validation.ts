@@ -111,6 +111,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "ArrayPattern" || node.type === "YieldExpression" && node.delegate === true) &&
       (record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
     const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true) &&
+      (record.expressionStates as Record<string, {kind:string}> | undefined)?.[String(node.nodeId)]?.kind === "for-of-iterator" &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
@@ -403,8 +404,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           const entries = Object.entries(left);
           return entries.length === Object.keys(right).length && entries.every(([key, value]) => (right as Record<string, unknown>)[key] === value);
         };
+        const receiver = expression.phase === "next" ? expression.iteratorObject : expression.value;
         if (expression.async !== expected.async || (invocation.tail !== true &&
-            (!sameValue(invocation.callee, expression.factory) || !sameValue(invocation.thisValue, expression.value) || evalFrame)))
+            ((expression.phase === undefined && !sameValue(invocation.callee, expression.factory)) || !sameValue(invocation.thisValue, receiver) || evalFrame)))
           throw new TypeError("Invalid iterator factory frame owner.");
       }
       if (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern") {

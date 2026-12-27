@@ -38,6 +38,9 @@ import { promiseReplayContext } from "./promise-replay.js";
 import { createThrowCompletion } from "./exceptions.js";
 
 export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean; result?: true};
+export type IteratorAcquisition<T = SandboxValue> = {
+  factory?: T; fromSync?: true; phase?: "method" | "next"; iteratorObject?: T;
+};
 
 export type SandboxIterator = {
   invokeOperation?(operation: SandboxClosure, receiver: SandboxValue, args: readonly SandboxValue[]): Promise<SandboxValue>;
@@ -97,41 +100,47 @@ export async function acquireSandboxIterator(
   context: SandboxCallContext,
   asyncProtocol = false,
   signal?: AbortSignal,
-  acquisition?: {factory?: SandboxValue; fromSync?: true}
+  acquisition?: IteratorAcquisition
 ): Promise<SandboxIterator | undefined> {
+  if (asyncProtocol && acquisition?.fromSync) {
+    const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
+    return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
+  }
   if (acquisition?.factory !== undefined) {
-    const iterator = await getSandboxIteratorFromMethod(value, acquisition.factory, budget, context,
-      asyncProtocol && acquisition.fromSync !== true, signal);
-    return asyncProtocol && acquisition.fromSync ? asyncFromSyncIterator(iterator, budget, signal, context) : iterator;
+    return getSandboxIteratorFromMethod(value, acquisition.factory, budget, context, asyncProtocol, signal, acquisition);
   }
   const key = asyncProtocol ? Symbol.asyncIterator : Symbol.iterator;
   if (context.getProperty === undefined || isGuestHostObject(value))
     return asyncProtocol
       ? getSandboxAsyncIterator(value, budget, context, signal)
       : getSandboxIterator(value, budget, context);
-  const lookupTarget = value !== undefined && value !== null && typeof value !== "object"
-    ? getBoxedPrototype(value, budget) : value;
-  let proxy = false;
-  const descriptor = getSandboxPropertyDescriptor(lookupTarget, key, budget, () => { proxy = true; });
-  if (descriptor === undefined && !proxy &&
-      !(isSandboxRegExpIterator(value) && !asyncProtocol && getSandboxPropertyDescriptor(value, "next", budget) !== undefined)) {
-    if (isSandboxGenerator(value)) {
-      if (!hasExplicitSandboxPrototype(value) && (value.async === true) === asyncProtocol && getSandboxPropertyDescriptor(value, "next", budget) !== undefined)
-        return guestIterator(value, await context.getProperty(value, "next"), asyncProtocol, budget, context, signal);
+  if (acquisition?.phase !== "method") {
+    const lookupTarget = value !== undefined && value !== null && typeof value !== "object"
+      ? getBoxedPrototype(value, budget) : value;
+    let proxy = false;
+    const descriptor = getSandboxPropertyDescriptor(lookupTarget, key, budget, () => { proxy = true; });
+    if (descriptor === undefined && !proxy &&
+        !(isSandboxRegExpIterator(value) && !asyncProtocol && getSandboxPropertyDescriptor(value, "next", budget) !== undefined)) {
+      if (isSandboxGenerator(value)) {
+        if (!hasExplicitSandboxPrototype(value) && (value.async === true) === asyncProtocol && getSandboxPropertyDescriptor(value, "next", budget) !== undefined)
+          return guestIterator(value, await context.getProperty(value, "next"), asyncProtocol, budget, context, signal);
+      }
+      // An installed guest prototype makes the absence of the method observable.
+      // Only legacy callers without that prototype may use implicit built-ins.
+      if (!asyncProtocol && (typeof value === "string" ? lookupTarget !== undefined
+        : (Array.isArray(value) || isSandboxBox(value) || isSandboxMap(value) || isSandboxSet(value) || isSandboxCollectionIterator(value)) &&
+          (hasExplicitSandboxPrototype(value) || getSandboxPrototype(value, budget) !== null))) return undefined;
+      if (!asyncProtocol) return getSandboxIterator(value, budget, context);
+      if (isSandboxGenerator(value) && value.async && !hasExplicitSandboxPrototype(value))
+        return getSandboxAsyncIterator(value, budget, context, signal);
+      if (acquisition !== undefined) acquisition.fromSync = true;
+      const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
+      return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
     }
-    // An installed guest prototype makes the absence of the method observable.
-    // Only legacy callers without that prototype may use implicit built-ins.
-    if (!asyncProtocol && (typeof value === "string" ? lookupTarget !== undefined
-      : (Array.isArray(value) || isSandboxBox(value) || isSandboxMap(value) || isSandboxSet(value) || isSandboxCollectionIterator(value)) &&
-        (hasExplicitSandboxPrototype(value) || getSandboxPrototype(value, budget) !== null))) return undefined;
-    if (!asyncProtocol) return getSandboxIterator(value, budget, context);
-    if (isSandboxGenerator(value) && value.async && !hasExplicitSandboxPrototype(value))
-      return getSandboxAsyncIterator(value, budget, context, signal);
-    if (acquisition !== undefined) acquisition.fromSync = true;
-    const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
-    return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
   }
+  if (acquisition !== undefined) acquisition.phase = "method";
   const factory = await context.getProperty(value, key);
+  if (acquisition !== undefined) delete acquisition.phase;
   // Legacy interpret callers can supply built-ins installed under another
   // budget while their evaluation context still uses implicit array iteration.
   if (!asyncProtocol && factory === undefined && Array.isArray(value) && !hasExplicitSandboxPrototype(value)) {
@@ -147,7 +156,7 @@ export async function acquireSandboxIterator(
     return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
   }
   if (acquisition !== undefined) acquisition.factory = factory;
-  return getSandboxIteratorFromMethod(value, factory, budget, context, asyncProtocol, signal);
+  return getSandboxIteratorFromMethod(value, factory, budget, context, asyncProtocol, signal, acquisition);
 }
 
 export async function getSandboxIteratorFromMethod(
@@ -156,7 +165,8 @@ export async function getSandboxIteratorFromMethod(
   budget: Budget,
   context: SandboxCallContext,
   asyncProtocol = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  acquisition?: IteratorAcquisition
 ): Promise<SandboxIterator> {
   if (!asyncProtocol && isSandboxArguments(value) && typeof factory === "function" && factory === Array.prototype.values)
     return arrayIterator(value, context, budget);
@@ -174,12 +184,16 @@ export async function getSandboxIteratorFromMethod(
       throw new TypeError("Iterator must be an object.");
     return syncIterator(iterator);
   }
-  const iterator = await invokeBuiltinClosure(factory, [], budget, context, value);
+  const iterator = acquisition?.iteratorObject ?? await invokeBuiltinClosure(factory, [], budget, context, value);
   if ((typeof iterator !== "object" && typeof iterator !== "function") || iterator === null)
     throw new TypeError("Iterator must be an object.");
   if (!asyncProtocol && isSandboxGenerator(iterator) && !iterator.async &&
       !hasExplicitSandboxPrototype(iterator) && getSandboxPropertyDescriptor(iterator, "next", budget) === undefined)
     return getSandboxIterator(iterator, budget, context)!;
+  if (acquisition !== undefined) {
+    acquisition.iteratorObject = iterator;
+    acquisition.phase = "next";
+  }
   const next = await context.getProperty!(iterator, "next");
   return guestIterator(iterator, next, asyncProtocol, budget, context, signal);
 }

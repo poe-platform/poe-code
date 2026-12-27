@@ -1489,10 +1489,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
         } else if (expression.kind === "iterator-acquire") {
-          fields(expression, ["kind", "value", "async", "factory", "call"], ["fromSync"]);
+          fields(expression, ["kind", "value", "async", "factory", "call"], ["fromSync", "phase", "iteratorObject"]);
           if (typeof expression.async !== "boolean" || (expression.fromSync !== undefined && (expression.fromSync !== true || expression.async !== true)) || node.yieldNodeId !== Number(id))
             throw new TypeError("Invalid iterator acquisition protocol.");
-          callable(expression.factory);
+          if (expression.phase !== undefined && expression.phase !== "method" && expression.phase !== "next") throw new TypeError("Invalid iterator acquisition property.");
+          if (expression.phase === "method") {
+            if (!absent(expression.factory)) throw new TypeError("Invalid pending iterator method.");
+          } else callable(expression.factory);
+          if (expression.phase === "next") reference(expression.iteratorObject, objectKinds);
+          else if (expression.iteratorObject !== undefined) throw new TypeError("Unexpected acquired iterator.");
           const call = record(expression.call);
           fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
           if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");

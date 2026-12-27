@@ -1341,7 +1341,7 @@ type ArraySortState = {
   receiver: SandboxValue; result?: SandboxArray; values: SandboxValue[]; current?: SandboxValue; raw?: SandboxValue;
   phase: "init" | "length" | "length-number" | "collect" | "has" | "get" | "sort" | "compare" | "call" | "number" | "left" | "right" | "move" | "write" | "delete";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; leftString?: string; comparison?: number;
-  length: number; index: number; cursor: number; undefinedCount: number;
+  length: number; index: number; cursor: number; undefinedCount: number; lower?: number; probe?: number;
 };
 
 async function sortArray(state: ArraySortState, method: ArrayMethodName, comparator: SandboxClosure | undefined,
@@ -1384,14 +1384,19 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
       }
       if (state.phase === "sort") {
         if (state.index >= state.values.length) {state.index = 0; state.phase = "write";}
-        else {state.current = state.values[state.index]; state.cursor = state.index - 1; state.phase = "compare";}
+        else {state.current = state.values[state.index]; state.cursor = state.index - 1; state.lower = 0; state.phase = "compare";}
       }
       if (state.phase === "compare") {
-        if (state.cursor < 0) {state.comparison = 0; state.phase = "move";}
-        else {options.budget.visitNode(); state.phase = comparator === undefined ? "left" : "call";}
+        if ((state.lower ?? 0) > state.cursor) {
+          state.values[state.cursor + 1] = state.current;
+          delete state.current; delete state.lower; delete state.probe; state.index++; state.phase = "sort";
+        } else {
+          state.probe = Math.floor(((state.lower ?? 0) + state.cursor) / 2);
+          options.budget.visitNode(); state.phase = comparator === undefined ? "left" : "call";
+        }
       }
       if (state.phase === "call") {
-        state.raw = await options.callClosure(comparator!, [state.values[state.cursor], state.current], stack);
+        state.raw = await options.callClosure(comparator!, [state.values[state.probe ?? state.cursor], state.current], stack);
         state.phase = "number";
       }
       if (state.phase === "number") {
@@ -1401,7 +1406,7 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
         delete state.raw; delete state.conversion; state.phase = "move";
       }
       if (state.phase === "left") {
-        state.leftString = await sandboxString(state.values[state.cursor], options.budget, options.context, new Set(),
+        state.leftString = await sandboxString(state.values[state.probe ?? state.cursor], options.budget, options.context, new Set(),
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         delete state.conversion; state.phase = "right";
       }
@@ -1412,9 +1417,15 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
         delete state.leftString; delete state.conversion; state.phase = "move";
       }
       if (state.phase === "move") {
-        if (state.comparison! > 0) {state.values[state.cursor + 1] = state.values[state.cursor]; state.cursor--; state.phase = "compare";}
-        else {state.values[state.cursor + 1] = state.current; delete state.current; state.index++; state.phase = "sort";}
-        delete state.comparison;
+        // Older checkpoints compare at cursor and may already have shifted its suffix.
+        const probe = state.probe ?? state.cursor;
+        if (state.comparison! > 0) {
+          for (let index = state.cursor; index >= probe; index--) {
+            options.budget.visitNode(); state.values[index + 1] = state.values[index];
+          }
+          state.cursor = probe - 1;
+        } else state.lower = probe + 1;
+        delete state.comparison; delete state.probe; state.phase = "compare";
       }
       if (state.phase === "write") {
         if (state.index < state.values.length + state.undefinedCount) {

@@ -7,17 +7,21 @@ import cases from "./fixtures/fftdnoiz.json" with { type: "json" };
 
 // Recorded FFmpeg 7.0.2, one filter thread. Both byte arrays use zlib/base64.
 // Match that thread count: overlapping in-place blocks depend on slice order.
+// Textured frames also need a writable copy: decoder-held references select
+// the native separate-output path, whose exact recording is sharedOutput.
 for (const fixture of cases) {
   test(`bundled fftdnoiz matches every native byte and drains ${fixture.name}`, async () => {
     const input = inflateSync(Buffer.from(fixture.input, "base64"));
     const expected = inflateSync(Buffer.from(fixture.output, "base64"));
     const fs = createMemoryFuseFileSystem();
+    const args = [...fixture.args];
+    if (fixture.sharedOutput) args[args.indexOf("-vf") + 1] = `copy,${args[args.indexOf("-vf") + 1]}`;
     let reserved = 0, checks = 0;
     try {
       await writeFuseFile(fs, "/in", input);
       let stderr = "";
       const result = await createFfmpegCommand().execute({
-        command: "ffmpeg", args: ["-filter_threads", "1", ...fixture.args], fs, cwd: "/", env: {},
+        command: "ffmpeg", args: ["-filter_threads", "1", ...args], fs, cwd: "/", env: {},
         signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -32,6 +36,46 @@ for (const fixture of cases) {
       assert.ok(checks > 1);
       assert.equal(reserved, 0);
     } finally { await fs.destroy(); }
+  });
+}
+
+// Native FFmpeg 8.0.1: split retains a reference and selects separate output.
+// Without copy or split, decoder ownership can select either path per frame.
+for (const shared of [false, true]) {
+  test(`bundled fftdnoiz matches native frames with ${shared ? "shared" : "decoder"} ownership`, async t => {
+    const fixture = cases[3]!;
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    const input = inflateSync(Buffer.from(fixture.input, "base64"));
+    const direct = inflateSync(Buffer.from(fixture.output, "base64"));
+    assert.ok(fixture.sharedOutput);
+    const separate = inflateSync(Buffer.from(fixture.sharedOutput, "base64"));
+    await writeFuseFile(fs, "/in", input);
+    const args = [...fixture.args];
+    if (shared) {
+      const index = args.indexOf("-vf");
+      args.splice(index, 2, "-filter_complex",
+        `split=2[a][b];[a]${args[index + 1]}[out];[b]nullsink`, "-map", "[out]");
+    }
+    let stderr = "";
+    const result = await createFfmpegCommand().execute({
+      command: "ffmpeg", args: ["-filter_threads", "1", "-filter_complex_threads", "1", ...args], fs, cwd: "/", env: {},
+      signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const output = Buffer.from(await readFuseFile(fs, "/out"));
+    assert.equal(output.length, direct.length);
+    if (shared) assert.deepEqual(output, separate);
+    else {
+      const size = fixture.width * fixture.height;
+      for (let start = 0; start < output.length; start += size) {
+        const frame = output.subarray(start, start + size);
+        assert.ok(frame.equals(direct.subarray(start, start + size)) ||
+          frame.equals(separate.subarray(start, start + size)), `frame ${start / size}: native ownership output`);
+      }
+    }
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
   });
 }
 

@@ -1,0 +1,12 @@
+--- a/coders/wpg.c
++++ b/coders/wpg.c
+@@ -2002,7 +2002,8 @@
+   image->depth=8;
+   if (image->colors <= 16)
+     image->depth=4;
+-  if (image->colors <= 2)
++  if ((image->colors <= 2) &&
++      (IdentifyImageMonochrome(image,exception) != MagickFalse))
+     image->depth=1;
+   if (image->depth > 1)
+     {

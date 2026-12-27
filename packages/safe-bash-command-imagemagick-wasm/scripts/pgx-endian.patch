@@ -1,0 +1,11 @@
+--- a/coders/pgx.c
++++ b/coders/pgx.c
+@@ -192,6 +192,8 @@
+   image->depth=(size_t) precision;
+   if (LocaleCompare(endian,"ML") == 0)
+     image->endian=MSBEndian;
++  if (LocaleCompare(endian,"LM") == 0)
++    image->endian=LSBEndian;
+   image->columns=(size_t) width;
+   image->rows=(size_t) height;
+   if (image_info->ping != MagickFalse)

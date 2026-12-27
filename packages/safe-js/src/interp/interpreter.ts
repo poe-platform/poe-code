@@ -1,3 +1,5 @@
+import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
+import type {SavedCall} from "./iterator-consumer-state.js";
 import {createNativeStringFrame, nativeStringMethods, type NativeStringFrame} from "./native-string-frame.js";
 import {createIteratorConsumerState, iteratorConsumerMethods, type IteratorConsumerState} from "./iterator-consumer-state.js";
 import {classConstructorNode, implicitConstructorCalls} from "../parse/class-constructor.js";
@@ -5122,6 +5124,35 @@ function createFunctionMethodOptions(context: EvaluationContext): FunctionMethod
   };
 }
 
+export async function invokeJobCall(
+  invocation:{phase:"running"|"checkpoint";call:SavedCall}, budget:Budget, caller?:SandboxCallContext, signal=caller?.execution?.signal
+):Promise<SandboxValue> {
+  const call=invocation.call;
+  if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid job invocation.");
+  const span:SourceSpan={start:{offset:0,line:1,column:1},end:{offset:0,line:1,column:1}};
+  const node:CallExpression={type:"CallExpression",optional:false,nodeId:0,span,callee:{type:"Identifier",name:"",span},arguments:[]};
+  budget=budget.forExecution(caller?.execution?.budget ?? budget);
+  const realm=functionRealms.get(call.callee);
+  const defining=realm===undefined ? undefined : intrinsicRealmContexts.get(realm);
+  const resumed=invocation.phase==="checkpoint";
+  let entering=resumed;
+  const context:EvaluationContext={budget,scope:new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
+    activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
+    signal,compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
+    ...(resumed?{generatorResume:{checkpoint:true,sent:[],yieldNodeId:0}}:{}),
+    generatorYield:async()=>{
+      invocation.phase="checkpoint";
+      try{
+        if(entering){entering=false;if(signal?.aborted)return {type:"throw",value:signal.reason};}
+        await SandboxJobQueue.checkpoint();return {type:"normal",value:undefined};
+      }
+      catch(error){return {type:"throw",value:error};}
+      finally{invocation.phase="running";}
+    }};
+  return invokeSandboxClosure(call.callee,call.args,context,context.callStack,undefined,call.thisValue,false,undefined,false,
+    createCallFrameExecutor(node,call.callee,context,call),call.frame,node,call);
+}
+
 async function invokeSandboxClosure(
   callee: Extract<InterpreterValue, { kind: "fn" }>,
   args: readonly SandboxValue[],
@@ -5158,8 +5189,9 @@ async function invokeSandboxClosure(
             : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
         }
         const nativeMethod = nativeStringMethods.get(callee);
-        const nativeFrame = nativeMethod === undefined || callState === undefined || callNode === undefined ? undefined
-          : (callState.frame ??= createNativeStringFrame(nativeMethod, thisValue) as unknown as SandboxValue);
+        const promiseThen = promiseThenMethods.has(callee);
+        const nativeFrame = (nativeMethod === undefined && !promiseThen) || callState === undefined || callNode === undefined ? undefined
+          : (callState.frame ??= (promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);
         const consumerMethod = iteratorConsumerMethods.get(callee);
         const consumer = consumerMethod === undefined || callState === undefined || callNode === undefined ? undefined
           : (callState.consumer ??= createIteratorConsumerState(consumerMethod, thisValue, args) as unknown as SandboxValue);
@@ -5194,7 +5226,7 @@ async function invokeSandboxClosure(
             ) => {
               return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
             },
-            ...(nativeContext === undefined ? {} : {...nativeContext, iteratorConsumer: consumer, nativeStringFrame: nativeFrame as unknown as NativeStringFrame}),
+            ...(nativeContext === undefined ? {} : {...nativeContext, iteratorConsumer: consumer, ...(promiseThen ? {promiseThenFrame:nativeFrame as unknown as PromiseThenFrame} : {nativeStringFrame: nativeFrame as unknown as NativeStringFrame})}),
             ...(span === undefined ? {} : { span })
           }, constructing) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
           ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
@@ -5253,19 +5285,20 @@ function createNativeCallContext(
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[]
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
-  const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue) => {
+  const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
     const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver,
-      ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...state.call};
+      ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator consumer invocation.");
     state.call = call;
+    const callNode = call.construct && node.type === "CallExpression" ? {...node,type:"NewExpression" as const} : node;
     try {
       return await invokeSandboxClosure(call.callee, call.args, context, [...stack, formatStackFrame(node, call.callee.name)],
-        node.span, call.thisValue, false, undefined, false,
-        createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
+        node.span, call.thisValue, call.construct, call.newTarget as SandboxClosure | undefined, false,
+        createCallFrameExecutor(callNode, call.callee, context, call), call.frame, callNode, call);
     } finally {delete state.call;}
   };
   return {
-    invokeClosure: (callee, args, receiver) => invoke(callee, args, receiver),
+    invokeClosure: (callee, args, receiver, construct, newTarget) => invoke(callee, args, receiver, undefined, undefined, construct, newTarget),
     getProperty: async (target, key) => {
       const saved = state.call;
       if (saved !== undefined) {

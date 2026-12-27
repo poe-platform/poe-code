@@ -1,6 +1,18 @@
 import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxClosure, SandboxValue} from "./values.js";
 
+export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
+export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T)=>U):SavedCall<U> {
+  return {callee:map(call.callee),thisValue:map(call.thisValue),args:map(call.args),
+    ...(call.tail ? {tail:true as const}:{}),...(call.getter ? {getter:true as const}:{}),...(call.construct ? {construct:true as const}:{}),
+    ...(call.frame === undefined ? {}:{frame:map(call.frame)}),
+    ...(call.consumer === undefined ? {}:{consumer:map(call.consumer)}),
+    ...(call.proxyTarget === undefined ? {}:{proxyTarget:map(call.proxyTarget)}),
+    ...(call.newTarget === undefined ? {}:{newTarget:map(call.newTarget)}),
+    ...(call.constructThis === undefined ? {}:{constructThis:map(call.constructThis)}),
+    ...(call.construction === undefined ? {}:{construction:map(call.construction)})};
+}
+
 export type IteratorConsumerMethod = "toArray" | "reduce" | "forEach" | "some" | "every" | "find" | "includes" | "join";
 export type IteratorConsumerState<T = SandboxValue> = {
   method: IteratorConsumerMethod;
@@ -8,7 +20,7 @@ export type IteratorConsumerState<T = SandboxValue> = {
   receiver: T; callback: T; next: T; result: T; value: T; accumulator: T; values: T; closeMethod: T; completion: T;
   initialized: boolean; throwing: boolean; index: number;
   conversion?: PrimitiveConversionState<T>;
-  call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+  call?: SavedCall<T>;
 };
 export const iteratorConsumerMethods = new WeakMap<SandboxClosure, IteratorConsumerMethod>();
 export const iteratorConsumerStates = new WeakSet<object>();
@@ -27,9 +39,5 @@ export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, 
     result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),
     closeMethod: map(state.closeMethod), completion: map(state.completion),
     ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
-    ...(call === undefined ? {} : {call: {...(call.tail ? {tail: true as const} : {}), ...(call.getter ? {getter: true as const} : {}), callee: map(call.callee),
-      thisValue: map(call.thisValue), args: map(call.args),
-      ...(call.frame === undefined ? {} : {frame: map(call.frame)}),
-      ...(call.consumer === undefined ? {} : {consumer: map(call.consumer)}),
-      ...(call.proxyTarget === undefined ? {} : {proxyTarget: map(call.proxyTarget)})}})};
+    ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

@@ -51,8 +51,6 @@ Diagnose invalid or unportable file names.
 const VERSION_TEXT = `pathchk (Sandbox VFS-ish/GNU coreutils) 9.7
 `;
 
-const PORTABLE_CHAR_RE = /^[A-Za-z0-9._-]+$/;
-
 export function createPathchkCommand(options: PathchkCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return {
@@ -152,9 +150,11 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         }
         let badChar: string | undefined;
         if (checkBasicPosix) {
-          for (const character of name) {
-            if (character !== "/" && !PORTABLE_CHAR_RE.test(character)) {
-              badChar = character;
+          for (let index = 0; index < name.length; index++) {
+            const code = name.charCodeAt(index);
+            if (!(code >= 65 && code <= 90 || code >= 97 && code <= 122
+              || code >= 48 && code <= 57 || code === 46 || code === 95 || code === 45 || code === 47)) {
+              badChar = String.fromCodePoint(name.codePointAt(index)!);
               break;
             }
           }
@@ -168,28 +168,22 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
 
-        const byteLen = shellValueByteLength(value);
-        if (checkBasicPosix && byteLen >= 256) {
+        // Portable characters are all ASCII, so string lengths are byte lengths.
+        if (checkBasicPosix && name.length >= 256) {
           await writeText(
             stderr,
-            `pathchk: limit 255 exceeded by length ${byteLen} of file name ${quoteShellOperand(name)}\n`
+            `pathchk: limit 255 exceeded by length ${name.length} of file name ${quoteShellOperand(name)}\n`
           );
           exitCode = 1;
           continue;
         }
 
         let componentFailed = false;
-        const bytes = shellValueBytes(value);
-        let byteOffset = 0;
-        for (const comp of checkBasicPosix ? name.split("/").filter(Boolean) : []) {
-          while (bytes[byteOffset] === 47) byteOffset++;
-          const componentStart = byteOffset;
-          while (byteOffset < bytes.length && bytes[byteOffset] !== 47) byteOffset++;
-          const compBytes = byteOffset - componentStart;
-          if (checkBasicPosix && compBytes > 14) {
+        for (const comp of checkBasicPosix ? name.split("/") : []) {
+          if (comp.length > 14) {
             await writeText(
               stderr,
-              `pathchk: limit 14 exceeded by length ${compBytes} of file name component ${quoteShellOperand(comp)}\n`
+              `pathchk: limit 14 exceeded by length ${comp.length} of file name component ${quoteShellOperand(comp)}\n`
             );
             componentFailed = true;
             break;
@@ -204,6 +198,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         if (!checkBasicPosix) {
           let full: string | BytePath = name.startsWith("/") ? name : `${context.cwd}/${name}`;
           if (typeof value !== "string") {
+            const bytes = shellValueBytes(value);
             const prefix = new TextEncoder().encode(bytes[0] === 47 ? "" : `${context.cwd}/`);
             const absolute = new Uint8Array(prefix.length + bytes.length);
             absolute.set(prefix);

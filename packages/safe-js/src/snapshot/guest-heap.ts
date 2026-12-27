@@ -1,3 +1,5 @@
+import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
+import {mapSavedCall,type SavedCall} from "../interp/iterator-consumer-state.js";
 import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
 import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {promiseImportGroups} from "../interp/import-group.js";
@@ -97,6 +99,7 @@ export type PrivateElementData<T> = { name: T } & (
 );
 
 export type GuestHeapNode<T> =
+  | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
   | ({kind: "native-string-frame"} & NativeStringFrame<T>)
   | ({kind: "iterator-consumer"} & IteratorConsumerState<T>)
   | ({kind: "source-module-graph"} & SourceModuleGraphSnapshot<T>)
@@ -115,7 +118,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-cleanup"; resources: AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; resources: Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
-  | {kind: "thenable-state"; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
+  | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
@@ -371,6 +374,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
       state: captureObjectState(value, encode)!};
   }
+  if (promiseThenFrames.has(value)) return {kind:"promise-then-frame",...mapPromiseThenFrame(value as PromiseThenFrame,encode)};
   if (nativeStringFrames.has(value)) return {kind: "native-string-frame", ...mapNativeStringFrame(value as NativeStringFrame, encode)};
   if (iteratorConsumerStates.has(value)) return {kind: "iterator-consumer", ...mapIteratorConsumerState(value as IteratorConsumerState, encode)};
   const construction = constructionStates.get(value);
@@ -406,9 +410,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       state: captureObjectState(value, encode)!};
   const thenable = thenableStates.get(value);
   if (thenable !== undefined) {
-    if ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined))
+    if (thenable.invocation?.phase !== "checkpoint" && ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined)))
       throw new SnapshotNotReadyError("Cannot serialize an active thenable invocation or settlement.");
-    return {kind: "thenable-state", ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
+    return {kind: "thenable-state", ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
+      ...(thenable.invocation.importGroup === undefined ? {}:{importGroup:encode(thenable.invocation.importGroup)})}), ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
       ...(thenable.queued.importGroup === undefined ? {} : {importGroup: encode(thenable.queued.importGroup)})}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
       ...(thenable.settlement === undefined ? {} : {settlement: {state: thenable.settlement.state, value: encode(thenable.settlement.value)}})};
   }

@@ -20,7 +20,7 @@ test("streaming pipeline stages restore every boundary and preserve binary bytes
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === "pipeline-stage-enter" || event.kind === "pipeline-stage-leave") events.push(`${event.kind}:${event.index}`);
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -43,7 +43,7 @@ test("pipeline stages isolate variables and inherit the original status", async 
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -65,7 +65,7 @@ test("pipeline status comes from the last stage and child returns do not escape 
   try {
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -85,7 +85,7 @@ test("stage redirections override pipe endpoints and duplicated stderr enters th
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -108,7 +108,7 @@ test("nested pipelines and substitutions retain their own buffers and capture de
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -129,7 +129,7 @@ test("retained pipeline buffers share a finite ceiling across nested stages and 
         const event = await execution.step();
         const state = JSON.parse(execution.snapshot()) as Snapshot;
         assert.ok(Object.values(state.pipes).every(pipe => pipe.bytes.length <= 3));
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxPipelineBytes: 100 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxPipelineBytes: 100 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -140,7 +140,7 @@ test("retained pipeline buffers share a finite ceiling across nested stages and 
     let reached = false;
     for (let count = 0; count < 30; count++) if ((await execution.step()).kind === "pipeline-stage-leave") { reached = true; break; }
     assert.equal(reached, true);
-    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxPipelineBytes: 2 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxPipelineBytes: 2 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
     await execution.run();
     assert.equal(new TextDecoder().decode(execution.result.stdout), "abc");
   } finally { await fs.destroy(); }
@@ -158,7 +158,7 @@ test("pipeline child handlers and signals cannot terminate the parent shell", as
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[1] === "ready") execution.deliverSignal("TERM");
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -186,7 +186,7 @@ test("diagnostics redirected to a read-only pipe preserve shell status and conti
   try {
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -205,7 +205,7 @@ test("signals at each pipeline entry mutate parent state before the child is ins
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
       if (event.kind === "pipeline-stage-enter") execution.deliverSignal("USR1");
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -225,7 +225,7 @@ test("termination at pipeline entry releases pending buffers and exits the paren
       for (let count = 0; count < 90; count++) {
         const event = await execution.step();
         if (event.kind === "pipeline-stage-enter" && event.index === stage) execution.deliverSignal("TERM");
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -298,7 +298,7 @@ test("a partially consumed pipe keeps its cursor and cumulative input budget acr
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
       if (event.kind === "after-command" && reads.length === 1 && checkpoint === undefined) checkpoint = execution.snapshot();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -322,7 +322,7 @@ test("pipeline local declarations and loop transfers remain within their child s
   try {
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

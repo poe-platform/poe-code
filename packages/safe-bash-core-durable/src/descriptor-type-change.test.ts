@@ -24,7 +24,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && (fixture.boundary === 'array' ? event.kind === 'before-array-assignment' && event.value === '10' : event.kind === 'before-arithmetic-assignment' && event.name === 'i')) { execution.deliverSignal('USR1'); interrupted = true; }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), `status:1,i:${fixture.counter}|${fixture.array}`);

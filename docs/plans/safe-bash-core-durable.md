@@ -12619,3 +12619,18 @@ passes **90 Node / 90 Bun** checks, including six subsequent ownership, quota an
 signal cases. Four fresh-process cases pass. Final checks and delivery remain
 pending; this increment is not yet released. Continue the 96-hour goal through
 **2026-12-28 04:51:24 UTC**.
+
+Descriptor-resolution final checks passed: **21,544 full-suite tests**, **90
+focused Node / 90 Bun** checks, lint, both typechecks and build. Four separate
+process recovery cases (redirection, source, raw operand bytes and denied lookup)
+each perform one resolution, one reconciliation and one final command across
+four launches. Prepared forks now reject transferred authority before shell
+error handling can swallow the ownership failure. This source increment is ready
+for delivery; publication verification will follow.
+
+The next concrete gap is directory change: held `lookup`, `access` and `forget`
+each prevent `cd` from acknowledging pause. The three-case reproduction completes
+cleanly only after the backend is released, then fails the pending-pause assertion.
+Move directory-change progress, including logical parent checks and directory-stack
+callers, into AST frames and retain filesystem observation receipts before changing
+cwd or shell variables.

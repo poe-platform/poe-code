@@ -27,7 +27,7 @@ for (const fixture of fixtures) test('last-background parameter and status indir
     try {
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, argv0: 'bash', invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, argv0: 'bash', invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
       assert.deepEqual(rows, fixture.rows); assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.stderr);
@@ -52,7 +52,7 @@ test('a pending missing-background decision survives a signal that starts a chil
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { commands, fs }), /Invalid/);
         execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 127); assert.equal(new TextDecoder().decode(execution.result.stderr), '$!: unbound variable\n');

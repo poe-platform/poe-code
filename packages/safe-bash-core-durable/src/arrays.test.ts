@@ -13,7 +13,7 @@ test('sparse indexed arrays preserve empty elements, append positions, negative 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['one','','seven','last','5'], ['0','1','2','7','8'], ['one','','three','seven','last']]);
@@ -28,7 +28,7 @@ test('indexed element updates and unset preserve sparse counts and empty quoted 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['oneplus','nine','2'], []]);
   } finally { await fs.destroy(); }
@@ -42,7 +42,7 @@ test('local array declarations restore outer values and subshell array writes re
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['child','local'], ['root','tail'], ['sub','tail'], ['root','tail']]);
@@ -58,7 +58,7 @@ test('associative arrays preserve quoted keys, per-element updates and lazy defa
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['oneplus','two words','2'], ['missing','two words']]);
   } finally { await fs.destroy(); }
@@ -72,7 +72,7 @@ test('array assignment expands values before selecting arithmetic indices withou
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['12','0','11','old','11'], ['112','111','112','11','111']]);
@@ -88,7 +88,7 @@ test('associative keys and values retain raw bytes in saved state and command ar
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[[254], [255]]]);
   } finally { await fs.destroy(); }
@@ -105,7 +105,7 @@ test('compound array prefixes expand once into temporary scalar command environm
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 230 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1);
     assert.deepEqual(rows, [['root'], ['root','1']]); assert.deepEqual(environments, ['(x 0)', undefined]);
@@ -120,7 +120,7 @@ test('invalid indexed command prefixes skip both index and value mutations while
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); assert.notEqual(event.kind, 'before-arithmetic-assignment');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['root'], ['0','root']]);

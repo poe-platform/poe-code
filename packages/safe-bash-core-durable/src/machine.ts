@@ -41,6 +41,7 @@ import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, ty
 import { advanceArithmetic, createArithmetic, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
+import { DescriptorResolution, type DescriptorResolutionBinding, type DescriptorResolutionCheckpoint, type DescriptorResolutionRecovery } from './descriptor-resolution.js';
 import { GlobStat, type GlobStatBinding, type GlobStatCheckpoint, type GlobStatRecovery, type GlobStatResult } from './glob-stat.js';
 import { DirectoryOpen, type DirectoryOpenBinding, type DirectoryOpenCheckpoint, type DirectoryOpenRecovery } from './directory-open.js';
 import { DirectoryClose, type DirectoryCloseRecovery } from './directory-close.js';
@@ -105,6 +106,8 @@ export interface ExecutionOptions {
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
   fileWriteRecoveries?: ReadonlyMap<string, FileWriteRecovery>;
   fileProbeRecoveries?: ReadonlyMap<string, FileProbeRecovery>;
+  descriptorResolutions?: Map<string, DescriptorResolutionBinding>;
+  descriptorResolutionRecoveries?: ReadonlyMap<string, DescriptorResolutionRecovery>;
   globStats?: Map<string, GlobStatBinding>;
   globStatRecoveries?: ReadonlyMap<string, GlobStatRecovery>;
   fileCloseRecoveries?: ReadonlyMap<string, FileCloseRecovery>;
@@ -183,7 +186,7 @@ export type Frame = (
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; callback?: true }
-  | { kind: "source"; opening?: { id: string }; search?: { value: Value | null; index: number }; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> }
+  | { kind: "source"; descriptorResolution?: string; opening?: { id: string }; search?: { value: Value | null; index: number }; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -195,7 +198,7 @@ export type Frame = (
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: 'bad-substitution'; script: number; list: number; command: number; reference?: number; source: Value; diagnostic?: Value }
-  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; opening?: { id: string; fd: number; occupied?: number }; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
+  | { kind: "redirect"; descriptorResolution?: string; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; opening?: { id: string; fd: number; occupied?: number }; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
   | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
@@ -216,7 +219,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 254;
+  version: 255;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -302,6 +305,7 @@ export interface Snapshot {
   fds: Record<string, string>;
   descriptions: Record<string, Description>;
   directories: Record<string, DirectoryState>;
+  descriptorResolutions: Record<string, DescriptorResolutionCheckpoint>;
   globStats: Record<string, GlobStatCheckpoint>;
   directoryOpenings: Record<string, DirectoryOpenCheckpoint>;
   openings: Record<string, FileOpenCheckpoint>;
@@ -375,6 +379,7 @@ type FrameBoundary = (
   | { kind: 'before-directory-close' | 'directory-close-started' | 'after-directory-close'; sequence: number; binding: string }
   | { kind: 'file-close-started' | 'after-file-close'; sequence: number; binding: string }
   | { kind: 'before-file-open' | 'file-open-started' | 'after-file-open' | 'file-open-cancelled'; sequence: number; operation: string }
+  | { kind: 'before-descriptor-resolution' | 'descriptor-resolution-started' | 'after-descriptor-resolution' | 'descriptor-resolution-cancelled'; sequence: number; operation: string }
   | { kind: 'before-glob-inspect' | 'glob-inspect-started' | 'after-glob-inspect' | 'glob-inspect-cancelled'; sequence: number; operation: string }
   | { kind: 'before-directory-open' | 'directory-open-started' | 'after-directory-open' | 'directory-open-cancelled'; sequence: number; operation: string }
   | { kind: 'before-file-probe' | 'file-probe-started' | 'after-file-probe'; sequence: number; binding: string; operation: string }
@@ -441,9 +446,9 @@ export interface RunOptions {
 
 export class DurableExecution {
   static readonly #invocationFileSystems = new WeakMap<Invocation, CommandContext['fs']>();
-  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding, { busy: boolean }>();
+  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding | DescriptorResolutionBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
-  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding>();
+  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding | DirectoryOpenBinding | GlobStatBinding | DescriptorResolutionBinding>();
   static readonly #fileProbes = new WeakMap<FileBinding, FileProbe>();
   static readonly #fileWrites = new WeakMap<FileBinding, FileWrite>();
   static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
@@ -461,6 +466,9 @@ export class DurableExecution {
   readonly #fileCloseRecoveries = new Map<string, FileCloseRecovery>();
   static readonly #directoryCloses = new WeakMap<DirectoryBinding, DirectoryClose>();
   readonly #directoryCloseRecoveries = new Map<string, DirectoryCloseRecovery>();
+  readonly descriptorResolutions: Map<string, DescriptorResolutionBinding>;
+  static readonly #descriptorResolutionHosts = new WeakMap<DescriptorResolutionBinding, DurableExecution>();
+  readonly #descriptorResolutionRecoveries = new Map<string, DescriptorResolutionRecovery>();
   readonly globStats: Map<string, GlobStatBinding>;
   static readonly #globStatHosts = new WeakMap<GlobStatBinding, DurableExecution>();
   readonly #globStatRecoveries = new Map<string, GlobStatRecovery>();
@@ -518,6 +526,7 @@ export class DurableExecution {
     this.fileOpenings = options.fileOpenings ?? new Map();
     this.directoryOpenings = options.directoryOpenings ?? new Map();
     this.globStats = options.globStats ?? new Map();
+    this.descriptorResolutions = options.descriptorResolutions ?? new Map();
     this.directories = options.directories ?? new Map();
     this.invocations = options.invocations ?? new Map();
     const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576, maxArithmeticSteps: options.limits?.maxArithmeticSteps ?? 1000000, maxArithmeticDepth: options.limits?.maxArithmeticDepth ?? 128, maxGlobEntries: options.limits?.maxGlobEntries ?? 10000, maxGlobBytes: options.limits?.maxGlobBytes ?? 1048576,
@@ -547,7 +556,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 254, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 255, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -555,7 +564,7 @@ export class DurableExecution {
       descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
         ...(stdin !== undefined && inputFile === undefined ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(Uint8Array.prototype.values.call(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin as Uint8Array)), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
-      directories: {}, directoryOpenings: {}, globStats: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      directories: {}, directoryOpenings: {}, globStats: {}, descriptorResolutions: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     this.#task = this.#state;
     if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
@@ -630,6 +639,19 @@ export class DurableExecution {
         if (pending.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible file open recovery: ${id}`);
         execution.#fileOpenRecoveries.set(id, recovery);
       } else if (pending.phase === 'started') throw new Error(`Missing file open recovery: ${id}`);
+    }
+    const descriptorResolutions: DescriptorResolutionBinding[] = [];
+    for (const [id, pending] of Object.entries(execution.#state.descriptorResolutions)) {
+      const binding = execution.descriptorResolutions.get(id), recovery = options.descriptorResolutionRecoveries?.get(id);
+      if (binding) {
+        if (binding.fs !== options.fs || DurableExecution.#released.has(binding) || DurableExecution.#owners.get(binding)?.busy ||
+          pending.phase !== 'started' || !binding.resolution.matches(id, pending)) throw new Error(`Missing or incompatible descriptor resolution: ${id}`);
+        if (recovery !== undefined) throw new Error(`Incompatible descriptor resolution recovery: ${id}`);
+        descriptorResolutions.push(binding);
+      } else if (recovery !== undefined) {
+        if (pending.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible descriptor resolution recovery: ${id}`);
+        execution.#descriptorResolutionRecoveries.set(id, recovery);
+      } else if (pending.phase === 'started') throw new Error(`Missing descriptor resolution recovery: ${id}`);
     }
     const globStats: GlobStatBinding[] = [];
     for (const [id, pending] of Object.entries(execution.#state.globStats)) {
@@ -723,6 +745,11 @@ export class DurableExecution {
       const previous = DurableExecution.#fileOpenHosts.get(binding);
       if (previous) previous.#transferred = true;
       DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#fileOpenHosts.set(binding, execution);
+    }
+    for (const binding of descriptorResolutions) {
+      const previous = DurableExecution.#descriptorResolutionHosts.get(binding);
+      if (previous) previous.#transferred = true;
+      DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#descriptorResolutionHosts.set(binding, execution);
     }
     for (const binding of globStats) {
       const previous = DurableExecution.#globStatHosts.get(binding);
@@ -872,6 +899,8 @@ export class DurableExecution {
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
+        const resolutionEvent = this.#finishDescriptorResolution();
+        if (resolutionEvent) return resolutionEvent;
         const globStatEvent = this.#finishGlobStat();
         if (globStatEvent) return globStatEvent;
         const directoryOpenEvent = this.#finishDirectoryOpen();
@@ -1012,7 +1041,7 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const deferHandler = publishingCoprocess || state.frames.some(entry => entry.kind === 'glob' && entry.stat) || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const deferHandler = publishingCoprocess || state.frames.some(entry => (entry.kind === 'source' || entry.kind === 'redirect') && entry.descriptorResolution) || state.frames.some(entry => entry.kind === 'glob' && entry.stat) || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
@@ -1143,6 +1172,9 @@ export class DurableExecution {
           if (pending.kind === 'read' && pending.probe?.readiness !== undefined) { delete pending.probe; this.#state.pendingOperations--; }
           if (pending.kind === 'and-or') {
             const event = this.#releaseProcesses(pending); if (event) return event;
+          }
+          if (pending.kind === 'source' && pending.descriptorResolution) {
+            const event = this.#cancelDescriptorResolution(pending); if (event === false) return; if (event) return event;
           }
           if (pending.kind === 'glob' && pending.stat) {
             const event = this.#cancelGlobStat(pending); if (event === false) return; if (event) return event;
@@ -4560,7 +4592,8 @@ export class DurableExecution {
               const mode = pendingOpen ? pendingOpen.mode : redirect.operator === "<>" ? "rw" : redirect.operator === "<" ? "r" : redirect.operator === ">>" ? "a" : "w";
               const path = pendingOpen ? pendingOpen.path : indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
               const exclusive = pendingOpen ? pendingOpen.exclusive : mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
-              const alias = pendingOpen ? null : await this.#resolveDescriptorPath(path, exclusive);
+              const alias = pendingOpen ? null : this.#advanceDescriptorResolution(wrapper, path, exclusive);
+              if (alias === undefined || typeof alias === 'object' && alias !== null) return alias;
               const inherited = pendingOpen ? pendingOpen.descriptor ?? undefined : alias === null ? undefined : state.fds[String(alias)];
               const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
               let id: string;
@@ -8377,6 +8410,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.descriptorResolution;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
@@ -8440,6 +8474,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.descriptorResolution;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
@@ -8502,6 +8537,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.descriptorResolution;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
@@ -8561,6 +8597,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
       if (inherited.kind === 'read') delete inherited.probe;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.descriptorResolution;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
@@ -8593,7 +8630,8 @@ export class DurableExecution {
       let inherited = pending?.descriptor ?? undefined;
       try {
         if (!pending) {
-          const alias = await this.#resolveDescriptorPath(path);
+          const alias = this.#advanceDescriptorResolution(frame, path, false);
+          if (alias === undefined || typeof alias === 'object' && alias !== null) return alias;
           inherited = alias === null ? undefined : state.fds[String(alias)];
         }
         const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
@@ -9389,27 +9427,93 @@ export class DurableExecution {
     }
   }
 
-  async #resolveDescriptorPath(path: Value, exclusive = false): Promise<number | null> {
-    const descriptor = descriptorPath(path);
-    if (descriptor !== null) return descriptor;
-    const fs = this.#descriptorFileSystem(this.#task.fds);
-    const options = this.#options.signal ? { signal: this.#options.signal } : {};
-    const failures: unknown[] = [];
-    let entry: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined;
-    try {
-      entry = await resolveFusePublicationTarget(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), options);
-      if (exclusive && entry.entry?.attr.type === 'file') throw new FsError('EEXIST');
-      return descriptorPath(valueFromBytes(entry.canonicalPath.bytes()));
-    } catch (reason) { failures.push(reason); throw reason; }
-    finally {
-      const primary = failures.length;
-      if (entry) try { await entry.forget(); } catch (reason) { failures.push(reason); }
-      try { await fs.destroy(); } catch (reason) { failures.push(reason); }
-      if (failures.length > primary) {
-        const reason = primary || failures.length === 1 ? failures[0] : new AggregateError(failures, 'Descriptor path cleanup failed');
-        this.#failure = { reason }; throw reason;
-      }
+  #advanceDescriptorResolution(frame: Extract<Frame, { kind: 'redirect' | 'source' }>, path: Value, exclusive: boolean): number | null | FrameBoundary | undefined {
+    if (!frame.descriptorResolution) {
+      const direct = descriptorPath(path); if (direct !== null) return direct;
+      this.#admitPending(valueBytes(path).length);
+      const id = crypto.randomUUID(); this.#state.descriptorResolutions[id] = { path, exclusive, cancelled: false, phase: 'prepared' }; frame.descriptorResolution = id;
+      return { kind: 'before-descriptor-resolution', sequence: ++this.#state.sequence, operation: id };
     }
+    const id = frame.descriptorResolution, pending = this.#state.descriptorResolutions[id]!;
+    if (pending.phase === 'done') {
+      delete frame.descriptorResolution; delete this.#state.descriptorResolutions[id]; this.#state.pendingOperations--;
+      this.#state.pendingBytes -= valueBytes(pending.path).length + (pending.value === null ? 0 : valueBytes(pending.value).length);
+      if (pending.error) {
+        const reason = isErrnoCode(pending.error.code) ? new FsError(pending.error.code) : new Error(); reason.message = pending.error.message; throw reason;
+      }
+      return descriptorPath(pending.value!);
+    }
+    const binding = this.descriptorResolutions.get(id);
+    if (binding) {
+      if (DurableExecution.#owners.get(binding) !== this.#owner) {
+        const reason = new Error(`Descriptor resolution was transferred: ${id}`); this.#failure = { reason }; throw reason;
+      }
+      return;
+    }
+    return this.#startDescriptorResolution(id);
+  }
+
+  #startDescriptorResolution(id: string): FrameBoundary {
+    const pending = this.#state.descriptorResolutions[id]!, recovery = this.#descriptorResolutionRecoveries.get(id), fs = this.#options.fs;
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing descriptor resolution recovery: ${id}`);
+    const tasks: [string, Snapshot | Snapshot['tasks'][string]][] = [['0', this.#state], ...Object.entries(this.#state.tasks)];
+    const owner = tasks.find(([, task]) => task.frames.slice(('scope' in task ? task.scope : -1) + 1).some(frame => (frame.kind === 'source' || frame.kind === 'redirect') && frame.descriptorResolution === id));
+    if (!owner) throw new Error(`Missing descriptor resolution owner: ${id}`);
+    const directoryOwner: { task: string; resolution?: DescriptorResolutionBinding } = { task: owner[0] };
+    const resolution = new DescriptorResolution(id, pending, async (signal, cleanupFailures) => {
+      if (recovery) return recovery({ fs, signal }, { id, path: typeof pending.path === 'string' ? pending.path : valueBytes(pending.path), exclusive: pending.exclusive });
+      signal.throwIfAborted();
+      const scoped = this.#descriptorFileSystem(owner[1].fds, undefined, directoryOwner);
+      let entry: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined, failed = false;
+      try {
+        entry = await resolveFusePublicationTarget(scoped, typeof pending.path === 'string' ? pending.path : new BytePath(valueBytes(pending.path)), { signal });
+        signal.throwIfAborted();
+        if (pending.exclusive && entry.entry?.attr.type === 'file') throw new FsError('EEXIST');
+        return entry.canonicalPath.bytes();
+      } catch (reason) { failed = true; throw reason; }
+      finally {
+        if (entry) try { await entry.forget(); } catch (reason) { cleanupFailures.push(reason); }
+        try { await scoped.destroy(); } catch (reason) { cleanupFailures.push(reason); }
+        if (!failed && cleanupFailures.length) throw cleanupFailures.length === 1 ? cleanupFailures[0] : new AggregateError(cleanupFailures, 'Descriptor path cleanup failed');
+      }
+    }, () => { const host = DurableExecution.#descriptorResolutionHosts.get(binding); if (host) host.#notify(); });
+    const binding: DescriptorResolutionBinding = { fs, resolution }; directoryOwner.resolution = binding;
+    this.descriptorResolutions.set(id, binding); DurableExecution.#owners.set(binding, this.#owner); DurableExecution.#descriptorResolutionHosts.set(binding, this);
+    pending.phase = 'started'; this.#descriptorResolutionRecoveries.delete(id);
+    return { kind: 'descriptor-resolution-started', sequence: ++this.#state.sequence, operation: id };
+  }
+
+  #finishDescriptorResolution(): FrameBoundary | undefined {
+    for (const [id, pending] of Object.entries(this.#state.descriptorResolutions)) {
+      if (pending.phase !== 'started') continue;
+      const binding = this.descriptorResolutions.get(id);
+      if (!binding) return this.#startDescriptorResolution(id);
+      if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Descriptor resolution was transferred: ${id}`);
+      const resolution = binding.resolution, reason = resolution.failure?.reason;
+      if (resolution.failure && (resolution.failure.fatal || !(reason instanceof FsError) && !(pending.cancelled && reason === resolution.controller.signal.reason))) throw reason;
+      if (!resolution.failure && resolution.result === undefined) continue;
+      const value = resolution.result ?? null, bytes = value === null ? 0 : valueBytes(value).length;
+      if (bytes > this.#state.limits.maxPendingBytes! - this.#state.pendingBytes) throw new Error('Pending command IO limit exceeded');
+      this.#state.pendingBytes += bytes;
+      this.#state.descriptorResolutions[id] = { ...pending, phase: 'done', value, error: resolution.failure ? { message: reason instanceof Error ? reason.message : String(reason), ...(reason instanceof FsError ? { code: reason.code } : {}) } : null };
+      this.descriptorResolutions.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#descriptorResolutionHosts.delete(binding); DurableExecution.#released.add(binding);
+      this.#eventSource = this.#state.source;
+      return { kind: 'after-descriptor-resolution', sequence: ++this.#state.sequence, operation: id };
+    }
+  }
+
+  #cancelDescriptorResolution(frame: Extract<Frame, { kind: 'source' | 'redirect' }>): FrameBoundary | false | undefined {
+    if (!frame.descriptorResolution) return;
+    const id = frame.descriptorResolution, pending = this.#state.descriptorResolutions[id]!;
+    if (pending.phase === 'started') {
+      if (!pending.cancelled) {
+        pending.cancelled = true; this.descriptorResolutions.get(id)?.resolution.controller.abort(new Error('Descriptor resolution cancelled'));
+        return { kind: 'descriptor-resolution-cancelled', sequence: ++this.#state.sequence, operation: id };
+      }
+      return false;
+    }
+    delete frame.descriptorResolution; delete this.#state.descriptorResolutions[id]; this.#descriptorResolutionRecoveries.delete(id);
+    this.#state.pendingOperations--; this.#state.pendingBytes -= valueBytes(pending.path).length + (pending.phase === 'done' && pending.value !== null ? valueBytes(pending.value).length : 0);
   }
 
   async #directory(path: string): Promise<string> {
@@ -9470,19 +9574,19 @@ export class DurableExecution {
     delete frame.invocation; delete frame.exec; delete frame.external; delete frame.close; frame.phase = 'complete';
   }
 
-  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding; opening?: DirectoryOpenBinding; stat?: GlobStatBinding }): CommandContext['fs'] {
+  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding; opening?: DirectoryOpenBinding; stat?: GlobStatBinding; resolution?: DescriptorResolutionBinding }): CommandContext['fs'] {
     const descriptorSources = new Map<string, FuseDescriptorSource>();
     return createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => {
         const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
-        const host = acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat);
+        const host = acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat) || directoryOwner?.resolution && DurableExecution.#descriptorResolutionHosts.get(directoryOwner.resolution);
         const current = host ? (directoryOwner!.task === '0' ? host.#state : host.#state.tasks[directoryOwner!.task])?.fds ?? {} : fds;
         return Object.keys(current).map(Number);
       },
       get: fd => {
         const invocation = getInvocation?.();
         const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
-        const host = invocation === undefined ? acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat) || this : DurableExecution.#invocationHosts.get(invocation)!;
+        const host = invocation === undefined ? acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || directoryOwner?.stat && DurableExecution.#globStatHosts.get(directoryOwner.stat) || directoryOwner?.resolution && DurableExecution.#descriptorResolutionHosts.get(directoryOwner.resolution) || this : DurableExecution.#invocationHosts.get(invocation)!;
         const current = directoryOwner ? (directoryOwner.task === '0' ? host.#state : host.#state.tasks[directoryOwner.task])?.fds ?? {} : fds;
         const id = current[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
@@ -9952,6 +10056,12 @@ export class DurableExecution {
     this.#failure = { reason };
     this.#owner.busy = true;
     const errors = [reason];
+    for (const binding of this.descriptorResolutions.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.resolution.controller.abort(reason);
+    for (const [id, binding] of this.descriptorResolutions) if (DurableExecution.#owners.get(binding) === this.#owner) {
+      await binding.resolution.finished;
+      this.descriptorResolutions.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#descriptorResolutionHosts.delete(binding); DurableExecution.#released.add(binding);
+      if (binding.resolution.failure?.fatal && binding.resolution.failure.reason !== reason) errors.push(binding.resolution.failure.reason);
+    }
     for (const binding of this.globStats.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.observation.controller.abort(reason);
     for (const [id, binding] of this.globStats) if (DurableExecution.#owners.get(binding) === this.#owner) {
       await binding.observation.finished;
@@ -10017,6 +10127,7 @@ export class DurableExecution {
     const state = this.#task;
     this.#eventSource = this.#source(frame.script);
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
+    const resolution = this.#cancelDescriptorResolution(frame); if (resolution !== undefined) return resolution;
     const opening = this.#cancelFileOpen(frame);
     if (opening !== undefined) return opening;
     const task = this.#state.tasks[this.#taskId];

@@ -13,7 +13,7 @@ set -- '' aB 'c D'; IFS=:; record "\${@^^}" "\${*,,}"; record pre\${@^^}post; v=
   try {
     for (let count = 0; count < 450 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [
@@ -34,7 +34,7 @@ LC_ALL=''; record "\${v,,}"; LC_CTYPE=C; record "\${v,,}"`;
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [
@@ -59,7 +59,7 @@ set --; record "\${@^^$(pattern)}"; set -- ''; record "\${@^^$(pattern)}"`;
   try {
     for (let count = 0; count < 450 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(calls, 3);
@@ -74,16 +74,16 @@ test('case conversion retains pattern ceilings and nounset decisions across rest
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 30; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'before-parameter-match') break;
     }
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: JSON.parse(execution.snapshot()).patternSteps }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: JSON.parse(execution.snapshot()).patternSteps }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     await assert.rejects(execution.step(), /Pattern work limit exceeded/);
     const unset = 'set -u; : "${missing^^}"; :';
     execution = new DurableExecution(unset, { fs, commands });
     for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(unset, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(unset, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.result.exitCode, 127);
     assert.match(new TextDecoder().decode(execution.result.stderr), /missing: unbound variable/);

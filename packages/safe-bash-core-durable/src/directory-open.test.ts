@@ -51,7 +51,7 @@ for (const point of ['before-directory-open', 'directory-open-started', 'after-d
     let restored = DurableExecution.restore(source, snapshot, { fs: recoveredFs, commands, directories,
       ...(point === 'after-directory-open' ? {} : { directoryOpenRecoveries: new Map([[id, recovery]]) }) });
     for (let count = 0; count < 120 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, directories: restored.directories, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings, invocations: restored.invocations });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, directories: restored.directories, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings, invocations: restored.invocations });
     }
     assert.equal(restored.executionState, 'finished'); assert.deepEqual(calls, [['/dir/recovered']]); assert.equal(releases, 1);
     assert.equal(recoveries, point === 'after-directory-open' ? 0 : 1); assert.equal(restored.directories.size, 0); assert.equal(restored.directoryOpenings.size, 0);
@@ -78,7 +78,7 @@ for (const cancel of ['before', 'started', 'abort']) test(`directory acquisition
     else {
       execution.deliverSignal('KILL', '0');
       for (let count = 0; count < 120 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
     }
@@ -98,9 +98,9 @@ test('cancelled directory acquisition restores and releases a late handle once',
     execution.deliverSignal('KILL', '0'); let cancelled = false;
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'directory-open-cancelled') { cancelled = true; break; }
     assert.equal(cancelled, true);
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); finish.resolve();
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); finish.resolve();
     for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(opens, 1); assert.equal(releases, 1);
     assert.equal(execution.directories.size, 0); assert.equal(execution.directoryOpenings.size, 0);
@@ -123,7 +123,7 @@ test('directory acquisition validates requests, reservation and ownership before
       state => { state.frames.find((frame: { kind: string }) => frame.kind === 'glob').opening = 'forged'; },
     ] as ((state: ReturnType<typeof JSON.parse>) => void)[]) {
       const state = JSON.parse(snapshot); mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
       assert.equal(execution.snapshot(), snapshot);
     }
     await execution.run(); assert.equal(execution.directories.size, 0);
@@ -146,11 +146,11 @@ test('live directory acquisition rejects stale snapshots and duplicate recoverie
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-directory-open') break;
     const prepared = execution.snapshot(); assert.equal((await execution.step()).kind, 'directory-open-started');
     const started = execution.snapshot(), id = Object.keys(JSON.parse(started).directoryOpenings)[0]!;
-    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directoryOpenings: execution.directoryOpenings, globStats: execution.globStats }), /incompatible directory opening/);
-    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, directoryOpenings: execution.directoryOpenings, globStats: execution.globStats,
+    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directoryOpenings: execution.directoryOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats }), /incompatible directory opening/);
+    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, directoryOpenings: execution.directoryOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats,
       directoryOpenRecoveries: new Map([[id, () => { throw new Error('Unexpected recovery'); }]]) }), /Incompatible directory open recovery/);
     assert.equal(execution.snapshot(), started);
-    const restored = DurableExecution.restore(source, started, { fs, commands, directoryOpenings: execution.directoryOpenings, globStats: execution.globStats });
+    const restored = DurableExecution.restore(source, started, { fs, commands, directoryOpenings: execution.directoryOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats });
     assert.throws(() => execution.snapshot(), /transferred/); finish.resolve(); await restored.run();
     assert.equal(opens, 1); assert.equal(restored.directories.size, 0); assert.equal(restored.directoryOpenings.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
@@ -161,7 +161,7 @@ test('prepared directory forks reject an acquisition dispatched by the other own
   const commands = new CommandRegistry(), source = ': /dir/*', execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-directory-open') break;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directoryOpenings: execution.directoryOpenings, globStats: execution.globStats });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directoryOpenings: execution.directoryOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats });
     assert.equal((await execution.step()).kind, 'directory-open-started');
     await assert.rejects(restored.step(), /Directory opening was transferred/); await execution.run();
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.directories.size, 0);

@@ -103,7 +103,7 @@ test('a pending regular source read lets another pipeline stage supply its resul
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['loaded']]); assert.equal(reads, 2);
   } finally { response.resolve(); await fs.destroy(); }
@@ -124,7 +124,7 @@ test('source loading rejects corrupt cursor, buffer and ownership snapshots befo
       else if (mutation === 'source') frame.source = 'record forged';
       else if (mutation === 'error') frame.loading.error = 'unexpected';
       else bad.retained = [];
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
     }
     assert.equal(execution.snapshot(), snapshot); await execution.run();
   } finally { await fs.destroy(); }
@@ -152,7 +152,7 @@ test('source loading retains partial input and a read failure without executing 
   try {
     for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['1']]);
     assert.equal(reads, 2); assert.equal(JSON.parse(execution.snapshot()).inputBytes, bytes.length);
@@ -171,7 +171,7 @@ for (const child of ['(record child) &', 'record child | :', 'source <(record ch
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'file-read-started') { execution.deliverSignal('USR1', '0'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(signalled, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(calls.toSorted(), [['body', 'changed'], ['child']]); assert.equal(execution.files.size, 0);
@@ -191,7 +191,7 @@ for (const failure of [undefined, new FsError('EIO')] as const) test(`source loa
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); events.push(event.kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(calls, failure ? [['1']] : [['captured'], ['0']]);

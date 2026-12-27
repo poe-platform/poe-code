@@ -17,7 +17,7 @@ for (const restore of [false, true]) test(`descriptor directory globs merge back
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [
@@ -56,7 +56,7 @@ test('descriptor globbing retains byte names and releases backing directory reso
       // A completed backend release remains borrowed until its receipt is accepted.
       assert.ok(opened - released <= execution.directories.size);
       assert.ok(execution.directories.size <= opened - released + closing);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[48, 49, 50, 255].map(byte => [...prefix, byte])]);
@@ -74,7 +74,7 @@ test('synthetic descriptor names consume the glob entry budget across restore', 
     await assert.rejects(async () => {
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
     }, { code: 'EFBIG' });
     assert.equal(calls, 1);
@@ -100,7 +100,7 @@ test('shell directories and relative globs use the descriptor namespace', async 
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['/dev/fd', '0', '1', '2'], ['/dev', 'fd/']]);

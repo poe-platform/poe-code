@@ -20,7 +20,7 @@ test("here-documents restore nested expansion once and retain the prepared input
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
       if (event.kind === "before-here-document") preparations++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -55,7 +55,7 @@ test("quoted delimiters, tab stripping and continued lines preserve recorded she
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -88,7 +88,7 @@ test("queued documents follow command lines and nested substitutions have indepe
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -109,7 +109,7 @@ test("skipped here-documents never expand and multiple active targets expand lef
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -137,7 +137,7 @@ test("document cursor aliases survive partial reads, child scopes and every chec
         const document = Object.values((JSON.parse(execution.snapshot()) as Snapshot).descriptions).find(description => description.kind === "document");
         assert.equal(document?.position, 65536);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -162,7 +162,7 @@ test("here-document command events retain original offsets after tab stripping a
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[0] === "value") { assert.equal(event.source, source); offsets.push(event.offset); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -193,8 +193,8 @@ test("document buffers enforce retained and input byte ceilings across restores"
     await assert.rejects(async () => {
       for (let count = 0; count < 60; count++) {
         const event = await execution.step();
-        if (event.kind === "after-redirection") assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxHereDocumentBytes: 1 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxHereDocumentBytes: 100 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (event.kind === "after-redirection") assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxHereDocumentBytes: 1 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxHereDocumentBytes: 100 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /here-document byte limit/i);
     assert.equal(effects, 0);
@@ -203,7 +203,7 @@ test("document buffers enforce retained and input byte ceilings across restores"
     await assert.rejects(async () => {
       for (let count = 0; count < 80; count++) {
         await execution.step();
-        execution = DurableExecution.restore(consumed, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxInputBytes: 100 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(consumed, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxInputBytes: 100 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /input byte limit/i);
     assert.equal(effects, 2);
@@ -267,7 +267,7 @@ test("live document pauses precede expansion and prepared input survives signals
     for (let count = 0; count < 100; count++) {
       const event = await restored.step();
       if (event.kind === "before-redirection") restored.deliverSignal("USR2");
-      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, fileOpenings: restored.fileOpenings, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, fileOpenings: restored.fileOpenings, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(restored.executionState, "finished");
@@ -297,7 +297,7 @@ test("document resources unwind with return, expansion errors and default termin
       for (let count = 0; count < 130; count++) {
         const event = await execution.step();
         if (status === 143 && event.kind === "after-redirection" && event.fd === 1) execution.deliverSignal("TERM");
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -330,7 +330,7 @@ test("document scalar expansion preserves positional arguments, UTF-8 and caller
   try {
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

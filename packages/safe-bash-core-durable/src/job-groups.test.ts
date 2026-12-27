@@ -22,7 +22,7 @@ for (const pipeline of [false, true]) for (const signal of ['TERM', 'KILL'] as c
         sent = true; execution.deliverSignal(signal, '0');
       }
       if (event.kind === 'foreground-finished' || event.kind === 'finished') { observed = aborted; for (const release of releases) release(); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished');
     assert.equal(observed, pipeline ? 2 : 1); assert.equal(calls, pipeline ? 2 : 1);
@@ -50,7 +50,7 @@ test('bg continues orphaned members of the selected process group', async () => 
       if (event.kind === 'before-dispatch' && event.args[0] === 'record') {
         observed = continued; execution.deliverSignal('KILL', '3'); execution.deliverSignal('CONT', target); release.resolve();
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(observed, true); assert.equal(calls, 1);
   } finally { release.resolve(); await fs.destroy(); }
@@ -70,7 +70,7 @@ test('restore rejects forged process-group membership', async () => {
         const invalid = structuredClone(saved), task = invalid.tasks[id]!;
         const frame = task.frames[task.scope]; assert.ok(frame?.kind === 'pipeline' || frame?.kind === 'background');
         Object.assign(frame, { group });
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, id + '/' + group);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, id + '/' + group);
       }
       release.resolve(); await execution.run(); return;
     }
@@ -94,7 +94,7 @@ test('foreground cancellation preserves an orphan in an independent process grou
         sent = true; execution.deliverSignal('KILL', '0');
       }
       if (event.kind === 'foreground-finished') { drained = true; assert.equal(aborted, false); release.resolve(); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(drained, true); assert.equal(aborted, false); assert.equal(calls, 1);
   } finally { release.resolve(); await fs.destroy(); }

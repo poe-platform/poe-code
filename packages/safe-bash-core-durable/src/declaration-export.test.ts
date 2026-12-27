@@ -30,7 +30,7 @@ test('declaration export attributes preserve visible, temporary and hidden globa
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', fixture.source);
       assert.equal(execution.result.exitCode, 0, fixture.source);
@@ -51,7 +51,7 @@ test('hidden export updates survive signals and return unwinding while child env
       if (!signalled && event.kind === 'after-command' && JSON.parse(execution.snapshot()).globalWrites.a?.exported) {
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.equal(execution.result.exitCode, 0);
@@ -67,7 +67,7 @@ test('declaration attributes control host command environments after restores', 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, ['outer', null, 'global', null]);
@@ -105,7 +105,7 @@ test('export-filtered declaration listings and explicit print operands never cha
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout).split('\n').filter(line => !line.startsWith('declare -i RANDOM=') && !line.startsWith('declare -i SRANDOM=') && !line.startsWith('declare -i SECONDS=') && !line.startsWith('declare -- EPOCHSECONDS=') && !line.startsWith('declare -- EPOCHREALTIME=')).join('\n'), [

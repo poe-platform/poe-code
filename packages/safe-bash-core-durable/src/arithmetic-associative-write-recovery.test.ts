@@ -17,7 +17,7 @@ for (const associative of [false, true]) for (const mode of ['let', 'command', '
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-reference' && event.name === 'a') selections++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
     const value = operator === '++' ? '5' : '7', repeated = associative && mode !== 'command';
@@ -39,7 +39,7 @@ for (const mode of ['let', 'command', 'recursive']) test(`arithmetic write selec
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-reference' && event.name === 'a' && ++selections === 2) execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), mode === 'command' ? '5:9' : '100:5');

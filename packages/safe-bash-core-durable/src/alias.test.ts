@@ -404,7 +404,7 @@ for (const entry of cases) for (const restore of [false, true]) test(`${restore 
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.equal(Buffer.from(execution.result.stdout).toString(), entry.stdout);
@@ -426,7 +426,7 @@ test('alias changes pause before each mutation and retain selected listing rows 
         if (event.name === 'b') assert.deepEqual(saved.aliases, [{ name: 'a', value: 'one' }]);
       }
       if (event.kind === 'before-alias-listing' && !delivered) { execution.deliverSignal('USR1'); delivered = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.deepEqual(changes, ['set:a', 'set:b', 'set:a', 'set:c', 'remove:a', 'clear:null']);
@@ -443,7 +443,7 @@ test('source streams retain alias parsing settings and never repeat completed ho
   let execution = new DurableExecution(source, { fs, commands, stdin });
   try {
     for (let step = 0; step < 300 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(calls, [['first'], ['second']]);
@@ -456,7 +456,7 @@ test('alias listings drain through two-byte streaming pipes and isolate child ch
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let step = 0; step < 2000 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(Buffer.from(execution.result.stdout).toString(), "alias a='one'\nalias b='two'\nalias a='one'\n");
@@ -503,7 +503,7 @@ test('raw alias names and values survive parsing, lookup, listings and checkpoin
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
       const event = await execution.step();
       if ('offset' in event) assert.ok(event.offset <= event.source.length, JSON.stringify(event));
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual([...execution.result.stdout], [255, ...Buffer.from('alias '), 128, ...Buffer.from("='printf "), 255, ...Buffer.from("'\nalias\n")]);
@@ -516,7 +516,7 @@ test('early pipe readers release an alias listing without replaying output', asy
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
   try {
     for (let step = 0; step < 400 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(JSON.parse(execution.snapshot()).variables.result, '141');
@@ -534,7 +534,7 @@ for (const depth of [2, undefined]) test(`alias chains stop at the ${depth ?? 'd
   try {
     await assert.rejects(async () => {
       for (let step = 0; step < 500 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /Syntax depth limit exceeded/);
     assert.equal(calls, 0);
@@ -556,7 +556,7 @@ test('deferred alias input units map pause events to original text and reject fo
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
         checked = true;
       }
-      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(checked);
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'inner');

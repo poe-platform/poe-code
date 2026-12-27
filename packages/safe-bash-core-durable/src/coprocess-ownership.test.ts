@@ -217,7 +217,7 @@ for (const fixture of cases) test(`coprocess ownership: ${fixture.name}`, async 
     let execution = new DurableExecution(fixture.source, { fs, commands });
     for (let count = 0; count < 3000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      try { execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
+      try { execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
       catch (error) { throw new Error(`Restore after ${event.kind} (${event.sequence})`, { cause: error }); }
     }
     assert.equal(execution.executionState, 'finished');

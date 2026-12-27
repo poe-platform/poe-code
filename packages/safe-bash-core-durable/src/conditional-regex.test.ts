@@ -77,7 +77,7 @@ for (const fixture of fixtures) test('conditional regex restores exact captures:
   try {
     let execution = new DurableExecution(fixture.source, { fs, commands, env: { LC_ALL: 'C.UTF-8' } });
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status); assert.deepEqual(rows, fixture.rows);
   } finally { await fs.destroy(); }

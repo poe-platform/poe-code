@@ -132,7 +132,7 @@ for (const [args, expected] of [
  [['rename', '-s', 'score', 'points'], 'name,points\nbob,2\nalice,10\ncarol,2\n'],
  [['drop', 'score'], 'name\nbob\nalice\ncarol\n'],
  [['freq', '-s', 'score'], 'field,value,count\nscore,2,2\nscore,10,1\n'],
- [['join', '--drop-key', 'none', 'name', '-', 'name', '/right.csv'], 'name,score,name,city\nbob,2,bob,Rome\nbob,2,bob,Oslo\nalice,10,alice,Paris\n'],
+ [['join', '--drop-key', 'none', 'name', '-', 'name', '/right.csv'], 'name,score,name,city\nalice,10,alice,Paris\nbob,2,bob,Rome\nbob,2,bob,Oslo\n'],
 ] as [string[], string][]) test(`core xan ${args.join(' ')}`, async () => {
  assert.deepEqual(await run(args), { exitCode: 0, stdout: expected, stderr: '' });
 });

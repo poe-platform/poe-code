@@ -62,14 +62,14 @@ test('join separates composite key boundaries and keeps all duplicate matches', 
   const result = await run(['join', '--drop-key', 'none', 'a,b', '-', 'a,b', '/right.csv'],
     'a,b,v\nab,c,left1\na,bc,left2\n', 'a,b,w\na,bc,right2\nab,c,right1\nab,c,right3\n');
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, 'a,b,v,a,b,w\nab,c,left1,ab,c,right1\nab,c,left1,ab,c,right3\na,bc,left2,a,bc,right2\n');
+  assert.equal(result.stdout, 'a,b,v,a,b,w\na,bc,left2,a,bc,right2\nab,c,left1,ab,c,right1\nab,c,left1,ab,c,right3\n');
 });
 
 test('full join emits unmatched rows on both sides, with empty cells for absent records', async () => {
   const result = await run(['join', '--full', '--drop-key', 'none', 'id', '-', 'id', '/right.csv'],
     'id,v\na,left\nx,orphan\n', 'id,w\na,right\ny,orphan\n');
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, 'id,v,id,w\na,left,a,right\nx,orphan,,\n,,y,orphan\n');
+  assert.equal(result.stdout, 'id,v,id,w\na,left,a,right\n,,y,orphan\nx,orphan,,\n');
 });
 
 test('join rejects incompatible widths and explicit resource exhaustion', async () => {

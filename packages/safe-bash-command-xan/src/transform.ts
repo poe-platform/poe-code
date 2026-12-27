@@ -129,6 +129,9 @@ async function* join(args: Arguments, left: AsyncGenerator<RecordRow>, first: Re
   for (const i of lcols) { budget.work(); if (!['left', 'both'].includes(drop) || !leftSet.has(i)) keepLeft.push(i); const c = budget.checkpoint(); if (c) await c; }
   for (const i of rcols) { budget.work(); if (!['right', 'both'].includes(drop) || !rightSet.has(i)) keepRight.push(i); const c = budget.checkpoint(); if (c) await c; }
   const semi = options.has('semi') || options.has('anti');
+  // Upstream streams the right table for inner, right and full joins.
+  const streamLeft = semi || options.has('left') || options.has('cross');
+  const right = data(scanner, rightFirst, args.noHeaders);
   const index = new Map<string, RecordRow[]>(), rows: RecordRow[] = [], matched = new Set<RecordRow>();
   let held = 0;
   const hold = (bytes: number): void => { budget.hold(bytes); held += bytes; };
@@ -151,28 +154,32 @@ async function* join(args: Arguments, left: AsyncGenerator<RecordRow>, first: Re
   };
   try {
     if (!args.noHeaders) yield* output(first, rightFirst);
-    for await (const row of data(scanner, rightFirst, args.noHeaders)) {
+    for await (const row of streamLeft ? right : left) {
       let retained = false;
       try {
         hold(row.cells.reduce((n, cell) => n + cell.decoded.length * 8 + 64, 128));
         rows.push(row); retained = true;
-        const value = await key(row, rightKeys);
+        const value = await key(row, streamLeft ? rightKeys : leftKeys);
         if (value !== undefined) { const group = index.get(value); if (group) group.push(row); else index.set(value, [row]); }
       } finally { if (!retained) row.free(); }
     }
-    for await (const row of left) {
+    for await (const row of streamLeft ? left : right) {
       try {
         budget.hold(row.cells.reduce((n, cell) => n + cell.decoded.length * 8 + 64, 0));
         let value: string | undefined;
         try {
-        value = await key(row, leftKeys);
+        value = await key(row, streamLeft ? leftKeys : rightKeys);
         const matches = options.has('cross') ? rows : value === undefined ? [] : index.get(value) ?? [];
         if (semi) { if (options.has('anti') ? !matches.length : matches.length) yield* output(row, undefined); }
-        else if (matches.length) for (const other of matches) { budget.work(); matched.add(other); yield* output(row, other); }
-        else if (options.has('left') || options.has('full')) yield* output(row, undefined);
+        else if (matches.length) for (const other of matches) {
+          budget.work();
+          if (options.has('full')) matched.add(other);
+          yield* output(streamLeft ? row : other, streamLeft ? other : row);
+        }
+        else if (options.has('left') || options.has('right') || options.has('full')) yield* output(streamLeft ? row : undefined, streamLeft ? undefined : row);
         } finally { budget.release(row.cells.reduce((n, cell) => n + cell.decoded.length * 8 + 64, 0)); }
       } finally { row.free(); }
     }
-    if (options.has('right') || options.has('full')) for (const row of rows) if (!matched.has(row)) yield* output(undefined, row);
+    if (options.has('full')) for (const row of rows) if (!matched.has(row)) yield* output(row, undefined);
   } finally { for (const row of rows) row.free(); rightFirst?.free(); budget.release(held); await scanner.close(); }
 }

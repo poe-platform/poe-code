@@ -1,5 +1,17 @@
 import type { Snapshot } from './machine.js';
+import type { Command, Script } from './parse.js';
 import type { Value } from './value.js';
+
+/** A sole external command replaces these explicit subshells without a waiting shell. */
+export function subshellReplacesCommand(program: Script[], outer: Command | undefined, command: Command): boolean {
+  while (outer?.kind === 'subshell' && !outer.negate) {
+    const body = program[outer.body];
+    if (!body || body.lists.length !== 1 || body.lists[0]!.background || body.lists[0]!.commands.length !== 1) return false;
+    outer = body.lists[0]!.commands[0];
+    if (outer === command) return !command.negate;
+  }
+  return false;
+}
 
 /** Descriptor index in a resolved shell pseudo-path. */
 export function descriptorPath(path: Value): number | null {

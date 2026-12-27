@@ -19,7 +19,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, optionFlags, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
+import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand } from './descriptors.js';
 import { formatTime } from './time-format.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
@@ -211,7 +211,7 @@ export type Frame = (
   | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
   | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; externalRedirection?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
+  | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL'; close?: string }
   | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
@@ -228,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 299;
+  version: 300;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -582,7 +582,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 299, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 300, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -5653,6 +5653,20 @@ export class DurableExecution {
             if (frame.index < command.stages.length) return { kind: 'pipeline-stage-enter', sequence: ++this.#state.sequence, offset: command.offset, index: frame.index };
             frame.phase = 'body';
           }
+          const task = this.#state.tasks[this.#taskId], job = this.#ownedJob(this.#taskId)?.job;
+          if (frame.close !== undefined) {
+            const description = this.#state.descriptions[frame.close];
+            if (!task || description?.kind !== 'pipe') throw new Error('Invalid pipeline coordinator endpoint');
+            releasePipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+            task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
+          }
+          // A whole background/foreground pipeline has only its stage processes.
+          // Its scheduling frame must not keep an extra inherited pipe lease alive.
+          if (task?.endpoints.length && !frame.last && job?.processes && !job.lastpipe &&
+            job.script === frame.script && job.list === frame.list && (job.command ?? 0) === frame.command) {
+            frame.close = task.endpoints.at(-1)!;
+            return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor: frame.close };
+          }
           const event = this.#finishLastpipe(frame); if (event) return event;
           if (frame.stages.some(stage => stage.status === null)) return;
           const statuses = [...frame.stages.map(stage => stage.status!), ...(frame.last ? [frame.last.status!] : [])];
@@ -10527,9 +10541,13 @@ export class DurableExecution {
         task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
       }
       const scope = task?.frames[task.scope], wrapper = this.#task.frames.at(-2);
+      const first = task ? task.scope + (task.kind === 'background' ? scope?.kind === 'background' && scope.foreground ? 1 : 2 : 3) : -1;
+      const outer = task?.frames[first];
+      const subshellCommand = outer?.kind === 'subshell' && this.#program[outer.script]!.lists[outer.list]!.commands.length === 1 && subshellReplacesCommand(this.#program,
+        this.#program[outer.script]!.lists[outer.list]!.commands[outer.command], this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!);
       const wholeCommand = frame.external && task &&
         (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) &&
-        this.#task.frames.indexOf(frame) === task.scope + (task.kind === 'background' ? scope?.kind === 'background' && scope.foreground ? 1 : 2 : 3) + Number(wrapper?.kind === 'redirect');
+        (subshellCommand || this.#task.frames.indexOf(frame) === first + Number(wrapper?.kind === 'redirect'));
       const endpoint = frame.exec || wholeCommand ? task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(frame.invocation!.context.fds)).has(id)) : undefined;
       if (endpoint !== undefined) {
         frame.close = endpoint;

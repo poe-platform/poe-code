@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 316 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 317 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -900,7 +900,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     if (frame.integer !== undefined) {
       if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts', 'printf', 'directory-change'].includes(String(frame.kind)) ||
-        !record(frame.integer) || !shellValue(frame.integer.source) || frame.integer.value !== null && !number(frame.integer.value)) return invalid();
+        !record(frame.integer) || !shellValue(frame.integer.source) || frame.integer.base !== undefined && !shellValue(frame.integer.base) || frame.integer.value !== null && !number(frame.integer.value)) return invalid();
       const child = value.frames[index + 1];
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
@@ -923,10 +923,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.kind === 'integer-value') {
       if (!parent || !record(parent.integer) || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command || frame.prefix !== true ||
         !['evaluate', 'finish', 'error'].includes(String(frame.phase)) || (frame.phase === 'finish') !== (parent.integer.value !== null)) return invalid();
+      if (frame.addend !== undefined && (parent.integer.base === undefined || !number(frame.addend)) || frame.phase === 'finish' && (frame.addend === undefined) !== (parent.integer.base === undefined)) return invalid();
       if (frame.evaluation === null) { if (frame.phase !== 'evaluate') return invalid(); }
       else {
-        checkArithmetic(frame.evaluation, parent.integer.source, String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
-        if (frame.phase === 'finish' && (!record(frame.evaluation) || frame.evaluation.value !== parent.integer.value)) return invalid();
+        checkArithmetic(frame.evaluation, frame.addend === undefined ? parent.integer.base ?? parent.integer.source : parent.integer.source, String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
+        if (frame.phase === 'finish' && (!record(frame.evaluation) || !number(frame.evaluation.value) || (frame.addend === undefined ? frame.evaluation.value : String(BigInt.asIntN(64, BigInt(frame.addend as string) + BigInt(frame.evaluation.value)))) !== parent.integer.value)) return invalid();
       }
       continue;
     }

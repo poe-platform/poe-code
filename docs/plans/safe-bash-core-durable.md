@@ -15496,3 +15496,36 @@ expanded subscript changes the bracket structure or becomes empty. These need
 runtime operand reselection after expansion; the lexical bracket fix does not
 claim them. Quoted compound declarations also remain queued with recorded grammar,
 attribute, binding and expansion-order cases.
+
+
+### Separate integer append operands — 2026-12-27
+
+The indexed operand audit exposed malformed integer-append diagnostics. A separate
+76-case reference matrix reproduced **50 failures / 152 tests** across scalar,
+declaration, export, readonly, indexed and associative assignments. Combining the
+base and incoming value into synthetic `(base)+(value)` source changed parsing
+and exposed invented text in diagnostics.
+
+Integer frames now evaluate the base and incoming operand separately, retain the
+completed addend, then sum the two signed 64-bit results. Pausing before the second
+operand preserves completed base effects. Export failures retain the builtin's
+diagnostic prefix. Snapshot format **317** validates the retained addend, original
+operand and completed sum.
+
+The **156-test regression**, **312 focused Node tests**, full **33,080 Node tests**,
+**691 focused Bun tests**, lint, source/test typechecks and build pass. Four
+four-process recoveries pause after a side-effecting base, deliver a signal that
+changes the second operand, and finish without repeating the base or prior host
+commands. Forged numeric/addend ownership and inconsistent completed sums reject.
+
+Bracket local **a019b989b7757** is verified on remote main as
+**228a46640ed5303259dd1e534fa20048211e8022**. Publisher **52187249698** is running;
+root **52187249765** is pending. Downloaded **0.0.414** verifies SHA-512/gitHead,
+contains 105 files and passes **5,351 Node / 5,351 Bun tests** plus selected
+fresh-process recovery checks. Its consumer was removed.
+
+The indexed-entry implementation and regression are retained temporarily while
+this prerequisite is delivered, then will be restored as a separate change.
+A bounded parser probe also confirms that 500 bytes of nested quoted-array source
+can eagerly produce a 262,144-character control-byte literal. Allocation must be
+charged before expansion; this resource-accounting follow-up remains open.

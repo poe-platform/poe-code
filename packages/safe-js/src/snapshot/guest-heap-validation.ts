@@ -1685,15 +1685,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid unresolvable pattern reference.");
           }
         }
-        if (["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind))) {
-          if (expression.phase === undefined) {
+        if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind))) {
+          if (expression.kind !== "update" && expression.kind !== "unary" && expression.phase === undefined) {
             if (expression.call !== undefined || expression.conversion !== undefined || (expression.kind !== "binary" && expression.right !== undefined))
               throw new TypeError("Unexpected operand conversion state.");
           } else {
-            if (!Object.hasOwn(expression, "right")) throw new TypeError("Missing right operand.");
-            if (!["left", "right"].includes(String(expression.phase)) || expression.frame !== undefined ||
-                Object.hasOwn(expression, "value") !== (expression.phase === "right")) throw new TypeError("Invalid binary conversion phase.");
-            reference(expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
+            if (expression.kind !== "update" && expression.kind !== "unary") {
+              if (!Object.hasOwn(expression, "right")) throw new TypeError("Missing right operand.");
+              if (!["left", "right"].includes(String(expression.phase)) || expression.frame !== undefined ||
+                  Object.hasOwn(expression, "value") !== (expression.phase === "right")) throw new TypeError("Invalid binary conversion phase.");
+            }
+            reference(expression.kind === "update" ? expression.current : expression.kind === "unary" ? expression.value : expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
             if (expression.phase === "right" && expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
                 !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
             const conversion = record(expression.conversion);
@@ -1717,7 +1719,31 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
           }
         }
-        if (expression.kind === "binary") {
+        if (expression.kind === "update") {
+          fields(expression, ["kind", "current", "referenceKind"], ["value", "conversion", "call", "frame", "referenceScope", "object", "property", "superReceiver", "privateName"]);
+          if (!["binding", "object", "member"].includes(String(expression.referenceKind)) ||
+              Object.hasOwn(expression, "referenceScope") !== (expression.referenceKind === "binding") ||
+              Object.hasOwn(expression, "object") !== (expression.referenceKind !== "binding") ||
+              Object.hasOwn(expression, "property") !== (expression.referenceKind !== "binding" && expression.privateName === undefined))
+            throw new TypeError("Invalid update reference.");
+          if (expression.referenceScope !== undefined) reference(expression.referenceScope, ["scope-frame"]);
+          if (expression.object !== undefined && expression.object !== null && typeof expression.object === "object" && !absent(expression.object) &&
+              !["number", "bigint"].includes(String(record(expression.object).kind))) reference(expression.object);
+          if (expression.property !== undefined && typeof expression.property !== "string") reference(expression.property, ["symbol"]);
+          if (expression.referenceKind !== "member" && (expression.privateName !== undefined || Object.hasOwn(expression, "superReceiver")) ||
+              expression.privateName !== undefined && (typeof expression.privateName !== "string" || Object.hasOwn(expression, "superReceiver")))
+            throw new TypeError("Invalid private or super update reference.");
+          if ((expression.frame !== undefined) !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid update write progress.");
+          if (expression.frame !== undefined) {
+            if (reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set" || expression.call !== undefined || expression.conversion !== undefined)
+              throw new TypeError("Invalid update write frame.");
+            for (const value of [expression.current, expression.value]) if (typeof value !== "number" &&
+                (value === null || typeof value !== "object" || !["number", "bigint"].includes(String(record(value).kind))))
+              throw new TypeError("Invalid numeric update value.");
+          }
+        } else if (expression.kind === "unary") {
+          fields(expression, ["kind", "value", "conversion", "call"]);
+        } else if (expression.kind === "binary") {
           fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
           if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.has")
@@ -2290,7 +2316,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

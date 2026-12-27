@@ -1,4 +1,4 @@
-import {mapBinaryConversionState} from "../interp/generator-expression-state.js";
+import {mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -2368,10 +2368,16 @@ function restoreGuestGenerator(
           keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue) });
         continue;
       }
-      expressions.set(Number(id), expression.kind === "binary"
+      expressions.set(Number(id), expression.kind === "update"
+        ? mapUpdateExpression(expression, value => deserializeValue(value, state) as SandboxValue,
+          value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
+        : expression.kind === "binary"
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
           ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue) }
+        : expression.kind === "unary" ? {kind: "unary", value: deserializeValue(expression.value, state) as SandboxValue,
+          conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue},
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)})}
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,

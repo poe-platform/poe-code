@@ -13285,3 +13285,43 @@ The loop increment passes **23,219 full tests**, **142 focused Bun tests**, lint
 both typechecks and build. Three fresh processes preserve the shell signal and
 run the subscript once; the handler observes initialized `x=7` and completed
 condition `y=1`. This increment is ready for scoped delivery.
+
+
+Loop-header commit **800e35c34953** is verified on remote main as
+**c81b439a71940c00ad321a904e585276aed1bc49**. Root **52104458704** and publisher
+**52104458701** passed. Downloaded **0.0.362** matches that source SHA, SHA-512
+and **103 archive files**; **86 installed Node / 86 installed Bun** checks and
+three-process recovery pass. The verification helper now handles both quote
+styles in public imports; its initial missing-local-import failure was corrected
+before successful installed verification. Downloaded **0.0.361** also passed
+**335 Node / 335 Bun** checks and three-process global-root recovery.
+
+## Assignment and EXIT signal recovery — 2026-12-27
+
+Recorded tests reproduced early signal handlers before assignment-only commands
+finished, missing earlier assignments after a later expansion failure, and EXIT
+handlers that suppressed pending shell signals. Assignments now defer shell
+signals through mutation and redirection cleanup. Failed expansions preserve
+completed assignments. EXIT handlers establish their own shell-signal scope,
+while host signals keep their existing fatal-unwind behavior. At end of input,
+shell signals wait for the installed EXIT scope, including after input discard.
+
+An EXIT handler can change the final status without erasing the original failure
+status used to validate its unwind. Format **272** retains `initialStatus` for
+that case and validates the completed EXIT ownership and status bounds. Required
+parameter errors use the same root/child status distinction as nounset: **127**
+in the main shell, **1** in child shells. Existing expectations were checked
+against Bash 5.2 before correcting them.
+
+**68 new tests** pass, covering scalar, indexed, integer, reference and compound
+assignments, partial failures, raw parameter diagnostics, separate child scopes,
+CHLD, host overrides, TERM/KILL/STOP/CONT, EXIT cancellation and mutation, and
+malformed original-status receipts. Full tests, lint/typechecks, build, focused
+Bun and four-process recovery are running.
+
+
+Format **272** passes **23,287 full tests**, **451 focused Bun tests**, lint,
+both typechecks and build. Four fresh processes preserve the pending signal,
+run the effect once, publish the completed assignment before failure, and retain
+original status **1** separately from final handler status **9**. Installed
+consumers for verified versions **0.0.360–0.0.362** have been removed.

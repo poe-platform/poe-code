@@ -220,14 +220,14 @@ export type Frame = (
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; returnStatus?: number; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "array" | "parameter" | "errexit" | "nounset" | "nameref" | "arithmetic" | "declaration" | "readonly" | "failglob" | "handler" | "debug" | "let" | null;
-      integerFailure?: true; subscriptFailure?: true; reference?: number; childExit?: true; cleanup?: { phase: 'children' | 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
+      initialStatus?: number; integerFailure?: true; subscriptFailure?: true; reference?: number; childExit?: true; cleanup?: { phase: 'children' | 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "resolve" | "execute" | "invoke" | "complete"; resolution?: 'command' | 'builtin'; external?: boolean; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; emptyArrays?: number[]; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       assignmentTargets?: { word: number; name: string; local?: number }[];
       close?: string;
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 271;
+  version: 272;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -579,7 +579,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 271, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 272, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1103,10 +1103,22 @@ export class DurableExecution {
         }
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
+        const handlerScope = Math.max(signalScope, state.frames.findLastIndex(frame => frame.kind === 'trap' && frame.signal === 'EXIT'));
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const arithmetic = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'arithmetic-command' ||
+        const arithmetic = state.frames.some((frame, index) => index > handlerScope && (frame.kind === 'arithmetic-command' ||
           frame.kind === 'arithmetic-for' && (frame.phase === 'header' || frame.phase === 'expand' || frame.phase === 'evaluate' || frame.phase === 'iterate' || frame.phase === 'finish')));
+        const assignment = state.frames.some((frame, index) => {
+          if (index <= handlerScope) return false;
+          if (frame.kind === 'simple') return frame.args.length === 0 && frame.phase !== 'arguments';
+          if (frame.kind !== 'redirect') return false;
+          const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+          return command.kind === 'simple' && command.words.every(word => word.assignment !== null);
+        });
+        const script = active?.kind === 'script' ? this.#program[active.script]! : undefined;
+        const exiting = state.frames.length === 1 && active?.kind === 'script' && script &&
+          active.list === script.lists.length + Number(script.error !== undefined) &&
+          (script.next === undefined || script.next >= this.#source(active.script).length) && state.traps.EXIT?.source && !state.exitTrapFired;
         const deferHandler = publishingCoprocess || state.frames.some(entry => entry.kind === 'conditional' && entry.predicate) || state.frames.some(entry => entry.kind === 'directory-change') || state.frames.some(entry => (entry.kind === 'source' || entry.kind === 'redirect') && entry.descriptorResolution) || state.frames.some(entry => entry.kind === 'glob' && entry.stat) || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
@@ -1114,12 +1126,12 @@ export class DurableExecution {
         const childCleanup = active?.kind === 'unwind' && active.cleanup?.phase === 'children';
         const childTemporary = childCleanup && redirect?.script === active.script && redirect.list === active.list && 'command' in redirect && redirect.command === active.command &&
           (redirect.kind === 'simple' || redirect.kind === 'redirect' || redirect.kind === 'foreground-wait');
-        const childSignal = state.childSignals > 0 && !deferHandler && !arithmetic && !closingScope && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
+        const childSignal = state.childSignals > 0 && !deferHandler && !arithmetic && !assignment && !closingScope && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
           !childTemporary &&
           !(redirect?.kind === 'redirect' && redirect.phase === 'body' && (active?.kind === 'simple' && active.phase === 'complete' || active?.kind === 'foreground-wait'));
-        const signalIndex = kill >= 0 ? kill : state.signals.findIndex(signal => !state.traps[signal]?.source ||
-          !(deferHandler || closingScope || arithmetic && state.shellSignals.includes(signal)));
-        if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
+        const signalIndex = kill >= 0 ? kill : state.signals.findIndex(signal => (handlerScope === signalScope || state.shellSignals.includes(signal)) &&
+          (!state.traps[signal]?.source || !(deferHandler || closingScope || (arithmetic || assignment || exiting) && state.shellSignals.includes(signal))));
+        if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(handlerScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
           frame.kind === 'unwind' && !(frame === active && childCleanup && childSignal)))) {
           const children = childSignal && kill < 0 ? { remaining: state.childSignals, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) } : undefined;
           if (children) {
@@ -1175,6 +1187,13 @@ export class DurableExecution {
           return { kind: "trap-enter", sequence: ++this.#state.sequence, offset: command.offset, signal: frame.signal };
         }
         if (frame.kind === "unwind") {
+          if (frame.phase === 'before' && ['arithmetic', 'nounset', 'parameter', 'array', 'nameref'].includes(frame.interrupt ?? '')) {
+            const owner = state.frames.slice(signalScope + 1, -1).findLast(entry => entry.kind === 'simple');
+            if (owner?.kind === 'simple' && owner.args.length === 0) {
+              for (const [name, value] of Object.entries(owner.assignments)) this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              owner.assignments = {};
+            }
+          }
           const failure = state.frames.at(-2);
           if (frame.phase === 'before' && !frame.integerFailure && !frame.subscriptFailure && (frame.interrupt === 'parameter' || frame.interrupt === 'nounset' && failure?.kind === 'unbound' ||
             frame.interrupt === 'arithmetic' && failure?.kind === 'arithmetic' && failure.evaluation?.error?.name === null)) {
@@ -3491,7 +3510,11 @@ export class DurableExecution {
           }
           state.frames.pop();
           const pending = state.frames.at(-1);
-          if (frame.signal === "EXIT" && pending?.kind === "unwind") pending.status = frame.status;
+          if (frame.signal === "EXIT" && pending?.kind === "unwind" && pending.status !== frame.status) {
+            pending.initialStatus ??= pending.status;
+            pending.status = frame.status;
+            if (pending.initialStatus === pending.status) delete pending.initialStatus;
+          }
           if (debugStatus !== 0 && pending && 'command' in pending) {
             this.#eventSource = this.#source(pending.script);
             const observed = this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]!;
@@ -4141,7 +4164,7 @@ export class DurableExecution {
                 : joinValues([`${label}: `, parameter.word.parts.length === 0 ? parameter.colon ? "parameter null or not set" : "parameter not set"
                   : joinValues([...frame.fields, ...(frame.present ? [frame.value] : [])], " ")]);
               await this.#diagnostic(joinValues([message, '\n']));
-              state.status = frame.indirect && parameter.operator === '?' && frame.phase === 'error' ? 127 : 1;
+              state.status = parameter.operator === '?' && frame.phase === 'error' ? this.#unboundStatus() : 1;
               const target = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") ||
                 (entry.kind === "pipeline" || entry.kind === "background") || entry.kind === "trap" && entry.signal === "EXIT");
               if (state.frames.slice(target + 1).some(entry => entry.kind === 'eval' && entry.callback)) state.status = 127;

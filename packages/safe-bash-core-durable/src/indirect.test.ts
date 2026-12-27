@@ -73,7 +73,7 @@ test('indirect references distinguish missing names, invalid targets and nounset
         execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', expression);
-      const status = message.source.includes('unbound variable') ? 127 : 1;
+      const status = message.source.includes('unbound variable') || expression === '${!ref:?required}' ? 127 : 1;
       assert.equal(execution.result.exitCode, status);
       assert.match(new TextDecoder().decode(execution.result.stderr), message);
       assert.deepEqual(rows, [[String(status)]]);

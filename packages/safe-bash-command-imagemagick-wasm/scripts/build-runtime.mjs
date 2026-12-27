@@ -75,6 +75,7 @@ for (const [directory, name] of [['psi', 'iapi.h'], ['psi', 'ierrors.h'], ['base
 }
 const directory = join(root, 'ImageMagick-7.1.2-38');
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/heif-sequence-timing.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/heif-sequence-write-repetitions.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/heif-sequence-repetitions.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-channel-names.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-opaque-alpha.patch')]);

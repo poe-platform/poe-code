@@ -1,0 +1,12 @@
+--- a/coders/heic.c
++++ b/coders/heic.c
+@@ -2175,6 +2175,9 @@
+   else
+     timescale=(uint32_t) image->ticks_per_second;
+   heif_context_set_sequence_timescale(heif_context,timescale);
++  heif_context_set_number_of_sequence_repetitions(heif_context,
++    image->iterations > (size_t) UINT32_MAX ? UINT32_MAX :
++    (uint32_t) image->iterations);
+   /*
+     Create the visual sequence track.
+   */

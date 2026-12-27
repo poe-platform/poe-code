@@ -27,7 +27,7 @@ return [mapped, raced, rejectionName].join('|');`,
   );
   assertDocumentedParserFailure("const value = ;");
   await assertSandboxFailure(
-    "function recurse(value) { return recurse(value + 1); } return recurse(0);",
+    "function recurse(value) { return 1 + recurse(value + 1); } return recurse(0);",
     new Budget({ maxCallDepth: 24 }),
     "callDepth"
   );

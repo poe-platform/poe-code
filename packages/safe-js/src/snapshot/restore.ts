@@ -2369,7 +2369,11 @@ function restoreGuestGenerator(
       }
       expressions.set(Number(id), expression.kind === "binary"
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
-          ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}) }
+          ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
+          ...(expression.phase === undefined ? {} : {phase: expression.phase, right: deserializeValue(expression.right!, state) as SandboxValue,
+            ...(expression.phase === "right" ? {value: deserializeValue(expression.value!, state) as SandboxValue} : {}),
+            ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue}}),
+            ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)})}) }
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,

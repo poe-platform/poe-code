@@ -42,7 +42,7 @@ import { templateObject, templateRawArrays } from "./template-objects.js";
 import { classOrigins, evaluateClass } from "./classes.js";
 import { constructionStates, finishClassConstruction } from "./construction-state.js";
 import { defineDataProperty, getOwnEnumerableProperties, reflectionProperties } from "./globals/object-array.js";
-import { objectToPrimitive, sandboxString } from "./string-coercion.js";
+import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
 import type {
   ArrayExpression,
   ArrayPattern,
@@ -1276,7 +1276,7 @@ async function evaluateBinaryExpression(
   let rightValue: SandboxValue;
   const release = retainValues(context.budget, () => [leftValue, rightValue]);
   try {
-    const right = restored?.frame === undefined ? await evaluateNode(node.right, context)
+    const right = restored?.frame === undefined && restored?.phase === undefined ? await evaluateNode(node.right, context)
       : {kind: "normal" as const, value: restored.right};
     if (right.kind !== "normal") {
       return right;
@@ -1297,17 +1297,30 @@ async function evaluateBinaryExpression(
       return {kind: "normal", hasValue: true, value: await sandboxHasProperty(rightValue, key, context.budget,
         callContext, frame.property as PropertyOperationState)};
     }
-    if (!["instanceof", "===", "!=="].includes(node.operator)) {
+    if (!["instanceof", "===", "!=="].includes(node.operator) &&
+        (leftValue !== null && typeof leftValue === "object" || rightValue !== null && typeof rightValue === "object")) {
+      state.right = rightValue;
+      state.phase ??= "left";
+      const callContext = {...createCoercionContext(context),
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, state, context, context.callStack) : {})};
       const equality = node.operator === "==" || node.operator === "!=";
       const hint = equality || node.operator === "+" ? "default" : "number";
-      if (leftValue !== null && typeof leftValue === "object" && (!equality || (rightValue !== null && rightValue !== undefined && typeof rightValue !== "object")))
-        leftValue = await toNumericPrimitive(leftValue, context, hint);
+      if (state.phase === "left") {
+        if (leftValue !== null && typeof leftValue === "object" && (!equality || (rightValue !== null && rightValue !== undefined && typeof rightValue !== "object")))
+          leftValue = await toNumericPrimitive(leftValue, context, hint, callContext,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.value = leftValue;
+        state.phase = "right";
+        delete state.conversion;
+      } else leftValue = state.value;
       // Symbol is the only primitive whose ToNumeric conversion throws. Observe
       // that abrupt completion before invoking the right operand's conversion.
       if (typeof leftValue === "symbol" && ["**", "*", "/", "%", "-", "<<", ">>", ">>>", "&", "|", "^"].includes(node.operator))
         throw new TypeError("Cannot convert a Symbol value to a number");
       if (rightValue !== null && typeof rightValue === "object" && (!equality || (left.value !== null && left.value !== undefined && typeof left.value !== "object")))
-        rightValue = await toNumericPrimitive(rightValue, context, hint);
+        rightValue = await toNumericPrimitive(rightValue, context, hint, callContext,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     }
     const operation = applyBinaryOperator(node, leftValue, rightValue, context);
     const value = operation instanceof Promise ? await operation : operation;
@@ -4753,14 +4766,16 @@ function toPrimitive(value: InterpreterValue): SandboxPrimitive {
 async function toNumericPrimitive(
   value: InterpreterValue,
   context: EvaluationContext,
-  hint: "number" | "default" = "number"
+  hint: "number" | "default" = "number",
+  callContext?: SandboxCallContext,
+  progress?: PrimitiveConversionState
 ): Promise<SandboxPrimitive> {
   if (isPrimitiveCoercionType(getCoercionType(value))) {
     return value as SandboxPrimitive;
   }
 
   if (value !== null && typeof value === "object")
-    return objectToPrimitive(value, context.budget, createCoercionContext(context), new Set(), hint);
+    return objectToPrimitive(value, context.budget, callContext ?? createCoercionContext(context), new Set(), hint, false, progress);
   throw new TypeError("Expected a sandbox value.");
 }
 

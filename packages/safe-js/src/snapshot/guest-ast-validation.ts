@@ -81,7 +81,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
 
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" } | { kind: "pattern-source" } | { kind: "identifier-assignment" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
+  type ExpressionPosition = { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "class"; phase: "heritage" | "keys"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
     | { kind: "for"; phase: string }
@@ -116,6 +116,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const binaryBoundary = node.type === "BinaryExpression" && node.operator === "in" &&
       (node.left as Record<string, unknown>).type !== "PrivateIdentifier" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
+    const conversionBoundary = node.type === "BinaryExpression" && !["in", "instanceof", "===", "!=="].includes(String(node.operator)) &&
+      (record.expressionStates as Record<string,{call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
     const assignmentBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "MemberExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const memberBoundary = node.type === "MemberExpression" &&
@@ -133,9 +135,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       ["next", "close", "read"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
-    if ((checkpoint ? checkpointBoundary || callBoundary || memberBoundary || binaryBoundary || assignmentBoundary || iteratorCall :
+    if ((checkpoint ? checkpointBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || iteratorCall :
         node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
-        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary || memberBoundary || binaryBoundary || assignmentBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
+        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
           : record.awaitPhase === "return" ? node.type === "ReturnStatement"
@@ -169,6 +171,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           privateName: property.type === "PrivateIdentifier" ? String(property.name) : undefined,
           superReceiver: (left.object as Record<string, unknown>).type === "Super"}]]);
       }
+      if (conversionBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binary", conversion: true}]]);
       if (binaryBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binary", operation: "Reflect.has"}]]);
       if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
@@ -360,7 +363,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid completed static class key.");
       }
     }
-    const rootInvocation = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
+    if (expression.kind === "binary" && (expression.phase !== undefined) !== (expected?.kind === "binary" && expected.conversion === true))
+      throw new TypeError("Invalid binary conversion source position.");
+    const rootInvocation = (expression.kind === "binary" && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
     const invocations = rootInvocation === undefined ? [] : [rootInvocation];
     const consumers = new Set<number>();
     for (const invocation of invocations) {

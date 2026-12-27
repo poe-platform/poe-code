@@ -1686,10 +1686,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
         }
         if (expression.kind === "binary") {
-          fields(expression, ["kind", "left"], ["right", "frame"]);
-          if ((expression.frame !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
+          fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
+          if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
           if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.has")
             throw new TypeError("Invalid binary operation frame.");
+          if (expression.phase === undefined) {
+            if (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined)
+              throw new TypeError("Unexpected binary conversion progress.");
+          } else {
+            if (!["left", "right"].includes(String(expression.phase)) || expression.frame !== undefined ||
+                Object.hasOwn(expression, "value") !== (expression.phase === "right")) throw new TypeError("Invalid binary conversion phase.");
+            reference(expression.phase === "left" ? expression.left : expression.right, objectKinds);
+            if (expression.phase === "right" && expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
+                !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
+            const conversion = record(expression.conversion);
+            fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+            if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+                conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value")
+              throw new TypeError("Invalid binary primitive conversion.");
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+            callable(call.callee); reference(call.args, ["array", "guest-array"]);
+            if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid binary conversion child frame.");
+            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+            for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid binary conversion call flag.");
+            if (call.property !== undefined) {
+              if (call.getter !== true) throw new TypeError("Invalid saved property read.");
+              reference(call.property, ["object", "guest-object"]);
+            }
+            if (call.newTarget !== undefined) callable(call.newTarget);
+            if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
+            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+          }
         } else if (expression.kind === "class") {
           fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"]);
           if (expression.phase !== "heritage" && expression.phase !== "keys") throw new TypeError("Invalid class phase.");
@@ -2256,7 +2285,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "binary" && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

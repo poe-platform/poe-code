@@ -37,7 +37,7 @@ export function createAtomicsGlobal(realmBudget: Budget): SandboxObject {
         const release = retainValues(budget, () => [...args, ...values]);
         try {
           budget.visitNode();
-          if (name === "isLockFree") return Reflect.apply(method, Atomics, [await sandboxNumber(args[0], budget, context)]) as boolean;
+          if (name === "isLockFree") return Reflect.apply(method, Atomics, [Math.trunc(await sandboxNumber(args[0], budget, context))]) as boolean;
           const [view, requestedIndex] = args;
           if (!isNumericTypedArray(view)) throw new TypeError("Atomics requires an integer typed array.");
           const storage = typedArrayStorage(view, true);

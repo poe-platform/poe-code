@@ -39,3 +39,15 @@ test("empty-separator scans yield to host cancellation", async () => {
     await assert.rejects(fields("a".repeat(8192), new Set(), budget, 1), error => error === reason);
   } finally { clearImmediate(abort); }
 });
+
+test("long Unicode fields amortize budget checks without undercharging scalars", async () => {
+  let checks = 0;
+  const context = {
+    signal: new AbortController().signal, args: [], checkBudget() { checks++; },
+  } as unknown as CommandContext;
+  const text = "a😀é".repeat(200);
+  const budget = new ColumnBudget(context, settings({ limits: { maxSteps: 800 } }));
+  assert.deepEqual(await fields(text, undefined, budget, 1), [text]);
+  assert.ok(checks <= 8, `expected bounded scan checks, received ${checks}`);
+  assert.throws(() => budget.step(), { message: "EFBIG: column work limit exceeded" });
+});

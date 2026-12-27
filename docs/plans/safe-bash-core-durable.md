@@ -12068,3 +12068,28 @@ Detached-view lint and both typechecks now pass; the full **21,222-test** packag
 and normal build are green. Constructor publisher **52058954134** has completed
 successfully. Its exact registry version and downloaded artifact are being
 resolved separately; no version is guessed from the publication order.
+
+Detached-read local commit **84511482cb0** is verified on remote main as
+**a5b94e8943aaaefa468e31a5a56dfcac142b90f5**. Publisher **52059812871**, root CI
+**52059812912**, and Pages **52059812822** are monitored.
+
+Registry resolution confirmed constructor release **0.0.328** at exactly
+**74e552255d224b87f9a7d8b7549513520621c605**. One full metadata response was
+truncated; retry succeeded. The registry does not support a /latest manifest
+endpoint and returns full metadata even with the abbreviated-install Accept
+header. Downloaded qualification is running and includes signal-identity cleanup,
+whose individual publisher was superseded.
+
+Downloaded **0.0.328** qualification is complete: expected constructor revision,
+SHA-512, **77-file payload**, **seven Node**, **seven Bun**, and seven background
+recovery checks passed. The signal-identity fresh-process record exactly matches
+source (**two launches / two commands / one completion / status 7**) with no
+listeners retained on either signal. Constructor tests cover retry with both
+implicit and explicit binding maps and restoration at every retry boundary.
+This containing release qualifies the superseded signal-identity publisher.
+
+At 2026-12-27 05:00 UTC the 96-hour work window remains active through
+2026-12-28 04:51:24 UTC. Implementation is at format **240**, **21,222 passing
+package tests**, and a current normal dist build. Bulk-source publication
+**52059440791** is active; detached-read publication **52059812871** is pending.
+Their downloaded artifacts still require qualification after publication.

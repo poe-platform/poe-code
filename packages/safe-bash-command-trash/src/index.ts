@@ -57,7 +57,8 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
       const raw = getCommandArguments(context).args;
       const args: string[] = [];
       const directories: string[] = [];
-      let force = false, verbose = false, interactive = false, endOfOptions = false;
+      let mode: "force" | "interactive" | undefined;
+      let verbose = false, endOfOptions = false;
       let sort = "date";
       let information: "help" | "version" | undefined;
       const absolute = (path: string) => path.startsWith("/") ? path : `${context.cwd.endsWith("/") ? context.cwd : `${context.cwd}/`}${path}`;
@@ -78,14 +79,14 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           if (name === "trash-restore") throw new Error("restore does not support selecting a trash directory");
           directories.push(absolute(directory));
         } else if (isPut && arg === "--verbose") verbose = true;
-        else if (isPut && arg === "--force") force = true;
+        else if (isPut && arg === "--force") mode = "force";
         else if (isPut && (arg === "--directory" || arg === "--recursive")) continue;
-        else if (isPut && arg === "--interactive") interactive = true;
+        else if (isPut && arg === "--interactive") mode = "interactive";
         else if (!arg.startsWith("--")) {
           for (const flag of arg.slice(1)) {
             if (flag === "h") information = "help";
-            else if (isPut && flag === "f") force = true;
-            else if (isPut && flag === "i") interactive = true;
+            else if (isPut && flag === "f") mode = "force";
+            else if (isPut && flag === "i") mode = "interactive";
             else if (isPut && flag === "v") verbose = true;
             else if (isPut && "drR".includes(flag)) continue;
             else throw new UsageError(`unrecognized option '-${flag}'`);
@@ -128,7 +129,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         try {
           for (const arg of args) {
             context.signal.throwIfAborted();
-            if (interactive) {
+            if (mode === "interactive") {
               const prompt = `${name}: trash '${arg}'? `;
               bytes += new TextEncoder().encode(prompt).length;
               if (bytes > limits.maxOutputBytes) throw new Error("trash output exceeds output limit");
@@ -144,7 +145,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
               if (verbose) line = `${name}: trashed '${arg}'\n`;
             } catch (error) {
               context.signal.throwIfAborted();
-              if (force && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
+              if (mode === "force" && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
               exitCode = 74;
               line = `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`;
             }

@@ -19,6 +19,13 @@ pub struct Output {
     pub exit_code: i32,
 }
 
+#[derive(PartialEq, Eq)]
+enum PutMode {
+    Normal,
+    Force,
+    Interactive,
+}
+
 pub fn run(
     command: &str,
     args: &[String],
@@ -42,8 +49,7 @@ pub fn run(
             let mut information = None;
             let mut ended = false;
             let mut verbose = false;
-            let mut force = false;
-            let mut interactive = false;
+            let mut mode = PutMode::Normal;
             for arg in args {
                 if ended || arg == "-" || !arg.starts_with('-') {
                     operands.push(arg);
@@ -54,16 +60,16 @@ pub fn run(
                     "--help" => information = Some(true),
                     "--version" => information = Some(false),
                     "--verbose" => verbose = true,
-                    "--force" => force = true,
-                    "--interactive" => interactive = true,
+                    "--force" => mode = PutMode::Force,
+                    "--interactive" => mode = PutMode::Interactive,
                     "--directory" | "--recursive" => {}
                     _ if !arg.starts_with("--") => {
                         for flag in arg[1..].chars() {
                             match flag {
                                 'h' => information = Some(true),
                                 'v' => verbose = true,
-                                'f' => force = true,
-                                'i' => interactive = true,
+                                'f' => mode = PutMode::Force,
+                                'i' => mode = PutMode::Interactive,
                                 'd' | 'r' | 'R' => {}
                                 _ => {
                                     return Err(Error::Usage(format!(
@@ -103,7 +109,7 @@ pub fn run(
             let mut output = Output::default();
             let mut output_bytes = 0;
             for arg in operands {
-                if interactive {
+                if mode == PutMode::Interactive {
                     let prompt = format!("trash-put: trash '{arg}'? ");
                     output_bytes += prompt.len();
                     if output_bytes > 16 * 1024 * 1024 {
@@ -132,7 +138,9 @@ pub fn run(
                         if error.starts_with("ECANCELED:") || error.contains("Execution aborted:") {
                             return Err(Error::Operation(error));
                         }
-                        if force && (error == "ENOENT" || error.starts_with("ENOENT:")) {
+                        if mode == PutMode::Force
+                            && (error == "ENOENT" || error.starts_with("ENOENT:"))
+                        {
                             continue;
                         }
                         output.exit_code = 74;

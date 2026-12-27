@@ -1,5 +1,6 @@
 import packageMetadata from "../package.json" with { type: "json" };
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { ArithmeticError, mathValue } from "./math.js";
 import {
   commandRuntimeIdentity,
@@ -16,11 +17,6 @@ import {
 const encoder = new TextEncoder();
 // GNU bc print escapes: a, b, f, n, q, r, t, and backslash.
 const printEscapes: Readonly<Record<number, number>> = { 97: 7, 98: 8, 102: 12, 110: 10, 113: 34, 114: 13, 116: 9, 92: 92 };
-async function yieldTurn(signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  await new Promise<void>(resolve => setTimeout(resolve, 0));
-  signal.throwIfAborted();
-}
 
 const pathPosix = {
   resolve(cwd: string, target: string): string {

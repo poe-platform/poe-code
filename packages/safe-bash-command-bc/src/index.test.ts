@@ -2,6 +2,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createBcCommand, settings } from "./index.js";
 
 test("bc command definition exports standard contract", () => {
@@ -9,6 +10,48 @@ test("bc command definition exports standard contract", () => {
   assert.equal(def.name, "bc");
   assert.equal(typeof def.execute, "function");
 });
+
+for (const timersOnly of [false, true]) {
+  test(`bc checks cooperative budgets every 4096 steps (timers only: ${timersOnly})`, async (t) => {
+    if (timersOnly) {
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, "setImmediate")!;
+      Object.defineProperty(globalThis, "setImmediate", { value: undefined });
+      t.after(() => Object.defineProperty(globalThis, "setImmediate", descriptor));
+    }
+    for (const maxSteps of [4095, 4096, 8191, 8192]) {
+      const signal = new AbortController().signal;
+      let checkpoints = 0;
+      registerYieldCheckpoint(signal, () => { checkpoints++; });
+      assert.deepEqual(await evaluate("while (1) { x+=1 }\n", { maxSteps }, [], { signal }), {
+        exitCode: 1, stdout: "", stderr: `bc: bc execution exceeded maximum step limit (${maxSteps})\n`,
+      });
+      assert.equal(checkpoints, Math.floor(maxSteps / 4096));
+    }
+    const signal = new AbortController().signal;
+    const failure = Object.assign(new Error("owning work budget exhausted"), { name: "BudgetExceededError" });
+    registerYieldCheckpoint(signal, () => { throw failure; });
+    const write = async () => { assert.fail("exhausted computation must not write"); };
+    await assert.rejects(evaluate("while (1) { x+=1 }\n", { maxSteps: 8192 }, [], {
+      signal, stdout: { write }, stderr: { write },
+    }), error => error === failure);
+  });
+
+  test(`bc permits timer cancellation during computation (timers only: ${timersOnly})`, async (t) => {
+    if (timersOnly) {
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, "setImmediate")!;
+      Object.defineProperty(globalThis, "setImmediate", { value: undefined });
+      t.after(() => Object.defineProperty(globalThis, "setImmediate", descriptor));
+    }
+    const controller = new AbortController();
+    const reason = new Error("timer cancelled computation");
+    const timer = setTimeout(() => controller.abort(reason), 0);
+    t.after(() => clearTimeout(timer));
+    const write = async () => { assert.fail("cancelled computation must not write"); };
+    await assert.rejects(evaluate("while (1) { x+=1 }\n", { maxSteps: 1000000 }, [], {
+      signal: controller.signal, stdout: { write }, stderr: { write },
+    }), error => error === reason);
+  });
+}
 
 test("bc resource quotas are optional with equivalent flat and nested options", () => {
   const defaults = settings();

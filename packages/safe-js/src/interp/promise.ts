@@ -7,6 +7,7 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
+import { HostCallResumabilityError } from "./host-call.js";
 import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
@@ -568,7 +569,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
             if (isSandboxPromise(capability.promise)) {
               const rejectNative = pendingPromiseRejectors.get(capability.promise);
               if (rejectNative !== undefined) void completion.promise.catch(error => {
-                if (isFatalSandboxError(error)) rejectNative(error);
+                if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) rejectNative(error);
               });
             }
             return capability.promise;

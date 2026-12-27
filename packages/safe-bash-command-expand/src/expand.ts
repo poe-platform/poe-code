@@ -155,6 +155,25 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
       const pending: number[] = [];
       for await (const chunk of source) {
         for (let i = 0; i < chunk.length; i++) {
+          if (!pending.length && chunk[i]! >= 32 && chunk[i]! < 127
+            && chunk[i + 1]! >= 32 && chunk[i + 1]! < 127 && column < Number.MAX_SAFE_INTEGER) {
+            // Bound the column advance before copying ordinary ASCII. Keep each
+            // byte's work charge and output boundary for cancellation and limits.
+            const end = Math.min(chunk.length, i + 4096, i + (Number.MAX_SAFE_INTEGER - column));
+            const start = i;
+            for (; i < end; i++) {
+              const byte = chunk[i]!;
+              if (byte < 32 || byte >= 127) break;
+              const s = session.step();
+              if (s) await s;
+              const b = output.byte(byte);
+              if (b) await b;
+              if (byte !== 32) initial = false;
+            }
+            column += i - start;
+            i--;
+            continue;
+          }
           const byte = chunk[i]!;
           const s = session.step();
           if (s) await s;

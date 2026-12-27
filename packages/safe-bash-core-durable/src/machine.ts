@@ -98,6 +98,8 @@ type Environment = Pick<Snapshot, "random" | "seconds" | "argv0" | "diagnosticNa
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
+type CatalogueLoad = { descriptor: string; bytes: number[]; phase: 'input' | 'release' };
+
 export type Frame = (
   | { kind: 'prompt'; script: number; list: number; command: number; phase: 'decode' | 'read' | 'expand' | 'value'; cursor: number; now: number | null; identity: { passwd?: Value | null; hostname?: Value | null }; reading?: '/etc/passwd' | '/etc/hostname'; values: Value[]; source: Value | null; reference?: number; value: Value; status: number; pipelineStatus: Variable | null }
 
@@ -156,12 +158,12 @@ export type Frame = (
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
-  | { kind: "script"; script: number; list: number; origin?: number; reading?: true; translating?: number }
+  | { kind: "script"; script: number; list: number; origin?: number; reading?: true; translating?: number; catalogue?: CatalogueLoad }
   | { kind: "and-or"; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; callback?: true }
-  | { kind: "source"; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> }
+  | { kind: "source"; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -194,7 +196,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 241;
+  version: 242;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -485,7 +487,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 241, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 242, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -4592,7 +4594,8 @@ export class DurableExecution {
               return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path: paths[pending.index / 2] ?? null };
             }
             const path = paths[pending.index / 2] ?? null;
-            const value = path === null ? null : await this.#readCatalogue(path, pending.message);
+            const value = path === null ? null : await this.#readCatalogue(path, pending, pending);
+            if (value === undefined || value !== null && typeof value === 'object' && !Array.isArray(value)) return value;
             if (value === null && pending.index / 2 + 1 < paths.length) pending.index++;
             else { stream.translation!.values.push({ message: pending.message, value }); delete stream.translationRequest; }
             return { kind: 'after-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path };
@@ -7930,6 +7933,8 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'script') delete inherited.catalogue;
+      if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
@@ -7987,6 +7992,8 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'script') delete inherited.catalogue;
+      if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
@@ -8043,6 +8050,8 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'script') delete inherited.catalogue;
+      if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
@@ -8096,6 +8105,8 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'script') delete inherited.catalogue;
+      if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
@@ -8196,42 +8207,47 @@ export class DurableExecution {
       directory: readVariable(this.#task.variables, 'TEXTDOMAINDIR', amount => this.#patternWork(amount), this.#task.namerefs, this.#task) ?? '', cwd: this.#task.cwd, literal: this.#task.noexpand_translation, values: [] };
   }
 
-  async #readCatalogue(path: Value, message: Value): Promise<Value | null> {
-    let translated: Value | null = null;
-    const fs = this.#options.fs, controls = this.#options.signal ? { signal: this.#options.signal } : {};
-    const cleanupFailures: unknown[] = [];
-    let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
-    try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: 'r', ...controls, cleanupFailures }); }
-    catch (reason) {
-      this.#options.signal?.throwIfAborted();
-      if (cleanupFailures.length) throw new AggregateError([reason, ...cleanupFailures], 'Translation acquisition and cleanup failed');
-      if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EISDIR'].includes(reason.code)) throw reason;
-    }
-    if (file) try {
-      if (file.attr.type === 'file') {
-        const bytes: number[] = [];
-        for (;;) {
-          this.#options.signal?.throwIfAborted();
-          const remaining = Math.min(this.#state.limits.maxReadBytes! - bytes.length,
-            this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes);
-          const length = Math.min(65536, remaining + 1);
-          const chunk = await fs.read(file.ino, file.fh, BigInt(bytes.length), length, controls);
-          if (byteArrayType.call(chunk) !== 'Uint8Array') throw new Error('Translation read must return a Uint8Array');
-          const size = byteArrayLength.call(chunk) as number;
-          if (size > length) throw new Error('Translation read exceeded its requested size');
-          if (size > remaining) throw new Error('Translation input byte limit exceeded');
-          const values = Uint8Array.prototype.values.call(chunk);
-          this.#state.inputBytes += size;
-          if (!size) break;
-          for (const byte of values) bytes.push(byte);
-        }
-        translated = catalogueTranslation(Uint8Array.from(bytes), message, amount => this.#patternWork(amount));
+  async #readCatalogue(path: Value, request: { message: Value; offset: number }, owner: { catalogue?: CatalogueLoad }): Promise<Value | null | FrameBoundary | undefined> {
+    if (!owner.catalogue) {
+      const fs = this.#options.fs, controls = this.#options.signal ? { signal: this.#options.signal } : {};
+      const cleanupFailures: unknown[] = [];
+      let file: Awaited<ReturnType<typeof openFuseFile>>;
+      try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: 'r', ...controls, cleanupFailures }); }
+      catch (reason) {
+        this.#options.signal?.throwIfAborted();
+        if (cleanupFailures.length) throw new AggregateError([reason, ...cleanupFailures], 'Translation acquisition and cleanup failed');
+        if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EISDIR'].includes(reason.code)) throw reason;
+        return null;
       }
-    } finally { await file.release(); }
-    return translated;
+      const id = crypto.randomUUID(), binding = { fs, file };
+      this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+      this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
+      owner.catalogue = { descriptor: id, bytes: [], phase: file.attr.type === 'file' ? 'input' : 'release' };
+      if (owner.catalogue.phase === 'release') return { kind: 'before-close', sequence: ++this.#state.sequence, offset: request.offset, binding: id };
+    }
+    const loading = owner.catalogue;
+    if (loading.phase === 'input') {
+      for (;;) {
+        const remaining = Math.min(this.#state.limits.maxReadBytes! - loading.bytes.length,
+          this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes);
+        const consumed = await this.#input(loading.descriptor, (bytes, start, end) => {
+          if (end - start > remaining) throw new Error('Translation input byte limit exceeded');
+          for (let cursor = start; cursor < end; cursor++) loading.bytes.push(bytes[cursor]!);
+          return end - start;
+        });
+        if (typeof consumed !== 'number') return consumed;
+        if (consumed < 0) return;
+        if (consumed > 0) continue;
+        loading.phase = 'release';
+        return { kind: 'before-close', sequence: ++this.#state.sequence, offset: request.offset, binding: loading.descriptor };
+      }
+    }
+    await this.#release(loading.descriptor);
+    this.#state.retained.splice(this.#state.retained.indexOf(loading.descriptor), 1); delete owner.catalogue;
+    return catalogueTranslation(Uint8Array.from(loading.bytes), request.message, amount => this.#patternWork(amount));
   }
 
-  async #translateUnit(frame: Extract<Frame, { kind: 'script' }>): Promise<FrameBoundary> {
+  async #translateUnit(frame: Extract<Frame, { kind: 'script' }>): Promise<FrameBoundary | undefined> {
     const request = this.#program[frame.script]!.translation!;
     const entry = this.#state.sources.find(entry => entry.script === frame.script);
     const settings = entry?.translation ?? this.#state.rootTranslation!;
@@ -8245,8 +8261,8 @@ export class DurableExecution {
       return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: request.offset, message: request.message, path: paths[frame.translating / 2] ?? null };
     }
     const path = paths[frame.translating / 2] ?? null;
-    let translated: Value | null = null;
-    if (path !== null) translated = await this.#readCatalogue(path, request.message);
+    const translated = path === null ? null : await this.#readCatalogue(path, request, frame);
+    if (translated === undefined || translated !== null && typeof translated === 'object' && !Array.isArray(translated)) return translated;
     if (translated === null && frame.translating / 2 + 1 < paths.length) frame.translating++;
     else {
       const translation = { ...settings, values: [...settings.values, { message: request.message, value: translated }] };

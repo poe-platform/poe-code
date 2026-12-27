@@ -176,7 +176,7 @@ test("incomplete or unsupported here-document syntax rejects before any effects"
   let effects = 0;
   const commands = new CommandRegistry([{ name: "effect", execute: () => { effects++; return { exitCode: 0 }; } }]);
   try {
-    for (const source of ['effect; copy <<', 'effect; copy <<\'unclosed', 'effect; copy <<<<word', 'effect; copy <<EOF\n$((1+2)\nEOF']) {
+    for (const source of ['effect; copy <<', 'effect; copy <<\'unclosed', 'effect; copy <<<<word']) {
       assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
     }
     assert.equal(effects, 0);
@@ -313,12 +313,20 @@ test("document resources unwind with return, expansion errors and default termin
   } finally { await fs.destroy(); }
 });
 
-test("document syntax diagnostics map normalized end positions back to source", async () => {
+test("malformed substitutions in tab-stripped documents fail during expansion", async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   const source = 'copy <<-EOF\n\t$(value\n\tEOF';
   try {
-    assert.throws(() => new DurableExecution(source, { commands, fs }), error => error instanceof SyntaxError && error.message.endsWith('offset ' + source.indexOf('\tEOF')));
+    let execution = new DurableExecution(source, { commands, fs });
+    let prepared = false;
+    for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (event.kind === 'before-here-document') { prepared = true; assert.equal(event.source, source); }
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
+    }
+    assert.ok(prepared); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+    assert.match(new TextDecoder().decode(execution.result.stderr), /command substitution/);
   } finally { await fs.destroy(); }
 });
 

@@ -610,13 +610,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else parts.push({ kind: "text", value, quoted });
     }
     function unclosedParameter(message: string, operands: Word[]): void {
-      if (!expandingPrompt) syntax(message);
+      if (!expandingPrompt && !here) syntax(message);
       const pending = [...operands], warnings: Value[] = [];
       while (pending.length) for (const part of pending.pop()!.parts) {
         if (part.kind === 'substitution' && part.warning) warnings.push(part.warning, '\n');
         if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') pending.push(part.word);
       }
-      parts.push({ kind: 'bad-substitution', source: input, quoted: true,
+      parts.push({ kind: 'bad-substitution', source: expandingPrompt ? input : joinValues(source.slice(start)), quoted: true,
         ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : {}) });
       position = source.length;
     }
@@ -705,8 +705,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           body.push(source[position++]!);
         }
         if (source[position] !== '`') {
-          if (expandingPrompt) {
-            parts.push({ kind: 'bad-substitution', source: input, quoted: true, diagnostic: joinValues(['bad substitution: no closing "`" in ', joinValues(source.slice(begin))]) });
+          if (expandingPrompt || here) {
+            parts.push({ kind: 'bad-substitution', source: expandingPrompt ? input : joinValues(source.slice(start)), quoted: true, diagnostic: joinValues(['bad substitution: no closing "`" in ', joinValues(source.slice(begin))]) });
             continue;
           }
           syntax('Unclosed backtick substitution');
@@ -811,8 +811,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             let expression: Word;
             try { expression = word(depth + 1, false, undefined, false, 'expression', undefined, new Set(), expandedReference); }
             catch (reason) {
-              if (!expandingPrompt || !(reason instanceof SyntaxError)) throw reason;
-              source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount; text('', true); continue;
+              if ((!expandingPrompt && !here) || !(reason instanceof SyntaxError)) throw reason;
+              source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount;
+              if (here && !expandingPrompt) parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), diagnostic: reason.message, quoted: true });
+              else text('', true);
+              continue;
             }
             if (source[position] === ')' && source[advance(position + 1)] === ')') {
               position = advance(advance(position + 1) + 1);
@@ -821,6 +824,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               continue;
             }
             if (expandingPrompt) { source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount; text('', true); continue; }
+            if (position === source.length && here) {
+              scripts.length = scriptCount;
+              parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true }); continue;
+            }
             if (position === source.length) syntax('Unclosed arithmetic expansion');
             ({ source, position, offsets } = saved);
             scripts.length = scriptCount;
@@ -829,7 +836,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           // Here-documents parse their substitutions after reading the delimiter;
           // ordinary $(...) instead executes Bash's reconstructed command text.
           const documentOffset = here ? (inputUnit?.backtick?.lineOffset ?? 0) + documentLine - sourceLine(offsets[position]!) : undefined;
-          const captured = { source, offsets, position, aliases };
+          const captured = { source, offsets, position, aliases, printed: here ? new Map(printed) : undefined };
           aliases = [];
           const pending = documents;
           documents = [];
@@ -839,11 +846,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
           } catch (reason) {
-            if (!expandingPrompt || !(reason instanceof SyntaxError)) throw reason;
+            if ((!expandingPrompt && !here) || !(reason instanceof SyntaxError)) throw reason;
             warning = substitutionDiagnostic(reason, captured.position);
             scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
             source = captured.source; offsets = captured.offsets; position = source.length;
           } finally { documents = pending; aliases = captured.aliases; }
+          if (here && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
+            scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; printed = captured.printed!;
+            enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
+            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true,
+              diagnostic: warning ?? "command substitution: unexpected EOF while looking for matching `)'" });
+            continue;
+          }
           const unclosedPrompt = source[position] !== ')' && expandingPrompt;
           if (source[position] !== ')' && !unclosedPrompt) grammar('Unclosed command substitution');
           const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
@@ -876,137 +890,146 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         let subscript: Word | undefined, subscriptLabel: Value | undefined;
         const braced = source[position] === "{";
         if (source[position] === "{") {
-          position = advance(position + 1);
-          if (source[position] === '!' && source[advance(position + 1)] !== '}' && source[advance(position + 1)] !== ':' && source[advance(position + 1)] !== '-' && source[advance(position + 1)] !== '+' && source[advance(position + 1)] !== '=') {
-            indirect = true;
+          const saved = here && !expandingPrompt ? { source, offsets, printed: new Map(printed), enclosingLine, enclosingCallLine, enclosingPhysicalLine, count: scripts.length } : undefined;
+          try {
             position = advance(position + 1);
-          }
-          const next = advance(position + 1), afterNext = advance(next + 1);
-          const nextUnit = source[next];
-          if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "+=%".includes(nextUnit)) { badParameter(dollar); continue; }
-          if (!indirect && source[position] === "#" && (nextUnit !== '@' || source[afterNext] === '}') && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("!@*0123456789".includes(nextUnit) ||
-            "#?-$".includes(nextUnit) && source[afterNext] === "}"))) {
-            length = true;
-            position = next;
-          }
-          const current = source[position];
-          if (typeof current === 'string' && "!?#@*-$".includes(current)) { name = current; position = advance(position + 1); }
-          else if (typeof current === 'string' && "0123456789".includes(current)) {
-            while (typeof source[position] === 'string' && "0123456789".includes(source[position] as string)) { name += source[position]; position = advance(position + 1); }
-          } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
-          if (!identifier(name) && !["!", "?", "#", "@", "*", "-", "$"].includes(name) &&
-            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) {
-            badParameter(dollar); continue;
-          }
-          if (identifier(name) && source[position] === '[') {
-            position++;
-            if (source[position] === ']') { badParameter(dollar); continue; }
-            const saved = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, count = scripts.length;
-            try {
-              subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
-              if (source[position] !== ']') syntax('Unclosed array subscript');
-              subscriptLabel = joinValues([name, '[', joinValues(spelling(saved.offsets[saved.position]!, offsets[position]!).map(part => typeof part === 'object' && !Array.isArray(part)
-                ? joinValues([(part.operator ?? '$') + '(', formatShell({ name: null, body: part.script, substitution: true }, scripts, () => {}), ')']) : part)), ']']);
-            } catch (reason) {
-              if (!(reason instanceof SyntaxError)) throw reason;
-              ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
-              scripts.length = count;
-              badParameter(dollar);
-              if (!capturingSubscript && (quote !== undefined || parameterQuote === true)) throw new SubscriptParseError(joinValues(source.slice(dollar, position)), wordOwner);
-              continue;
-            }
-            position = advance(position + 1);
-          }
-          const array: { subscript?: Word; label?: Value; length?: true; indices?: true } = subscript ? { subscript, label: subscriptLabel!, ...(length ? { length: true as const } : {}),
-            ...(indirect && source[position] === '}' && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
-          if (array.indices) indirect = false;
-          if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
-            const operator = source[position] === '@' ? '@' : '*';
-            position = advance(position + 1) + 1;
-            parts.push({ kind: 'parameter', name, ...array, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
-              word: { parts: [], assignment: null, plain: null } });
-            if (quote === '"') quotedContent = true;
-            continue;
-          }
-          if (source[position] !== "}") {
-            if (length) { badParameter(dollar); continue; }
-            if (source[position] === '@') {
+            if (source[position] === '!' && source[advance(position + 1)] !== '}' && source[advance(position + 1)] !== ':' && source[advance(position + 1)] !== '-' && source[advance(position + 1)] !== '+' && source[advance(position + 1)] !== '=') {
+              indirect = true;
               position = advance(position + 1);
-              const transform = source[position];
-              if (indirect && !identifier(name) && transform === '}') { badParameter(dollar); continue; }
-              const valid = (transform === 'P' || transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
-              const operand = valid ? null : word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
-              if (valid) position = advance(position + 1);
-              if (source[position] !== '}') { unclosedParameter('Unclosed parameter transform', operand ? [operand] : []); continue; }
-              position++;
-              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: valid ? `@${transform}` : '@invalid',
-                ...(!valid ? { invalidTransform: joinValues(source.slice(dollar, position)) } : {}), colon: false,
-                quoted: here || quote !== undefined || parameterQuote === true, word: { parts: [], assignment: null, plain: null } });
-              if (quote === '"') quotedContent = true;
-              continue;
             }
-            const colon = source[position] === ":";
-            if (colon) position = advance(position + 1);
-            const first = source[position];
-            if (colon && !['-', '+', '=', '?'].some(operator => operator === first)) {
-              if (first === '}') { badParameter(dollar); continue; }
-              const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset', undefined, new Set(), expandedReference) }];
-              if (source[position] === ':') {
-                position++;
-                indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length', undefined, new Set(), expandedReference) });
+            const next = advance(position + 1), afterNext = advance(next + 1);
+            const nextUnit = source[next];
+            if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "+=%".includes(nextUnit)) { badParameter(dollar); continue; }
+            if (!indirect && source[position] === "#" && (nextUnit !== '@' || source[afterNext] === '}') && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("!@*0123456789".includes(nextUnit) ||
+              "#?-$".includes(nextUnit) && source[afterNext] === "}"))) {
+              length = true;
+              position = next;
+            }
+            const current = source[position];
+            if (typeof current === 'string' && "!?#@*-$".includes(current)) { name = current; position = advance(position + 1); }
+            else if (typeof current === 'string' && "0123456789".includes(current)) {
+              while (typeof source[position] === 'string' && "0123456789".includes(source[position] as string)) { name += source[position]; position = advance(position + 1); }
+            } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
+            if (!identifier(name) && !["!", "?", "#", "@", "*", "-", "$"].includes(name) &&
+              !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) {
+              badParameter(dollar); continue;
+            }
+            if (identifier(name) && source[position] === '[') {
+              position++;
+              if (source[position] === ']') { badParameter(dollar); continue; }
+              const saved = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, count = scripts.length;
+              try {
+                subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
+                if (source[position] !== ']') syntax('Unclosed array subscript');
+                subscriptLabel = joinValues([name, '[', joinValues(spelling(saved.offsets[saved.position]!, offsets[position]!).map(part => typeof part === 'object' && !Array.isArray(part)
+                  ? joinValues([(part.operator ?? '$') + '(', formatShell({ name: null, body: part.script, substitution: true }, scripts, () => {}), ')']) : part)), ']']);
+              } catch (reason) {
+                if (!(reason instanceof SyntaxError)) throw reason;
+                ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
+                scripts.length = count;
+                badParameter(dollar);
+                if (!capturingSubscript && (quote !== undefined || parameterQuote === true)) throw new SubscriptParseError(joinValues(source.slice(dollar, position)), wordOwner);
+                continue;
               }
-              if (source[position] !== '}') { unclosedParameter('Unclosed substring expansion', [{ parts: indices, assignment: null, plain: null }]); continue; }
-              position++;
-              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
-                word: { parts: indices, assignment: null, plain: null } });
+              position = advance(position + 1);
+            }
+            const array: { subscript?: Word; label?: Value; length?: true; indices?: true } = subscript ? { subscript, label: subscriptLabel!, ...(length ? { length: true as const } : {}),
+              ...(indirect && source[position] === '}' && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
+            if (array.indices) indirect = false;
+            if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
+              const operator = source[position] === '@' ? '@' : '*';
+              position = advance(position + 1) + 1;
+              parts.push({ kind: 'parameter', name, ...array, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+                word: { parts: [], assignment: null, plain: null } });
               if (quote === '"') quotedContent = true;
               continue;
             }
-            if (first === '/') {
-              position = advance(position + 1);
-              let operator: '/' | '//' | '/#' | '/%' = '/';
-              if (source[position] === '/' || source[position] === '#' || source[position] === '%') {
-                operator = source[position] === '/' ? '//' : source[position] === '#' ? '/#' : '/%';
+            if (source[position] !== "}") {
+              if (length) { badParameter(dollar); continue; }
+              if (source[position] === '@') {
                 position = advance(position + 1);
-              }
-              const pattern = word(depth + 1, caseWord, 'replacement-pattern', false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference);
-              const replacementStart = pattern.parts.length;
-              if (source[position] === '/') {
+                const transform = source[position];
+                if (indirect && !identifier(name) && transform === '}') { badParameter(dollar); continue; }
+                const valid = (transform === 'P' || transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
+                const operand = valid ? null : word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
+                if (valid) position = advance(position + 1);
+                if (source[position] !== '}') { unclosedParameter('Unclosed parameter transform', operand ? [operand] : []); continue; }
                 position++;
-                pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference).parts);
+                parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: valid ? `@${transform}` : '@invalid',
+                  ...(!valid ? { invalidTransform: joinValues(source.slice(dollar, position)) } : {}), colon: false,
+                  quoted: here || quote !== undefined || parameterQuote === true, word: { parts: [], assignment: null, plain: null } });
+                if (quote === '"') quotedContent = true;
+                continue;
               }
-              if (source[position] !== '}') { unclosedParameter('Unclosed parameter replacement', [pattern]); continue; }
+              const colon = source[position] === ":";
+              if (colon) position = advance(position + 1);
+              const first = source[position];
+              if (colon && !['-', '+', '=', '?'].some(operator => operator === first)) {
+                if (first === '}') { badParameter(dollar); continue; }
+                const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset', undefined, new Set(), expandedReference) }];
+                if (source[position] === ':') {
+                  position++;
+                  indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length', undefined, new Set(), expandedReference) });
+                }
+                if (source[position] !== '}') { unclosedParameter('Unclosed substring expansion', [{ parts: indices, assignment: null, plain: null }]); continue; }
+                position++;
+                parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
+                  word: { parts: indices, assignment: null, plain: null } });
+                if (quote === '"') quotedContent = true;
+                continue;
+              }
+              if (first === '/') {
+                position = advance(position + 1);
+                let operator: '/' | '//' | '/#' | '/%' = '/';
+                if (source[position] === '/' || source[position] === '#' || source[position] === '%') {
+                  operator = source[position] === '/' ? '//' : source[position] === '#' ? '/#' : '/%';
+                  position = advance(position + 1);
+                }
+                const pattern = word(depth + 1, caseWord, 'replacement-pattern', false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference);
+                const replacementStart = pattern.parts.length;
+                if (source[position] === '/') {
+                  position++;
+                  pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference).parts);
+                }
+                if (source[position] !== '}') { unclosedParameter('Unclosed parameter replacement', [pattern]); continue; }
+                position++;
+                parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+                  word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
+                if (quote === '"') quotedContent = true;
+                continue;
+              }
+              if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
+                colon && (first === "#" || first === "%" || first === "^" || first === ",")) {
+                badParameter(dollar); continue;
+              }
+              if (!indirect && name === '-' && (first === '^' || first === ',')) {
+                badParameter(dollar); continue;
+              }
+              let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
+              position = advance(position + 1);
+              if ((operator === "#" || operator === "%" || operator === "^" || operator === ",") && source[position] === operator) { operator = operator === "#" ? "##" : operator === "%" ? "%%" : operator === "^" ? "^^" : ",,"; position = advance(position + 1); }
+              const quoted = here || quote !== undefined || parameterQuote === true;
+              const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
+              const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
+                context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
+              if (source[position] !== '}') { unclosedParameter('Unclosed parameter expansion', [fallback]); continue; }
               position++;
-              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
-                word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
+              parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
               if (quote === '"') quotedContent = true;
               continue;
             }
-            if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
-              colon && (first === "#" || first === "%" || first === "^" || first === ",")) {
-              badParameter(dollar); continue;
-            }
-            if (!indirect && name === '-' && (first === '^' || first === ',')) {
-              badParameter(dollar); continue;
-            }
-            let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
-            position = advance(position + 1);
-            if ((operator === "#" || operator === "%" || operator === "^" || operator === ",") && source[position] === operator) { operator = operator === "#" ? "##" : operator === "%" ? "%%" : operator === "^" ? "^^" : ",,"; position = advance(position + 1); }
-            const quoted = here || quote !== undefined || parameterQuote === true;
-            const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
-            const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
-              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
-            if (source[position] !== '}') { unclosedParameter('Unclosed parameter expansion', [fallback]); continue; }
             position++;
-            parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
-            if (quote === '"') quotedContent = true;
-            continue;
-          }
-          position++;
-          if (subscript || indirect) {
-            parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true as const } : {}), operator: '', colon: false, quoted: here || quote !== undefined || parameterQuote === true,
-              word: { parts: [], assignment: null, plain: null } });
-            if (quote === '"') quotedContent = true;
+            if (subscript || indirect) {
+              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true as const } : {}), operator: '', colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+                word: { parts: [], assignment: null, plain: null } });
+              if (quote === '"') quotedContent = true;
+              continue;
+            }
+          } catch (reason) {
+            if (!saved || !(reason instanceof SyntaxError)) throw reason;
+            ({ source, offsets, printed, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
+            scripts.length = saved.count; position = source.length;
+            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, diagnostic: reason.message });
             continue;
           }
         } else if (typeof source[position] === 'string' && "!?#@*-$0123456789".includes(source[position] as string)) { name = source[position] as string; position = advance(position + 1); }

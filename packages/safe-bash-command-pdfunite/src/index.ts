@@ -159,6 +159,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     } catch (err) {
       signal?.throwIfAborted();
       if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
+        flags?: PdfCosNode;
+        color?: PdfCosNode[];
+        collapsed: boolean;
       return { exitCode: 255, stdout: "", stderr: `${err instanceof PdfError && (err.code === "E_PASSWORD" || err.message === "Invalid PDF password") ? "Command Line Error: Incorrect password\n" : ""}Syntax Error: Could not merge damaged documents ('${srcPath}')\n` };
         }
         if (srcDoc.cos.encryptRef || srcDoc.cos.encryption) return { exitCode: 255, stdout: "", stderr: `Unimplemented Feature: Could not merge encrypted files ('${srcPath}')\n` };
@@ -229,7 +232,13 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const title = tNode?.kind === "string" ? decodePdfString(tNode) : "";
                 const destination = outlineDestination(srcDoc, dictGet(d, "Dest") ?? dictGet(d, "A"));
                 if (title) {
-                    mergedOutlineItems.push({ title, targetPageIdx: destination === undefined ? undefined : pageOffset + destination.pageIndex, view: destination?.view ?? [], level });
+                    const flags = srcDoc.cos.resolve(dictGet(d, "F")), count = srcDoc.cos.resolve(dictGet(d, "Count"));
+                    const sourceColor = srcDoc.cos.resolveArray(dictGet(d, "C"));
+                    const color = sourceColor?.items.length === 3 ? sourceColor.items.map(item => srcDoc.cos.resolve(item)) : undefined;
+                    mergedOutlineItems.push({ title, targetPageIdx: destination === undefined ? undefined : pageOffset + destination.pageIndex, view: destination?.view ?? [], level,
+                        ...(flags?.kind === "number" && Number.isInteger(flags.value) && flags.value >= 0 && flags.value <= 3 ? { flags } : {}),
+                        ...(color?.every((value): value is PdfCosNode => value?.kind === "number" && value.value >= 0 && value.value <= 1) ? { color } : {}),
+                        collapsed: count?.kind === "number" && count.value < 0 });
                 }
                 const firstChild = dictGet(d, "First");
                 if (firstChild)
@@ -249,12 +258,12 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (dstCat) {
             const outlinesDict = cosDict({});
             const outlinesRef = merged.cos.allocateObject(outlinesDict);
-            type Frame = { ref: ReturnType<typeof merged.cos.allocateObject>; dict: PdfCosDict; last?: ReturnType<typeof merged.cos.allocateObject>; count: number };
+            type Frame = { ref: ReturnType<typeof merged.cos.allocateObject>; dict: PdfCosDict; last?: ReturnType<typeof merged.cos.allocateObject>; count: number; collapsed?: boolean };
             const stack: Frame[] = [{ ref: outlinesRef, dict: outlinesDict, count: 0 }];
             const ascend = () => {
                 const child = stack.pop()!;
-                if (child.count) dictSet(child.dict, "Count", cosNumber(child.count));
-                stack[stack.length - 1]!.count += child.count;
+                if (child.count) dictSet(child.dict, "Count", cosNumber(child.collapsed ? -child.count : child.count));
+                if (!child.collapsed) stack[stack.length - 1]!.count += child.count;
             };
             for (const bm of mergedOutlineItems) {
                 if (++cooperativeWork % 64 === 0)
@@ -269,7 +278,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     dictSet(iDict, "Prev", parent.last);
                 } else dictSet(parent.dict, "First", iRef);
                 dictSet(parent.dict, "Last", iRef); parent.last = iRef; parent.count++;
-                stack.push({ ref: iRef, dict: iDict, count: 0 });
+                stack.push({ ref: iRef, dict: iDict, count: 0, collapsed: bm.collapsed });
             }
             while (stack.length > 1) ascend();
             dictSet(outlinesDict, "Count", cosNumber(stack[0]!.count));
@@ -282,6 +291,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const namesPairs: PdfCosNode[] = [];
             for (const att of mergedAttachments) {
                 if (++cooperativeWork % 64 === 0)
+                if (bm.flags) dictSet(iDict, "F", bm.flags);
+                if (bm.color) dictSet(iDict, "C", cosArray(bm.color));
                     yield;
                 const efRef = merged.cos.allocateObject(cosStream(att.data, {
                     dict: cosDict({ Type: cosName("EmbeddedFile") }),

@@ -11,7 +11,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
-interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; view: PdfCosNode[]; level: number }
+interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; view: PdfCosNode[]; level: number; flags?: PdfCosNode; color?: PdfCosNode[]; collapsed: boolean }
 export interface PdfStreamedOutline { readonly title: () => AsyncGenerator<string, void, void>; readonly pageIndex: number | undefined; readonly level: number }
 
 /** Preserves source outline trees with caller-backed traversal, values and records. */
@@ -159,7 +159,16 @@ export class PdfMergeOutlines {
         let nonempty = false; for await (const part of this.text(title)) if (part) { nonempty = true; break; }
         const dest = await destination(await this.field(outline, "Dest") ?? await this.field(outline, "A"));
         if (nonempty || includeUntitled) {
-          const position = await appendStoredRecord(this.retained, { title, pageIndex: dest === undefined ? undefined : pageOffset + dest.pageIndex, view: dest?.view ?? [], level }, this.last, this.signal);
+          const flags = await resolve(await this.field(outline, "F")), count = await resolve(await this.field(outline, "Count"));
+          const sourceColor = await resolve(await this.field(outline, "C")), color: PdfCosNode[] = [];
+          if (sourceColor?.kind === "array") for await (const item of this.items(sourceColor)) {
+            const value = await resolve(item);
+            if (color.length === 3 || value?.kind !== "number" || value.value < 0 || value.value > 1) { color.length = 0; break; }
+            color.push(value);
+          }
+          const position = await appendStoredRecord(this.retained, { title, pageIndex: dest === undefined ? undefined : pageOffset + dest.pageIndex, view: dest?.view ?? [], level,
+            ...(flags?.kind === "number" && Number.isInteger(flags.value) && flags.value >= 0 && flags.value <= 3 ? { flags } : {}),
+            ...(color.length === 3 ? { color } : {}), collapsed: count?.kind === "number" && count.value < 0 }, this.last, this.signal);
           if (this.first === -1) this.first = position;
           this.last = position; this.count++;
         }
@@ -181,7 +190,7 @@ export class PdfMergeOutlines {
   async finish(target: PdfMutableObjectStore, catalog: PdfCosDict, pageCount: number, page: (index: number) => Promise<PdfCosRef>): Promise<void> {
     if (!this.count || !pageCount) return;
     const root = await target.allocate();
-    type Frame = { number: number; parent: number; previous: number; first: number; last: number; count: number; title?: PdfCosNode; pageIndex?: number; view?: PdfCosNode[] };
+    type Frame = { number: number; parent: number; previous: number; first: number; last: number; count: number; title?: PdfCosNode; pageIndex?: number; view?: PdfCosNode[]; flags?: PdfCosNode; color?: PdfCosNode[]; collapsed?: boolean };
     const frames = new StoredMetadataStack<Frame>(this.retained, this.signal);
     let current: Frame = { number: root.objectNumber, parent: 0, previous: 0, first: 0, last: 0, count: 0 };
     const write = async (next?: PdfCosRef) => {
@@ -207,7 +216,13 @@ export class PdfMergeOutlines {
         }
         if (frame.previous) yield encoder.encode(`/Prev ${frame.previous} 0 R\n`);
         if (next) yield encoder.encode(`/Next ${next.objectNumber} 0 R\n`);
-        if (frame.first) yield encoder.encode(`/First ${frame.first} 0 R\n/Last ${frame.last} 0 R\n/Count ${frame.count}\n`);
+        if (frame.flags) { yield encoder.encode("/F "); yield serializeCosNodeBytes(frame.flags); yield encoder.encode("\n"); }
+        if (frame.color) {
+          yield encoder.encode("/C [ ");
+          for (const value of frame.color) { yield serializeCosNodeBytes(value); yield encoder.encode(" "); }
+          yield encoder.encode("]\n");
+        }
+        if (frame.first) yield encoder.encode(`/First ${frame.first} 0 R\n/Last ${frame.last} 0 R\n/Count ${frame.collapsed ? -frame.count : frame.count}\n`);
         yield encoder.encode(">>");
       }
       const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, body(), { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal }); let failed = false;
@@ -218,7 +233,8 @@ export class PdfMergeOutlines {
     const ascend = async (next?: PdfCosRef) => {
       await write(next);
       const child = current; current = (await frames.pop())!;
-      current.first ||= child.number; current.last = child.number; current.count += 1 + child.count;
+      // Count only descendants visible when this parent is opened.
+      current.first ||= child.number; current.last = child.number; current.count += 1 + (child.collapsed ? 0 : child.count);
     };
     for await (const row of readStoredItems<OutlineRecord>({ storage: this.retained, position: this.first, length: this.count }, this.signal)) {
       await this.checkpoint();
@@ -226,6 +242,7 @@ export class PdfMergeOutlines {
       while (frames.length >= row.level) await ascend(frames.length === row.level ? ref : undefined);
       await frames.push(current);
       current = { number: ref.objectNumber, parent: current.number, previous: current.last, first: 0, last: 0, count: 0, title: row.title,
+        ...(row.flags ? { flags: row.flags } : {}), ...(row.color ? { color: row.color } : {}), collapsed: row.collapsed,
         ...(row.pageIndex === undefined ? {} : { pageIndex: row.pageIndex, view: row.view }) };
     }
     while (frames.length) await ascend();

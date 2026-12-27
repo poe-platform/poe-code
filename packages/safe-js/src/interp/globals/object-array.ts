@@ -260,7 +260,7 @@ export function createObjectArrayGlobals(options: {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (isGuestHostObject(value)) return getSandboxPrototype(value, budget) as SandboxValue;
             if (typeof value === "object" && value !== null && guestProxyStates.has(value))
-              return sandboxGetPrototypeOf(value, budget, context);
+              return sandboxGetPrototypeOf(value, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined);
             if (isSandboxMap(value) || isSandboxSet(value))
               return getSandboxPrototype(value, budget) as SandboxValue;
             if (value !== null && value !== undefined && typeof value !== "object")
@@ -281,7 +281,7 @@ export function createObjectArrayGlobals(options: {
               throw new TypeError("Prototype must be an object or null.");
             if (typeof value !== "object") return value;
             if (guestProxyStates.has(value)) {
-              return Promise.resolve(sandboxSetPrototypeOf(value, prototype, budget, context)).then(success => {
+              return Promise.resolve(sandboxSetPrototypeOf(value, prototype, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)).then(success => {
                 if (!success) throw new TypeError("Proxy refused setPrototypeOf.");
                 return value;
               });
@@ -353,7 +353,7 @@ export function createObjectArrayGlobals(options: {
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (typeof value === "object" && value !== null && (guestProxyStates.has(value) || isNumericTypedArray(value))) {
-              return Promise.resolve(sandboxPreventExtensions(value, budget, context)).then(success => {
+              return Promise.resolve(sandboxPreventExtensions(value, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)).then(success => {
                 if (!success) throw new TypeError("Proxy refused preventExtensions.");
                 return value;
               });

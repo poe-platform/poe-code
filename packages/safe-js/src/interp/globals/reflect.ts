@@ -38,7 +38,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     } },
     getPrototypeOf: { length: 1, call: ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return sandboxGetPrototypeOf(target, budget, context);
+      return sandboxGetPrototypeOf(target, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     has: { length: 2, call: async ([target, key], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -51,7 +51,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     } },
     preventExtensions: { length: 1, call: ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return sandboxPreventExtensions(target, budget, context);
+      return sandboxPreventExtensions(target, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     deleteProperty: { length: 2, call: async ([target, key], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -75,7 +75,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     } },
     setPrototypeOf: { length: 2, call: ([target, prototype], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return sandboxSetPrototypeOf(target, prototype, budget, context);
+      return sandboxSetPrototypeOf(target, prototype, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     set: { length: 3, call: async (args,context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

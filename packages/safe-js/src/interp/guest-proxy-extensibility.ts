@@ -24,7 +24,7 @@ export function sandboxIsExtensible(value: SandboxValue, budget: Budget, context
   },progress);
 }
 
-export function sandboxPreventExtensions(value: SandboxValue, budget: Budget, context?: SandboxCallContext): boolean | Promise<boolean> {
+export function sandboxPreventExtensions(value: SandboxValue, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}): boolean | Promise<boolean> {
   if (isNumericTypedArray(value)) {
     const { buffer } = typedArrayStorage(value);
     if (arrayBufferOptions(buffer) !== undefined &&
@@ -35,10 +35,14 @@ export function sandboxPreventExtensions(value: SandboxValue, budget: Budget, co
     return Reflect.preventExtensions(objectProperties(value, true));
   budget.visitNode();
   return withGuestProxyTrap(value, "preventExtensions", budget, context, async ({ target, handler, trap }) => {
-    if (trap === undefined) return sandboxPreventExtensions(target, budget, context);
-    const result = Boolean(await invokeBuiltinClosure(trap, [target], budget, context, handler));
-    if (result && await sandboxIsExtensible(target, budget, context))
+    if (trap === undefined) return sandboxPreventExtensions(target, budget, context, progress.child ??= {phase:"init"});
+    if (progress.phase === "init") {
+      progress.result = Boolean(await invokeBuiltinClosure(trap, [target], budget, context, handler));
+      progress.phase = "target";
+    }
+    const result = progress.result as boolean;
+    if (result && await sandboxIsExtensible(target, budget, context, progress.child ??= {phase:"init"}))
       throw new TypeError("Proxy preventExtensions succeeded on an extensible target.");
     return result;
-  });
+  }, progress);
 }

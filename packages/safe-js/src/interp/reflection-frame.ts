@@ -10,8 +10,12 @@ export const reflectionPaths = {
   "Object.getOwnPropertyNames":["Object","getOwnPropertyNames"],"Object.getOwnPropertySymbols":["Object","getOwnPropertySymbols"],
   "Object.getOwnPropertyDescriptor":["Object","getOwnPropertyDescriptor"],"Object.getOwnPropertyDescriptors":["Object","getOwnPropertyDescriptors"],
   "Object.hasOwn":["Object","hasOwn"],"Object.isExtensible":["Object","isExtensible"],
+  "Object.getPrototypeOf":["Object","getPrototypeOf"],"Object.setPrototypeOf":["Object","setPrototypeOf"],
+  "Object.preventExtensions":["Object","preventExtensions"],
   "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
-  "Reflect.get":["Reflect","get"],"Reflect.has":["Reflect","has"],"Reflect.isExtensible":["Reflect","isExtensible"]
+  "Reflect.get":["Reflect","get"],"Reflect.has":["Reflect","has"],"Reflect.isExtensible":["Reflect","isExtensible"],
+  "Reflect.getPrototypeOf":["Reflect","getPrototypeOf"],"Reflect.setPrototypeOf":["Reflect","setPrototypeOf"],
+  "Reflect.preventExtensions":["Reflect","preventExtensions"]
 } as const;
 export type ReflectionOperation=keyof typeof reflectionPaths;
 export type ReflectionFrame<T=SandboxValue>={

@@ -9,7 +9,7 @@ export const rawJson = Symbol('admitted-json');
 // iterables; factories produce streamed strings. Raw JSON is internally staged.
 export async function* streamJson(value: unknown): ByteSource {
   if (typeof value === 'function') {
-    yield* literal('"'); const decoder = new TextDecoder('utf-8', { fatal: true });
+    yield* literal('"'); const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     for await (const bytes of value() as ByteSource) for (let offset = 0; offset < bytes.length; offset += 8192) {
       const text = decoder.decode(bytes.subarray(offset, offset + 8192), { stream: true }); yield* literal(JSON.stringify(text).slice(1, -1));
     }

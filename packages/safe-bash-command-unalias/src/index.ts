@@ -12,6 +12,7 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid unalias limit");
   return { name: "unalias", async execute(context) {
     context.signal.throwIfAborted();
+    context.checkBudget?.();
     let bytes = 0;
     for (const arg of context.args) {
       context.signal.throwIfAborted();

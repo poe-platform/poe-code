@@ -3,6 +3,49 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createUnaliasCommand } from "./index.js";
 
+for (const args of [["-a"], ["a"], [], ["--help"], ["-x"], ["missing", "a"]]) {
+  test(`unalias checks the owning budget before effects for ${JSON.stringify(args)}`, async () => {
+    const aliases = new Map([["a", "old"], ["b", "keep"]]);
+    const initial = [...aliases];
+    const reason = { budget: true };
+    let stdoutCalls = 0;
+    let stderrCalls = 0;
+    const context = { args, signal: new AbortController().signal,
+      checkBudget() { throw reason; },
+      stdout: { write() { stdoutCalls++; } },
+      stderr: { write() { stderrCalls++; } },
+    } as CommandContext;
+    await assert.rejects(async () => createUnaliasCommand({ aliases }).execute(context), error => error === reason);
+    assert.equal(stdoutCalls, 0);
+    assert.equal(stderrCalls, 0);
+    assert.deepEqual([...aliases], initial);
+  });
+
+  test(`unalias preserves admitted execution for ${JSON.stringify(args)}`, async () => {
+    const aliases = new Map([["a", "old"], ["b", "keep"]]);
+    let stdout = "";
+    let stderr = "";
+    const context = { args, signal: new AbortController().signal,
+      checkBudget() {},
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    const result = await createUnaliasCommand({ aliases }).execute(context);
+    const controlAliases = new Map([["a", "old"], ["b", "keep"]]);
+    let controlStdout = "";
+    let controlStderr = "";
+    const { checkBudget: ignoredCheckBudget, ...withoutBudget } = context;
+    const controlResult = await createUnaliasCommand({ aliases: controlAliases }).execute({ ...withoutBudget,
+      stdout: { write(bytes: Uint8Array) { controlStdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { controlStderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.deepEqual(result, controlResult);
+    assert.equal(stdout, controlStdout);
+    assert.equal(stderr, controlStderr);
+    assert.deepEqual([...aliases], [...controlAliases]);
+  });
+}
+
 for (const populated of [false, true]) {
   test(`unalias with no arguments preserves usage with ${populated ? "a populated" : "an empty"} alias map`, async () => {
     const aliases = new Map(populated ? [["a", "old"]] : []);

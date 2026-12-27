@@ -1,0 +1,15 @@
+--- a/coders/pgx.c
++++ b/coders/pgx.c
+@@ -399,12 +399,6 @@
+         status=MagickFalse;
+         break;
+       }
+-    count=WriteBlob(image,(size_t) (-(ssize_t) length) & 0x01,pixels);
+-    if (count != (ssize_t) (-(ssize_t) length & 0x01))
+-      {
+-        status=MagickFalse;
+-        break;
+-      }
+     status=SetImageProgress(image,SaveImageTag,(MagickOffsetType) y,
+       image->rows);
+     if (status == MagickFalse)

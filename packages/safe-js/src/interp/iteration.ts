@@ -734,7 +734,7 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
     const leaveRunning = enterRunningState(generator);
     generator.state = "running";
     try {
-      let result = await generator.channel[method](value);
+      let result = await generator.channel[method](value, origin === undefined);
       while (!result.done && result.yieldedResult === executionCheckpoint) {
         if (origin === undefined) throw new TypeError("Missing generator checkpoint owner.");
         generator.state = "suspended";

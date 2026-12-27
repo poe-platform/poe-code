@@ -165,6 +165,7 @@ export function restoreGeneratorChannel(
       type: method === "next" ? "normal" : method,
       value
     });
+    else sent.length = 0;
     return channel[method](value, record);
   };
 

@@ -19,7 +19,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, optionFlags, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand } from './descriptors.js';
+import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, processReplacesCommand } from './descriptors.js';
 import { formatTime } from './time-format.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
@@ -10546,8 +10546,9 @@ export class DurableExecution {
       const subshellCommand = outer?.kind === 'subshell' && this.#program[outer.script]!.lists[outer.list]!.commands.length === 1 && subshellReplacesCommand(this.#program,
         this.#program[outer.script]!.lists[outer.list]!.commands[outer.command], this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!);
       const wholeCommand = frame.external && task &&
-        (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) &&
-        (subshellCommand || this.#task.frames.indexOf(frame) === first + Number(wrapper?.kind === 'redirect'));
+        (processReplacesCommand(this.#program, task, this.#task.frames.indexOf(frame)) ||
+          (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) &&
+          (subshellCommand || this.#task.frames.indexOf(frame) === first + Number(wrapper?.kind === 'redirect')));
       const endpoint = frame.exec || wholeCommand ? task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(frame.invocation!.context.fds)).has(id)) : undefined;
       if (endpoint !== undefined) {
         frame.close = endpoint;

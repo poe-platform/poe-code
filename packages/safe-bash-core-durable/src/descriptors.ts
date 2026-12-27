@@ -13,6 +13,22 @@ export function subshellReplacesCommand(program: Script[], outer: Command | unde
   return false;
 }
 
+/** The final direct command of a process substitution can replace its shell. */
+export function processReplacesCommand(program: Script[], task: Snapshot['tasks'][string], index: number): boolean {
+  const scope = task.frames[task.scope], script = task.frames[task.scope + 1], list = task.frames[task.scope + 2], frame = task.frames[index];
+  if (scope?.kind !== 'background' || !scope.substitution || script?.kind !== 'script' || list?.kind !== 'and-or' || frame?.kind !== 'simple' ||
+    frame.script !== script.script || list.script !== script.script || frame.list !== list.list || list.processes?.length) return false;
+  const wrapper = task.frames[task.scope + 3];
+  const redirected = wrapper?.kind === 'subshell' && wrapper.externalRedirection ? wrapper.saved : null;
+  if (index !== task.scope + (redirected ? 5 : 3) || redirected && task.frames[index - 1]?.kind !== 'redirect') return false;
+  const body = program[script.script]!, commands = body.lists[frame.list]!, command = commands.commands[frame.command]!;
+  const end = program[scope.substitution.body]?.backtick?.offsets.at(-1);
+  if (body.error || body.next !== undefined && (end === undefined || body.next < end) || script.list !== body.lists.length ||
+    frame.list !== body.lists.length - 1 || commands.background || frame.command !== commands.commands.length - 1 || command.negate) return false;
+  const traps = redirected?.traps ?? task.traps;
+  return !Object.entries(traps).some(([name, trap]) => name === 'EXIT' || name === 'ERR' || name !== 'DEBUG' && name !== 'RETURN' && trap.source.length > 0);
+}
+
 /** Descriptor index in a resolved shell pseudo-path. */
 export function descriptorPath(path: Value): number | null {
   if (path === '/dev/stdin') return 0;

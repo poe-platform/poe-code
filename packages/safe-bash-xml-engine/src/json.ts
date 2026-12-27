@@ -1,6 +1,7 @@
 import type { XmlElement } from "@poe-code/safe-fs/core";
 import type { Json } from "safe-bash-query-engine/limits";
 import type { XmlBudget } from "./limits.js";
+import { jsonWhitespace } from "./json-whitespace.js";
 
 // Python yq's xq uses xmltodict's attribute, text and repeated-child mapping.
 export async function xmlToJson(root: XmlElement, budget: XmlBudget): Promise<Json> {
@@ -28,7 +29,11 @@ export async function xmlToJson(root: XmlElement, budget: XmlBudget): Promise<Js
         }
       }
     }
-    const value = text.join("").trim();
+    const joined = text.join("");
+    let first = 0, last = joined.length;
+    while (first < last && jsonWhitespace.test(joined[first]!)) first++;
+    while (last > first && jsonWhitespace.test(joined[last - 1]!)) last--;
+    const value = joined.slice(first, last);
     if (Object.keys(result).length === 0) return value || null;
     if (value) result["#text"] = value;
     return result;

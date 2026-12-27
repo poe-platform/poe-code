@@ -2,6 +2,7 @@ import { IntegerTable } from "@poe-code/safe-fs/storage";
 import type { XmlElement } from "@poe-code/safe-fs/core";
 import type { XmlBudget } from "./limits.js";
 import type { StoredXmlDocument } from "./stored-document.js";
+import { jsonWhitespace } from "./json-whitespace.js";
 
 type Task = { kind: "element" | "group" | "members"; reference: number }
   | { kind: "attribute"; reference: number }
@@ -162,7 +163,7 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
       let first = -1, last = 0, offset = 0;
       for await (const part of directText(task.reference)) for (const character of part) {
         const checkpoint = budget.tick(); if (checkpoint) await checkpoint;
-        if (character.trim()) { if (first < 0) first = offset; last = offset + character.length; }
+        if (!jsonWhitespace.test(character)) { if (first < 0) first = offset; last = offset + character.length; }
         offset += character.length;
       }
       const owner = Number(await parents.get(BigInt(task.reference)) ?? 0n);

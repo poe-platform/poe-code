@@ -11361,3 +11361,56 @@ provisional format; do not publish the option until all semantics pass.
 Final conditional package checks passed **19,179 tests**, lint, both typechecks
 and build. The matching source fresh-process sweep remains active against
 immutable format-237 dist.
+
+Conditional continuation local `429f8e89387f` is verified on remote main as
+`ffa278973abafc46653d3df3eca7be5c17e5b0a6`. Publisher **52045579019** and root
+CI **52045579082** passed; Pages **52045579060** is still being monitored.
+The source fresh-process sweep passed **170 cases / 4,791 restarts**, including
+**4 host invocations / 12 recovery handoffs**. Published artifact qualification
+is pending.
+
+The option work is restored to source with provisional format **238**; dist is
+still the committed format **237**. Literal reference sources now preserve raw
+quotes, backslashes and byte values for associative builtin targets. Source
+metadata retains the selected parsing mode. A new 66-script builtin matrix
+reproduced **60 failures / 132 checks**; all **132 now pass**, including direct
+and named-reference read/printf/unset targets. Read frames retain resolved
+array references; malformed read operands include Bash's identifier quotes.
+The combined option matrices pass **594 / 644**, with **50 arithmetic checks
+still failing**. This remains unfinished and must not be published. Existing
+builtin/name-reference regression checks passed **1,919 / 1,920**; the only
+failure was the newly supported option missing from the listing expectation.
+That expectation was updated, and the listing + target rerun passed **138**.
+Typechecking exposed a literal byte/text distinction in the parser, now fixed;
+lint/typechecks are being rerun. Arithmetic still needs retained evolving
+expansion context and context-sensitive bracket recognition, including mixed
+indexed/associative expressions. Do not implement a fixed whole-expression
+literal flag or count only the easy cases as complete.
+
+The option's builtin work now passes five dedicated checks: read, printf and
+unset retain selected literal keys through an option-changing signal; non-UTF-8
+key bytes survive every checkpoint; incompatible literal source modes and
+conditional owners reject before host invocation. Literal parsing uses byte
+parts for byte data, not replacement text. Lint and both typechecks passed
+before these final recovery checks and are being rerun with them included.
+
+An additional **88-script / 176-check arithmetic-context matrix** is recorded
+from Bash 5.2.21. It currently passes **120** and fails **56**; every option-off
+case passes. It covers indexed evaluation resetting context, recursively
+expanded variable values, short-circuited operands, assignment destinations,
+and context-sensitive unmatched quotes/brackets. These are additional concrete
+requirements for the arithmetic implementation. The combined original option
+matrix still has its **50** arithmetic failures. No arithmetic implementation
+change has been made yet.
+
+Conditional release **0.0.316** has the expected source revision and SHA-512,
+and its 77-file downloaded payload passed qualification. **359 installed Node
+tests**, **359 Bun tests**, and seven background recovery checks passed.
+Publisher, root CI and Pages passed. The matching 170-case installed restart
+sweep remains active; do not record it as complete until collected and compared.
+
+Conditional release **0.0.316** qualification is complete. All six installed
+sweep ranges exited successfully. The source and downloaded package both passed
+**170 cases / 4,791 fresh-process restarts**, with **4 host invocations / 12
+recovery handoffs**. Every result record matches. The current uncommitted
+format-238 option implementation remains separate and unpublished.

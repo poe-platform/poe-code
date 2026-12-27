@@ -51,3 +51,32 @@ it("inspects compressed WAV and VOC through the published SoX dependency", async
   expect(stdout).toBe("");
   expect(stderr).toContain("Truncated");
 });
+
+it.each([false, true])("inspects native PCM16 VOC through published SoX with corrected block size: %s", async (corrected) => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  // Native SoX 14.4.2 writes eight bytes beyond the declared type-9 block.
+  const bytes = Buffer.from("Q3JlYXRpdmUgVm9pY2UgRmlsZRoaAAoBKREJzAAAQB8AABABBAAAAAAAAADMB4UPFhdsHnQlHCxUMgs4Mj29QaBF0EhHS/xM7U0XTnlNFEzuSQlHcEMpP0I6xTTBLkYoYyErGrASBgs/A3H7rvMK7Jnkbt2c1jPQRcrgxBPA6bttuKi1orNfsuKxLbI/sxa1rLf7uvu+ocPiyK/O+9S028viLOrF8YP5UAEaCc4QVhigH5omMC1TM/M4AT5wQjZGR0meSzNNAk4KTktNxUt+SXtGw0JhPl85yzOyLSQnMiDtGGkRuQnvASH6YvLF6l/jQtwA", "base64");
+  if (corrected) bytes.writeUIntLE(212, 27, 3);
+  await writeFuseFile(fs, "/in.voc", bytes);
+  let stdout = "", stderr = "";
+  const context = {
+    args: [], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { write: async (data: Uint8Array) => { stdout += new TextDecoder().decode(data); } },
+    stderr: { write: async (data: Uint8Array) => { stderr += new TextDecoder().decode(data); } }
+  } as unknown as CommandContext;
+  const command = createSoxiCommand({ limits: { maxSamples: 1 } });
+  for (const [flag, expected] of [["-r", "8000\n"], ["-c", "1\n"], ["-s", "0\n"], ["-e", "Signed Integer PCM\n"]] as const) {
+    stdout = "";
+    expect(await command.execute({ ...context, args: [flag, "in.voc"] })).toEqual({ exitCode: 0 });
+    expect(stdout).toBe(expected);
+    expect(stderr).toBe("");
+  }
+  expect(await readFuseFile(fs, "/in.voc")).toEqual(new Uint8Array(bytes));
+  await writeFuseFile(fs, "/in.voc", bytes.subarray(0, 41));
+  stdout = "";
+  expect(await command.execute({ ...context, args: ["-r", "in.voc"] })).toEqual({ exitCode: 1 });
+  expect(stdout).toBe("");
+  expect(stderr).toContain("Truncated");
+});

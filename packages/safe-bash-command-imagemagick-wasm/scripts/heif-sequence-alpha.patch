@@ -1,0 +1,11 @@
+--- a/coders/heic.c
++++ b/coders/heic.c
+@@ -2247,7 +2247,7 @@
+       if (has_alpha != MagickFalse)
+         {
+           if ((frame->alpha_trait & BlendPixelTrait) == 0)
+-            (void) SetImageAlphaChannel(frame,TransparentAlphaChannel,exception);
++            (void) SetImageAlphaChannel(frame,OpaqueAlphaChannel,exception);
+         }
+     }
+   }

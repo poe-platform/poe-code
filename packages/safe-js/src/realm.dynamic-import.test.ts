@@ -1,6 +1,7 @@
 import {expect, it, vi} from "vitest";
 import {createRealm} from "./realm.js";
 import {dump} from "./dump.js";
+import {declareHostOperation} from "./interp/host-bridge.js";
 
 it.each([false,true])("keeps the original source referrer for imports from saved closures (restore=%s)",async restore=>{
   const sourceResolver=vi.fn(()=>({id:'dependency',source:'export const value=7'}));
@@ -15,6 +16,29 @@ it.each([false,true])("keeps the original source referrer for imports from saved
     expect(await realm.evaluate(`return (await later()).value;`,{filename:'next.js'})).toMatchObject({ok:true,returnValue:7});
     expect(sourceResolver).toHaveBeenCalledWith('./dep.js','original.js',expect.any(Object));
   }finally{await realm.close();}
+});
+
+it.each([false,true])("reconnects source imports before cold-restored reactions run (classic=%s)",async classicScripts=>{
+  const waiting=Promise.withResolvers<void>();
+  const originalDone=Promise.withResolvers<unknown>();
+  const sourceResolver=vi.fn(()=>({id:'dependency',source:'export const value=123'}));
+  const realm=createRealm({classicScripts,sourceResolver,bindings:{wait:declareHostOperation(()=>waiting.promise,'re-issue'),done:(value:unknown)=>originalDone.resolve(value)}});
+  let snapshot;
+  try{
+    expect(await realm.evaluate(`globalThis.pending=wait().then(()=>import('./dep.js')).then(m=>done(m.value),e=>done(e.name));undefined;`,{filename:'waiter.js'}))
+      .toMatchObject({ok:true});
+    snapshot=JSON.parse(await dump(realm));
+    waiting.resolve();
+    expect(await originalDone.promise).toBe(123);
+  }finally{waiting.resolve();await realm.close();}
+  sourceResolver.mockClear();
+  const restoredDone=Promise.withResolvers<unknown>();
+  const restored=createRealm({snapshot,sourceResolver,bindings:{wait:declareHostOperation(async()=>undefined,'re-issue'),done:(value:unknown)=>restoredDone.resolve(value)}});
+  try{
+    await dump(restored);
+    expect(await restoredDone.promise).toBe(123);
+    expect(sourceResolver).toHaveBeenCalledWith('./dep.js','waiter.js',expect.any(Object));
+  }finally{await restored.close();}
 });
 
 it("restores a script import paused in its attribute getter without repeating the hook",async()=>{

@@ -1,0 +1,14 @@
+--- a/coders/otb.c
++++ b/coders/otb.c
+@@ -168,8 +168,9 @@
+       (void) CloseBlob(image);
+       return(GetFirstImageInList(image));
+     }
+-  if ((image->columns > GetBlobSize(image)) ||
+-      (image->rows > GetBlobSize(image)))
++  /* Each one-bit row is byte-aligned; headers occupy 4 or 6 bytes. */
++  if ((MagickSizeType) image->rows*((image->columns+7)/8)+
++      (GetBit(info,4) == 0 ? 4 : 6) > GetBlobSize(image))
+     ThrowReaderException(CorruptImageError,"InsufficientImageDataInFile");
+   status=SetImageExtent(image,image->columns,image->rows,exception);
+   if (status == MagickFalse)

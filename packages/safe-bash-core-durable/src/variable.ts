@@ -75,6 +75,7 @@ export function orderedElements(value: Variable | undefined, work: (amount: numb
 }
 
 export function readElement(array: ArrayVariable, key: Value, work: (amount: number) => void): Value | undefined {
+  if (array.unassigned) return undefined;
   if (array.nullElements?.some(entry => { work(entry.length + key.length + 1); return equalValues(entry, key); })) return undefined;
   for (const [name, value] of array.argumentStack ? orderedElements(array, work) : array.elements) {
     work(name.length + key.length + 1);

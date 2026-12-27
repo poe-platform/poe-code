@@ -1785,6 +1785,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             };
           }});
         }
+        if (serialized.kind === "pending-promise" && serialized.resolution !== undefined) {
+          const frame = deserializeValue(serialized.resolution, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame;
+          state.initializeIterators.push(() => {
+            const continuation = promiseContinuations.get(capability.promise);
+            if (continuation?.kind !== "capability") throw new TypeError("Invalid promise resolution continuation.");
+            continuation.state.settled = true;
+            continuation.resolution = {status: "fulfilled", value: (frame.state as {value: SandboxValue}).value, frame};
+          });
+        }
         if (serialized.kind === "pending-promise" && serialized.asyncOwner !== undefined)
           deserializeValue(serialized.asyncOwner, state);
         if (serialized.kind === "pending-promise" && serialized.generatorOwner !== undefined)

@@ -1951,8 +1951,10 @@ function measureSandboxDataWithSeen(
           if (importedSnapshot?.ok) visit(importedSnapshot.state.value, depth + 1);
           visit(importedPromisePropertySnapshots.get(value), depth + 1);
           const continuation = promiseContinuations.get(value);
-          if (continuation?.kind === "capability" && continuation.resolution !== undefined)
+          if (continuation?.kind === "capability" && continuation.resolution !== undefined) {
             visit(continuation.resolution.value, depth + 1);
+            visit(continuation.resolution.frame as unknown as SandboxValue, depth + 1);
+          }
           else if (continuation?.kind === "reaction") {
             if (continuation.call !== undefined) {
               visit(continuation.call.callee, depth + 1); visit(continuation.call.thisValue, depth + 1);

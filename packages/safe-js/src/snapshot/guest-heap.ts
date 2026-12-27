@@ -135,7 +135,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
@@ -510,6 +510,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
     }
     if (continuation?.kind === "capability") {
+      if (continuation.state.settled && continuation.resolution?.frame !== undefined)
+        return {kind: "pending-promise", resolution: encode(continuation.resolution.frame),
+          ...producerState, ...cancellationState, ...observationState, ...ownerState,
+          reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
       const thenable = thenableContinuations.get(value);
       if (continuation.state.settled && thenable !== undefined && !thenable.completed && thenable.owner === value)
         return {kind: "pending-promise", thenable: encode(thenable), ...producerState, ...cancellationState, ...observationState, ...ownerState,

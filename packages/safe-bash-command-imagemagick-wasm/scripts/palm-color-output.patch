@@ -1,0 +1,18 @@
+--- a/coders/palm.c
++++ b/coders/palm.c
+@@ -804,6 +804,15 @@
+     for (bits_per_pixel=1; (bits_per_pixel < 64) && (one << bits_per_pixel) < count; bits_per_pixel*=2) ;
+     if (bits_per_pixel > 16)
+       bits_per_pixel=16;
++    /* Palm depths below 8 bits encode gray levels, not arbitrary colors. */
++    if ((bits_per_pixel < 8) &&
++        (IdentifyImageGray(image,exception) == UndefinedType))
++      {
++        bits_per_pixel=8;
++        status=SetImageType(image,PaletteType,exception);
++        if (status == MagickFalse)
++          break;
++      }
+     bytes_per_row=((image->columns+(16/bits_per_pixel-1))/(16/
+       bits_per_pixel))*2;
+     if ((image->columns > 65535UL) || (image->rows > 65535UL) ||

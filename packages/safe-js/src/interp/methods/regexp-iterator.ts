@@ -1,12 +1,15 @@
+import {reflectionMethods} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
 import type { Budget } from "../budget.js";
 import { isSandboxRegExpIterator, regexpIteratorState, type SandboxRegExpIterator } from "../regexp-iterator.js";
 import { createSandboxClosure, isSandboxRegex, type SandboxCallContext, type SandboxValue } from "../values.js";
-import { executeRegex, regexExec, toMatchArray } from "./regex.js";
+import { executeRegex, regexExec, toMatchArray, type RegexExecState } from "./regex.js";
 import { getSandboxPropertyDescriptor } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { setSandboxProperty } from "../interpreter.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
-import { normalizeLastIndex } from "../regex/engine.js";
+import { advanceStringIndex, normalizeLastIndex } from "../regex/engine.js";
 import { retainValues } from "../resources.js";
 import { createIteratorResult } from "../iterator-result.js";
 
@@ -36,44 +39,59 @@ export function nextRegExpIterator(
   return createIteratorResult(toMatchArray(match, input, budget), false, budget);
 }
 
+type RegExpIteratorProgress = {
+  phase: "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance" | "result";
+  matcher: SandboxValue; input: string; property: PropertyOperationState;
+  exec?: RegexExecState; conversion?: PrimitiveConversionState;
+  result?: SandboxValue; field?: SandboxValue; position?: number;
+};
+
 export async function nextObservableRegExpIterator(iterator: SandboxRegExpIterator, budget: Budget, context: SandboxCallContext): Promise<{ value: SandboxValue; done: boolean }> {
   const state = regexpIteratorState(iterator);
-  if (state.exhausted) return createIteratorResult(undefined, true, budget);
-  const matcher = state.matcher;
-  const input = state.input!;
-  let result: SandboxValue;
-  let field: SandboxValue;
-  const release = retainValues(budget, () => [iterator, matcher, input, result, field]);
-  const read = (value: SandboxValue, key: PropertyKey) => {
-    if (context.getProperty !== undefined) return context.getProperty(value, key);
-    const descriptor = getSandboxPropertyDescriptor(value, key, budget);
-    return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
+  const frame = context.reflectionFrame?.operation === "RegExpIterator.next" ? context.reflectionFrame : undefined;
+  const restored = frame?.state as unknown as RegExpIteratorProgress | undefined;
+  if (restored === undefined && state.exhausted) return createIteratorResult(undefined, true, budget);
+  const progress: RegExpIteratorProgress = restored ?? {phase: "exec", matcher: state.matcher, input: state.input!, property: {phase: "init"}};
+  if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
+  const {matcher, input} = progress;
+  const release = retainValues(budget, () => [iterator, matcher, input, progress.result, progress.field, progress.conversion?.hook]);
+  const read = async (value: SandboxValue, key: PropertyKey) => {
+    const descriptor = context.getProperty === undefined ? getSandboxPropertyDescriptor(value, key, budget) : undefined;
+    const result = await (context.getProperty !== undefined
+      ? context.getProperty(value, key, context.sourceReference, progress.property)
+      : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context));
+    progress.property = {phase: "init"}; return result;
   };
   try {
-    budget.visitNode();
-    result = await regexExec(matcher, input, budget, context);
-    const global = state.global ?? (isSandboxRegex(matcher) && matcher.flags.includes("g"));
-    if (result === null || !global) {
-      state.exhausted = true;
-      state.matcher = undefined;
-      state.input = undefined;
-      return createIteratorResult(result === null ? undefined : result, result === null, budget);
+    if (progress.phase === "exec") {
+      budget.visitNode();
+      progress.result = await regexExec(matcher, input, budget, context, progress.exec ??= {phase: "read", property: {phase: "init"}});
+      delete progress.exec;
+      const global = state.global ?? (isSandboxRegex(matcher) && matcher.flags.includes("g"));
+      if (progress.result === null || !global) {
+        state.exhausted = true; state.matcher = undefined; state.input = undefined;
+        return createIteratorResult(progress.result === null ? undefined : progress.result, progress.result === null, budget);
+      }
+      progress.phase = "match";
     }
-    field = await read(result, "0");
-    const text = await sandboxString(field, budget, context);
-    field = undefined;
-    if (text.length === 0) {
-      field = await read(matcher, "lastIndex");
-      const index = normalizeLastIndex(await sandboxNumber(field, budget, context));
-      field = undefined;
+    if (progress.phase === "match") {progress.field = await read(progress.result, "0"); progress.phase = "match-string";}
+    if (progress.phase === "match-string") {
+      const text = await sandboxString(progress.field, budget, context, undefined,
+        progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete progress.field; delete progress.conversion; progress.phase = text.length === 0 ? "cursor" : "result";
+    }
+    if (progress.phase === "cursor") {progress.field = await read(matcher, "lastIndex"); progress.phase = "cursor-number";}
+    if (progress.phase === "cursor-number") {
+      const index = normalizeLastIndex(await sandboxNumber(progress.field, budget, context, false,
+        progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
       const unicode = state.unicode ?? (isSandboxRegex(matcher) && (matcher.flags.includes("u") || matcher.flags.includes("v")));
-      const point = input.codePointAt(index);
-      await setSandboxProperty(matcher, "lastIndex", index + (unicode && point !== undefined && point > 0xffff ? 2 : 1), budget, true, context);
+      progress.position = advanceStringIndex(input, index, unicode);
+      delete progress.field; delete progress.conversion; progress.phase = "advance";
     }
-    return createIteratorResult(result, false, budget);
-  } finally {
-    release();
-  }
+    if (progress.phase === "advance")
+      await setSandboxProperty(matcher, "lastIndex", progress.position!, budget, true, context, true, progress.property);
+    return createIteratorResult(progress.result, false, budget);
+  } finally { release(); }
 }
 
 export function getRegExpIteratorMember(property: PropertyKey, realmBudget: Budget): SandboxValue {
@@ -84,7 +102,7 @@ export function getRegExpIteratorMember(property: PropertyKey, realmBudget: Budg
     call: (_args, context) => context?.thisValue
   });
   if (property !== "next") return undefined;
-  return createSandboxClosure({
+  const next = createSandboxClosure({
     guest: true,
     sandbox: true,
     name: "next",
@@ -97,4 +115,6 @@ export function getRegExpIteratorMember(property: PropertyKey, realmBudget: Budg
       return context === undefined ? nextRegExpIterator(receiver, budget) : nextObservableRegExpIterator(receiver, budget, context);
     }
   });
+  reflectionMethods.set(next, "RegExpIterator.next");
+  return next;
 }

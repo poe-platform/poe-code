@@ -292,6 +292,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       } }),
     writable: true, configurable: true
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, Symbol.split)!.value, "RegExp.split");
   for (const name of ["exec", "test", "toString"] as RegexMethodName[]) {
     Object.defineProperty(prototype, name, {
       value: createSandboxClosure({ sandbox: true, name, length: name === "toString" ? 0 : 1,

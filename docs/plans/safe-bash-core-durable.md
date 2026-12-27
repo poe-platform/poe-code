@@ -13563,7 +13563,10 @@ status; completed expansion, handler and body effects execute once.
 Compound-admission commit **b6c7a07d11a5** is verified on remote main as
 **d27e47c6a1cd186321c728e1a50cb3c7b9955840**. The tested package and plan match
 the delivered revision. Root **52120616163** and Pages **52120615908** passed;
-publisher **52120615987** is still running.
+publisher **52120615987** also passed. Downloaded **0.0.371** matches the source
+revision, SHA-512 and **103 archive files**. **358 installed Node / 358 installed
+Bun** checks and all four four-process recovery cases passed. The verified
+consumer directory has been removed.
 
 ## Streamed source return ownership — 2026-12-27
 
@@ -13587,3 +13590,36 @@ The next validated regular-file source discrepancies concern pending handlers
 before malformed input is parsed and after an empty file is read. Twelve
 recorded comparisons produced three mismatches; those reproductions are retained
 for a separate atomic fix.
+
+Streamed-source commit **ceace71522a3** is verified on remote main as
+**8bab6e022b9c025498a6b91a15cce3d600c43ac3**. The tested package and plan match
+the delivered revision. Root **52121644206** passed. Publisher **52121644237**
+is running; Pages **52121643991** was cancelled.
+
+## Regular-source parsing admission — 2026-12-27
+
+Nonempty regular sources released pending handlers only after parsing. A syntax
+failure therefore printed its diagnostic before a handler could return, and
+that return incorrectly targeted the caller function. Format **281** adds the
+explicit source `start` phase after arguments, temporary assignments and the
+call stack are installed, before compilation. Pending handlers can return or
+exit without parsing malformed input. Snapshot validation preserves that return
+target and rejects caller bypasses and inconsistent parsing phases.
+
+**78 new tests** cover recorded nonempty inputs, whitespace/comments, malformed
+syntax, supplied arguments, temporary assignments, RETURN handlers, exits,
+restoration at every step, malicious snapshots, host overrides, TERM/KILL,
+STOP/CONT and cancellation. Twelve recorded nonempty-source regression checks
+failed before the fix. Two four-process cases retain captured malformed source
+without rereading it; pathname, handler and caller effects execute once.
+The final implementation passes **24,056 full Node tests**, **744 focused Bun
+tests**, lint, both typechecks and build. Both four-process recovery cases also
+pass against the final build. Empty-file timing remains unchanged in this fix.
+
+Empty-file timing remains a separate validated discrepancy. Bash runs its pending
+handler after caller restoration, or at RETURN-handler entry when one exists;
+a signal return can retain source arguments and temporary assignments through
+the caller's RETURN handler. Empty regular files do not add a `source` call-stack
+entry. Recorded comparisons also found source NUL handling differences and the
+native syntax-failure status **257** visible to RETURN handlers. Those remain
+explicit follow-up work; they are not counted as passing compatibility cases.

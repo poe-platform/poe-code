@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 280 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 281 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1665,12 +1665,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (frame.target < inner) return invalid();
         const target = value.frames[frame.target] as Record<string, unknown>;
         if (frame.action === "return") {
-          if (target.kind !== "call" && target.kind !== "source" || target.phase !== "body" && !(target.kind === 'source' && ['input', 'parse'].includes(String(target.phase)) && frame.interrupt === 'handler') && !(target.kind === 'call' && target.phase === 'start' && frame.interrupt === 'handler') && !(target.kind === 'call' && target.phase === 'finish' && record(target.returning) && target.returning.handled === true && frame.interrupt === 'handler')) return invalid();
+          if (target.kind !== "call" && target.kind !== "source" || target.phase !== "body" && !(target.kind === 'source' && ['start', 'input', 'parse'].includes(String(target.phase)) && frame.interrupt === 'handler') && !(target.kind === 'call' && target.phase === 'start' && frame.interrupt === 'handler') && !(target.kind === 'call' && target.phase === 'finish' && record(target.returning) && target.returning.handled === true && frame.interrupt === 'handler')) return invalid();
         } else if (target.kind === 'arithmetic-for') {
           if (!['expand', 'evaluate', 'admit', 'body'].includes(String(target.phase))) return invalid();
         } else if (target.kind !== "for" && target.kind !== "select" && target.kind !== "while" && target.kind !== "until" ||
           target.phase !== "body" && target.phase !== "condition" && !(target.kind === 'for' && target.phase === 'assign' && target.debugged === true && frame.interrupt === 'handler')) return invalid();
-        if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call" || frame.action === "return" && entry.kind === "source" && ['input', 'parse', 'body'].includes(String(entry.phase)))) return invalid();
+        if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call" || frame.action === "return" && entry.kind === "source" && ['start', 'input', 'parse', 'body'].includes(String(entry.phase)))) return invalid();
       }
       continue;
     }
@@ -2253,10 +2253,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
                 ...(!stream.eof ? { partial: true } as const : {}) }); } catch { return invalid(); }
               if (!parsed[0]?.translation || !equalValues(parsed[0].translation.message, pending.message) || parsed[0].translation.offset !== pending.offset) return invalid();
             }
-          } else if (command.kind !== "simple" || !["read", "enter", "body", "finish"].includes(String(frame.phase)) ||
+          } else if (command.kind !== "simple" || !["read", "enter", "start", "body", "finish"].includes(String(frame.phase)) ||
             !shellValue(frame.path) || !values(frame.args) || !variables(frame.assignments) || !locals(frame.locals) ||
             frame.positional !== null && !values(frame.positional) || frame.args.length === 0 && frame.positional !== null ||
             (frame.phase === "read" || frame.phase === "enter") && (frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0) ||
+            frame.phase === 'start' && frame.body !== null ||
             (frame.phase === "read" ? frame.source !== null : frame.source === null
               ? frame.phase !== "finish" || frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0
               : !shellValue(frame.source) || indexValue(frame.path, '/') !== 0 || indexValue(frame.path, '\0') !== -1 ||

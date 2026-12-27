@@ -10928,3 +10928,88 @@ probe for the next implementation pass. Package source and dist are clean at
 format **229**; no maintained test is failing. The nine quoted-index mismatches
 remain validated follow-up work, and the 96-hour goal remains active through
 2026-12-28 04:51:24 UTC. No existing consumer was connected to this package.
+
+
+### Indexed descriptor quoting and recovery (2026-12-27)
+
+The recorded Bash matrix initially failed **24/120 checks**. Descriptor targets
+now choose indexed arithmetic or associative shell quoting before subscript
+expansion, retaining that choice across command recovery and signal handlers.
+Direct, global-reference and local-reference targets preserve indexed single
+quotes/backslashes, expand substitutions inside those quotes, and handle
+nested array lookups and direct ANSI-C quotes. Associative quoting stays intact.
+Dynamic source identity and validation retain the indexed parsing mode;
+format **230** rejects missing/forged mode flags and inconsistent owners.
+
+The expanded recorded matrix has **96 scripts / 192 uninterrupted and restored
+checks**, plus **13 recovery tests** covering host effects, single truncation,
+mode tampering and signal-driven type changes. All **17,485 package tests**,
+lint, both typechecks and build passed. The **108-case format-230 source
+fresh-process sweep** is active in three ranges; dist must stay unchanged until
+it finishes. The same harness will qualify the downloaded published artifact.
+
+The next independent lexical probe confirmed direct descriptor syntax absorbs
+unquoted spaces and shell operators that Bash treats as word/command boundaries.
+For example, `{arr[1 + 1]}` must remain ordinary arguments, and `{arr[(1+1)]}`
+is a shell syntax error. Global/local name references allow the parenthesized
+arithmetic form. A separate nested indexed-subscript quoting discrepancy also
+remains: `arr[nested['(1+1)']]` loses quotes while Bash rejects the arithmetic.
+Keep these follow-ups separate from the delivered top-level quoting change.
+
+
+The indexed-quoting source sweep passed **108 cases / 4,020 fresh-process
+restarts**, with six host invocations and eighteen recovery handoffs. Local
+commit `4e0db27dd403` is verified on remote main as
+`cb0cf49276e74905048b6d36ceb642a1308d1b89`. Root CI **52035242513** passed;
+package publisher **52035242485** and Pages **52035242329** are being monitored.
+
+### Arithmetic carriage returns (2026-12-27)
+
+The lexical follow-up exposed shared arithmetic handling that discarded carriage
+returns. An independent recorded Bash matrix failed **12/22 checks**: leading,
+trailing, infix and increment/decrement carriage returns were accepted instead
+of producing syntax errors. Arithmetic tokenization, unary lookahead and error
+formatting now preserve that character; spaces, tabs and newlines still work.
+All **22 uninterrupted/restored checks** pass. Snapshot format **231** prevents
+restoring arithmetic frames compiled under the older whitespace rules.
+Full package checks and an eleven-case fresh-process sweep qualify this atomic
+correction before the descriptor lexer change resumes. Its own new tests and
+parser patch are temporarily retained under `out/`, outside this commit.
+
+Arithmetic correction validation passed **17,507 tests**, lint, both typechecks
+and build. Its eleven-case source restart sweep is active against format 231.
+
+
+Arithmetic source recovery passed **11 cases / 143 restarts**. Local commit
+`ea0f79dca709` is verified on remote main as
+`a2dfb0cfae5011cb757813b6a14d9c9842fa39ba`; owning CI/publication is pending.
+
+### Direct descriptor lexical boundaries (2026-12-27)
+
+The first recorded Bash matrix failed **44/80 checks**. Direct descriptor
+recognition now stops at unquoted shell whitespace/operators and falls back to
+ordinary word parsing when the token is not a complete descriptor reference.
+Quoted indices, escapes, substitutions, and enabled extended pattern groups
+remain inside the token. Unquoted parentheses still trigger ordinary shell
+syntax errors. Arithmetic name references retain their distinct expanded-input
+rules. Carriage returns and vertical tabs remain literal descriptor characters.
+
+An expanded matrix of **84 recorded scripts / 168 uninterrupted and restored
+checks**, plus **three recovery checks**, passes. The recovery cases verify
+substitutions and ordinary command invocations run once, opened outputs stay
+open across restores, and no descriptor-variable event is emitted for ordinary
+words. Format **232** binds recovery to the corrected lexical interpretation.
+The prior 17,624-test pass preceded the extended-pattern/control-character
+expansion; final full checks and the **75-case source restart sweep** qualify
+the final implementation. Do not count that earlier pass as final evidence.
+
+
+Final lexical validation passed **17,678 tests**, lint, both typechecks and build.
+The 75-case source sweep is active in three ranges (0:25, 25:50, 50:75).
+A separate 84-case nested-subscript probe found **three mismatches** on current
+format-232 dist: direct/global/local descriptor targets with indexed
+`nested['2']` discard the inner quotes. The corresponding associative targets
+and parameter/command forms in that probe match. Retain
+`out/durable-nested-descriptor-quotes-probe.mjs` and its output for the next
+independent failing-test/implementation cycle; this is not fixed by lexical
+word-boundary recognition.

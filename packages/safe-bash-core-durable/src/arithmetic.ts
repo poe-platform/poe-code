@@ -29,7 +29,7 @@ function trimLeading(source: Value): Value {
   let start = 0;
   while (start < source.length) {
     const character = sliceValue(source, start, start + 1);
-    if (typeof character !== 'string' || !' \t\r\n'.includes(character)) break;
+    if (typeof character !== 'string' || !' \t\n'.includes(character)) break;
     start++;
   }
   return sliceValue(source, start);
@@ -41,7 +41,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
   let operand = true;
   for (let position = 0; position < source.length;) {
     const character = sliceValue(source, position, position + 1);
-    if (typeof character === 'string' && ' \t\r\n'.includes(character)) { position++; continue; }
+    if (typeof character === 'string' && ' \t\n'.includes(character)) { position++; continue; }
     const start = position;
     let value = character;
     if (character === '[' && identifier(tokens.at(-1)?.value ?? '')) {
@@ -91,7 +91,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
         let next = position + 2;
         while (next < source.length) {
           const character = sliceValue(source, next, next + 1);
-          if (typeof character !== 'string' || !' \t\r\n'.includes(character)) break;
+          if (typeof character !== 'string' || !' \t\n'.includes(character)) break;
           next++;
         }
         if (!identifier(sliceValue(source, next, next + 1))) value = value[0]!;

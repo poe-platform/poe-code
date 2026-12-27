@@ -138,7 +138,7 @@ class SubscriptParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -527,7 +527,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number, quotedUnit?: 'capture' | 'translation'): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript' | 'descriptor', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number, quotedUnit?: 'capture' | 'translation'): Word {
     const original = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, scriptCount = scripts.length;
     wordDepth++;
     try {
@@ -560,6 +560,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let quotedContent = false;
     let plain = true;
     let parentheses = 0;
+    let indexQuote = false;
     let patternParentheses = 0;
     let brackets = 0;
     let conditionals = 0;
@@ -603,7 +604,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     while (position < (operandEnd ?? source.length)) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
-        if (character === '[') {
+        if (operandEnd !== undefined && character === "'") indexQuote = !indexQuote;
+        if (character === '[' && !indexQuote) {
           text('[', false); position++;
           if (source[position] === ']') { text(']', false); position++; continue; }
           const subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
@@ -619,7 +621,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           else if (character === ':') conditionals--;
         }
         if (arithmetic === 'clause' && character === ';' && parentheses === 0) break;
-        if (character === ')' && parentheses === 0 && arithmetic !== 'offset' && arithmetic !== 'length') break;
+        if (character === ')' && parentheses === 0 && arithmetic !== 'offset' && arithmetic !== 'length' && operandEnd === undefined) break;
         if (character === '(') parentheses++;
         else if (character === ')' && parentheses > 0) parentheses--;
       }
@@ -742,6 +744,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               throw reason;
             } finally { ({ source, offsets, position } = original); }
           }
+          continue;
+        }
+        if (arithmetic && operandEnd !== undefined && !expandedReference && quote === undefined && source[position] === "'") {
+          const decoded = ansiQuote(false), original = { source, offsets, position };
+          const inserted = units(quoteLiteral(decoded.value)), addresses = inserted.map(() => address++), endAddress = address++;
+          for (let index = 0; index < inserted.length; index++) {
+            raw.set(addresses[index]!, { value: inserted[index]!, next: addresses[index + 1] ?? endAddress });
+            locations.set(addresses[index]!, locations.get(original.offsets[dollar]!) ?? original.offsets[dollar]!);
+          }
+          source = inserted; offsets = [...addresses, endAddress]; position = 0;
+          try { parts.push(...word(depth + 1, true, undefined, false, 'expression', undefined, new Set(), true, undefined, inserted.length).parts); }
+          finally { ({ source, offsets, position } = original); }
           continue;
         }
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
@@ -981,13 +995,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         continue;
       }
       if (!here && !arithmetic && quote === undefined) {
-        if (context === 'subscript') {
-          if (character === ']' && brackets === 0) break;
-          if (character === '[') brackets++;
-          else if (character === ']') brackets--;
-          if (maxSyntaxDepth !== undefined && depth + brackets > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
-          text(character, false); position++; continue;
-        }
         if (context === 'conditional-regex' && parameterQuote === undefined) {
           if (character === '(') patternParentheses++;
           else if (character === ')' && patternParentheses > 0) {
@@ -996,7 +1003,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
           if (patternParentheses > 0 || character === '|') { text(character, false); position++; continue; }
         }
-        if ((context === 'conditional-pattern' || inputUnit?.extglob && context !== 'conditional-regex') && parameterQuote === undefined) {
+        if ((context === 'conditional-pattern' || inputUnit?.extglob && context !== 'conditional-regex' && context !== 'subscript') && parameterQuote === undefined) {
           if (typeof character === 'string' && '?*+@!'.includes(character) && source[advance(position + 1)] === '(') {
             patternParentheses++;
             if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
@@ -1009,6 +1016,14 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             text(character, false); position++; continue;
           }
         }
+        if (context === 'subscript' || context === 'descriptor') {
+          if (context === 'descriptor' && typeof character === 'string' && " \t\n;&|<>()".includes(character)) break;
+          if (character === ']' && brackets === 0) break;
+          if (character === '[') brackets++;
+          else if (character === ']') brackets--;
+          if (maxSyntaxDepth !== undefined && depth + brackets > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+          text(character, false); position++; continue;
+        }
         if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote === undefined && quotedUnit !== 'translation' && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
@@ -1017,7 +1032,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote", quote);
     if (patternParentheses) syntax('Unclosed extended pattern');
-    if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
+    if (position === start && parameterQuote === undefined && !here && !arithmetic && context !== 'descriptor') unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
     const first = parts[0];
     const prefix = first?.kind === 'text' && !first.quoted ? first.value : '';
@@ -1025,7 +1040,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const name = equals < 0 ? "" : prefix.slice(0, equals);
     const assignment = !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name.endsWith('+') ? name.slice(0, -1) : name) ? name : null;
     const literal = plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null;
-    const braces = !here && !arithmetic && parameterQuote === undefined && context !== 'subscript'
+    const braces = !here && !arithmetic && parameterQuote === undefined && context !== 'subscript' && context !== 'descriptor'
       ? compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth) : undefined;
     const expanded = here || arithmetic || context === 'here' ? parts : expandTildes(parts, assignment);
     const result: Word = { parts: expanded, assignment, plain: literal, ...(braces ? { braces } : {}), spelling: spelling(offsets[start]!, offsets[position]!) };
@@ -1133,8 +1148,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (identifier(name) && source[cursor] === '[') {
           const saved = position;
           position = continued(cursor + 1);
-          word(depth + 1, true, undefined, false, false, 'subscript');
-          if (source[position] !== ']') syntax('Unclosed descriptor array subscript');
+          word(depth + 1, true, undefined, false, false, 'descriptor');
+          if (source[position] !== ']') { position = saved; return false; }
           cursor = continued(position + 1); position = saved;
         }
         if (source[cursor] === '}' && identifier(name)) { variable = joinValues(source.slice(begin, cursor)); end = continued(cursor + 1); }
@@ -1521,7 +1536,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               const index = children.length, start = position;
               if (reference && depth === 0 && source[position] === ']') syntax('Empty array subscript');
               children.push(source[position] === ']' ? { parts: [], assignment: null, plain: '' }
-                : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
+                : inputUnit?.indexed && depth === 0
+                  ? word(depth + 1, true, undefined, false, 'expression', undefined, new Set(), reference, undefined, closing - 1)
+                  : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
               if (source[position] !== ']') syntax('Unclosed array subscript');
               spans.push({ start, end: position, index }); position++; return index;
             };

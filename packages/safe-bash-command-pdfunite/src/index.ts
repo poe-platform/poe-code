@@ -31,6 +31,8 @@ interface DetachedEmbeddedFile {
   readonly key: string;
   readonly name: string;
   readonly data: Uint8Array;
+  readonly description: PdfCosNode | undefined;
+  readonly metadata: PdfCosDict;
 }
 
 function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
@@ -38,6 +40,13 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const results: DetachedEmbeddedFile[] = [];
   const seenKeys = new Set<string>();
   const seenFilespecs = new Set<PdfCosDict>();
+
+  function copyMetadata(node: PdfCosNode): PdfCosNode {
+    if (node.kind === "ref") return copyMetadata(cos.resolve(node) ?? { kind: "null" });
+    if (node.kind === "array") return cosArray(node.items.map(item => copyMetadata(item)));
+    if (node.kind === "dict") return cosDict(Object.fromEntries(node.entries.map(entry => [entry.key.decoded, copyMetadata(entry.value)])));
+    return node;
+  }
 
   const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string, treeKey?: string) => {
     if (!fsDict) return;
@@ -58,7 +67,12 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       : undefined;
     if (streamNode?.kind === "stream" && !seenKeys.has(key)) {
       seenKeys.add(key);
-      results.push({ key, name, data: cos.decodeStream(streamNode) });
+      const description = dictGet(fsDict, "Desc"), metadata = cosDict({ Type: cosName("EmbeddedFile") });
+      for (const field of ["Subtype", "Params"]) {
+        const value = dictGet(streamNode.dict, field);
+        if (value) dictSet(metadata, field, copyMetadata(value));
+      }
+      results.push({ key, name, data: cos.decodeStream(streamNode), description: description && copyMetadata(description), metadata });
     }
   };
 
@@ -300,15 +314,17 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const efRef = merged.cos.allocateObject(cosStream(att.data, {
-                    dict: cosDict({ Type: cosName("EmbeddedFile") }),
+                    dict: att.metadata,
                     compress: true,
                 }));
-                const fsRef = merged.cos.allocateObject(cosDict({
+                const filespec = cosDict({
                     Type: cosName("Filespec"),
                     F: cosString(att.name),
                     UF: cosString(att.name),
                     EF: cosDict({ F: efRef, UF: efRef }),
-                }));
+                });
+                if (att.description) dictSet(filespec, "Desc", att.description);
+                const fsRef = merged.cos.allocateObject(filespec);
                 namesPairs.push({ key: cosString(att.key), value: fsRef });
             }
             namesPairs.sort((left, right) => {

@@ -68,12 +68,13 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
     } else if (!args.noHeaders && first) yield* emitted(await writer.row(first.cells), budget);
     const predicate = args.command === 'filter' ? await condition(args.operand, first, args.noHeaders, budget) : undefined;
     const limit = options.has('limit') ? await unsigned(options.get('limit')!, '--limit', budget) : args.command === 'top' ? 10n : undefined;
+    if (args.command === 'top') { yield* topRows(source, selected, limit!, options.has('reverse'), budget, writer); return; }
     let matches = 0n;
     for await (const row of source) {
       let held = false;
       try {
-        if (args.command === 'sort' || args.command === 'reverse' || args.command === 'top') {
-          if (options.has('numeric') || args.command === 'top') for (const position of selected) numericCell(row.cells[position]!.decoded.view(), budget);
+        if (args.command === 'sort' || args.command === 'reverse') {
+          if (options.has('numeric')) for (const position of selected) numericCell(row.cells[position]!.decoded.view(), budget);
           budget.hold(32); retained.push(row); held = true; continue;
         }
         let match = predicate ? await predicate(row) : true;
@@ -89,23 +90,78 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
       for (const position of selected) {
         const a = left.cells[position]!.decoded.view(), b = right.cells[position]!.decoded.view();
         let order: number;
-        if (options.has('numeric') || args.command === 'top') {
+        if (options.has('numeric')) {
           const x = numericCell(a, budget), y = numericCell(b, budget);
           order = x < y ? -1 : x > y ? 1 : 0;
         } else order = await compareBytes(a, b, budget);
-        if (order) return options.has('reverse') !== (args.command === 'top') ? -order : order;
+        if (order) return options.has('reverse') ? -order : order;
       }
       return 0;
     };
-    if (args.command === 'sort' || args.command === 'top') await boundedSort(retained, 32, budget, compare);
+    if (args.command === 'sort') await boundedSort(retained, 32, budget, compare);
     for (let i = 0; i < retained.length; i++) {
-      if (args.command === 'top' && BigInt(i) >= limit!) break;
       budget.work(); const c = budget.checkpoint(); if (c) await c;
       const row = retained[args.command === 'reverse' ? retained.length - i - 1 : i]!;
       if (options.has('uniq') && i && await compare(retained[i - 1]!, row) === 0) continue;
       yield* emitted(await writer.row(row.cells), budget);
     }
   } finally { await source.return(undefined); cleanup(); first?.free(); await scanner.close(); }
+}
+
+async function* topRows(source: AsyncGenerator<RecordRow>, selected: number[], limit: bigint, reverse: boolean, budget: Budget, writer: Writer): ByteSource {
+  const heap: { row: RecordRow; keys: (number | bigint)[] }[] = [];
+  const entryBytes = 64 + selected.length * 32;
+  const compare = (left: typeof heap[number], right: typeof heap[number]): number => {
+    for (let i = 0; i < selected.length; i++) {
+      budget.work();
+      const x = left.keys[i]!, y = right.keys[i]!;
+      const order = x < y ? -1 : x > y ? 1 : 0;
+      if (order) return reverse ? order : -order;
+    }
+    // Earlier input rows win ties in both directions, including at the cutoff.
+    return left.row.number - right.row.number;
+  };
+  try {
+    for await (const row of source) {
+      let held = false;
+      budget.hold(entryBytes);
+      try {
+        const keys: (number | bigint)[] = [];
+        // Validate every selected cell, even when this row cannot enter the heap.
+        for (const position of selected) keys.push(numericCell(row.cells[position]!.decoded.view(), budget));
+        const entry = { row, keys };
+        if (BigInt(heap.length) < limit) {
+          heap.push(entry); held = true;
+          let index = heap.length - 1;
+          while (index > 0) {
+            const parent = Math.floor((index - 1) / 2);
+            if (compare(heap[index]!, heap[parent]!) <= 0) break;
+            [heap[index], heap[parent]] = [heap[parent]!, heap[index]!];
+            index = parent;
+          }
+        } else if (heap.length && compare(entry, heap[0]!) < 0) {
+          heap[0]!.row.free(); budget.release(entryBytes);
+          heap[0] = entry; held = true;
+          let index = 0;
+          while (index * 2 + 1 < heap.length) {
+            let child = index * 2 + 1;
+            if (child + 1 < heap.length && compare(heap[child + 1]!, heap[child]!) > 0) child++;
+            if (compare(heap[index]!, heap[child]!) >= 0) break;
+            [heap[index], heap[child]] = [heap[child]!, heap[index]!];
+            index = child;
+          }
+        }
+        const c = budget.checkpoint(); if (c) await c;
+      } finally { if (!held) { row.free(); budget.release(entryBytes); } }
+    }
+    budget.hold(heap.length * 32);
+    try {
+      // Keep ownership in the heap if sorting is interrupted halfway through a merge.
+      const sorted = [...heap];
+      await boundedSort(sorted, 32, budget, compare);
+      for (const entry of sorted) yield* emitted(await writer.row(entry.row.cells), budget);
+    } finally { budget.release(heap.length * 32); }
+  } finally { for (const entry of heap) { entry.row.free(); budget.release(entryBytes); } }
 }
 
 async function* join(args: Arguments, left: AsyncGenerator<RecordRow>, first: RecordRow | undefined, leftKeys: number[], scope: InputScope, budget: Budget, writer: Writer): ByteSource {

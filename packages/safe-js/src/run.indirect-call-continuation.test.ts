@@ -109,21 +109,27 @@ it.each([
   "{valueOf(){mark();return 1}}",
   "{valueOf(){return this},toString(){mark();return '1'}}",
   "{[Symbol.toPrimitive](){mark();return 1}}",
-  "new Proxy({valueOf(){return 1}},{get(target,key){mark();return target[key]}})"
+  "new Proxy({valueOf(){return 1}},{get(target,key){mark(String(key));return target[key]}})"
 ].flatMap(length => ["work.apply(null,args)", "Reflect.apply(work,null,args)", "Function.prototype.apply.call(work,null,args)"]
   .map(invoke => ({length, invoke}))))("keeps argument-length coercion separate from target forwarding: $invoke $length", async ({length, invoke}) => {
   const source = `function work(value){return value+10}const args={length:${length},0:7};return ${invoke}`;
   let reached!: () => void;
   const ready = new Promise<void>(resolve => {reached = resolve;});
-  const original = run(source, {bindings: {mark: declareHostOperation(() => reached(), "re-issue")}});
+  const observed: (string | undefined)[] = [];
+  const original = run(source, {bindings: {mark: declareHostOperation((key?: string) => {observed.push(key);reached();}, "re-issue")}});
   await ready;
+  let snapshot: RunSnapshot;
+  let completed: (string | undefined)[];
   try {
     await original.pause();
-    await expect(dump(original)).rejects.toThrow("Cannot snapshot an active async function");
+    snapshot = JSON.parse(await dump(original));
+    completed = [...observed];
   } finally {
     original.resume();
     expect(await original).toMatchObject({ok: true, returnValue: 17});
   }
+  expect(await run(source, {snapshot, bindings: {mark: (key?: string) => {if (completed.includes(key)) throw new Error("Repeated length coercion");}}}))
+    .toMatchObject({ok: true, returnValue: 17});
 });
 
 it("preserves length coercion and the target at every published checkpoint", async () => {

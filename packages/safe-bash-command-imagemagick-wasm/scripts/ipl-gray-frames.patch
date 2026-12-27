@@ -1,0 +1,24 @@
+--- a/coders/ipl.c
++++ b/coders/ipl.c
+@@ -165,6 +165,7 @@
+   image->columns = ipl->width;
+   image->rows = ipl->height;
+   image->depth = ipl->depth;
++  image->colorspace = ipl->colors == 3 ? sRGBColorspace : GRAYColorspace;
+   image->resolution.x = 1;
+   image->resolution.y = 1;
+ }
+@@ -250,13 +251,6 @@
+   if((ipl_info.width == 0UL) || (ipl_info.height == 0UL))
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+   ipl_info.colors=ReadBlobLong(image); 
+-  if (ipl_info.colors == 3)
+-    {
+-      if (IssRGBCompatibleColorspace(image->colorspace) == MagickFalse)      
+-        SetImageColorspace(image,sRGBColorspace,exception);
+-    }
+-  else
+-    image->colorspace = GRAYColorspace;
+   ipl_info.z=ReadBlobLong(image); 
+   ipl_info.time=ReadBlobLong(image); 
+   ipl_info.byteType=ReadBlobLong(image); 

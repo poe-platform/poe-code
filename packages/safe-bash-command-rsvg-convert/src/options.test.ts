@@ -169,3 +169,31 @@ test.each([
     expect([...image.data]).toEqual(Array.from({ length: width * height }, () => [255, 0, 0, 255]).flat());
   }
 });
+
+// librsvg 2.58 renders ordinary/group conditional attributes without selecting a branch.
+const shapeFeature = "http://www.w3.org/TR/SVG11/feature#Shape";
+const structureFeature = "http://www.w3.org/TR/SVG11/feature#BasicStructure";
+for (const placement of ["switch", "ordinary", "group"]) {
+  test.each([
+    ["", true],
+    ['requiredFeatures=""', true],
+    [`requiredFeatures="${shapeFeature}"`, true],
+    [`requiredFeatures="${structureFeature}"`, true],
+    [`requiredFeatures="${shapeFeature} ${structureFeature}"`, true],
+    ['requiredFeatures="urn:unsupported"', false],
+    [`requiredFeatures="${shapeFeature} urn:unsupported"`, false],
+    ['requiredExtensions=""', true],
+    ['requiredExtensions="urn:unsupported"', false],
+  ] as const)(`${placement} conditional rendering: %s`, async (condition, supported) => {
+    const red = `<rect ${placement === "group" ? "" : condition} width="8" height="8" fill="red"/>`;
+    const blue = '<rect width="8" height="8" fill="blue"/>';
+    const body = placement === "switch" ? `<switch>${red}${blue}</switch>`
+      : blue + (placement === "group" ? `<g ${condition}>${red}</g>` : red);
+    const result = await run([], `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${body}</svg>`);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const image = decodePng(result.stdout[0]!);
+    expect([image.width, image.height]).toEqual([8, 8]);
+    const pixel = placement !== "switch" || supported ? [255, 0, 0, 255] : [0, 0, 255, 255];
+    expect([...image.data]).toEqual(Array.from({ length: 64 }, () => pixel).flat());
+  });
+}

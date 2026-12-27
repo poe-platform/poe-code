@@ -32,8 +32,13 @@ must not clear the prior canvas outside the next FRAM clipping rectangle.
                    {
                      /*
                        Allocate next image structure.
-@@ -6336,7 +6336,7 @@
-                 (subframe_width) && (subframe_height) && (simplicity == 0 ||
+@@ -6333,10 +6333,11 @@
+           framing_mode is 3, and we haven't already inserted one.
+         */
+         if (insert_layers && (mng_info->framing_mode == 3) &&
+-                (subframe_width) && (subframe_height) && (simplicity == 0 ||
++                (subframe_width) && (subframe_height) && (mandatory_back ||
++                simplicity == 0 ||
                  (simplicity & 0x08)))
            {
 -            if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
@@ -41,7 +46,7 @@ must not clear the prior canvas outside the next FRAM clipping rectangle.
              {
                /*
                  Allocate next image structure.
-@@ -6380,7 +6380,7 @@
+@@ -6380,7 +6381,7 @@
            }
          first_mng_object=MagickFalse;
  
@@ -50,7 +55,7 @@ must not clear the prior canvas outside the next FRAM clipping rectangle.
            {
              /*
                Allocate next image structure.
-@@ -6417,7 +6417,8 @@
+@@ -6417,7 +6418,8 @@
          else
            image->delay=0;
  
@@ -60,7 +65,7 @@ must not clear the prior canvas outside the next FRAM clipping rectangle.
            image->dispose=BackgroundDispose;
          else
            image->dispose=NoneDispose;
-@@ -7190,7 +7191,7 @@
+@@ -7190,7 +7192,7 @@
          (void) LogMagickEvent(CoderEvent,GetMagickModule(),
            "  No images found.  Inserting a background layer.");
  

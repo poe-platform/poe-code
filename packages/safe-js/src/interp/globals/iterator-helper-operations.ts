@@ -89,7 +89,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
   const owner=realm===undefined?undefined:intrinsicRealmContexts.get(realm);
   const bodyBudget=state.status==="done"?budget:(owner?.budget.forExecution(budget)??budget);
   iteratorHelperExecutions.set(frame.receiver as object,frame);
-  const finish=()=>{state.status="done";state.outer=undefined;state.inner=undefined;state.batch=undefined;state.creator=undefined;state.callback=undefined;};
+  const finish=()=>{state.status="done";state.outer=undefined;state.inner=undefined;state.batch=undefined;state.creator=undefined;state.callback=undefined;state.iterables=undefined;};
   const release=retainValues(budget,()=>[frame as unknown as SandboxValue]);
   const checkpoint=createDataCheckpoint(budget,context);
   const yieldValue=(value:SandboxValue)=>{state.status="yield";return createIteratorResult(value,false,bodyBudget);};
@@ -113,11 +113,26 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
       try{
         switch(frame.phase){
           case "prepare":
+            if(state.method==="concat" && state.outer===undefined){
+              if(state.iterables!.length===0){finish();return createIteratorResult(undefined,true,budget);}
+              frame.phase="concat-open";break;
+            }
             frame.inner=state.inner!==undefined;
             if(!frame.inner && state.method==="take" && state.remaining===0){frame.phase="close-method";break;}
             frame.skipping=!frame.inner && state.method==="drop" && state.remaining>0;
             if((state.method==="take" || frame.skipping) && state.remaining!==Infinity)state.remaining--;
             frame.phase="next";
+            break;
+          case "concat-open":{
+            const input=state.iterables![0];
+            const iterator=await invokeBuiltinClosure(input.open,[],budget,context,input.iterable);
+            if(iterator===null || typeof iterator!=="object")throw new TypeError("Iterator must be an object.");
+            state.outer={iterator,next:undefined};frame.phase="concat-next";
+            break;
+          }
+          case "concat-next":
+            state.outer!.next=await context.getProperty!(state.outer!.iterator,"next");
+            state.iterables!.shift();frame.phase="prepare";
             break;
           case "next":
             if(!isSandboxClosure(cursor!.next))throw new TypeError("Iterator next must be callable.");
@@ -128,6 +143,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
           case "done":
             if(await context.getProperty!(frame.result,"done")){
               if(frame.inner){state.inner=undefined;frame.inner=false;frame.result=undefined;frame.phase="prepare";break;}
+              if(state.method==="concat"){state.outer=undefined;frame.result=undefined;frame.phase="prepare";break;}
               if(batch!==undefined){
                 batch.exhausted=true;
                 if(batch.partial && batch.buffer.length>0 && (state.method==="chunks" || batch.buffer.length<batch.size))return yieldBuffer();
@@ -139,7 +155,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           case "value":{
             frame.value=await context.getProperty!(frame.result,"value");
-            if(frame.inner || state.method==="take" || state.method==="drop")return yieldValue(frame.value);
+            if(frame.inner || state.method==="take" || state.method==="drop" || state.method==="concat")return yieldValue(frame.value);
             if(batch!==undefined){
               if(batch.buffer.length===batch.size)batch.buffer.shift();
               budget.allocateArrayLength(batch.buffer.length+1);
@@ -178,6 +194,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             frame.result=undefined;frame.phase="prepare";
             break;
           case "close-method":case "close":
+            if(state.method==="concat" && state.outer===undefined){finish();return createIteratorResult(undefined,true,budget);}
             await closeHelperIterator(frame,cursor!.iterator,budget,context);
             if(frame.inner){state.inner=undefined;frame.inner=false;frame.closeMethod=undefined;frame.phase="close-method";break;}
             finish();return createIteratorResult(undefined,true,budget);

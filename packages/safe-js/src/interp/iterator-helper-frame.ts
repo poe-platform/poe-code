@@ -3,6 +3,7 @@ import type {SandboxClosure, SandboxValue} from "./values.js";
 import {mapSavedCall, type SavedCall} from "./iterator-consumer-state.js";
 
 export const iteratorHelperPaths = {
+  concat: ["Iterator", "concat"],
   map: ["%IteratorPrototype%", "map"], filter: ["%IteratorPrototype%", "filter"],
   take: ["%IteratorPrototype%", "take"], drop: ["%IteratorPrototype%", "drop"], flatMap: ["%IteratorPrototype%", "flatMap"],
   chunks: ["%IteratorPrototype%", "chunks"], windows: ["%IteratorPrototype%", "windows"],
@@ -11,7 +12,7 @@ export const iteratorHelperPaths = {
 export type IteratorHelperOperation = keyof typeof iteratorHelperPaths;
 export type IteratorHelperFrame<T = SandboxValue> = {
   operation: IteratorHelperOperation;
-  phase: "init" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
+  phase: "init" | "concat-method" | "concat-open" | "concat-next" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
   receiver: T; result: T; closeMethod: T; error: T;
   value?: T; inner?: boolean; skipping?: boolean; throwing?: true;
   conversion?: PrimitiveConversionState<T>;

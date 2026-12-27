@@ -1,10 +1,10 @@
 import {installIteratorHelpers, stepIteratorHelper} from "./iterator-helper-operations.js";
-import {iteratorHelperMethods} from "../iterator-helper-frame.js";
+import {createIteratorHelperFrame, iteratorHelperMethods} from "../iterator-helper-frame.js";
 import { type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { closeIterator, type SandboxIterator } from "../iteration.js";
+import { type SandboxIterator } from "../iteration.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
@@ -26,38 +26,15 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
         const receiver=context?.thisValue;
         const state=receiver !== null && typeof receiver === "object" ? iteratorHelperStates.get(receiver) : undefined;
         if (state === undefined) throw new TypeError("Iterator helper method requires a branded receiver.");
-        if (state.method !== "concat" && state.method !== "zip" && state.method !== "zipKeyed") return stepIteratorHelper(state,operation,budget,context);
+        if (state.method !== "zip" && state.method !== "zipKeyed") return stepIteratorHelper(state,operation,budget,context);
         if (state.status === "executing") throw new TypeError("Iterator helper is already executing.");
         if (state.status === "done") return createIteratorResult(undefined,true,budget);
         state.status=operation === "return" && state.status === "start" ? "done" : "executing";
         try {
-          if (state.joint !== undefined) {
-            const result=await jointOperation(state,operation,context);
-            if (result.done) complete(state);
-            else state.status="yield";
-            return result;
-          }
-          if (operation === "return") {
-            if (state.outer !== undefined) await closeIterator(adapter(state.outer,context));
-            complete(state);
-            return createIteratorResult(undefined,true,budget);
-          }
-          while (true) {
-            budget.visitNode();
-            if (state.outer === undefined) {
-              const input=state.iterables?.[0];
-              if (input === undefined) {complete(state);return createIteratorResult(undefined,true,budget)}
-              const iterator=await invokeBuiltinClosure(input.open,[],budget,context,input.iterable);
-              if (iterator === null || typeof iterator !== "object") throw new TypeError("Iterator must be an object.");
-              state.outer={iterator,next:undefined};
-              state.outer.next=await context.getProperty!(iterator,"next");
-              state.iterables!.shift();
-            }
-            const result=await step(state.outer,context);
-            if (result.done) {state.outer=undefined;continue}
-            state.status="yield";
-            return result;
-          }
+          const result=await jointOperation(state,operation,context);
+          if (result.done) complete(state);
+          else state.status="yield";
+          return result;
         } catch(error) {complete(state);throw error}
       }
     })});
@@ -67,13 +44,19 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
   const concat=createSandboxClosure({guest:true,sandbox:true,name:"concat",length:0,call:async (items,context)=>{
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     context=callContext(context);
-    const helper: SandboxObject=Object.create(null);
-    const iterables: NonNullable<IteratorHelperState["iterables"]>=[];
-    iteratorHelperStates.set(helper,{method:"concat",status:"start",iterables,callback:undefined,remaining:0,index:0});
-    setSandboxPrototype(helper,prototype,budget);
+    const frame=context.iteratorHelperFrame??createIteratorHelperFrame("concat",context.thisValue);
+    if(frame.phase==="init"){
+      const helper:SandboxObject=Object.create(null);
+      iteratorHelperStates.set(helper,{method:"concat",status:"start",iterables:[],creator:concat,callback:undefined,remaining:0,index:0});
+      setSandboxPrototype(helper,prototype,budget);
+      frame.result=helper;frame.phase="concat-method";
+    }
+    const helper=frame.result as SandboxObject;
+    const iterables=iteratorHelperStates.get(helper)!.iterables!;
     const release=retainValues(budget,()=>[helper,...items]);
     try {
-      for (const iterable of items) {
+      for (let index=iterables.length;index<items.length;index++) {
+        const iterable=items[index];
         budget.visitNode();
         if (iterable === null || typeof iterable !== "object") throw new TypeError("Iterator.concat inputs must be objects.");
         const open=await context.getProperty!(iterable,Symbol.iterator);
@@ -85,6 +68,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
       return helper;
     } finally {release()}
   }});
+  iteratorHelperMethods.set(concat,"concat");
   Object.defineProperty(materializeFunctionProperties(constructor),"concat",{value:concat,writable:true,configurable:true});
   const jointOperation=installJointIteratorHelpers(prototype,constructor,realmBudget,{callContext,adapter,step});
   registerBuiltinIdentities(realmBudget,{Iterator:constructor,"%IteratorPrototype%":common,"%IteratorHelperPrototype%":prototype});

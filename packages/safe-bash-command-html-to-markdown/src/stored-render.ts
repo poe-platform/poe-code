@@ -390,7 +390,12 @@ export class StoredRenderer {
 
   private async fence(root: number, minimum: number): Promise<number> {
     let longest = 0, current = 0;
-    for await (const character of this.text.characters(root)) { await this.work(); current = character === "`" ? current + 1 : 0; longest = Math.max(longest, current); }
+    for await (const chunk of this.text.chunks(root)) for (const character of chunk) {
+      this.budget.work(1);
+      const checkpoint = this.budget.checkpoint(); if (checkpoint) await checkpoint;
+      current = character === "`" ? current + 1 : 0;
+      longest = Math.max(longest, current);
+    }
     const size = Math.max(minimum, longest + 1);
     this.budget.check(size, this.budget.limits.maxOutputBytes - this.budget.output, "code fence");
     return this.text.repeat(await this.text.from("`"), size);
@@ -412,11 +417,26 @@ export class StoredRenderer {
     const result = this.builder(maximum);
     await result.append(firstPrefix);
     let lineStart = false;
-    for await (const character of this.text.characters(root)) {
-      if (lineStart && character !== "\n") await result.append(prefix);
-      if (lineStart && character === "\n" && quote) await result.write(">");
-      await result.write(character);
-      lineStart = character === "\n";
+    for await (const chunk of this.text.chunks(root)) {
+      // Finite limits retain the order of per-character admission and work.
+      if (maximum !== Infinity || this.budget.limits.maxWorkUnits !== Infinity) {
+        for (const character of chunk) {
+          if (lineStart && character !== "\n") await result.append(prefix);
+          if (lineStart && character === "\n" && quote) await result.write(">");
+          await result.write(character);
+          lineStart = character === "\n";
+        }
+        continue;
+      }
+      for (let offset = 0; offset < chunk.length;) {
+        if (lineStart && chunk[offset] !== "\n") await result.append(prefix);
+        if (lineStart && chunk[offset] === "\n" && quote) await result.write(">");
+        const newline = chunk.indexOf("\n", offset);
+        const end = newline < 0 ? chunk.length : newline + 1;
+        await result.write(chunk.slice(offset, end));
+        lineStart = newline >= 0;
+        offset = end;
+      }
     }
     return result.finish();
   }

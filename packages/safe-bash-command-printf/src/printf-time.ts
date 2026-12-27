@@ -42,7 +42,7 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
   }
   try {
     const value = formatDate(parts.join(""), seconds * 1_000_000_000n, new TimeZone(env.TZ ?? "UTC"),
-      settings({ limits: { maxOutputBytes: 1_000_000, maxFormatWidth: 1_000_000 } }).limits, locale);
+      settings({ limits: { maxOutputBytes: 1_000_000, maxFormatWidth: 1_000_000 } }).limits, locale, undefined, undefined, undefined, "strftime");
     return value.slice(0, -1);
   } catch (error) {
     if (error instanceof CommandFailure) throw new UsageError(error.message);

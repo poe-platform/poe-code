@@ -9,7 +9,16 @@ import { createPrintfCommand } from "./index.js";
 import { printfTime } from "./printf-time.js";
 
 // Recorded Bash/glibc results at the Unix epoch in C.UTF-8 and UTC.
-for (const [format, expected] of [
+for (const [format, expected, seconds = "0"] of [
+  ["%Y|%y|%C|%G|%g|%F", "0|00|0|-1|99|0-01-01", "-62167219200"],
+  ["%Y|%y|%C|%G|%g|%F", "1|01|0|1|01|1-01-01", "-62135596800"],
+  ["%Y|%y|%C|%G|%g|%F", "999|99|9|999|99|999-01-01", "-30641760000"],
+  ["%Y|%y|%C|%G|%g|%F", "10000|00|100|9999|99|10000-01-01", "253402300800"],
+  ["%Y|%y|%C|%G|%g|%F", "1970|70|19|1970|70|1970-01-01"],
+  ["%Y|%y|%C|%G|%g|%F", "-1|99|-1|-2|98|-1-01-01", "-62198755200"],
+  ["%0Y|%_Y|%5Y|%5C|%5G|%5g|%EY|%EC|%Ey", "0|0|00000|00000|-0001|00099|0|0|00", "-62167219200"],
+  ["%c|%D|%x", "Fri Jan  1 00:00:00 -1|01/01/99|01/01/99", "-62198755200"],
+  ["%F|%15F|%015F|%_15F|%-15F", "1-01-01|        1-01-01|000000001-01-01|        1-01-01|        1-01-01", "-62135596800"],
   ["%-5Y", " 1970"],
   ["%-5d", "    1"],
   ["%-10B", "   January"],
@@ -34,8 +43,8 @@ for (const [format, expected] of [
   ["%E%Y|%O%Y", "%Y|%Y"],
 ] as const) {
   for (const carrier of ["string", "bytes"] as const) {
-    test(`timestamp preserves conversions in ${JSON.stringify(format)} with ${carrier} arguments`, async () => {
-      const values = [`%(${format})T`, "0"];
+    test(`timestamp preserves conversions in ${JSON.stringify(format)} at ${seconds} with ${carrier} arguments`, async () => {
+      const values = [`%(${format})T`, seconds];
       const argumentValues = createCommandArguments(carrier === "string" ? values
         : values.map(value => shellValueFromBytes(new TextEncoder().encode(value))));
       const fs = createMemoryFuseFileSystem();

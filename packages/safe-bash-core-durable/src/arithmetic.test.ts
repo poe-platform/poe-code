@@ -95,7 +95,7 @@ test("arithmetic failures retain earlier writes and run EXIT before releasing lo
     ['a=1, 1/0', '1', /division by 0/], ['a=1, 2+', '1', /operand expected/], ['a=1, @', '1', /operand expected/],
     ['0 && (a=1, 2+)', 'old', /operand expected/], ['1 ? (a=2) : 2+', '2', /operand expected/],
     ['08', 'old', /base/], ['0 && 08', 'old', /base/], ['2**-1', 'old', /exponent/], ['1=(a=2)', 'old', /assignment/],
-    ["'1'+2", 'old', /operand/], ['a', 'old', /recursion/],
+    ["'1'+2", 'old', /operand/],
   ];
   try {
     for (const [expression, value, diagnostic] of fixtures) {

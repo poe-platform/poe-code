@@ -190,8 +190,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       } catch { return false; }
       return true;
     };
-    const names = new Set<string>();
-    let active = -1, nodes = 0;
+    let active = -1, nodes = 0, programs = 0;
     for (let position = 0; position < evaluation.frames.length; position++) {
       const entry: unknown = evaluation.frames[position];
       if (!record(entry) || !integer(entry.program) || entry.program >= evaluation.sources.length) return invalid();
@@ -202,12 +201,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (position === 0) { if (entry.program !== 0 || entry.name !== null || entry.key !== null) return invalid(); }
         else {
           const prior = evaluation.frames[position - 1];
-          if (typeof entry.name !== 'string' || !identifier(entry.name) || !arithmeticReference(entry) || names.has(JSON.stringify([entry.name, entry.key ?? '0'])) || !record(prior) || prior.kind !== 'node' || prior.role !== 'token' || prior.phase !== 'variable' ||
+          if (typeof entry.name !== 'string' || !identifier(entry.name) || !arithmeticReference(entry) || !record(prior) || prior.kind !== 'node' || prior.role !== 'token' || prior.phase !== 'variable' ||
             !integer(prior.program) || entry.program <= prior.program || !record(prior.selected) || prior.selected.name !== entry.name || JSON.stringify(prior.selected.key) !== JSON.stringify(entry.key)) return invalid();
-          names.add(JSON.stringify([entry.name, entry.key ?? '0']));
         }
         active = entry.program;
-        if (names.size >= maxDepth) return invalid();
+        if (++programs > maxDepth) return invalid();
         continue;
       }
       if (entry.role === 'expression' && ++nodes > maxDepth || entry.kind !== 'node' || entry.program !== active ||
@@ -396,7 +394,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 239 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 240 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();

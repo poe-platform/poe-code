@@ -1,5 +1,5 @@
 import { identifier } from './parse.js';
-import { equalValues, joinValues, sliceValue, type Value } from './value.js';
+import { joinValues, sliceValue, type Value } from './value.js';
 
 export interface ArithmeticReference { local?: number; origin?: string; name: string; key: Value | null; arrayKind?: 'indexed' | 'associative'; unreadable?: true }
 export interface ArithmeticToken {
@@ -246,8 +246,6 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         if (frame.phase === 'select') throw new Error('Unresolved arithmetic reference');
         if (frame.phase === 'selected') {
           const selected = frame.selected!;
-          if (state.frames.some(entry => entry.kind === 'program' && entry.name === selected.name &&
-            (entry.key === null ? selected.key === null || selected.key === '0' : selected.key === null ? entry.key === '0' : equalValues(entry.key, selected.key)))) return fail(`${selected.name}: arithmetic variable recursion`);
           if (state.frames.filter(entry => entry.kind === 'program').length >= options.maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
           const value = options.read(selected);
           if (value === undefined && options.nounset) return fail(`${selected.name}: unbound variable`, selected.name);

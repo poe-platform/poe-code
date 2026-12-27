@@ -11134,3 +11134,37 @@ publication and installed-artifact qualification remain pending.
 Prior receipt commit local `82137b7ac7cc`, remote
 `3d4bf118230bd2f31d3dd8f061a04ce2f8caa555`, passed root CI **52038068811** and
 Pages **52038068730**. The active 96-hour goal remains unchanged.
+
+
+Nested quoting local commit `9d17a571ae4a` is verified on remote main as
+`9bd792b232a795e1da01d9ac46fbb08f1bd99200`. Root CI **52040223666** passed;
+publisher **52040223677**, Pages **52040223679** and the source restart sweep
+remain active. Its package was not yet available when the registry was checked.
+
+### Malformed arithmetic subscript scanning (2026-12-27)
+
+A separate 138-script Bash comparison reproduced **66 mismatches** in the
+format-233 implementation. The maintained test reproduced **132 failures in
+276 checks**. Unclosed quoted or escaped subscripts had the wrong diagnostic
+and token extent. The scanner also required plain parentheses and braces to
+balance inside subscripts, incorrectly rejecting valid associative keys and
+preventing indexed arithmetic from producing its proper error.
+
+The scanner now balances plain brackets at the subscript level and handles
+parentheses/braces inside substitutions. Unclosed subscripts retain their root
+variable offset and report `bad array subscript`. Arithmetic lookahead retains
+that lexical failure through adjacent names, postfix effects, short-circuit
+branches and conditional branches; completed assignments retain their effects.
+The recorded matrix was extended to **174 scripts / 348 restore/plain checks**.
+Together with error-token and nested-quoting tests, **838 checks passed**.
+Checkpoint format **234** rejects snapshots using the previous arithmetic AST
+shape. Full checks, fresh-process checks and delivery are pending.
+
+
+The nested-quoting source sweep passed **254 cases / 8,858 fresh-process restarts**, with ten host invocations and thirty recovery handoffs.
+The malformed-subscript full suite passed **18,522 tests**, lint and both
+typechecks. Build and its 174-case source restart sweep are next.
+
+
+Malformed-subscript build passed. The 174-case source restart sweep is active
+in six ranges. The package remains standalone with unchanged dependency pins.

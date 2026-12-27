@@ -173,7 +173,8 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
         utf8.length = 0;
       };
       for await (const chunk of source) {
-        for (const byte of chunk) {
+        for (let index = 0; index < chunk.length; index++) {
+          const byte = chunk[index]!;
           const s = session.step();
           if (s) await s;
           if (width === 1) {
@@ -181,6 +182,28 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
             else {
               if (utf8.length) { utf8.length = 0; await flush(); }
               if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) {
+                if (batch && emitting && record.size === 0 && unicode === "default") {
+                  // Once the minimum prefix is emitted, retain printable input as
+                  // bounded spans. Keep every byte's cooperative checkpoint.
+                  let end = index + 1;
+                  const maximum = Math.min(chunk.length, index + 16384);
+                  while (end < maximum) {
+                    const next = chunk[end]!;
+                    if (!(next === 9 || next >= 32 && (next <= 126 || encoding === "S" && next >= 128)
+                      || parsed.flags.has("w") && next >= 10 && next <= 13)) break;
+                    const step = session.step();
+                    if (step) await step;
+                    end++;
+                  }
+                  const size = end - index;
+                  characters += size;
+                  recordBytes += size;
+                  offset += size;
+                  const pending = write(chunk.subarray(index, end));
+                  if (pending) await pending;
+                  index = end - 1;
+                  continue;
+                }
                 if (!characters) start = regionOffset + offset;
                 session.check(++recordBytes, limits.maxRecordBytes, "record");
                 record.push(byte);

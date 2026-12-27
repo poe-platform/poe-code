@@ -4,6 +4,7 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+import { RecordBuffer } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { createStringsCommand, type StringsLimits } from "./index.js";
 
 async function run(bytes: Uint8Array, args: string[] = [], chunkSize = bytes.length || 1,
@@ -124,4 +125,13 @@ test("batched labels, records and separators survive small output buffers", asyn
     stdout: Buffer.from("{standard input}:       0 helloabcdefghijklmnopq{standard input}:       6 worldabcdefghijklmnopq"),
     stderr: "",
   });
+});
+
+
+test("qualifying printable runs copy spans instead of buffering every byte", async context => {
+  const push = context.mock.method(RecordBuffer.prototype, "push");
+  const input = Buffer.alloc(40000, 65);
+  const result = await run(input, [], 16384);
+  assert.deepEqual(result, { exitCode: 0, stdout: Buffer.concat([input, Buffer.from("\n")]), stderr: "" });
+  assert.equal(push.mock.callCount(), 4);
 });

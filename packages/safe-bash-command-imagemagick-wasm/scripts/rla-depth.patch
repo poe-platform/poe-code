@@ -1,0 +1,291 @@
+--- a/coders/rla.c
++++ b/coders/rla.c
+@@ -89,6 +89,48 @@
+ %    o exception: return any errors or warnings in this structure.
+ %
+ */
++static MagickBooleanType ReadRLAChannel(Image *image,const size_t extent,
++  unsigned char *pixels)
++{
++  int
++    byte,
++    length,
++    runlength;
++
++  size_t
++    x;
++
++  length=(int) ReadBlobMSBShort(image);
++  x=0;
++  while (length > 0)
++  {
++    byte=ReadBlobByte(image);
++    length--;
++    if (byte == EOF)
++      return(MagickFalse);
++    runlength=byte > 127 ? 256-byte : byte+1;
++    if (((size_t) runlength > extent-x) ||
++        (length < (byte > 127 ? runlength : 1)))
++      return(MagickFalse);
++    if (byte > 127)
++      {
++        if (ReadBlob(image,(size_t) runlength,pixels+x) != runlength)
++          return(MagickFalse);
++        length-=runlength;
++      }
++    else
++      {
++        byte=ReadBlobByte(image);
++        if (byte == EOF)
++          return(MagickFalse);
++        (void) memset(pixels+x,byte,(size_t) runlength);
++        length--;
++      }
++    x+=(size_t) runlength;
++  }
++  return(x == extent ? MagickTrue : MagickFalse);
++}
++
+ static Image *ReadRLAImage(const ImageInfo *image_info,ExceptionInfo *exception)
+ {
+   typedef struct _WindowFrame
+@@ -162,9 +204,7 @@
+ 
+   int
+     channel,
+-    length,
+-    number_channels,
+-    runlength;
++    number_channels;
+ 
+   MagickBooleanType
+     status;
+@@ -188,7 +228,7 @@
+     rla_info;
+ 
+   unsigned char
+-    byte;
++    *pixels;
+ 
+   /*
+     Open image file.
+@@ -260,6 +300,19 @@
+   if ((size_t) count != 36)
+     ThrowReaderException(CorruptImageError,"UnableToReadImageData");
+   rla_info.next=ReadBlobMSBSignedLong(image);
++  if (rla_info.bits_per_channel == 0)
++    rla_info.bits_per_channel=8;
++  if (rla_info.matte_bits == 0)
++    rla_info.matte_bits=8;
++  if ((rla_info.storage_type < 0) || (rla_info.storage_type > 1) ||
++      ((rla_info.bits_per_channel != 8) && (rla_info.bits_per_channel != 16)) ||
++      ((rla_info.number_matte_channels != 0) &&
++       ((rla_info.matte_type < 0) || (rla_info.matte_type > 1) ||
++        ((rla_info.matte_bits != 8) && (rla_info.matte_bits != 16)))))
++    ThrowReaderException(CoderError,"DataStorageTypeIsNotSupported");
++  image->depth=(size_t) rla_info.bits_per_channel;
++  if (rla_info.number_matte_channels != 0)
++    image->depth=MagickMax(image->depth,(size_t) rla_info.matte_bits);
+   /*
+     Initialize image structure.
+   */
+@@ -281,8 +334,7 @@
+   if (status == MagickFalse)
+     return(DestroyImageList(image));
+   /*
+-    Runs are written pixel by pixel and need not cover the whole scanline;
+-    initialize the canvas so uncovered pixels never expose stale memory.
++    Initialize channels not supplied by the image.
+   */
+   (void) SetImageBackgroundColor(image,exception);
+   scanlines=(MagickOffsetType *) AcquireQuantumMemory(image->rows,
+@@ -301,6 +353,12 @@
+       scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
+       ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+     }
++  pixels=(unsigned char *) AcquireQuantumMemory(image->columns,2);
++  if (pixels == (unsigned char *) NULL)
++    {
++      scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
++      ThrowReaderException(ResourceLimitError,"MemoryAllocationFailed");
++    }
+   /*
+     Read image data.
+   */
+@@ -309,119 +367,72 @@
+     offset=SeekBlob(image,scanlines[(ssize_t) image->rows-y-1],SEEK_SET);
+     if (offset < 0)
+       {
++        pixels=(unsigned char *) RelinquishMagickMemory(pixels);
+         scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
+         ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+       }
+-    x=0;
++    q=GetAuthenticPixels(image,0,y,image->columns,1,exception);
++    if (q == (Quantum *) NULL)
++      {
++        status=MagickFalse;
++        break;
++      }
+     for (channel=0; channel < number_channels; channel++)
+     {
+-      length=ReadBlobMSBSignedShort(image);
+-      while (length > 0)
++      const int depth=channel < rla_info.number_channels ?
++        rla_info.bits_per_channel : rla_info.matte_bits;
++
++      if (ReadRLAChannel(image,image->columns*(size_t) (depth/8),pixels) ==
++          MagickFalse)
++        {
++          pixels=(unsigned char *) RelinquishMagickMemory(pixels);
++          scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
++          ThrowReaderException(CorruptImageError,"CorruptImage");
++        }
++      for (x=0; x < (ssize_t) image->columns; x++)
+       {
+-        byte=(unsigned char) ReadBlobByte(image);
+-        runlength=byte;
+-        if (byte > 127)
+-          runlength=byte-256;
+-        length--;
+-        if (length == 0)
+-          break;
+-        if (runlength < 0)
++        Quantum
++          value,
++          *pixel;
++
++        /* Integer channels store the high byte plane before the low plane. */
++        value=depth == 16 ? ScaleShortToQuantum((unsigned short)
++          (((unsigned int) pixels[x] << 8) | pixels[x+image->columns])) :
++          ScaleCharToQuantum(pixels[x]);
++        pixel=q+x*GetPixelChannels(image);
++        switch (channel < rla_info.number_channels ? channel : 3)
++        {
++          case 0:
+           {
+-            while (runlength < 0)
+-            {
+-              q=GetAuthenticPixels(image,x % (ssize_t) image->columns,y,1,1,
+-                exception);
+-              if (q == (Quantum *) NULL)
+-                break;
+-              byte=(unsigned char) ReadBlobByte(image);
+-              length--;
+-              switch (channel < rla_info.number_channels ? channel : 3)
++            SetPixelRed(image,value,pixel);
++            if (rla_info.number_channels == 1)
+               {
+-                case 0:
+-                {
+-                  SetPixelRed(image,ScaleCharToQuantum(byte),q);
+-                  if (rla_info.number_channels == 1)
+-                    {
+-                      SetPixelGreen(image,ScaleCharToQuantum(byte),q);
+-                      SetPixelBlue(image,ScaleCharToQuantum(byte),q);
+-                    }
+-                  break;
+-                }
+-                case 1:
+-                {
+-                  SetPixelGreen(image,ScaleCharToQuantum(byte),q);
+-                  break;
+-                }
+-                case 2:
+-                {
+-                  SetPixelBlue(image,ScaleCharToQuantum(byte),q);
+-                  break;
+-                }
+-                case 3:
+-                default:
+-                {
+-                  SetPixelAlpha(image,ScaleCharToQuantum(byte),q);
+-                  break;
+-                }
++                SetPixelGreen(image,value,pixel);
++                SetPixelBlue(image,value,pixel);
+               }
+-              if (SyncAuthenticPixels(image,exception) == MagickFalse)
+-                break;
+-              x++;
+-              runlength++;
+-            }
+-            continue;
++            break;
+           }
+-        byte=(unsigned char) ReadBlobByte(image);
+-        length--;
+-        runlength++;
+-        do
+-        {
+-          q=GetAuthenticPixels(image,x % (ssize_t) image->columns,y,1,1,
+-            exception);
+-          if (q == (Quantum *) NULL)
++          case 1:
++          {
++            SetPixelGreen(image,value,pixel);
+             break;
+-          switch (channel < rla_info.number_channels ? channel : 3)
++          }
++          case 2:
+           {
+-            case 0:
+-            {
+-              SetPixelRed(image,ScaleCharToQuantum(byte),q);
+-              if (rla_info.number_channels == 1)
+-                {
+-                  SetPixelGreen(image,ScaleCharToQuantum(byte),q);
+-                  SetPixelBlue(image,ScaleCharToQuantum(byte),q);
+-                }
+-              break;
+-            }
+-            case 1:
+-            {
+-              SetPixelGreen(image,ScaleCharToQuantum(byte),q);
+-              break;
+-            }
+-            case 2:
+-            {
+-              SetPixelBlue(image,ScaleCharToQuantum(byte),q);
+-              break;
+-            }
+-            case 3:
+-            default:
+-            {
+-              SetPixelAlpha(image,ScaleCharToQuantum(byte),q);
+-              break;
+-            }
++            SetPixelBlue(image,value,pixel);
++            break;
+           }
+-          if (SyncAuthenticPixels(image,exception) == MagickFalse)
++          default:
++          {
++            SetPixelAlpha(image,value,pixel);
+             break;
+-          x++;
+-          runlength--;
++          }
+         }
+-        while (runlength > 0);
+       }
+     }
+-    if ((x/(ssize_t) number_channels) > (ssize_t) image->columns)
+-      {
+-        scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
+-        ThrowReaderException(CorruptImageError,"CorruptImage");
+-      }
++    status=SyncAuthenticPixels(image,exception);
++    if (status == MagickFalse)
++      break;
+     if (EOFBlob(image) != MagickFalse)
+       break;
+     status=SetImageProgress(image,LoadImageTag,(MagickOffsetType) y,
+@@ -429,6 +440,7 @@
+     if (status == MagickFalse)
+       break;
+   }
++  pixels=(unsigned char *) RelinquishMagickMemory(pixels);
+   scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
+   if (EOFBlob(image) != MagickFalse)
+     ThrowFileException(exception,CorruptImageError,"UnexpectedEndOfFile",

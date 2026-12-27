@@ -1,0 +1,42 @@
+--- a/coders/palm.c
++++ b/coders/palm.c
+@@ -806,6 +806,7 @@
+     */
+     flags=0;
+     transparentColor=0;
++    transparentIndex=0;
+     version=0;
+     if (IssRGBCompatibleColorspace(image->colorspace) == MagickFalse)
+       (void) TransformImageColorspace(image,sRGBColorspace,exception);
+@@ -889,10 +890,6 @@
+       {
+         if (flags & PALM_HAS_COLORMAP_FLAG)  /* Write out colormap */
+           {
+-            quantize_info->dither_method=IdentifyPaletteImage(image,exception)
+-              == MagickFalse ? RiemersmaDitherMethod : NoDitherMethod;
+-            quantize_info->number_colors=image->colors;
+-            (void) QuantizeImage(quantize_info,image,exception);
+             (void) WriteBlobMSBShort(image,(unsigned short) image->colors);
+             for (count = 0; count < image->colors; count++)
+             {
+@@ -1035,6 +1032,11 @@
+               color=(unsigned char) (((one << bits_per_pixel)-1)-
+                 PalmScaleQuantum(GetPixelRed(image,p),
+                   (unsigned int) ((one << bits_per_pixel)-1)));
++            if (GetPixelAlpha(image,p) == (Quantum) TransparentAlpha)
++              {
++                transparentIndex=color;
++                flags|=PALM_HAS_TRANSPARENCY_FLAG;
++              }
+             byte|=(unsigned char) (color << bit);
+             if (bit != 0)
+               bit-=(int) bits_per_pixel;
+@@ -1123,6 +1125,8 @@
+       {
+         (void) SeekBlob(image,currentOffset+6,SEEK_SET);
+         (void) WriteBlobMSBShort(image,flags);
++        (void) SeekBlob(image,currentOffset+9,SEEK_SET);
++        (void) WriteBlobByte(image,2);  /* transparency requires version 2 */
+         (void) SeekBlob(image,currentOffset+12,SEEK_SET);
+         (void) WriteBlobByte(image,(unsigned char) transparentIndex);  /* trans index */
+       }

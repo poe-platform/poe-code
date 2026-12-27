@@ -1,0 +1,12 @@
+--- a/coders/pict.c
++++ b/coders/pict.c
+@@ -940,7 +940,8 @@
+   */
+   header_ole[0]=(char) ReadBlobByte(image);
+   header_ole[1]=(char) ReadBlobByte(image);
+-  size=(((MagickSizeType) header_ole[0]) << 8) | (MagickSizeType) header_ole[1];
++  size=(((MagickSizeType) (unsigned char) header_ole[0]) << 8) |
++    (MagickSizeType) (unsigned char) header_ole[1];
+   blob_size=GetBlobSize(image);
+   /*
+     This is a special case where the PICT file directly starts with the picture size.

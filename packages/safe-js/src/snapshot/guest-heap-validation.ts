@@ -1390,14 +1390,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-consumer") {
-    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call"]);
-    if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes"].includes(String(node.method)) ||
-        !["next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
+    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion"]);
+    if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes", "join"].includes(String(node.method)) ||
+        !["separator", "join-value", "next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
         typeof node.initialized !== "boolean" || typeof node.throwing !== "boolean") throw new TypeError("Invalid iterator consumer progress.");
     integer(node.index);
     reference(node.receiver, objectKinds);
     reference(node.values, ["array", "guest-array"]);
     if (["done", "value", "callback"].includes(String(node.phase))) reference(node.result, objectKinds);
+    if (node.conversion !== undefined) {
+      if (node.method !== "join" || (node.phase !== "separator" && node.phase !== "join-value")) throw new TypeError("Invalid iterator conversion phase.");
+      const conversion = record(node.conversion);
+      fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+      if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+          (conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value"))
+        throw new TypeError("Invalid primitive conversion progress.");
+    }
     if (node.call !== undefined) {
       const call = record(node.call);
       fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
@@ -1408,7 +1416,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (call.frame !== undefined && call.consumer !== undefined) throw new TypeError("Conflicting iterator consumer frames.");
       if (call.tail !== undefined && call.tail !== true || call.getter !== undefined && call.getter !== true)
         throw new TypeError("Invalid iterator consumer call flags.");
-      if (["next-method", "done", "value", "close-method"].includes(String(node.phase)) !== (call.getter === true))
+      if ((["next-method", "done", "value", "close-method"].includes(String(node.phase)) ||
+          node.conversion !== undefined && ["exotic-get", "ordinary-get"].includes(String(record(node.conversion).phase))) !== (call.getter === true))
         throw new TypeError("Invalid iterator consumer call phase.");
       if (call.proxyTarget !== undefined) {
         if (call.getter !== true) throw new TypeError("Invalid iterator consumer Proxy getter.");

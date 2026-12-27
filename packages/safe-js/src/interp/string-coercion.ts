@@ -36,6 +36,13 @@ import {
   type SandboxValue
 } from "./values.js";
 
+export type PrimitiveConversionState<T = SandboxValue> = {
+  phase: "exotic-get" | "exotic-call" | "ordinary-get" | "ordinary-call";
+  index: number;
+  hook: T;
+  fallback?: "string" | "value";
+};
+
 const defaultStringHook = Symbol("defaultStringHook");
 const defaultValueHook = Symbol("defaultValueHook");
 const joiningArrays = new WeakSet<object>();
@@ -56,14 +63,15 @@ export function sandboxString(
   value: SandboxValue,
   budget: Budget,
   context?: SandboxCallContext,
-  joining = new Set<object>()
+  joining = new Set<object>(),
+  progress?: PrimitiveConversionState
 ): string | Promise<string> {
   if (typeof value === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
   if (value === null || typeof value !== "object") {
     if (typeof value === "function") throw new TypeError("Expected a sandbox value.");
     return budget.allocateString(String(value));
   }
-  return objectToPrimitive(value, budget, context, joining, "string")
+  return objectToPrimitive(value, budget, context, joining, "string", false, progress)
     .then(primitive => {
       if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
       return budget.allocateString(String(primitive));
@@ -105,40 +113,50 @@ export async function objectToPrimitive(
   context: SandboxCallContext | undefined,
   joining: Set<object>,
   hint: "string" | "number" | "default",
-  ordinary = false
+  ordinary = false,
+  progress: PrimitiveConversionState = {phase: ordinary ? "ordinary-get" : "exotic-get", index: 0, hook: undefined}
 ): Promise<SandboxPrimitive> {
   const leaveCall = budget.enterCall();
   try {
     budget.visitNode();
-    const exotic = ordinary ? undefined : await conversionHook(value, Symbol.toPrimitive, budget, context);
-    if (exotic !== undefined && exotic !== null) {
-      if (!isSandboxClosure(exotic)) throw new TypeError("Symbol.toPrimitive must be callable");
-      const result = await invokeBuiltinClosure(exotic, [hint], budget, context, value);
-      if (result === null || (typeof result !== "object" && typeof result !== "function")) return result;
-      throw new TypeError("Cannot convert object to primitive value");
-    }
-    const preferString = hint === "string";
-    for (const name of preferString ? ["toString", "valueOf"] : ["valueOf", "toString"]) {
-      const hook = await conversionHook(value, name, budget, context);
+    for (;;) {
+      if (progress.phase === "exotic-get") {
+        progress.hook = await conversionHook(value, Symbol.toPrimitive, budget, context) as SandboxValue;
+        progress.phase = progress.hook === undefined || progress.hook === null ? "ordinary-get" : "exotic-call";
+      }
+      if (progress.phase === "exotic-call") {
+        if (!isSandboxClosure(progress.hook)) throw new TypeError("Symbol.toPrimitive must be callable");
+        const result = await invokeBuiltinClosure(progress.hook, [hint], budget, context, value);
+        if (result === null || (typeof result !== "object" && typeof result !== "function")) return result;
+        throw new TypeError("Cannot convert object to primitive value");
+      }
+      if (progress.index >= 2) throw new TypeError("Cannot convert object to primitive value");
+      if (progress.phase === "ordinary-get") {
+        const name = (hint === "string" ? ["toString", "valueOf"] : ["valueOf", "toString"])[progress.index]!;
+        const hook = await conversionHook(value, name, budget, context);
+        progress.fallback = hook === defaultStringHook ? "string" : hook === defaultValueHook ? "value" : undefined;
+        progress.hook = progress.fallback === undefined ? hook as SandboxValue : undefined;
+        progress.phase = "ordinary-call";
+      }
       let result: SandboxValue;
-      if (hook === defaultStringHook) {
+      if (progress.fallback === "string") {
         result = await defaultToString(value, budget, context, joining);
-      } else if (hook === defaultValueHook) {
-        result = isSandboxDate(value)
-          ? dateTime(value)
-          : isSandboxBox(value)
-            ? boxedValue(value)
-            : value;
+      } else if (progress.fallback === "value") {
+        result = isSandboxDate(value) ? dateTime(value) : isSandboxBox(value) ? boxedValue(value) : value;
+      } else if (isSandboxClosure(progress.hook)) {
+        result = await invokeBuiltinClosure(progress.hook, [], budget, context, value);
       } else {
-        if (!isSandboxClosure(hook)) continue;
-        result = await invokeBuiltinClosure(hook, [], budget, context, value);
+        progress.index++;
+        progress.phase = "ordinary-get";
+        continue;
       }
       if (result === null || typeof result !== "object") {
         if (typeof result === "function") throw new TypeError("Expected a sandbox value.");
         return result;
       }
+      progress.index++;
+      progress.phase = "ordinary-get";
     }
-    throw new TypeError("Cannot convert object to primitive value");
   } finally {
     leaveCall();
   }
@@ -168,14 +186,15 @@ function conversionHook(
   let depth = 0;
   while (current !== null) {
     if (guestProxyStates.has(current))
-      return sandboxGetProperty(current as SandboxValue, name, value, budget, context);
+      return context?.getProperty !== undefined ? context.getProperty(value, name)
+        : sandboxGetProperty(current as SandboxValue, name, value, budget, context);
     const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? getGuestFunctionProperties(current)
       : isSandboxRegex(current) ? getRegexProperties(current)
       : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
     const descriptor =
       properties === undefined ? undefined : Object.getOwnPropertyDescriptor(properties, name);
     if (descriptor !== undefined) {
-      return readPropertyDescriptor(descriptor, value, context);
+      return context?.getProperty !== undefined ? context.getProperty(value, name) : readPropertyDescriptor(descriptor, value, context);
     }
     const parent = getSandboxPrototype(current, budget);
     if (
@@ -191,7 +210,7 @@ function conversionHook(
       assertSandboxDataDepth(++depth);
     }
   }
-  return undefined;
+  return context?.getProperty?.(value, name);
 }
 
 async function defaultToString(

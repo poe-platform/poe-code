@@ -1,3 +1,4 @@
+import {sandboxString} from "../string-coercion.js";
 import {HostCallResumabilityError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
@@ -11,7 +12,7 @@ import { retainValues } from "../resources.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
 export function installIteratorConsumers(prototype: SandboxObject,realmBudget: Budget): void {
-  for (const name of ["toArray","reduce","forEach","some","every","find","includes"] as const) {
+  for (const name of ["toArray","reduce","forEach","some","every","find","includes","join"] as const) {
     const closure = createSandboxClosure({
       guest:true,sandbox:true,name,length:name === "toArray" ? 0 : 1,
       call:async (args,context)=>{
@@ -47,6 +48,11 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
             budget.visitNode();
             switch (state.phase) {
               case "validate": {
+                if (name === "join") {
+                  state.accumulator = "";
+                  state.phase = "separator";
+                  break;
+                }
                 const toSkip = args[1] === undefined ? 0 : args[1];
                 const error = name === "includes"
                   ? typeof toSkip !== "number" || (toSkip !== Infinity && toSkip !== -Infinity && !Number.isInteger(toSkip))
@@ -58,6 +64,29 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 else {
                   state.phase = "next-method";
                 }
+                break;
+              }
+              case "separator":
+              case "join-value": {
+                const separator = state.phase === "separator";
+                const value = separator ? state.callback : state.value;
+                try {
+                  const converted = value === undefined && separator ? "," : !separator && (value === null || value === undefined) ? ""
+                    : await sandboxString(value, budget, context, new Set(), state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  delete state.conversion;
+                  if (separator) state.callback = converted;
+                  else state.accumulator = budget.allocateString((state.accumulator as string) + converted);
+                } catch (error) {
+                  delete state.conversion;
+                  if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+                  close(createThrowCompletion(error, budget, context.stack).value, true);
+                  break;
+                }
+                if (!separator) {
+                  state.index++;
+                  state.value = state.result = undefined;
+                }
+                state.phase = separator ? "next-method" : "next";
                 break;
               }
               case "next-method":
@@ -74,7 +103,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 if (await bridge.getProperty!(state.result, "done")) {
                   if (!state.initialized) throw new TypeError("Cannot reduce an empty iterator without an initial value.");
                   if (name === "toArray") return values;
-                  if (name === "reduce") return state.accumulator;
+                  if (name === "reduce" || name === "join") return state.accumulator;
                   if (name === "some" || name === "includes") return false;
                   if (name === "every") return true;
                   return undefined;
@@ -86,6 +115,11 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 state.phase = "callback";
                 break;
               case "callback": {
+                if (name === "join") {
+                  if (state.index > 0) state.accumulator = budget.allocateString((state.accumulator as string) + (state.callback as string));
+                  state.phase = "join-value";
+                  break;
+                }
                 if (name === "toArray") {
                   budget.allocateArrayLength(values.length + 1);
                   values.push(state.value);

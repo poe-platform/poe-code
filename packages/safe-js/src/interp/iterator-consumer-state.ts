@@ -1,11 +1,13 @@
+import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxClosure, SandboxValue} from "./values.js";
 
-export type IteratorConsumerMethod = "toArray" | "reduce" | "forEach" | "some" | "every" | "find" | "includes";
+export type IteratorConsumerMethod = "toArray" | "reduce" | "forEach" | "some" | "every" | "find" | "includes" | "join";
 export type IteratorConsumerState<T = SandboxValue> = {
   method: IteratorConsumerMethod;
-  phase: "validate" | "next-method" | "next" | "done" | "value" | "callback" | "close-method" | "close";
+  phase: "validate" | "separator" | "join-value" | "next-method" | "next" | "done" | "value" | "callback" | "close-method" | "close";
   receiver: T; callback: T; next: T; result: T; value: T; accumulator: T; values: T; closeMethod: T; completion: T;
   initialized: boolean; throwing: boolean; index: number;
+  conversion?: PrimitiveConversionState<T>;
   call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
 };
 export const iteratorConsumerMethods = new WeakMap<SandboxClosure, IteratorConsumerMethod>();
@@ -20,10 +22,11 @@ export function createIteratorConsumerState(method: IteratorConsumerMethod, rece
 }
 
 export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, map: (value: T) => U): IteratorConsumerState<U> {
-  const {call, ...data} = state;
+  const {call, conversion, ...data} = state;
   return {...data, receiver: map(state.receiver), callback: map(state.callback), next: map(state.next),
     result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),
     closeMethod: map(state.closeMethod), completion: map(state.completion),
+    ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
     ...(call === undefined ? {} : {call: {...(call.tail ? {tail: true as const} : {}), ...(call.getter ? {getter: true as const} : {}), callee: map(call.callee),
       thisValue: map(call.thisValue), args: map(call.args),
       ...(call.frame === undefined ? {} : {frame: map(call.frame)}),

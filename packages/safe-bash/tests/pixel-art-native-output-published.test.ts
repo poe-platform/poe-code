@@ -19,20 +19,25 @@ for (const [filter, format, rgbHash] of [
           (i * 13 + Math.floor(i / 32) * 9 + block * 71 + frame * 67) % 256))))));
       await writeFuseFile(fs, "/in", input);
       let diagnostic = "";
-      const result = await createFfmpegCommand().execute({
-        command: "ffmpeg", fs,
-        args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo", "-pixel_format", "rgb24",
-          "-video_size", "32x24", "-framerate", "25", "-i", "/in",
-          "-vf", `${filter},showinfo`, "-vsync", "0", "-f", "rawvideo", "/native",
-          "-vf", filter, "-vsync", "0", "-pix_fmt", "rgb24", "-f", "rawvideo", "/rgb"],
-        cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
-        stdin: (async function* () {})(), stdout: { async write() {} },
-        stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
-      });
-      assert.equal(result.exitCode, 0, diagnostic);
+      const signal = AbortSignal.timeout(10000);
+      // Separate invocations keep another output's header from interrupting showinfo records.
+      for (const output of ["/native", "/rgb"]) {
+        const result = await createFfmpegCommand().execute({
+          command: "ffmpeg", fs,
+          args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo", "-pixel_format", "rgb24",
+            "-video_size", "32x24", "-framerate", "25", "-i", "/in",
+            "-vf", output === "/native" ? `${filter},showinfo` : filter, "-vsync", "0",
+            ...(output === "/rgb" ? ["-pix_fmt", "rgb24"] : []), "-f", "rawvideo", output],
+          cwd: "/", env: {}, signal,
+          stdin: (async function* () {})(), stdout: { async write() {} },
+          stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
+        });
+        assert.equal(result.exitCode, 0, diagnostic);
+      }
       const frames = diagnostic.split("\n").filter(line => line.includes("Parsed_showinfo") && line.includes("fmt:"));
       assert.equal(frames.length, 6, diagnostic);
-      for (const frame of frames) {
+      for (const [index, frame] of frames.entries()) {
+        assert.ok(frame.includes(`n:${String(index).padStart(4)} pts:`), frame);
         assert.ok(frame.includes(`fmt:${format} `), frame);
         assert.ok(frame.includes("s:96x72 "), frame);
       }

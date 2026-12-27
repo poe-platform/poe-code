@@ -13379,3 +13379,42 @@ fixtures also restore at every boundary. Format **274** passes **23,455 full
 package tests**, **709 focused Bun tests**, lint, both typechecks and build.
 Two four-process runs preserve direct-return caller cleanup and nested RETURN
 handler context; each completed effect runs once.
+
+
+Publisher **52109172917** and Pages **52109172854** passed for command expansion.
+Downloaded **0.0.364** matches source **8760e717514d301161ac0bda3a65e57acf3fa57b**,
+SHA-512 and **103 archive files**. **272 installed Node / 272 installed Bun**
+checks and both four-process argument/redirection recovery runs passed. The
+verified consumer directory has been removed.
+
+Return-context commit **617ca611f900** is verified on remote main as
+**b07563f4cd1c651dde731f8c7d5634dd8f53f2e6**; all **510 package files** matched
+the tested workspace. Root **52110152787** passed; publisher **52110152788** is
+running. Pages **52110152696** was cancelled by its concurrent publication queue.
+
+## Nested trap signal recovery — 2026-12-27
+
+Recorded cases reproduced delayed signals within active handlers, coalesced
+notifications that should run independently, and shell signals processed in
+arrival order instead of native signal-number order. Format **275** lets trap
+bodies admit nested shell signals and retains a validated pending-signal batch
+on each signal trap. Existing queued signals wait for the active handler; a
+new trapped arrival reopens that environment's pending batch. Child completion
+notifications observe the same priority and ownership rules. Parent signals
+from substitutions reopen parent batches without disturbing private child
+handlers. Host signal ordering and cancellation retain their existing behavior.
+
+**47 new tests** cover self-recursion, different nested signals, DEBUG/ERR/CHLD
+handlers, both arrival orders, coalescing, ignored and trapped arrivals, nested
+shell environments, child notifications, hostile batch snapshots, host override,
+TERM/KILL/STOP/CONT, and cumulative command/call-depth limits. **1,371 focused
+Node checks** pass. Format **275** also passes **23,502 full package tests**,
+**1,371 focused Bun tests**, lint, both typechecks, build and four-process
+recovery. The fresh processes retain the pending batch, reopen it on a new
+signal, and invoke each handler effect once.
+
+
+Publisher **52110152788** passed. Downloaded **0.0.365** matches source
+**b07563f4cd1c651dde731f8c7d5634dd8f53f2e6**, SHA-512 and **103 archive files**.
+**236 installed Node / 236 installed Bun** checks and both four-process return
+recovery cases pass. Its installed consumer has been removed.

@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 274 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 275 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1082,7 +1082,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !record(frame.handler) || !frame.handler.source || Object.keys(frame.children).some(key => !['remaining', 'pipelineStatus'].includes(key)))) return invalid();
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       const signalScope = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') &&
-        (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background') || entry.kind === 'trap' && (entry.signal === 'EXIT' || entry.signal === 'RETURN'));
+        (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background') || entry.kind === 'trap');
       if (!parent || command?.kind !== "simple" || !signal(frame.signal) || !["dispatch", "finish"].includes(String(frame.phase)) ||
         !shellStatus(frame.status) || frame.signal === 'STOP' || (frame.signal === 'CONT' || isStopSignal(frame.signal)) && frame.handler === null || frame.signal === 'KILL' && frame.handler !== null || frame.signal !== 'KILL' && value.frames.slice(signalScope + 1, index).some(entry => entry.kind === "signal" || entry.kind === "trap" ||
           entry.kind === 'unwind' && !(entry === parent && frame.children !== undefined && record(entry.cleanup) && entry.cleanup.phase === 'children'))) return invalid();
@@ -1102,6 +1102,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !integer(flow.target) || flow.target >= index || !['for', 'select', 'while', 'until', 'arithmetic-for'].includes(String(value.frames[flow.target]?.kind))) return invalid();
     }
     if (frame.kind === "trap") {
+      if (frame.deferredSignals !== undefined && (parent?.kind !== 'signal' || !Array.isArray(frame.deferredSignals) || !frame.deferredSignals.length ||
+        !frame.deferredSignals.every(signal) || new Set(frame.deferredSignals).size !== frame.deferredSignals.length)) return invalid();
       if (frame.pipelineStatus !== null && !variable(frame.pipelineStatus)) return invalid();
       if (!trap(frame) || !parent || frame.signal !== "DEBUG" && frame.signal !== "RETURN" && frame.signal !== "ERR" && frame.signal !== "EXIT" && !signal(frame.signal) || !["enter", "body", "finish"].includes(String(frame.phase)) || !shellStatus(frame.status) ||
         (frame.phase === "enter" ? frame.body !== null : frame.body === null ? frame.phase !== "finish" : !integer(frame.body) || !sources.get(JSON.stringify(frame.source))?.has(frame.body))) return invalid();

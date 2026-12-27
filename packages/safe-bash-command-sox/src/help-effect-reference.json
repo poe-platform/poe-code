@@ -243,6 +243,10 @@
       "nativeUsage": "trim {position}"
     },
     {
+      "name": "upsample",
+      "nativeUsage": "upsample [factor (2)]"
+    },
+    {
       "name": "vad",
       "nativeUsage": "vad [options]",
       "supportedUsage": "vad"

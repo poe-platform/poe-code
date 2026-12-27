@@ -1,0 +1,799 @@
+{
+  "version": "14.4.2",
+  "fixtures": {
+    "c1n5.wav": "UklGRi4AAABXQVZFZm10IBAAAAABAAEA4C4AAMBdAAACABAAZGF0YQoAAAAAEADgADAAwABQ",
+    "c2n5.wav": "UklGRjgAAABXQVZFZm10IBAAAAABAAIA4C4AAIC7AAAEABAAZGF0YRQAAAAAEADgADAAwABQAKAAEADgADAAwA==",
+    "c1n6.wav": "UklGRjAAAABXQVZFZm10IBAAAAABAAEA4C4AAMBdAAACABAAZGF0YQwAAAAAEADgADAAwABQAKA=",
+    "c2n6.wav": "UklGRjwAAABXQVZFZm10IBAAAAABAAIA4C4AAIC7AAAEABAAZGF0YRgAAAAAEADgADAAwABQAKAAEADgADAAwABQAKA="
+  },
+  "cases": [
+    {
+      "name": "c1n5.wav control",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav [] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav ['trim', '0', '5s'] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav [] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav ['trim', '0', '5s'] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav [] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav ['trim', '0', '5s'] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav [] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAAAAAOAAAAAAADAAAAAAAMAAAAAAAFAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n5.wav ['trim', '0', '5s'] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c1n5.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAAAAAOAAAAAAADAAAAAAAMAAAAAAAFAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav control",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav [] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav ['trim', '0', '5s'] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav [] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav ['trim', '0', '5s'] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMA=",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav [] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav ['trim', '0', '5s'] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAA==",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav [] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAAABAA4AAAAAAAAAAAADAAwAAAAAAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n5.wav ['trim', '0', '5s'] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c2n5.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "5s",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAAABAA4AAAAAAAAAAAADAAwAAAAAAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav control",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav [] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAAAoAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav ['trim', '0', '6s'] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAAAoAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav [] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav ['trim', '0', '6s'] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav [] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAAAoAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav ['trim', '0', '6s'] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAADgAAAAMAAAAMAAAABQAAAAoAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav [] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAAAAAOAAAAAAADAAAAAAAMAAAAAAAFAAAAAAAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c1n6.wav ['trim', '0', '6s'] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c1n6.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAAAAAAAOAAAAAAADAAAAAAAMAAAAAAAFAAAAAAAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav control",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav [] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAABQAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav ['trim', '0', '6s'] upsample None",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAABQAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav [] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav ['trim', '0', '6s'] upsample 1",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "12000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "1"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAwAMAAUACgABAA4AAwAMAAUACg",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav [] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAABQAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav ['trim', '0', '6s'] upsample 2",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "24000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "2"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAMADAAAAAAABQAKAAAAAAABAA4AAAAAAAMADAAAAAAABQAKAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav [] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAAABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAA",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "c2n6.wav ['trim', '0', '6s'] upsample 3",
+      "args": [
+        "-D",
+        "-R",
+        "c2n6.wav",
+        "-r",
+        "36000",
+        "-t",
+        "s16",
+        "-L",
+        "-",
+        "trim",
+        "0",
+        "6s",
+        "upsample",
+        "3"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "ABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAAABAA4AAAAAAAAAAAADAAwAAAAAAAAAAAAFAAoAAAAAAAAAAA",
+        "stderr": ""
+      }
+    }
+  ]
+}

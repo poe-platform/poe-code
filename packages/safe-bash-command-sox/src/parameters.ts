@@ -79,6 +79,7 @@ export const effects = new Map([
   ["treble", "treble gain [frequency(3000) [width[s|h|k|q|o]](0.5s)]"],
   ["tremolo", "tremolo speed_Hz [depth_percent]"],
   ["trim", "trim {position}"],
+  ["upsample", "upsample [factor (2)]"],
   ["vad", "vad"],
   ["vol", "vol GAIN [TYPE [LIMITERGAIN]]"]
 ]);

@@ -4,6 +4,8 @@
 
 Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
+`upsample [factor]` inserts zero frames between input frames, including after the final frame, and multiplies the sample rate. The default factor is 2; integers from 1 through 256 are supported, with 1 leaving the audio unchanged. For 12 kHz input, `sox input.wav -r 24000 output.wav upsample 2` produces `[A, 0, B, 0, ...]` on each channel without interpolation or scaling. Specify the matching output rate to retain the inserted zeros; otherwise SoX resamples to the input rate.
+
 `sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits. Group byte-order and reversal flags for the next file: `-BX` means `-B -X`, while `-XX` and `-NN` each reverse once. Combining two endian selectors (`-x`, `-B`, or `-L`) for one file is an error.
 
 `sox --plot gnuplot in.wav -n lowpass 1000` prints a gnuplot frequency-response script for the first biquad filter and exits with status 2, matching SoX. It emits text only: no plotting program runs and no output audio is written. `--plot=gnuplot` also works. Report bytes and work share the command limits. `--plot off` (also `--plot=off`) processes audio normally; other plot modes remain unsupported.

@@ -378,7 +378,7 @@ function* processAudioSteps(
       // Sample selection and the supported identity effects retain precision.
       // Other DSP conservatively uses SoX's 32-bit internal sample precision.
       if (!["dither", "trim", "pad", "delay", "repeat", "reverse", "swap", "stat", "stats",
-        "bend", "splice", "stretch", "loudness", "speed", "downsample"].includes(effect)) precision = 32;
+        "bend", "splice", "stretch", "loudness", "speed", "downsample", "upsample"].includes(effect)) precision = 32;
       const next = () => args[++i];
       const optional = () => i + 1 < args.length && !effects.has(args[i + 1]!);
       const effectArgs = () => {
@@ -839,6 +839,35 @@ function* processAudioSteps(
         // Speed relabels samples; the existing rate effect handles any resampling.
         defaultRate ??= source.sampleRate;
         pcm = { ...pcm, sampleRate };
+      } else if (effect === "upsample") {
+        const values = effectArgs();
+        const factor = values.length ? numeric(values[0], "upsample factor") : 2;
+        if (values.length > 1 || !Number.isInteger(factor) || factor < 1 || factor > 256)
+          throw new Error("Invalid upsample factor (expected 1–256)");
+        const sampleRate = pcm.sampleRate * factor;
+        if (!Number.isFinite(sampleRate) || sampleRate > 0xffffffff)
+          throw new Error("Invalid upsample sample rate");
+        defaultRate ??= source.sampleRate;
+        if (factor !== 1) {
+          const length = frames() * factor;
+          check(length);
+          bound(outputSamples + length * pcm.channels.length, 1);
+          charge(length * pcm.channels.length);
+          checkWavOutput(length * pcm.channels.length, pcm.channels.length, 0);
+          const channels: Float64Array[] = [];
+          for (const channel of pcm.channels) {
+            const expanded = memory.allocate(length * 8, () => new Float64Array(length));
+            for (let frame = 0; frame < channel.length; frame++) {
+              if (frame % 4096 === 0) {
+                yield;
+                charge(0);
+              }
+              expanded[frame * factor] = channel[frame]!;
+            }
+            channels.push(expanded);
+          }
+          pcm = { sampleRate, channels };
+        }
       } else if (effect === "rate") {
         const settings = rateOptions(effectArgs(), output.rate ?? pcm.sampleRate);
         // Materialized resampling includes its EOF drain. A following trim

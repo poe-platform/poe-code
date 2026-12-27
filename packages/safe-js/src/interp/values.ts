@@ -1851,6 +1851,14 @@ function measureSandboxDataWithSeen(
                 if ("values" in expression) visit(expression.values, depth + 1);
                 if ("current" in expression) visit(expression.current, depth + 1);
                 if ("source" in expression) visit(expression.source, depth + 1);
+                if (expression.kind === "dynamic-import") {
+                  visit(expression.options, depth + 1);
+                  visit(expression.specifier, depth + 1);
+                  visit(expression.attributes, depth + 1);
+                  visit(expression.capability?.promise, depth + 1);
+                  visit(expression.capability?.resolve, depth + 1);
+                  visit(expression.capability?.reject, depth + 1);
+                }
                 if ("object" in expression) visit(expression.object, depth + 1);
                 if ("property" in expression) visit(expression.property, depth + 1);
                 if ("key" in expression) visit(expression.key, depth + 1);

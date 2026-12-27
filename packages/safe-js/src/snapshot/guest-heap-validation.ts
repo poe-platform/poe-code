@@ -1480,7 +1480,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
     if(node.conversion!==undefined) {
@@ -1801,7 +1801,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.parent === null && expression.prototypeParent !== null) throw new TypeError("Invalid null class heritage.");
           if (!absent(expression.prototypeParent) && expression.prototypeParent !== null) reference(expression.prototypeParent, objectKinds);
         } else if (expression.kind === "dynamic-import") {
-          fields(expression,["kind","source"]);
+          fields(expression,["kind","source"],["phase","options","specifier","attributes","frame","capability"]);
+          if (expression.phase !== undefined) {
+            if (!["specifier","with","attributes"].includes(String(expression.phase)) ||
+                !Object.hasOwn(expression,"options") || reference(expression.frame,["reflection-frame"]).operation !== "Import")
+              throw new TypeError("Invalid dynamic import state.");
+            const capability = record(expression.capability);
+            fields(capability,["promise","resolve","reject"]);
+            reference(capability.promise,["pending-promise"]);
+            reference(capability.resolve,["promise-resolver"]);
+            reference(capability.reject,["promise-resolver"]);
+            if (expression.phase !== "specifier" && typeof expression.specifier !== "string")
+              throw new TypeError("Missing dynamic import specifier.");
+          } else if (Object.keys(expression).length !== 2) throw new TypeError("Invalid dynamic import options state.");
         } else if (expression.kind === "declaration") {
           fields(expression, ["kind", "index"]);
           integer(expression.index);

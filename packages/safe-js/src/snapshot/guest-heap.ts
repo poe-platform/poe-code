@@ -1,4 +1,4 @@
-import {mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
+import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -774,7 +774,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "class" ? { ...expression, scope: encode(expression.scope), parent: encode(expression.parent),
               prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode) }
-            : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:encode(expression.source)}
+            : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? { ...expression }
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
             : expression.kind === "iterator-acquire" ? {kind: expression.kind, value: encode(expression.value), async: expression.async,

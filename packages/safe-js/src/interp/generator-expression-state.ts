@@ -43,7 +43,8 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }
   | { kind: "for"; phase: "init" | "test" | "body" | "update" | "dispose"; loopScope: S; activeScope: S }
   | ({ kind: "binary"; left: T; frame?: T } & BinaryConversionState<T>)
-  | { kind: "dynamic-import"; source: T }
+  | { kind: "dynamic-import"; source: T; phase?: "specifier" | "with" | "attributes";
+      options?: T; specifier?: string; attributes?: T; frame?: T; capability?: {promise: T; resolve: T; reject: T} }
   | ({ kind: "identifier-assignment"; current: T; frame?: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T } & BinaryConversionState<T>)
   | { kind: "member"; object: T; superReceiver?: T; property?: T; frame?: T }
   | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
@@ -75,4 +76,13 @@ export function mapBindingExpression<T, U, S, R>(state: Extract<GeneratorExpress
     ...(state.referenceScope === undefined ? {} : {referenceScope: scope(state.referenceScope)}),
     ...(state.referenceKind !== "object" ? {} : {object: map(state.object!), withEnvironment: state.withEnvironment}),
     ...(state.frame === undefined ? {} : {frame: map(state.frame)})};
+}
+
+export function mapImportExpression<T, U>(state: Extract<GeneratorExpressionState<T>, {kind: "dynamic-import"}>,
+  map: (value: T) => U): Extract<GeneratorExpressionState<U>, {kind: "dynamic-import"}> {
+  return {kind: "dynamic-import", source: map(state.source),
+    ...(state.phase === undefined ? {} : {phase: state.phase, options: map(state.options!), frame: map(state.frame!),
+      capability: {promise: map(state.capability!.promise), resolve: map(state.capability!.resolve), reject: map(state.capability!.reject)}}),
+    ...(state.specifier === undefined ? {} : {specifier: state.specifier}),
+    ...(Object.hasOwn(state, "attributes") ? {attributes: map(state.attributes!)} : {})};
 }

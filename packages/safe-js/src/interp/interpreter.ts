@@ -69,6 +69,7 @@ import type {
   FunctionDeclaration,
   FunctionExpression,
   IfStatement,
+  ImportExpression,
   LogicalExpression,
   MemberExpression,
   MetaProperty,
@@ -163,7 +164,7 @@ import {
   type MapMethodOptions
 } from "./methods/map.js";
 import { callNumberMethod, getNumberMember, isNumberMethodName } from "./methods/number.js";
-import { createPendingPromiseCapability, getPromiseMember } from "./promise.js";
+import { createPendingPromiseCapability, getPromiseMember, pendingPromiseRejectors } from "./promise.js";
 import { importModuleNamespace } from "../modules/registry.js";
 import { acquireSandboxIterator, closeIterator, readIteratorProperty, readIteratorResult, restoreSandboxIterator } from "./iteration.js";
 import { createIteratorResult } from "./iterator-result.js";
@@ -387,36 +388,55 @@ const dispatchTable: DispatchTable = {
     const source = restored === undefined ? await evaluateNode(node.source, context)
       : {kind:"normal" as const,hasValue:true,value:restored.source};
     if (source.kind !== "normal") return source;
+    const state: Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "dynamic-import"}> =
+      {...restored, kind: "dynamic-import", source: source.value};
     if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
-      ...context,generatorExpressionStates:new Map([...(context.generatorExpressionStates ?? []),
-        [node.nodeId,{kind:"dynamic-import",source:source.value}]])
+      ...context,generatorExpressionStates:new Map([...(context.generatorExpressionStates ?? []), [node.nodeId,state]])
     };
-    const retained: SandboxValue[] = [source.value];
-    const release = retainValues(context.budget,()=>retained);
+    const retained: SandboxValue[] = [];
+    const release = retainValues(context.budget,()=>[state.source,state.options,state.specifier,state.attributes,state.frame,
+      state.capability?.promise,state.capability?.resolve,state.capability?.reject,...retained]);
     try {
-    const options = node.options === undefined ? {kind:"normal" as const,value:undefined}
-      : await evaluateNode(node.options, context);
-    if (options.kind !== "normal") return options;
-    retained.push(options.value);
-    const callContext = createCoercionContext(context);
-    const capability = createPendingPromiseCapability(context.budget,callContext);
-    retained.push(capability.promise);
+    if (state.phase === undefined) {
+      const options = node.options === undefined ? {kind:"normal" as const,value:undefined}
+        : await evaluateNode(node.options, context);
+      if (options.kind !== "normal") return options;
+      state.options = options.value;
+      const {promise,resolve,reject} = createPendingPromiseCapability(context.budget,createCoercionContext(context));
+      state.capability = {promise,resolve,reject};
+      state.frame = createReflectionFrame("Import") as unknown as SandboxValue;
+      state.phase = "specifier";
+    }
+    const frame = state.frame as unknown as ReflectionFrame;
+    const callContext = {...createCoercionContext(context),reflectionFrame:frame,
+      ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node,frame,context,context.callStack))};
+    const capability = state.capability as import("../modules/registry.js").SourceImportCapability;
+    const rejectNative = pendingPromiseRejectors.get(capability.promise)!;
     try {
-      const specifier = await sandboxString(source.value,context.budget,callContext);
+      if (state.phase === "specifier") {
+        state.specifier = await sandboxString(state.source,context.budget,callContext,new Set(),
+          frame.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+        delete frame.conversion;
+        state.phase = "with";
+      }
+      if (state.phase === "with") {
+        if (state.options !== undefined) {
+          if (typeof state.options !== "object" || state.options === null) throw new TypeError("Import options must be an object.");
+          state.attributes = await callContext.getProperty!(state.options,"with",callContext.sourceReference,frame.property as PropertyOperationState);
+        }
+        state.phase = "attributes";
+      }
       const importAttributes: Array<[string, string]> = [];
-      if (options.value !== undefined) {
-        if (typeof options.value !== "object" || options.value === null) throw new TypeError("Import options must be an object.");
-        const attributes = await getPropertyValue(options.value,"with",context);
-        if (attributes !== undefined) {
-          if (typeof attributes !== "object" || attributes === null) throw new TypeError("Import attributes must be an object.");
-          const values = await getOwnEnumerableProperties(attributes, "key+value", context.budget, callContext);
-          retained.push(values);
-          for (const [key, value] of values as Array<[string, SandboxValue]>) {
-            if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
-            importAttributes.push([key, value]);
-          }
+      if (state.attributes !== undefined) {
+        if (typeof state.attributes !== "object" || state.attributes === null) throw new TypeError("Import attributes must be an object.");
+        const values = await getOwnEnumerableProperties(state.attributes,"key+value",context.budget,callContext);
+        retained.push(values);
+        for (const [key,value] of values as Array<[string,SandboxValue]>) {
+          if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
+          importAttributes.push([key,value]);
         }
       }
+      const specifier = state.specifier!;
       const environment = context.scope.lookupModuleEnvironment();
       if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
       const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
@@ -425,13 +445,13 @@ const dispatchTable: DispatchTable = {
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),
           error => {
             if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
-              capability.rejectNative(error);
+              rejectNative(error);
               return;
             }
             const value = coerceThrownValue(error,context.budget,context.callStack,node.span,true);
             return invokeBuiltinClosure(capability.reject,[value],context.budget,callContext,undefined);
           }
-        ).catch(capability.rejectNative);
+        ).catch(rejectNative);
       } else await invokeBuiltinClosure(capability.resolve,[namespace],context.budget,callContext,undefined);
     } catch (error) {
       const captured = isCapturedException(error) ? error : undefined;
@@ -5330,7 +5350,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5450,7 +5470,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5512,7 +5532,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},
@@ -5666,7 +5686,7 @@ async function evaluateCallArguments(
 }
 
 async function acquireIterator(
-  node: ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   value: SandboxValue,
   context: EvaluationContext,
   asyncProtocol = false

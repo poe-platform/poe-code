@@ -1132,7 +1132,10 @@ function wrapSandboxClosureForHost(
       }
       return await settlement;
     } catch (error) {
-      if (isFatalBridgeError(error)) promiseReplayContext.getStore()?.fail(error);
+      if (isFatalBridgeError(error)) {
+        promiseReplayContext.getStore()?.fail(error);
+        runResources.getStore()?.reportError?.(error);
+      }
       throw error;
     } finally {
       compilation.dispose();

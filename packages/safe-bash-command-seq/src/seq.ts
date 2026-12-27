@@ -151,15 +151,14 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
   return text;
 }
 
-function binaryDecimal(coefficient: bigint, scale: number): { coefficient: bigint; scale: number } {
+function binaryDecimal(coefficient: bigint, scale: number, denominator?: bigint): { coefficient: bigint; scale: number } {
   if (coefficient === 0n) return { coefficient, scale: 0 };
   let numerator = coefficient < 0n ? -coefficient : coefficient;
-  let denominator = 1n;
-  if (scale < 0) numerator *= 10n ** BigInt(-scale);
-  else denominator = 10n ** BigInt(scale);
+  if (scale === 0 && numerator < 0x1_0000_0000_0000_0000n) return { coefficient, scale };
+  if (scale < 0) { numerator *= 10n ** BigInt(-scale); denominator = 1n; }
+  else denominator ??= 10n ** BigInt(scale);
   let exponent = numerator.toString(2).length - denominator.toString(2).length;
   if (exponent >= 0 ? numerator < denominator << BigInt(exponent) : numerator << BigInt(-exponent) < denominator) exponent--;
-  if (scale === 0 && exponent < 64) return { coefficient, scale };
   // GNU seq on x86_64 uses long double: round to 64 significant binary bits,
   // ties to even, without passing operands or intermediate values through Number.
   let power = exponent - 63;
@@ -177,6 +176,7 @@ function binaryDecimal(coefficient: bigint, scale: number): { coefficient: bigin
 async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: Uint8Array, numeric: ReturnType<typeof numericLocale>, session: Session): Promise<void> {
   const firstDecimal = binaryDecimal(first.coefficient, first.scale), incrementDecimal = binaryDecimal(increment.coefficient, increment.scale), lastDecimal = binaryDecimal(last.coefficient, last.scale);
   const scale = Math.max(firstDecimal.scale, incrementDecimal.scale, lastDecimal.scale);
+  const denominator = 10n ** BigInt(scale);
   const align = (value: { coefficient: bigint; scale: number }): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
   const firstCoefficient = first.infinity ?? align(firstDecimal), incrementCoefficient = increment.infinity ?? align(incrementDecimal), finish = last.infinity ?? align(lastDecimal);
   if (incrementCoefficient > 0n ? firstCoefficient > finish : firstCoefficient < finish) return;
@@ -186,11 +186,11 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
   let previous = "";
   for (let index = 0n;; index++) {
     { const s = session.step(); if (s) await s; }
-    const offset = typeof incrementCoefficient === "number" ? incrementCoefficient : align(binaryDecimal(index * incrementCoefficient, scale));
+    const offset = typeof incrementCoefficient === "number" ? incrementCoefficient : align(binaryDecimal(index * incrementCoefficient, scale, denominator));
     const current = index === 0n ? firstCoefficient
       : typeof firstCoefficient === "number" ? (typeof offset === "number" ? firstCoefficient + offset : firstCoefficient)
       : typeof offset === "number" ? offset
-      : align(binaryDecimal(firstCoefficient + offset, scale));
+      : align(binaryDecimal(firstCoefficient + offset, scale, denominator));
     const outside = incrementCoefficient > 0n ? current > finish : current < finish;
     const text = formatted(current, scale, format, numeric, index === 0n && first.negativeZero);
     session.check(format.prefix.length + utf8ByteLength(text) + format.suffix.length, session.limits.maxRecordBytes, "record");

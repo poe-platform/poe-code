@@ -80,7 +80,7 @@ test('a failed implicit stderr duplication skips its command and contributes to 
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(producers, 0); assert.equal(consumers, 1); assert.equal(execution.result.stdout.length, 0);
-    assert.match(new TextDecoder().decode(execution.result.stderr), /redirection:.*EBADF/);
+    assert.equal(new TextDecoder().decode(execution.result.stderr), '1: Bad file descriptor\n');
   } finally { await fs.destroy(); }
 });
 

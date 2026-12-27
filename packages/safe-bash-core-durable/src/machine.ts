@@ -5035,6 +5035,12 @@ export class DurableExecution {
             if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();
             if (namedClose && reason instanceof Error && reason.message === 'ambiguous redirect') await this.#diagnostic(joinValues([redirect.variable!, ': ambiguous redirect\n']));
+            else if (reason instanceof FsError && reason.code === 'EBADF' && !namedClose && (redirect.operator === '<&' || redirect.operator === '>&')) {
+              const literal = redirect.word.plain !== null && [...redirect.word.plain].every(character => character >= '0' && character <= '9');
+              const label = literal || redirect.variable !== undefined ? target : redirect.fd === (redirect.operator === '<&' ? 0 : 1)
+                ? formatShell({ word: redirect.word, observation: true }, this.#program, amount => this.#patternWork(amount)) : String(redirect.fd);
+              await this.#diagnostic(joinValues([redirect.variable === undefined ? '' : 'redirection error: cannot duplicate fd: Bad file descriptor\n', label, ': Bad file descriptor\n']));
+            }
             else if (reason instanceof FsError && reason.code === 'ENOENT') await this.#diagnostic(joinValues([target, ': No such file or directory\n']));
             else await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
             state.frames.pop();

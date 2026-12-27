@@ -15040,3 +15040,39 @@ invokes the command. A wider audit also retained nine native cases exposing
 separate descriptor-diagnostic mismatches (bad descriptors and invalid expanded
 duplication targets). These are the next validated follow-up, alongside the
 previously recorded sole-negation cases, and are not claimed as resolved here.
+
+
+Sole redirected replacement is local commit **50e2e0e476e4**, verified on remote
+main as **d23571281edfac52e79e389c85e1bff3f3279dfb**. Root CI **52169613024**
+passed; publisher **52169612791** is running. The delivery checkout was removed.
+Publisher **52169175417** was superseded; the current publisher includes both
+sole-subshell changes. ERR-selection publisher **52168202908** passed with
+**0.0.402**. Its downloaded 105-file artifact verifies SHA-512 and gitHead
+against **5440b3aa99619e35b11dd51b63ae4b5b50ab9cdc**, passes
+**2,283 Node / 2,283 Bun tests** and every selected fresh-process recovery.
+The isolated consumer was removed.
+
+## Descriptor error operands — 2026-12-27
+
+Recorded native probes exposed generic EBADF messages that lost the failed
+operand. The initial combined audit reproduced **44 failures / 56 cases**;
+ambiguous redirects remain a separate follow-up. Bad-descriptor diagnostics now
+retain the original quoting and command-substitution spelling, select the
+explicit destination where Bash does, and preserve the extra named-descriptor
+failure message. The existing formatter renders one word without evaluating it.
+Six earlier signal/control-flow fixtures now assert the freshly recorded Bash
+text; an implicit stderr-pipeline failure now asserts its numeric descriptor.
+
+Native Bash sometimes prints an unstable address-derived number for a named
+word descriptor. Five repeated probes produced both 99 and unrelated numeric
+labels. The durable core deliberately reports the resolved descriptor instead.
+Snapshot format remains **306**, with no added persisted state.
+
+All **30,338 Node tests** pass. **497 focused Bun tests**, build, lint and
+source/test typechecks pass. Three three-process recoveries cover input, output
+and named duplication; the earlier marker and descriptor command each run once.
+The regression also restores every boundary while formatting command-substitution
+text, with exact invocation counts. Ambiguous-redirect native probes show that
+arithmetic and nested parameter expansions repeat, while direct command
+substitutions become literal text. That diagnostic expansion is the next AST-state
+follow-up, together with the previously recorded sole-negation cases.

@@ -4,8 +4,7 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createPrintfCommand } from 'safe-bash-command-printf';
 import { CommandRegistry, DurableExecution } from './index.js';
 
-// Recorded Bash output; source prefixes are omitted and descriptor errors use
-// the filesystem diagnostic exposed by the durable core.
+// Recorded Bash output with source prefixes omitted.
 const cases = [
   {
     "name": "for words",
@@ -152,14 +151,14 @@ const cases = [
     "source": "x=0; trap 'printf \"handler:%s:%s\\n\" \"$?\" \"$x\"' USR1; ((x=7)) >&\"$(kill -USR1 $$; printf 9)\"; printf 'final:%s:%s\\n' \"$?\" \"$x\"",
     "status": 0,
     "stdout": "handler:1:0\nfinal:1:0\n",
-    "stderr": "redirection: EBADF: bad file descriptor\n"
+    "stderr": "\"$(kill -USR1 $$; printf 9)\": Bad file descriptor\n"
   },
   {
     "name": "group failed redirect",
     "source": "x=0; trap 'printf \"handler:%s:%s\\n\" \"$?\" \"$x\"' USR1; { x=7; } >&\"$(kill -USR1 $$; printf 9)\"; printf 'final:%s:%s\\n' \"$?\" \"$x\"",
     "status": 0,
     "stdout": "handler:1:0\nfinal:1:0\n",
-    "stderr": "redirection: EBADF: bad file descriptor\n"
+    "stderr": "\"$(kill -USR1 $$; printf 9)\": Bad file descriptor\n"
   },
   {
     "name": "for empty words",

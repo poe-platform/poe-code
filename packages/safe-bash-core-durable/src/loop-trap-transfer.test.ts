@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createPrintfCommand } from 'safe-bash-command-printf';
 import { CommandRegistry, DurableExecution } from './index.js';
 
-// Recorded Bash results; descriptor failures use the durable filesystem diagnostic.
+// Recorded Bash results with source prefixes omitted.
 // Unit tests do not invoke a reference shell.
 const cases = [
   {
@@ -390,14 +390,14 @@ const cases = [
     "source": "x=0; y=0; set -T; f(){ printf body; }; trap 'printf returned' RETURN; trap 'printf second' USR2; trap 'printf \"handler:%s\\n\" \"$x\"; break; printf BAD' USR1; for x in \"$(kill -USR1 $$; printf 7)\" 8; do printf 'body:%s\\n' \"$x\" >&\"$(printf 2)\"; done; printf \"final:%s:%s:%s\\n\" \"$?\" \"$x\" \"$y\"",
     "status": 0,
     "stdout": "handler:7\nfinal:1:7:0\n",
-    "stderr": "redirection: EBADF: bad file descriptor\n"
+    "stderr": "\"$(printf 2)\": Bad file descriptor\n"
   },
   {
     "name": "redirect body continue",
     "source": "x=0; y=0; set -T; f(){ printf body; }; trap 'printf returned' RETURN; trap 'printf second' USR2; trap 'printf \"handler:%s\\n\" \"$x\"; continue; printf BAD' USR1; for x in \"$(kill -USR1 $$; printf 7)\" 8; do printf 'body:%s\\n' \"$x\" >&\"$(printf 2)\"; done; printf \"final:%s:%s:%s\\n\" \"$?\" \"$x\" \"$y\"",
     "status": 0,
     "stdout": "handler:7\nfinal:0:8:0\n",
-    "stderr": "redirection: EBADF: bad file descriptor\nbody:8\n"
+    "stderr": "\"$(printf 2)\": Bad file descriptor\nbody:8\n"
   },
   {
     "name": "arithmetic nested loop break",
@@ -446,14 +446,14 @@ const cases = [
     "source": "x=0; y=0; set -T; f(){ printf body; }; trap 'printf returned' RETURN; trap 'printf second' USR2; trap 'printf \"handler:%s\\n\" \"$x\"; break; printf BAD' USR1; for x in \"$(kill -USR1 $$; printf 7)\" 8; do for y in 1 2; do printf 'body:%s:%s\\n' \"$x\" \"$y\"; done >&\"$(printf 2)\"; done; printf \"final:%s:%s:%s\\n\" \"$?\" \"$x\" \"$y\"",
     "status": 0,
     "stdout": "handler:7\nfinal:1:7:0\n",
-    "stderr": "redirection: EBADF: bad file descriptor\n"
+    "stderr": "\"$(printf 2)\": Bad file descriptor\n"
   },
   {
     "name": "nested redirection continue",
     "source": "x=0; y=0; set -T; f(){ printf body; }; trap 'printf returned' RETURN; trap 'printf second' USR2; trap 'printf \"handler:%s\\n\" \"$x\"; continue; printf BAD' USR1; for x in \"$(kill -USR1 $$; printf 7)\" 8; do for y in 1 2; do printf 'body:%s:%s\\n' \"$x\" \"$y\"; done >&\"$(printf 2)\"; done; printf \"final:%s:%s:%s\\n\" \"$?\" \"$x\" \"$y\"",
     "status": 0,
     "stdout": "handler:7\nfinal:0:8:2\n",
-    "stderr": "redirection: EBADF: bad file descriptor\nbody:8:1\nbody:8:2\n"
+    "stderr": "\"$(printf 2)\": Bad file descriptor\nbody:8:1\nbody:8:2\n"
   },
   {
     "name": "function expansion break",

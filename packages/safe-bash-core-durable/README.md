@@ -760,6 +760,9 @@ redirection targets. Quoted characters stay protected; unquoted variables and
 substitutions can supply patterns. Assignments, here-documents and case subjects
 remain scalar. An unmatched pattern keeps its original spelling. Multiple matches
 in a redirection target produce an ambiguous-redirect error before opening a file.
+Invalid descriptor duplication reports the original operand, including quotes and
+command-substitution spelling. Named descriptor failures report the resolved
+target. Formatting a diagnostic never reruns command substitutions.
 
 `glob-enter` captures the working directory. `before-glob-directory` and
 `after-glob-directory` surround each directory read; `before-glob-stat` and

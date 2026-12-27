@@ -13509,7 +13509,10 @@ Lint and both typechecks also passed for the final implementation.
 Loop-transfer commit **9463c3a08ea2** is verified on remote main as
 **e5eac6a6d4b440d660d731102ed83bec87f50820**. All tested package files and the
 plan match the delivered revision. Root **52116557832** passed; publisher
-**52116557825** is running.
+**52116557825** and Pages **52116557831** also passed. Downloaded **0.0.369**
+matches that revision, SHA-512 and **103 archive files**; **282 installed Node /
+282 installed Bun** checks and both four-process recovery cases passed. Its
+verified consumer directory has been removed.
 
 ## Overlapping pending loop transfers — 2026-12-27
 
@@ -13529,3 +13532,30 @@ four-process recovery cases. Both counters survive a fresh process; residual
 transfers also survive a function return with status **5**. Completed value and
 handler effects execute once.
 Lint and both typechecks passed for the final format **278** implementation.
+
+Overlap commit **638decdb3134** is verified on remote main as
+**520a6209a13d2cc222f2f3b2cc669e9cc7302876**. Publisher **52117606033**, root
+**52117606029** and Pages **52117605951** passed. Downloaded **0.0.370** matches
+that revision, SHA-512 and **103 archive files**; **289 installed Node / 289
+installed Bun** checks and both four-process recovery cases passed. Its verified
+consumer directory has been removed.
+
+## Compound trap admission — 2026-12-27
+
+Fourteen recorded Bash mismatches reproduced premature loop transfers after
+compound redirection, case-subject and case-pattern expansion. Format **279**
+retains shell signals until the selected nonempty group body or compound
+condition is installed. Case selection completes its subject and pattern effects
+before handlers run; empty and unmatched branches retain cleanup ordering.
+Admitted scripts retain pending break/continue counts through recovery. While
+and until consume those transfers using the completed condition's status.
+Host-delivered signals continue to intervene at checkpoints.
+
+**115 new tests** cover recorded comparisons with and without restoration at
+every step, nested loops, empty branches, fallthrough, pattern effects,
+multi-command conditions, malformed snapshots, host overrides, TERM/KILL,
+STOP/CONT and cancellation. The initial regression run had **28 failing tests**.
+The final package passes **23,918 full Node tests**, **1,787 focused Bun tests**,
+lint, both typechecks and build. Four four-process recovery cases preserve
+group, if, case and pattern admission, redirected handler output and condition
+status; completed expansion, handler and body effects execute once.

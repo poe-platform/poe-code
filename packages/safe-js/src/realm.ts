@@ -1229,7 +1229,7 @@ class RealmState {
         const driver = asyncFunctionResultOwners.get(execution);
         const origin = driver?.generator === undefined ? undefined : getGeneratorOrigin(driver.generator);
         if (origin?.executionRoot === undefined) throw new TypeError("Missing saved realm execution root.");
-        if (origin.executionRoot.script && this.options.sourceResolver !== undefined) {
+        if (this.options.sourceResolver !== undefined) {
           const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
           const moduleEnvironment = origin.scope.lookupModuleEnvironment() ?? (
             Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
@@ -1472,7 +1472,7 @@ class RealmState {
     const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
     const sourceRecord = script?.source ?? registerModuleSource(module, source);
     // Each Script owns a charged identity that survives through its saved closures.
-    const sourceReference = script && this.options.sourceResolver !== undefined
+    const sourceReference = this.options.sourceResolver !== undefined
       ? freezeSourceReference({ referrer: filename }) : undefined;
     const releaseSource = retainValues(this.budget, () => [sourceRecord, sourceReference]);
     try {

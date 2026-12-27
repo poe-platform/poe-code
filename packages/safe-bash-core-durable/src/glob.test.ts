@@ -50,7 +50,7 @@ test("pathname expansion restores sorted matches, dot rules, symlinks and spelle
   const source = 'record *; record .*; record *.txt [ab].txt [!a].txt; record */ */a.txt; record dir//*.txt ./*.txt; record missing* "*" star\\* "star"* [.]hidden; record .?* */* [ [ab';
   try {
     let execution = new DurableExecution(source, { commands, fs });
-    for (let count = 0; count < 400; count++) {
+    for (let count = 0; count < 500; count++) {
       const event = await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;

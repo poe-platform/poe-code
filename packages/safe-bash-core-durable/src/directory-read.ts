@@ -16,6 +16,7 @@ export type DirectoryReadCheckpoint = DirectoryReadRequest & (
 export interface DirectoryState {
   offset: string; anchor: string; distance: string; power: string; pageSize: number;
   phase: 'read' | 'close'; read?: DirectoryReadCheckpoint;
+  close?: 'started' | 'done';
   error?: { code: ConstructorParameters<typeof FsError>[0]; message: string };
 }
 

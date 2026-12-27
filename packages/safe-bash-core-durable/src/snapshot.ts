@@ -368,13 +368,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(candidate.code)) && typeof candidate.message === 'string';
   const fileOperations = new Set<string>();
   for (const [id, directory] of Object.entries(value.directories)) {
-    if (!id || !record(directory) || Object.keys(directory).some(key => !['offset', 'anchor', 'distance', 'power', 'pageSize', 'phase', 'read', 'error'].includes(key)) ||
+    if (!id || !record(directory) || Object.keys(directory).some(key => !['offset', 'anchor', 'distance', 'power', 'pageSize', 'phase', 'read', 'error', 'close'].includes(key)) ||
       !cookie(directory.offset) || !cookie(directory.anchor) || !cookie(directory.distance) || !cookie(directory.power) || BigInt(directory.power) === 0n ||
       (BigInt(directory.power) & (BigInt(directory.power) - 1n)) !== 0n || BigInt(directory.distance) >= BigInt(directory.power) ||
       (!integer(value.globEntries) || BigInt(directory.power) > BigInt(value.globEntries) + 1n) ||
       !integer(directory.pageSize) || ![128, 256, 512, 1000].includes(directory.pageSize) || directory.phase !== 'read' && directory.phase !== 'close' ||
       directory.error !== undefined && (directory.phase !== 'close' || !directoryError(directory.error)) ||
-      directory.phase === 'close' && directory.read !== undefined) return invalid();
+      directory.phase === 'close' && directory.read !== undefined || directory.close !== undefined &&
+      (directory.close !== 'started' && directory.close !== 'done' || directory.phase !== 'close' && value.closingDirectory !== id || directory.close === 'done' && directory.read !== undefined)) return invalid();
     if (directory.read !== undefined) {
       const read = directory.read;
       if (!record(read) || Object.keys(read).some(key => !['id', 'offset', 'maximum', 'bytes', 'phase', 'page', 'error'].includes(key)) ||
@@ -496,7 +497,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (opening.phase === 'done') {
       if (opening.error === null) {
         if (!record(directory) || directory.offset !== '0' || directory.anchor !== '0' || directory.distance !== '0' || directory.power !== '1' ||
-          directory.pageSize !== 128 || directory.phase !== 'read' || directory.read !== undefined || directory.error !== undefined) return invalid();
+          directory.pageSize !== 128 || directory.phase !== 'read' || directory.close !== undefined || directory.read !== undefined || directory.error !== undefined) return invalid();
       } else if (!record(opening.error) || Object.keys(opening.error).some(key => !['message', 'code'].includes(key)) || typeof opening.error.message !== 'string' ||
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || directory !== undefined) return invalid();
     } else if (opening.error !== undefined || directory !== undefined) return invalid();
@@ -504,7 +505,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 252 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 253 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();

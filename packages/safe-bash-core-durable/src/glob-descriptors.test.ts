@@ -51,7 +51,11 @@ test('descriptor globbing retains byte names and releases backing directory reso
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); assert.equal(opened - released, execution.directories.size);
+      await execution.step();
+      const closing = Object.values(JSON.parse(execution.snapshot()).directories as Record<string, { close?: string }>).filter(directory => directory.close === 'started').length;
+      // A completed backend release remains borrowed until its receipt is accepted.
+      assert.ok(opened - released <= execution.directories.size);
+      assert.ok(execution.directories.size <= opened - released + closing);
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');

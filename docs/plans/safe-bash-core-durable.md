@@ -15109,3 +15109,29 @@ is **481 tests**. Build, lint and source/test typechecks pass. Four four-process
 recoveries preserve direct, nested, arithmetic and named-operand behavior and
 exact command invocation counts. Forged diagnostic frames reject before effects.
 The sole-negation ERR-selection mismatch remains the next validated follow-up.
+
+
+Diagnostic expansion is local commit **3b98a341898e**, verified on remote main as
+**ae783f0699d889239f7355d15551a6c6a142d571**. Root CI **52172246006** passed;
+publisher **52172245970** is running. Its delivery checkout was removed.
+Descriptor publisher **52170641746** passed with **0.0.404**. Downloaded artifact
+verification initially hit ENOSPC and is being retried after removing old
+consumer artifacts and sparsifying an old disposable checkout while preserving
+all three modified source files.
+
+## Pending SIGPIPE coalescing — 2026-12-27
+
+A wider sole-negation audit exposed an independent recovery failure: multiple
+writes from a printf ERR handler to a closed pipe inserted duplicate PIPE signals.
+The existing snapshot validator correctly rejected that impossible pending-signal
+queue. A minimal regression without negation reproduced both failures; writes now
+reuse a pending PIPE signal. Snapshot format stays **307**, and signal validation
+remains strict.
+
+All **709 focused Node / 709 Bun tests** pass across signal recovery, streaming
+pipelines, printf, ERR/EXIT handlers and child-signal errexit. Build, lint and
+source/test typechecks pass. A two-process recovery at a pending PIPE write
+retains exactly one false/true invocation, completes with `done`, and releases all
+pipes. The sole-negation implementation is retained separately for the next
+atomic change; its initial 210-case comparison passed, while a 420-case expansion
+exposed the 15 PIPE-queue recovery failures fixed here.

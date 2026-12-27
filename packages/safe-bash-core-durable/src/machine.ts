@@ -1076,7 +1076,7 @@ export class DurableExecution {
         if (result.kind === 'broken') {
           for (const pending of state.writes) { this.#state.pendingBytes -= pending.bytes.length; this.#state.pendingOperations--; }
           state.writes = []; state.boundary = null;
-          state.signals.unshift('PIPE');
+          if (!state.signals.includes('PIPE')) state.signals.unshift('PIPE');
         } else if (result.kind === 'written') {
           write.offset += result.count;
           if (write.offset === write.bytes.length) {

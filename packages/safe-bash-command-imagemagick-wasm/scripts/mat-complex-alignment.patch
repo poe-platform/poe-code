@@ -1,0 +1,20 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1401,6 +1401,6 @@
+           ReadBlobDoublesXXX(image2, (size_t) ldblk, (double *)BImgBuff);
+           if (EOFBlob(image2) != MagickFalse)
+             break;
+-          InsertComplexDoubleRow(image,(double *)BImgBuff,(int) i,MinVal,MaxVal,
+-            exception);
++          InsertComplexDoubleRow(image,(double *)BImgBuff,
++            (int) (MATLAB_HDR.SizeY-i-1),MinVal,MaxVal,exception);
+         }
+@@ -1411,6 +1411,6 @@
+           ReadBlobFloatsXXX(image2, (size_t) ldblk, (float *)BImgBuff);
+           if (EOFBlob(image2) != MagickFalse)
+             break;
+-          InsertComplexFloatRow(image,(float *)BImgBuff,(int) i,MinVal,MaxVal,
+-            exception);
++          InsertComplexFloatRow(image,(float *)BImgBuff,
++            (int) (MATLAB_HDR.SizeY-i-1),MinVal,MaxVal,exception);
+         }

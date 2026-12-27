@@ -11,7 +11,8 @@ before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)
 // SciPy 1.16.3 savemat logical and uint8 arrays, independently read back with
 // loadmat. Expected RGBA comes from the source arrays, not another decoder.
 // Authored complex single/double arrays also set the global flag. Their expected
-// pixels record the plain-matrix behavior, checking that compression preserves it.
+// pixels record the plain-matrix behavior with aligned imaginary coordinates,
+// checking that compression preserves it.
 for (const fixture of fixtures) for (const pattern of fixture.name.startsWith('complex') ? ['mixed'] : ['mixed', 'false', 'true']) {
   for (const stdin of [false, true]) {
     test(`MAT ${fixture.name}, ${pattern}, ${stdin ? 'stdin' : 'file'}`, async () => {

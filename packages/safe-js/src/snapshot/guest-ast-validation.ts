@@ -435,6 +435,18 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (classConstruction && (callee?.kind !== "guest-class" || !constructingCall ||
             (resolveOrigin(callee) as import("../parse.js").ClassNode).superClass !== undefined))
           throw new TypeError("Invalid class construction prefix owner.");
+        const aggregateSettlement = child.kind === "reflection-frame" && child.operation === "Promise.aggregate";
+        if (aggregateSettlement) {
+          const progress = heap[String((child.state as {id: number}).id)] as {entries: {value: {id: number}}};
+          const entry = heap[String((callee?.entry as {id: number} | undefined)?.id)] as {called?: boolean; aggregate?: {id: number}} | undefined;
+          const aggregate = heap[String(entry?.aggregate?.id)] as {remaining?: number; method?: string; values?: {id: number}; capability: {resolve: {id: number}; reject: {id: number}}} | undefined;
+          const value = heap[String(progress.entries.value?.id)] as {errorType?: string} | undefined;
+          const call = child.call as {tail?: true; callee: {id: number}};
+          if (constructingCall || callee?.kind !== "aggregate-handler" || entry?.called !== true || aggregate?.remaining !== 0 ||
+              (aggregate.method === "any" ? value?.errorType !== "AggregateError" : progress.entries.value?.id !== aggregate.values?.id) ||
+              call.tail !== true && call.callee.id !== aggregate.capability[aggregate.method === "any" ? "reject" : "resolve"].id)
+            throw new TypeError("Invalid aggregate settlement frame owner.");
+        }
         const promiseResolution = child.kind === "reflection-frame" && child.operation === "Promise.fulfill";
         if (promiseResolution) {
           const progress = heap[String((child.state as {id: number}).id)] as {entries: {promise: {id: number}}};
@@ -442,7 +454,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               (callee.promise as {id: number}).id !== progress.entries.promise.id)
             throw new TypeError("Invalid promise resolution frame owner.");
         }
-        if (!promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
+        if (!aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
             !(invocation === rootInvocation && expected?.kind === "dynamic-import" && child.kind === "reflection-frame" && child.operation === "Import") && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||

@@ -682,6 +682,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise callback frame owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Proxy.apply") {
           if (callee.kind !== "guest-proxy") throw new TypeError("Invalid promise Proxy callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.aggregate") {
+          const progress = record(reference(frame.state, ["object"]).entries);
+          const entry = reference(callee.entry, ["aggregate-entry"]);
+          const aggregate = reference(entry.aggregate, ["promise-aggregate"]);
+          const child = record(frame.call);
+          const capability = record(aggregate.capability);
+          if (callee.kind !== "aggregate-handler" || entry.called !== true || aggregate.remaining !== 0 ||
+              (aggregate.method === "any" ? reference(progress.value).errorType !== "AggregateError" : reference(progress.value) !== reference(aggregate.values)) ||
+              child.tail !== true && reference(child.callee) !== reference(capability[aggregate.method === "any" ? "reject" : "resolve"]))
+            throw new TypeError("Invalid aggregate settlement callback owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.fulfill") {
           const progress = record(reference(frame.state, ["object"]).entries);
           if (callee.kind !== "promise-resolver" || callee.action !== "fulfilled" || reference(callee.promise) !== reference(progress.promise))
@@ -1506,9 +1516,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "Promise.aggregate") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["value"]);
+      reference(progress.value, objectKinds);
+      const child = record(node.call);
+      const args = array(reference(child.args, ["array"]).items);
+      if (child.getter !== undefined || child.construct !== undefined || child.tail !== true &&
+          (!absent(child.thisValue) || args.length !== 1 || reference(args[0]) !== reference(progress.value)))
+        throw new TypeError("Invalid aggregate settlement frame.");
+    }
     if (node.operation === "Promise.fulfill") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["promise", "value"]);

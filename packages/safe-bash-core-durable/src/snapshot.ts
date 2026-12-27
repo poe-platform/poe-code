@@ -478,7 +478,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 249 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 250 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -488,6 +488,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps) ||
     !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.limits.maxGlobEntries) || !integer(value.limits.maxGlobBytes) || !integer(value.limits.maxTasks) || !integer(value.limits.maxPendingBytes) || !integer(value.limits.maxPendingOperations)) return invalid();
   const root = value;
+  const checkCatalogueOpening = (pending: unknown, path: Value, umask: number): void => {
+    const opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
+    if (!record(pending) || Object.keys(pending).some(key => key !== 'id') || typeof pending.id !== 'string' || !record(opening) || openingOwners.has(pending.id) ||
+      !equalValues(opening.path as Value, path) || opening.mode !== 'r' || opening.exclusive !== false || opening.descriptor !== null ||
+      opening.permissions !== (0o666 & ~umask) || (opening.phase === 'done' && opening.error === null) !== (root.retained as string[]).includes(pending.id)) return invalid();
+    openingOwners.add(pending.id);
+  };
   const checkCatalogue = (loading: unknown): void => {
     const description = record(loading) && typeof loading.descriptor === 'string' ? descriptions[loading.descriptor] : undefined;
     if (!record(loading) || !record(description) || description.kind !== 'file' || description.mode !== 'r' ||
@@ -1574,11 +1581,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         const selected = frame.script === 0 ? root.rootTranslation : (root.sources as Snapshot['sources']).find(unit => unit.script === frame.script)?.translation;
         if (!script.translation || frame.list !== 0 || !integer(frame.translating) || !translation(selected) ||
           frame.translating >= Math.max(1, cataloguePaths(selected, () => {}).length) * 2) return invalid();
-        if (frame.catalogue !== undefined) {
-          if (index < scope || frame.translating % 2 !== 0 || !script.translation.message.length || frame.translating / 2 >= cataloguePaths(selected, () => {}).length) return invalid();
-          checkCatalogue(frame.catalogue);
+        if (frame.catalogue !== undefined || frame.opening !== undefined) {
+          if (index < scope || frame.translating % 2 !== 0 || !script.translation.message.length || frame.translating / 2 >= cataloguePaths(selected, () => {}).length || frame.catalogue !== undefined && frame.opening !== undefined) return invalid();
+          if (frame.opening !== undefined) checkCatalogueOpening(frame.opening, cataloguePaths(selected, () => {})[frame.translating / 2]!, Number(task.umask));
+          else checkCatalogue(frame.catalogue);
         }
-      } else if (frame.catalogue !== undefined) return invalid();
+      } else if (frame.catalogue !== undefined || frame.opening !== undefined) return invalid();
       const owner = frame.origin ?? frame.script;
       if (!integer(owner)) return invalid();
       if (frame.origin !== undefined) {
@@ -2034,7 +2042,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               frame.search.value !== null && !shellValue(frame.search.value) || !integer(frame.search.index) || !shellValue(frame.path) ||
               frame.search.index >= sourcePaths(frame.path, frame.search.value as Value | null).length) return invalid();
           }
-          if (frame.opening !== undefined) {
+          if (frame.opening !== undefined && frame.phase !== 'read' && (frame.phase !== 'parse' || !record(frame.stream) || !record(frame.stream.translationRequest))) return invalid();
+          if (frame.opening !== undefined && frame.phase === 'read') {
             const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
             if (!record(frame.search) || !record(pending) || Object.keys(pending).some(key => key !== 'id') || typeof pending.id !== 'string' ||
               !record(opening) || openingOwners.has(pending.id) || opening.mode !== 'r' || opening.exclusive !== false || opening.permissions !== (0o666 & ~Number(task.umask))) return invalid();
@@ -2079,9 +2088,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               const pending = stream.translationRequest;
               if (frame.phase !== 'parse' || !record(pending) || !shellValue(pending.message) || !integer(pending.offset) || !integer(pending.index) || !translation(stream.translation) ||
                 pending.index >= Math.max(1, pending.message.length ? cataloguePaths(stream.translation, () => {}).length : 0) * 2) return invalid();
-              if (pending.catalogue !== undefined) {
-                if (index < scope || pending.index % 2 !== 0 || !pending.message.length || pending.index / 2 >= cataloguePaths(stream.translation, () => {}).length) return invalid();
-                checkCatalogue(pending.catalogue);
+              if (pending.catalogue !== undefined || frame.opening !== undefined) {
+                if (index < scope || pending.index % 2 !== 0 || !pending.message.length || pending.index / 2 >= cataloguePaths(stream.translation, () => {}).length || pending.catalogue !== undefined && frame.opening !== undefined) return invalid();
+                if (frame.opening !== undefined) checkCatalogueOpening(frame.opening, cataloguePaths(stream.translation, () => {})[pending.index / 2]!, Number(task.umask));
+                else checkCatalogue(pending.catalogue);
               }
               const input = [...valueBytes(source as Value), ...(stream.bytes as number[])], parsed: Script[] = [];
               try { parse(input, maxSyntaxDepth, parsed, false, { offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,

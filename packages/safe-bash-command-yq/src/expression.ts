@@ -135,13 +135,14 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (!rawName && !functions.has(name[0]) && !Object.hasOwn(aliases, name[0]) && !["nu", "ne", "ff", "true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
       tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue;
     }
-    if (character === "*" && source[offset + 1] !== "=") {
+    if (character === "*") {
       offset++;
-      while (offset < source.length && "+d?n".includes(source[offset]!)) offset++;
+      if (source[offset] === "=") offset++;
+      while (offset < source.length && "+d?nc".includes(source[offset]!)) offset++;
       tokens.push({ text: source.slice(start, offset), offset: start, kind: "symbol" });
       continue;
     }
-    const symbol = /^(?:\|=|=c|\+=|-=|\*=|==|!=|>=|<=|\/\/|\.\.|[.[\]{}(),:|+*/%<>=-])/u.exec(source.slice(offset));
+    const symbol = /^(?:\|=|=c|\+=|-=|==|!=|>=|<=|\/\/|\.\.|[.[\]{}(),:|+*/%<>=-])/u.exec(source.slice(offset));
     if (!symbol) throw lexerError(source, offset);
     tokens.push({ text: symbol[0], offset, kind: "symbol" }); offset += symbol[0].length;
   }
@@ -325,7 +326,7 @@ export function compileExpression(source: string, security: { readonly disableEn
         continue;
       }
       const operator = peek().text;
-      const priority = parameters && operator === ";" ? 1 : priorities[operator] ?? (operator.startsWith("*") ? priorities["*"] : undefined);
+      const priority = parameters && operator === ";" ? 1 : priorities[operator] ?? (operator.startsWith("*=") ? priorities["*="] : operator.startsWith("*") ? priorities["*"] : undefined);
       if (priority === undefined || priority < minimum) break;
       take();
       if ((operator === "/" || operator === "//") && peek().text === "=") throw new MikeError(`'${operator}' expects 2 args but there is 1`);

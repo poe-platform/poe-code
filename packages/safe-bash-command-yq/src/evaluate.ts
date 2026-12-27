@@ -514,11 +514,16 @@ export class Evaluator {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
     const deepArray = flags.includes("d") && yaml.isSeq(left) && yaml.isSeq(right);
+    const clobber = flags.includes("c") && !flags.includes("n");
     if (flags.includes("n") && nodeTag(left, yaml) !== "!!null" && !(yaml.isMap(left) && yaml.isMap(right)) && !deepArray) {
       return cloneNode(left, yaml, this.work);
     }
     if (yaml.isMap(right)) {
       const output = await cloneNode(yaml.isMap(left) ? left : right, yaml, this.work) as YAMLMap;
+      if (clobber) {
+        if (!output.tag) this.work.implicitTags.add(output);
+        output.tag = nodeTag(right, yaml).replace(/^!!/u, "tag:yaml.org,2002:");
+      }
       if (!yaml.isMap(left)) output.items = [];
       if (!output.items.length) output.flow = false;
       const existingPairs = new Map<string, Pair>();
@@ -544,6 +549,10 @@ export class Evaluator {
     }
     if (yaml.isSeq(left) && yaml.isSeq(right) && (flags.includes("+") || deepArray)) {
       const output = await cloneNode(left, yaml, this.work) as YAMLSeq;
+      if (clobber && !flags.includes("+")) {
+        if (!output.tag) this.work.implicitTags.add(output);
+        output.tag = nodeTag(right, yaml).replace(/^!!/u, "tag:yaml.org,2002:");
+      }
       if (flags.includes("+") && !flags.includes("n")) {
         for (const node of right.items) output.items.push(await cloneNode(node as Node, yaml, this.work));
       }
@@ -557,15 +566,21 @@ export class Evaluator {
     const output = await cloneNode(right, yaml, this.work);
     if (left.comment !== undefined) output.comment = left.comment;
     if (left.commentBefore !== undefined) output.commentBefore = left.commentBefore;
-    if (left.tag && !left.tag.startsWith("tag:yaml.org,2002:")) output.tag = left.tag;
+    if (left.tag && !left.tag.startsWith("tag:yaml.org,2002:") && !clobber) output.tag = left.tag;
+    if (clobber && yaml.isScalar(left) && left.tag && !this.work.implicitTags.has(left)) {
+      output.tag = nodeTag(right, yaml).replace(/^!!/u, "tag:yaml.org,2002:");
+      this.work.implicitTags.delete(output);
+    }
     if (yaml.isScalar(left) && yaml.isScalar(output) && left.type !== "PLAIN"
       && left.type !== undefined && nodeTag(left, yaml) === nodeTag(output, yaml)) output.type = left.type;
     if (yaml.isSeq(left) && yaml.isSeq(output)) {
       if (left.flow) output.flow = true;
-      if (left.tag !== undefined) output.tag = left.tag;
-      else delete output.tag;
-      if (this.work.implicitTags.has(left)) this.work.implicitTags.add(output);
-      else this.work.implicitTags.delete(output);
+      if (!clobber) {
+        if (left.tag !== undefined) output.tag = left.tag;
+        else delete output.tag;
+        if (this.work.implicitTags.has(left)) this.work.implicitTags.add(output);
+        else this.work.implicitTags.delete(output);
+      }
     }
     return output;
   }
@@ -1125,12 +1140,12 @@ export class Evaluator {
         this.work.node(left.length + (left === right ? 0 : right.length));
         return left === right ? [...left] : [...left, ...right];
       }
-      if (["=", "=c", "|=", "+=", "-=", "*="].includes(operator)) {
+      if (["=", "=c", "|=", "+=", "-="].includes(operator) || operator.startsWith("*=")) {
         const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style", "anchor", "alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
         if (expression.left.kind === "call" && ["anchor", "alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(expression.left.name)) throw new MikeError(`'${expression.left.name}' expects 2 args but there is 1`);
         const lhs = attribute && expression.left.kind === "pipe" ? expression.left.left : expression.left;
         const targets = await next(lhs, inputs, true);
-        const compound = ["+=", "-=", "*="].includes(operator);
+        const compound = ["+=", "-="].includes(operator) || operator.startsWith("*=");
         const updates = compound || operator === "|=" ? undefined : await next(expression.right, inputs, false, true);
         for (const target of targets) {
           if (compound) {
@@ -1143,13 +1158,13 @@ export class Evaluator {
             for (const group of groups) {
               const candidates = await next(expression.right, group, false, true);
               const values: Node[] = [];
-              for (const candidate of candidates) values.push(await this.binary(operator[0]!, original, candidate));
+              for (const candidate of candidates) values.push(await this.binary(operator.replace("=", ""), original, candidate));
               for (const updated of values) {
-                await replace(target, updated, yaml, this.work);
+                await replace(target, updated, yaml, this.work, operator.includes("c"));
                 if (operator === "+=" && yaml.isSeq(updated) && updated.items.length > 0 && yaml.isSeq(target.node)) target.node.flow = updated.flow === true;
                 if (!yaml.isAlias(target.node)) {
                   if ("anchor" in updated) target.node.anchor = updated.anchor;
-                  else if (operator === "*=" && yaml.isCollection(updated)) delete target.node.anchor;
+                  else if (operator.startsWith("*=") && yaml.isCollection(updated)) delete target.node.anchor;
                 }
               }
             }

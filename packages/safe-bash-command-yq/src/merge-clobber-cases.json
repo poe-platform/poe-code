@@ -1,0 +1,136 @@
+[
+  {
+    "input": "a: !horse\n  cat: meow\nb: !goat\n  dog: woof\n",
+    "cases": [
+      {
+        "expression": ".a *=c .b",
+        "stdout": "a: !goat\n  cat: meow\n  dog: woof\nb: !goat\n  dog: woof\n"
+      },
+      {
+        "expression": ".a *c .b",
+        "stdout": "!goat\ncat: meow\ndog: woof\n"
+      },
+      {
+        "expression": ".a *= .b",
+        "stdout": "a: !horse\n  cat: meow\n  dog: woof\nb: !goat\n  dog: woof\n"
+      },
+      {
+        "expression": ".a = .a *c .b",
+        "stdout": "a: !horse\n  cat: meow\n  dog: woof\nb: !goat\n  dog: woof\n"
+      },
+      {
+        "expression": ".a *=c .b | .a | tag",
+        "stdout": "!goat\n"
+      }
+    ]
+  },
+  {
+    "input": "a: !horse {x: !old {p: 1}, v: !old dog, z: 1}\nb: !goat {x: !new {q: 2}, v: !new cat, w: 2}\n",
+    "cases": [
+      {
+        "expression": ".a * .b",
+        "stdout": "!horse {x: !old {p: 1, q: 2}, v: !old cat, z: 1, w: 2}\n"
+      },
+      {
+        "expression": ".a *c .b",
+        "stdout": "!goat {x: !new {p: 1, q: 2}, v: !new cat, z: 1, w: 2}\n"
+      },
+      {
+        "expression": ".a *=c? .b",
+        "stdout": "a: !goat {x: !new {p: 1}, v: !new cat, z: 1}\nb: !goat {x: !new {q: 2}, v: !new cat, w: 2}\n"
+      },
+      {
+        "expression": ".a *cn .b",
+        "stdout": "!horse {x: !old {p: 1, q: 2}, v: !old dog, z: 1, w: 2}\n"
+      },
+      {
+        "expression": ".a *=nc .b",
+        "stdout": "a: !horse {x: !old {p: 1, q: 2}, v: !old dog, z: 1, w: 2}\nb: !goat {x: !new {q: 2}, v: !new cat, w: 2}\n"
+      }
+    ]
+  },
+  {
+    "input": "a: !horse [!old {x: 1}]\nb: !goat [!new {y: 2}, 3]\n",
+    "cases": [
+      {
+        "expression": ".a * .b",
+        "stdout": "!horse [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *c .b",
+        "stdout": "!goat [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *=c+ .b",
+        "stdout": "a: !horse [!old {x: 1}, !new {y: 2}, 3]\nb: !goat [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *+c .b",
+        "stdout": "!horse [!old {x: 1}, !new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *=cd .b",
+        "stdout": "a: !goat [!new {x: 1, y: 2}, 3]\nb: !goat [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *dc .b",
+        "stdout": "!goat [!new {x: 1, y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *c? .b",
+        "stdout": "!goat [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *=cn .b",
+        "stdout": "a: !horse [!old {x: 1}]\nb: !goat [!new {y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *cnd .b",
+        "stdout": "!horse [!old {x: 1, y: 2}, 3]\n"
+      },
+      {
+        "expression": ".a *=c+d .b",
+        "stdout": "a: !horse [!new {x: 1, y: 2}, 3, 3]\nb: !goat [!new {y: 2}, 3]\n"
+      }
+    ]
+  },
+  {
+    "input": "a: !horse {x: !old dog, y: !old [1]}\nb: {x: cat, y: [2]}\n",
+    "cases": [
+      {
+        "expression": ".a *c .b",
+        "stdout": "!!map {x: !!str cat, y: [2]}\n"
+      },
+      {
+        "expression": ".a *=c .b",
+        "stdout": "a: !!map {x: !!str cat, y: [2]}\nb: {x: cat, y: [2]}\n"
+      },
+      {
+        "expression": ".a *=cd .b",
+        "stdout": "a: !!map {x: !!str cat, y: !!seq [2]}\nb: {x: cat, y: [2]}\n"
+      },
+      {
+        "expression": ".a *cn .b",
+        "stdout": "!horse {x: !old dog, y: !old [1]}\n"
+      }
+    ]
+  },
+  {
+    "input": "a: {x: dog}\nb: !goat {x: !new cat}\n",
+    "cases": [
+      {
+        "expression": ".a *=c .b",
+        "stdout": "a: !goat {x: !new cat}\nb: !goat {x: !new cat}\n"
+      }
+    ]
+  },
+  {
+    "input": "a: {x: dog}\nb: !!map {x: !!str cat}\n",
+    "cases": [
+      {
+        "expression": ".a *c .b",
+        "stdout": "{x: !!str cat}\n"
+      }
+    ]
+  }
+]

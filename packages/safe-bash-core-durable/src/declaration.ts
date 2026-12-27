@@ -3,6 +3,10 @@ import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
 import { isArrayVariable, orderedElements, sampleDynamic, type Variable, type VariableState } from './variable.js';
 import { joinValues, sliceValue, valueBytes, equalValues, type Value } from './value.js';
 
+// Bash attribute bits: lowercase=1, uppercase=2, capitalization=4.
+export const caseAttributes = [null, 'l', 'u', 'lu', 'c', 'cl', 'cu', 'clu'] as const;
+export type CaseAttribute = Exclude<typeof caseAttributes[number], null>;
+
 function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key' | 'single', work: (amount: number) => void): Value {
   work(value.length + 1);
   const input = valueBytes(value), chunks: Value[] = [], quoter = new RustQuoter(unicode, style);
@@ -19,7 +23,7 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: 'l' | 'u' | 'c' | null = null): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: CaseAttribute | null = null): Value {
   work(name.length + 1);
   if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined)) return '';
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }

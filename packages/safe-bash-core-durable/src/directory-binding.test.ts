@@ -165,6 +165,36 @@ const cases = [
     "source": "unset PWD OLDPWD; declare -A OLDPWD=([0]=zero [x]=one); cd \"$ROOT/a\"; declare -p OLDPWD; record \"${OLDPWD[0]-missing}\" \"${OLDPWD[x]}\"",
     "status": 0,
     "stdout": "declare -A OLDPWD=([0]= [x]=\"one\" )\n<missing><one>\n"
+  },
+  {
+    "source": "declare -i PWD; PWD=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$OLDPWD\"",
+    "status": 1,
+    "stdout": ""
+  },
+  {
+    "source": "declare -i OLDPWD; OLDPWD=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$OLDPWD\"",
+    "status": 1,
+    "stdout": ""
+  },
+  {
+    "source": "unset PWD; declare -n PWD=target; target=existing; PWD=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$target\" \"$OLDPWD\"",
+    "status": 0,
+    "stdout": "<0><existing><existing><fake>\n"
+  },
+  {
+    "source": "unset PWD; declare -rn PWD=target; PWD=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$target\" \"$OLDPWD\"",
+    "status": 0,
+    "stdout": "<0><><><fake>\n"
+  },
+  {
+    "source": "unset PWD; declare -n PWD=target; target=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$target\" \"$OLDPWD\"",
+    "status": 0,
+    "stdout": "<0><><><fake>\n"
+  },
+  {
+    "source": "unset PWD; declare -n PWD=target; readonly target=locked; PWD=fake cd \"$ROOT/a\"; record \"$?\" \"$PWD\" \"$target\" \"$OLDPWD\"",
+    "status": 0,
+    "stdout": "<1><locked><locked><locked>\n"
   }
 ];
 

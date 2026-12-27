@@ -363,8 +363,11 @@ async function tryFastGrepAsciiAsync(
         } else {
           let pos = lStart;
           while (pos <= maxPos) {
-            const index = chunk.indexOf(firstByte, pos);
-            if (index < 0 || index > maxPos) break;
+            // Bound absent-candidate scans to this line, not the remaining chunk.
+            const candidate = line.bytes.indexOf(firstByte, pos - lStart);
+            if (candidate < 0) break;
+            const index = lStart + candidate;
+            if (index > maxPos) break;
             let equal = true;
             for (let offset = 1; equal && offset < litLen; offset++) {
               equal = chunk[index + offset] === pat.charCodeAt(literalStart + offset);

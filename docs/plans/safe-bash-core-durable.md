@@ -11950,3 +11950,31 @@ Observer lint and both typechecks now pass. The production change remains the
 two-line separation validated by the full tests/build and fresh-process check.
 Completed Buffer and command-completion source builds were removed after their
 published-artifact qualification.
+
+### Abort-signal cleanup identity — 2026-12-27
+
+Observer local commit **a552e25a73f** is verified on remote main as
+**72c47b20274563e5dcab2602a2ab1363b920dfd8**. Root CI **52058224963** passed;
+publisher **52058224944** and Pages **52058224906** are monitored. The pending
+write-type publisher **52057786796** and Pages **52057786838** were superseded
+and cancelled; qualify that fix through a containing release.
+
+A listener probe replaced `options.signal` during an observer callback and
+found one listener still retained by the original signal after completion.
+Five regression tests all failed, covering observer replacement and command
+replacement during run/step on success/failure. Run and scheduler cleanup now
+retain the signal used for each listener registration and remove from that same
+signal. This is cleanup ownership; it adds no checkpoint fields or configuration.
+
+All **21,210 package tests**, **17 focused checks**, **five Bun checks**, lint,
+both typechecks and the isolated build passed. Fresh-process recovery completed
+**two launches / two total command calls / one final observation / status 7**,
+with both original and replacement signals free of listeners in each process.
+
+Input publisher **52057370043** passed and downloaded **0.0.326** matches
+**1c01bf1bb783949334dc5a42234af5ae2d848d81**, SHA-512 and the **77-file payload**.
+Installed **19 Node**, **19 Bun**, and seven background recovery checks passed.
+Both fresh-process comparisons match source exactly: input **2 cases / 17
+restarts / zero iterator observations**; append **2 cases / 46 restarts / 4
+invocations / 4 writes / 4 position observations / 12 recoveries**. This containing
+release qualifies append despite its superseded individual publisher.

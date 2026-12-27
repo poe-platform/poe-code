@@ -643,7 +643,8 @@ export class DurableExecution {
     if (this.#failure) throw this.#failure.reason;
     this.#runActive = true;
     const abort = (): void => { this.#pauseRequest?.resume(); };
-    this.#options.signal?.addEventListener("abort", abort, { once: true });
+    const signal = this.#options.signal;
+    signal?.addEventListener("abort", abort, { once: true });
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
@@ -662,7 +663,7 @@ export class DurableExecution {
       throw await this.#fail(reason);
     } finally {
       this.#runActive = false;
-      this.#options.signal?.removeEventListener("abort", abort);
+      signal?.removeEventListener("abort", abort);
     }
   }
 
@@ -690,7 +691,8 @@ export class DurableExecution {
     if (this.#failure) throw this.#failure.reason;
     if (this.#transferred) throw new Error('Execution was transferred');
     this.#running = true; this.#owner.busy = true;
-    this.#options.signal?.addEventListener('abort', this.#abortWake, { once: true });
+    const signal = this.#options.signal;
+    signal?.addEventListener('abort', this.#abortWake, { once: true });
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
@@ -733,7 +735,7 @@ export class DurableExecution {
     finally {
       this.#task = this.#state; this.#taskId = '0';
       this.#running = false; this.#owner.busy = false;
-      this.#options.signal?.removeEventListener('abort', this.#abortWake);
+      signal?.removeEventListener('abort', this.#abortWake);
       if (this.#pauseRequest && !this.#failure) { this.#pauseRequest.acknowledged = true; this.#pauseRequest.acknowledge(); }
     }
   }

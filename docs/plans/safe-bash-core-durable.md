@@ -12256,3 +12256,56 @@ Directory page scheduling is implemented locally and undergoing final validation
 The held-read pause regression, explicit recovery, descriptor-table ownership,
 cleanup error priority and cycle-cursor tampering have concrete regressions.
 The 96-hour window remains active through **2026-12-28 04:51:24 UTC**.
+
+### Retained directory pages — 2026-12-27 06:17 UTC
+
+The held-readdir regression reproduced blocked pause acknowledgment. Directory
+handles now have separate `DirectoryBinding` authority, retained page cursors and
+prepared/started/done receipts. The scheduler can pause while a page is pending
+and run sibling pipeline stages. Restore consumes completed receipts without
+reading again, transfers live handle ownership, or requires an explicit
+`directoryReadRecoveries` entry for a detached started operation. Directory close
+has its own boundary. Raw names, partial unavailable reads, pagination-cycle
+progress, cleanup error priority and cumulative quotas survive recovery.
+
+A second failing test caught `/dev/fd` enumeration using the old host descriptor
+table after restore; retained device wrappers now follow the current owner.
+Copied ancestor frames do not inherit directory ownership. Validation rejects
+malformed names/cookies, forged page sizes, cycle-cursor resets, incompatible
+owners and quota reservations. Shell recovery callers now pass the retained
+`directories` map at directory boundaries.
+
+Snapshot format is **244**. **21,303 package tests**, lint, both typechecks and
+normal build pass. The **24 new tests** pass Node and Bun; the combined directory,
+unavailable-page and descriptor-directory suites pass **69 tests** in both.
+Fresh-process ordinary and partial-unavailable cases each use **eight launches /
+two reads / two reconciliations / one release**, retain **two / one entries**, and
+invoke the final command once. Their names include a raw `0xff` byte. Restored
+filesystems lack the original directory.
+
+Local implementation **d8541645558746103fd496c06200414b41a066d9** is verified on
+remote main as **b0417006d7eced65e7d01711859dd760fbcd84a6**. Root CI
+**52067097040** passed; Pages **52067096989** was cancelled. Publisher
+**52067097010** passed. Downloaded release **0.0.334** matches that exact source
+revision, its SHA-512 and the expected **79-file payload**. **194 Node**,
+**194 Bun**, seven background-recovery checks, and exact matches with both
+fresh-process directory records passed. Directory qualification consumers,
+runners and logs are purged after recording the result.
+Prompt verification record **2bdddbfb179d45354a6ceb2c134fc709f5b06c03** is verified
+on remote main as **8cf34e57f2caf72b3073574a5915a2ea70ae6bc1**, with passing root
+CI **52066952300** and Pages **52066952315**.
+
+The next audit has **five failing tests**, currently uncommitted in
+`src/file-write-scheduler.test.ts`: held regular writes, held appends and held
+builtin output block pause; partial writes and appends perform multiple backend
+operations in one scheduler step. No write implementation has been changed.
+`#writeFile` keeps partial progress in a local `written` counter and awaits the
+whole loop. File output from builtins currently bypasses the shell write queue;
+external command writes call the same path from `#advanceInvocation`. The next
+implementation must retain each accepted partial outcome and tie pending writes
+to their original shell or invocation request, preserve shared file positions,
+and explicitly reconcile started writes after a crash. Review command cancellation,
+read/write serialization and detached retained files before choosing the receipt
+shape. Existing shell-write snapshot validation requires a file write's offset
+to be zero and will need to reflect retained partial progress. The 96-hour goal
+remains active.

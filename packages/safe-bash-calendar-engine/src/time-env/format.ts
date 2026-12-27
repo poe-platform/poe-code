@@ -38,10 +38,11 @@ function offsetText(offset: number, colons: number, unknownZone: boolean): { val
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): string;
-export function formatDate(format: Uint8Array, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): Uint8Array;
-export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): string | Uint8Array;
-export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000, checkBudget?: () => void, memory?: DateFormatMemory): string | Uint8Array {
+// GNU date and Bash/glibc strftime have distinct year defaults, including in locale patterns.
+export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): string;
+export function formatDate(format: Uint8Array, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): Uint8Array;
+export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): string | Uint8Array;
+export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat: "date" | "strftime" = "date"): string | Uint8Array {
   // Recursive locale patterns describe the same instant. Keep their immutable
   // calendar context local to this call, after the existing budget admission.
   let context: {
@@ -104,6 +105,7 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
     const getIsoWeek = (): number => isoWeek ??= 1 + Math.floor((getThursday().getTime() - utcMilliseconds({ year: getThursday().getUTCFullYear(), month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 604800000);
     let nano: string | undefined;
     const getNano = (): string => nano ??= (instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond).toString().padStart(9, "0");
+    const shortYear = yearFormat === "strftime" ? (fields.year % 100 + 100) % 100 : Math.abs(fields.year % 100);
     const number = (value: number, width = 2, padding = "0"): string => value < 0 && padding === "0" ? `-${Math.abs(value).toString().padStart(Math.max(0, width - 1), padding)}` : value.toString().padStart(width, padding);
     let time: string | undefined;
     const getTime = (): string => time ??= `${number(fields.hour)}:${number(fields.minute)}:${number(fields.second)}`;
@@ -172,12 +174,16 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
         case "A": value = locale?.day[getWeekday()] ?? weekdayNames[getWeekday()]!; break;
         case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
         case "B": value = locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
-        case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${number(fields.year, 4)}`; break;
-        case "C": value = `${fields.year < 0 ? "-" : ""}${Math.floor(Math.abs(fields.year) / 100)}`; defaultWidth = 2; break;
+        case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${number(fields.year, yearFormat === "strftime" ? 1 : 4)}`; break;
+        case "C":
+          value = yearFormat === "strftime" ? String(Math.floor(fields.year / 100))
+            : `${fields.year < 0 ? "-" : ""}${Math.floor(Math.abs(fields.year) / 100)}`;
+          defaultWidth = yearFormat === "strftime" ? 1 : 2; break;
         case "d": case "e": value = String(fields.day); defaultWidth = 2; if (code === "e") defaultPadding = " "; break;
-        case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100), 2, padding ?? "0")}`; break;
-        case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt, token) : `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
+        case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(shortYear, 2, padding ?? "0")}`; break;
+        case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt, token) : `${number(fields.month)}/${number(fields.day)}/${number(shortYear)}`; break;
         case "F": {
+          if (yearFormat === "strftime") { value = `${fields.year}-${number(fields.month)}-${number(fields.day)}`; break; }
           const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);
           const sign = fields.year >= 0 && ((plus && (fields.year > 9999 || yearWidth > 4))
             || (fields.year > 9999 && width === undefined && padding === undefined)) ? "+" : "";
@@ -190,10 +196,11 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
         case "g": {
           // GNU takes tm_year's signed remainder before adjusting the ISO year.
           const year = ((fields.year - 1900) % 100 + getIsoYear() - fields.year) % 100;
-          value = String(year < 0 ? getIsoYear() < 0 ? -year : year + 100 : year);
+          value = String(yearFormat === "strftime" ? (getIsoYear() % 100 + 100) % 100
+            : year < 0 ? getIsoYear() < 0 ? -year : year + 100 : year);
           defaultWidth = 2; break;
         }
-        case "G": value = String(getIsoYear()); defaultWidth = 4; break;
+        case "G": value = String(getIsoYear()); defaultWidth = yearFormat === "strftime" ? 1 : 4; break;
         case "H": case "k": value = String(fields.hour); defaultWidth = 2; if (code === "k") defaultPadding = " "; break;
         case "I": case "l": value = String(getHour12()); defaultWidth = 2; if (code === "l") defaultPadding = " "; break;
         case "j": value = String(getOrdinal()); defaultWidth = 3; break;
@@ -229,8 +236,8 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
         case "V": value = String(getIsoWeek()); defaultWidth = 2; break;
         case "w": value = String(getWeekday()); defaultWidth = 1; break;
         case "W": value = String(Math.floor((getOrdinal() - 1 + 7 - (getWeekday() + 6) % 7) / 7)); defaultWidth = 2; break;
-        case "y": value = String(Math.abs(fields.year % 100)); defaultWidth = 2; break;
-        case "Y": value = String(fields.year); defaultWidth = 4; break;
+        case "y": value = String(shortYear); defaultWidth = 2; break;
+        case "Y": value = String(fields.year); defaultWidth = yearFormat === "strftime" ? 1 : 4; break;
         case "z": { const offset = offsetText(fields.offset, colons, unknownZone); value = offset.value; defaultWidth = offset.width; break; }
         case "Z": value = unknownZone ? "" : fields.zone; break;
         default: literal(next, offset); continue;
@@ -254,7 +261,7 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
       checkSize(size + utf8ByteLength(value) + (fill ? Math.max(0, minimum - value.length) : 0) + 1, limits.maxOutputBytes, "output");
       if (fill && minimum > value.length) {
         token?.reserve(minimum * 2 * 3);
-        value = /^[+-]/.test(value) && fill === "0"
+        value = /^[+-]/.test(value) && fill === "0" && !(code === "F" && yearFormat === "strftime")
           ? `${value[0]}${value.slice(1).padStart(minimum - 1, fill)}` : value.padStart(minimum, fill);
       }
       append(value);

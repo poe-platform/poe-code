@@ -1,0 +1,50 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6815,29 +6815,26 @@
+ 
+                           else
+                             {
+-                              /* Interpolate */
+-                              SetPixelRed(large_image,((QM) (((ssize_t)
+-                                 (2*i*(GetPixelRed(image,n)
+-                                 -GetPixelRed(image,pixels)+m))/
+-                                 ((ssize_t) (m*2))
+-                                 +GetPixelRed(image,pixels)))),q);
+-                              SetPixelGreen(large_image,((QM) (((ssize_t)
+-                                 (2*i*(GetPixelGreen(image,n)
+-                                 -GetPixelGreen(image,pixels)+m))/
+-                                 ((ssize_t) (m*2))
+-                                 +GetPixelGreen(image,pixels)))),q);
+-                              SetPixelBlue(large_image,((QM) (((ssize_t)
+-                                 (2*i*(GetPixelBlue(image,n)
+-                                 -GetPixelBlue(image,pixels)+m))/
+-                                 ((ssize_t) (m*2))
+-                                 +GetPixelBlue(image,pixels)))),q);
++                              /* Interpolate quantum samples without a positional bias.
++                                 Keep HDRI fractions until output quantization. */
++                              SetPixelRed(large_image,(QM)
++                                 (GetPixelRed(image,pixels)+(double) i*
++                                 (GetPixelRed(image,n)-GetPixelRed(image,pixels))
++                                 /m),q);
++                              SetPixelGreen(large_image,(QM)
++                                 (GetPixelGreen(image,pixels)+(double) i*
++                                 (GetPixelGreen(image,n)-GetPixelGreen(image,pixels))
++                                 /m),q);
++                              SetPixelBlue(large_image,(QM)
++                                 (GetPixelBlue(image,pixels)+(double) i*
++                                 (GetPixelBlue(image,n)-GetPixelBlue(image,pixels))
++                                 /m),q);
+ 
+                               if (image->alpha_trait != UndefinedPixelTrait)
+-                                 SetPixelAlpha(large_image, ((QM) (((ssize_t)
+-                                    (2*i*(GetPixelAlpha(image,n)
+-                                    -GetPixelAlpha(image,pixels)+m))
+-                                    /((ssize_t) (m*2))+
+-                                   GetPixelAlpha(image,pixels)))),q);
++                                 SetPixelAlpha(large_image,(QM)
++                                    (GetPixelAlpha(image,pixels)+(double) i*
++                                    (GetPixelAlpha(image,n)-GetPixelAlpha(image,pixels))
++                                    /m),q);
+                             }
+ 
+                           if (magn_methy == 4)

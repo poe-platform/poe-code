@@ -1531,13 +1531,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+                fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+                if (call.getter !== undefined && (call.getter !== true || completion.type === "normal")) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (call.tail !== true && (expression.phase === "close" ? args.length !== 0 : args.length !== 1))
+                if (call.tail !== true && (expression.phase === "close" || call.getter ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
-                if (call.tail !== true && expression.phase !== "close" && !Object.is(args[0], completion.value)) {
+                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
                   const expected = record(completion.value);
                   const entries = Object.entries(expected);
@@ -1571,7 +1572,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+              if (call.getter !== undefined && (call.getter !== true || expression.phase !== "close")) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid pattern iterator arguments.");
@@ -1600,7 +1602,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+              if (call.getter !== undefined && (call.getter !== true || expression.phase !== "close")) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator call arguments.");

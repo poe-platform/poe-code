@@ -6,7 +6,7 @@ import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcq
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
-  | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};
+  | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true; getter?: true};
       phase?: "await" | "close" | "return"; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
   | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true} } & IteratorAcquisition<T>)
   | { kind: "spread"; value: T; values: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true} }
@@ -14,12 +14,12 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "array-pattern"; phase: "reference" | "value" | "binding" | "close"; index: number; done: boolean; current: T; iterator: I; values?: T;
-      call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};
+      call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true; getter?: true};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "for-of-array"; phase: "left" | "body"; values: T; current: T; index: number; scope: S }
   | { kind: "for-of-iterator"; phase: "left" | "body" | "next" | "close"; awaitState?: IteratorAwaitState;
-      call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};
+      call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true; getter?: true};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }
   | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }

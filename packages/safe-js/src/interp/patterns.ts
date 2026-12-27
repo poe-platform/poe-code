@@ -45,7 +45,7 @@ export type PatternContext = {
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
-  invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[]): Promise<SandboxValue>;
+  invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true): Promise<SandboxValue>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
     { ok: true; reference: AssignmentReference } | { ok: false; result: AsyncEvaluationResult }
   >;
@@ -228,14 +228,14 @@ async function bindArrayPattern(
   const iterator = saved === undefined ? context.acquireIterator === undefined
     ? await acquireSandboxIterator(value, budget, callContext) : await context.acquireIterator(pattern, value)
     : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, budget, callContext, undefined,
-      saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee} : undefined) : saved.iterator;
+      saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee, getter: saved.call.getter} : undefined) : saved.iterator;
   if (iterator === undefined) throw new TypeError("Array destructuring requires an iterable.");
   const state: Extract<GeneratorExpressionState, {kind: "array-pattern"}> = saved === undefined
     ? {kind: "array-pattern", phase: "reference", index: 0, done: false, current: undefined, iterator}
     : {...saved, iterator};
   const elementContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
   if (context.invokeIterator !== undefined && pattern.nodeId !== undefined)
-    iterator.invokeOperation = (callee, receiver, args) => context.invokeIterator!(pattern, state, callee, receiver, args);
+    iterator.invokeOperation = (callee, receiver, args, getter) => context.invokeIterator!(pattern, state, callee, receiver, args, getter);
   const next = async (readValue = true): Promise<{ value: SandboxValue }> => {
     if (state.done) return {value: undefined};
     try {

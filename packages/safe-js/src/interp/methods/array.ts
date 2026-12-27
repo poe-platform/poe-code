@@ -222,6 +222,8 @@ export async function callArrayMethod(
   if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
     return searchArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
+  if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
+    return copyArray(receiver, methodName, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -553,88 +555,6 @@ async function callArrayMethodUnlocked(
         release();
       }
     }
-    case "toReversed": {
-      const length = value.length;
-      const result = createDefaultArray(length, options.budget);
-      const release = retainValues(options.budget, () => [result]);
-      try {
-        for (let index = 0; index < length; index += 1) {
-          options.budget.visitNode();
-          result[index] = await readArrayElement(value, length - index - 1, options);
-        }
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        release();
-      }
-    }
-    case "toSpliced": {
-      const length = value.length;
-      const start = toIntegerOrInfinity(
-        await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const first = start < 0 ? Math.max(length + start, 0) : Math.min(start, length);
-      const inserted = Math.max(args.length - 2, 0);
-      const deleted =
-        args.length === 0
-          ? 0
-          : args.length === 1
-            ? length - first
-            : Math.min(
-                Math.max(
-                  toIntegerOrInfinity(
-                    await sandboxNumber(args[1], options.budget, options.context)
-                  ),
-                  0
-                ),
-                length - first
-              );
-      const resultLength = length + inserted - deleted;
-      if (resultLength > Number.MAX_SAFE_INTEGER)
-        throw new TypeError("Array-like length exceeds the safe integer limit.");
-      const result = createDefaultArray(resultLength, options.budget);
-      const release = retainValues(options.budget, () => [result]);
-      try {
-        for (let index = 0; index < resultLength; index += 1) {
-          options.budget.visitNode();
-          result[index] =
-            index < first
-              ? await readArrayElement(value, index, options)
-              : index < first + inserted
-                ? args[index - first + 2]
-                : await readArrayElement(value, index - inserted + deleted, options);
-        }
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        release();
-      }
-    }
-    case "with": {
-      const length = value.length;
-      const index = toIntegerOrInfinity(
-        options.context === undefined
-          ? args[0]
-          : await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const actualIndex = index < 0 ? length + index : index;
-
-      if (actualIndex < 0 || actualIndex >= length) {
-        throw new RangeError("Invalid index");
-      }
-
-      const result = createDefaultArray(length, options.budget);
-      const release = retainValues(options.budget, () => [result]);
-      try {
-        for (let position = 0; position < length; position += 1) {
-          options.budget.visitNode();
-          result[position] =
-            position === actualIndex ? args[1] : await readArrayElement(value, position, options);
-        }
-
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        release();
-      }
-    }
     case "push": {
       const nextLength = await appendArrayValues(value, args, options);
       budgetProducedValue(value, options.budget);
@@ -809,6 +729,79 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArrayCopyState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "start" | "delete" | "create" | "loop" | "get";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
+  result?: SandboxArray; length: number; first: number; deleted: number; index: number;
+};
+
+async function copyArray(receiver: SandboxValue, method: "toReversed" | "toSpliced" | "with",
+  args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === `Array.${method}` ? options.context.reflectionFrame : undefined;
+  const state: ArrayCopyState = frame?.state as unknown as ArrayCopyState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, first: 0, deleted: 0, index: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.result, state.conversion?.hook]);
+  const inserted = method === "toSpliced" ? Math.max(args.length - 2, 0) : 0;
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion; state.phase = method === "toReversed" ? "create" : "start";
+    }
+    if (state.phase === "start") {
+      const start = toIntegerOrInfinity(method === "with" && options.context === undefined ? args[0]
+        : await sandboxNumber(args[0], options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      if (method === "with") {
+        state.first = start < 0 ? state.length + start : start;
+        if (state.first < 0 || state.first >= state.length) throw new RangeError("Invalid index");
+        state.phase = "create";
+      } else {
+        state.first = start < 0 ? Math.max(state.length + start, 0) : Math.min(start, state.length);
+        state.phase = "delete";
+      }
+      delete state.conversion;
+    }
+    if (state.phase === "delete") {
+      state.deleted = args.length === 0 ? 0 : args.length === 1 ? state.length - state.first
+        : Math.min(Math.max(toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined})), 0), state.length - state.first);
+      delete state.conversion; state.phase = "create";
+    }
+    if (state.phase === "create") {
+      const length = state.length + inserted - state.deleted;
+      if (length > Number.MAX_SAFE_INTEGER) throw new TypeError("Array-like length exceeds the safe integer limit.");
+      state.result = createDefaultArray(length, options.budget); state.phase = "loop";
+    }
+    while (state.index < state.result!.length) {
+      if (state.phase === "loop") { options.budget.visitNode(); state.phase = "get"; }
+      state.result![state.index] = method === "with" && state.index === state.first ? args[1]
+        : method === "toSpliced" && state.index >= state.first && state.index < state.first + inserted
+          ? args[state.index - state.first + 2]
+          : await read(method === "toReversed" ? state.length - state.index - 1
+            : method === "toSpliced" && state.index >= state.first ? state.index - inserted + state.deleted : state.index);
+      state.property = {phase: "init"}; state.index++; state.phase = "loop";
+    }
+    return budgetProducedValue(state.result, options.budget);
+  } finally { release(); }
 }
 
 type ArraySliceState = {

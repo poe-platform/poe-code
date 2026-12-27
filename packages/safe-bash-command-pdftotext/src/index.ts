@@ -82,26 +82,8 @@ interface ParsedArgs {
 }
 
 function parseStrictFloatArg(raw: string | undefined): number | undefined {
-  if (!raw || raw.length === 0) return undefined;
-  let start = 0;
-  if (raw[0] === "-" || raw[0] === "+") {
-    if (raw.length === 1) return undefined;
-    start = 1;
-  }
-  let dotCount = 0;
-  let digitCount = 0;
-  for (let i = start; i < raw.length; i++) {
-    const ch = raw[i]!;
-    if (ch === ".") {
-      dotCount++;
-      if (dotCount > 1) return undefined;
-    } else {
-      const c = ch.charCodeAt(0);
-      if (c < 0x30 || c > 0x39) return undefined;
-      digitCount++;
-    }
-  }
-  if (digitCount === 0) return undefined;
+  // Unlike $, the final lookahead also rejects a trailing line terminator.
+  if (!raw || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?![\s\S])/.test(raw)) return undefined;
   const val = Number.parseFloat(raw);
   return Number.isFinite(val) ? val : undefined;
 }

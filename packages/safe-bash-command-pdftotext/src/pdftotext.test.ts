@@ -366,8 +366,8 @@ describe("safe-bash-command-pdftotext", () => {
     assert.equal(badEolQuiet.exitCode, 0);
     assert.match(badEolQuiet.stderr, /Bad '-eol' value on command line/);
 
-    // 6. Strict numeric validator rejects -r . and -r 1e2 with exitCode 99
-    for (const badDpi of [".", "1e2", "-72", "0"]) {
+    // 6. Strict numeric validator rejects malformed and nonpositive resolution.
+    for (const badDpi of [".", "1e", "-72", "0"]) {
       const badRes = extractPdfToTextBytes(pdfBytes, ["-r", badDpi, "-"]);
       assert.equal(badRes.exitCode, 99);
     }

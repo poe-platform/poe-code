@@ -163,7 +163,7 @@ it.each(["ancestor call", "different callee", "different lexical scope"])("rejec
 });
 
 it("rejects a cycle in saved synchronous callers", async () => {
-  const source = `function work(n){if(n)return work(n-1);mark();return 7}return work(2);`;
+  const source = `function work(n){if(n)return work(n-1)+0;mark();return 7}return work(2);`;
   let entered!: () => void;
   const ready = new Promise<void>(resolve => {entered = resolve;});
   const bindings = {mark: declareHostOperation(() => entered(), "re-issue")};
@@ -184,7 +184,7 @@ it("rejects a cycle in saved synchronous callers", async () => {
 });
 
 it("rejects a restored call stack over its budget and leaves the budget reusable", async () => {
-  const source = `function work(n){if(n)return work(n-1);mark();return 7}return work(30);`;
+  const source = `function work(n){if(n)return work(n-1)+0;mark();return 7}return work(30);`;
   let entered!: () => void;
   const ready = new Promise<void>(resolve => {entered = resolve;});
   const bindings = {mark: declareHostOperation(() => entered(), "re-issue")};

@@ -2420,7 +2420,7 @@ describe("interpret", () => {
 
   it("reports a clear budget cause for self-recursive arrows that exceed maxCallDepth", async () => {
     await expect(
-      interpret(block(parse("const loop = () => loop()"), parse("return loop()")), {
+      interpret(block(parse("const loop = () => 1 + loop()"), parse("return loop()")), {
         budget: new Budget({
           maxCallDepth: 3
         })

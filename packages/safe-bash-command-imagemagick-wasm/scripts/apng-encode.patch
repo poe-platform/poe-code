@@ -173,7 +173,6 @@
 +  return(status);
 +}
 +#endif
--
-+
+ 
  static MagickBooleanType WriteVIDEOImage(const ImageInfo *image_info,
    Image *image,ExceptionInfo *exception)

@@ -11826,3 +11826,41 @@ after the returned Buffer was reused. Running that harness against the preceding
 build reproduced changed input, so it detects the original ownership bug.
 Abort-listener publisher **52054468323** passed; exact artifact qualification
 remains pending.
+
+### Downloaded command receipts and append-position admission — 2026-12-27
+
+File-read ownership local commit **75a973ed6f5e** is verified on remote main as
+**481700789999f2e9089d580a28383080200494ad**. Root CI **52056051991** passed;
+publisher **52056051971** and Pages **52056051928** remain under verification.
+Their watch encountered GitHub API rate limiting; that is not a package failure.
+
+Abort-listener **0.0.323** qualification is complete: expected source revision,
+SHA-512, **77-file payload**, **nine Node**, **nine Bun**, and seven background
+recovery checks passed. Completion publisher **52055461402**, root CI
+**52055461437**, and Pages **52055461329** passed. Its exact downloaded **0.0.324**
+artifact matches **98e3fca953cc53e6bfbed5cffb663ce61bf85cb3**, SHA-512 and the
+**77-file payload**. Installed **14 Node**, **14 Bun**, and seven background
+checks passed. Fresh-process installed records exactly match source: completion
+**4 cases / 55 restarts / 4 invocations / 6 recoveries**; byte admission
+**2 cases / 19 restarts / 2 invocations / 6 recoveries**. This containing release
+qualifies the earlier superseded byte-admission publication.
+
+Append receipt inspection reproduced **12 failures in 13 new checks**. The core
+read `position` twice and could persist a different value from the first
+observation, producing a checkpoint rejected on restore. Invalid receipt types
+and out-of-range positions also entered state; invalid write counts still
+triggered position getters. Append now validates the accepted count first,
+captures position once, and validates its bigint range before storing it.
+Unknown positions remain supported. Snapshot format stays **240**.
+
+All **21,192 package tests**, **51 focused checks**, **13 Bun checks**, and the
+isolated build passed. A test-only optional-property typing correction was
+required; lint/typechecks are being rerun. Source fresh-process qualification
+passed **2 cases / 46 restarts / 4 invocations / 4 writes / 4 position observations /
+12 recovery acknowledgements**, preserving known and unknown positions without
+repeating completed appends.
+
+Append receipt lint and both typechecks now pass. No production changes followed
+the successful full test/build run; the correction only made test getter types
+explicit. Completed 0.0.323 and 0.0.324 installed consumers were purged after
+recording their qualification results.

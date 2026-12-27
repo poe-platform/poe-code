@@ -9596,7 +9596,10 @@ export class DurableExecution {
           if (!fs.append) throw new FsError("ENOTSUP");
           const result = await fs.append(file.ino, file.fh, bytes.subarray(written), options);
           count = result.count;
-          description.position = result.position === undefined ? null : String(result.position);
+          if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
+          const position = result.position;
+          if (position !== undefined && (typeof position !== 'bigint' || position < 0n || position > 9223372036854775807n)) throw new FsError('EIO');
+          description.position = position === undefined ? null : String(position);
         } else {
           if (!fs.write || description.position === null) throw new FsError("ENOTSUP");
           count = await fs.write(file.ino, file.fh, BigInt(description.position), bytes.subarray(written), options);

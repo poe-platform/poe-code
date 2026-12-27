@@ -123,8 +123,14 @@ export async function editDocumentLinks(input: Uint8Array, request: LinkEditRequ
       for (let i = 0; i < Math.min(left.length, right.length); i++) if (left[i] !== right[i]) return right[i]! - left[i]!;
       return right.length - left.length;
     });
-    for (const before of locations) {
+    for (const [position, before] of locations.entries()) {
       await budget.checkpoint();
+      // Sibling patches keep their input nodes. Refresh before an ancestor so
+      // its replacement includes already-edited descendants.
+      const previous = locations[position - 1];
+      if (previous && before.value.path.length < previous.value.path.length &&
+        before.value.path.every((value, i) => previous.value.path[i] === value) && xml.dirtyNodes.length)
+        xml = new DocumentXmlEditor(xml.serialize(), {}, undefined, budget);
       let node = xml.root, parent = node;
       const ancestors = [node];
       for (const position of before.value.path) { parent = node; node = node.children[position]!; ancestors.push(node); }
@@ -177,8 +183,8 @@ export async function editDocumentLinks(input: Uint8Array, request: LinkEditRequ
         updates.push({ before, path: before.value.path.slice(0, paragraphPosition), kind: options.deleteContent ? "remove" : "unwrap", locationKind: "paragraph" });
       }
       if (oldId) retired.add(oldId);
-      xml = new DocumentXmlEditor(xml.serialize(), {}, undefined, budget);
     }
+    if (xml.dirtyNodes.length) xml = new DocumentXmlEditor(xml.serialize(), {}, undefined, budget);
     const used = references(xml.root);
     for (const id of retired) if (!used.has(id)) {
       const edge = relationshipXmlRows(rels.root, budget).find(row => row.rId === id);

@@ -572,6 +572,17 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     const next = await singleSource!.next();
     return next.done ? undefined : next.value;
   };
+  const single = program.length === 1 ? program[0] : undefined;
+  const candidate = single?.kind === "s" && !single.first && !single.second && !single.negate
+    && !single.print && !single.evaluate && !single.file && (single.occurrence ?? 1) === 1
+    && single.replacement!.length <= 256 && !single.replacement!.includes("&") && !single.replacement!.includes("\\")
+    && !outputState.debug && !Object.entries(budget.options).some(([key, value]) =>
+      key.startsWith("max") && value !== undefined && value !== Infinity)
+    ? single.pattern?.getLiteralMatchInfo() : undefined;
+  // An ASCII literal cannot start inside a UTF-8 character. Keep finite limits
+  // on the regex engine so its decoding, step charges and diagnostics are exact.
+  const literal = candidate && candidate.value.length > 0 && !candidate.anchoredStart && !candidate.anchoredEnd
+    && [...candidate.value].every(character => character.charCodeAt(0) < 128) ? candidate.value : undefined;
   let number = 0;
   let hold = "";
   let holdTerminated = true;
@@ -925,6 +936,13 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             break;
           }
           case "s": {
+            if (literal !== undefined && pattern.length <= 4096) {
+              const start = pattern.indexOf(literal);
+              if (start >= 0) pattern = instruction.global
+                ? pattern.split(literal).join(instruction.replacement!)
+                : pattern.slice(0, start) + instruction.replacement! + pattern.slice(start + literal.length);
+              break;
+            }
             const expression = getPattern(instruction.pattern);
             if (instruction.replacementGroupCount! > expression.groupCount) throw new ProgramError("replacement references an undefined capture group");
             if (!outputState.debug && !instruction.first && !instruction.second && !instruction.negate && !instruction.print && !instruction.evaluate && !instruction.file && pc + 1 < program.length) {

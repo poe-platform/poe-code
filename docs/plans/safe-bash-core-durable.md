@@ -12827,3 +12827,65 @@ Bun tests**, lint, both typechecks and build. Ordered recorded fixtures pass
 one substitution effect and one command invocation, passes `{target:"value"}`
 to the command and leaves the outer target unset. Format **259** is ready for
 scoped delivery; the generic array-root follow-up remains pending.
+
+
+## Temporary-nameref delivery and local array roots — 2026-12-27
+
+Temporary-nameref local commit **70782efaa9a** is verified on remote main as
+**8db659e70c402c53c2f763c853f512873090669a**. Root **52091535209** and Pages
+**52091535039** passed; publisher **52091535065** remains under observation.
+Downloaded-artifact verification remains pending.
+
+The generic array-root reproduction failed **18 of 26 initial executions**. Local
+references now resolve an array's root and retain the selected outer scope before
+subscript expansion. Expanded fixtures caught six append failures: export was
+reading the visible nameref instead of the saved outer array. That read now follows
+the retained binding. **88 focused Node** and **420 focused Bun** checks pass,
+including invalid ownership snapshots and KILL before subscript side effects.
+Format **260** is under final full-suite/lint/build verification. The first broad
+run caught an accidental conditional edit and a TypeScript narrowing error; both
+were corrected, and all checks are being repeated against the final source.
+
+Further reproduced cases remain: arithmetic writes through a self-referencing
+local array root; global array-root nameref conversion (Bash removes the root
+nameref attribute); readonly array-element unset through a nameref. Recorded
+manual comparisons are in `out/durable-array-root-audit.log`. Keep these as
+separate test-first increments after this delivery.
+
+
+Local-array-root final checks passed: **21,896 full-suite tests**, **420 focused
+Bun tests**, lint, both typechecks and build. Fresh-process verification uses four
+launches, invokes the subscript command exactly once and updates the outer array
+once. The scoped format-260 increment is ready for delivery.
+
+
+## Temporary-nameref release and arithmetic roots — 2026-12-27
+
+Publisher **52091535065**, root **52091535209** and Pages **52091535039** passed.
+Downloaded release **0.0.350** matches remote source
+**8db659e70c402c53c2f763c853f512873090669a** and SHA-512, contains **103 runtime
+payload files**, and passes **493 installed Node / 493 installed Bun** tests plus
+seven background recovery checks. The installed four-launch prefix-substitution
+check matches the local build.
+
+Local-array-root commit **827939603b2** is verified on remote main as
+**96ef26a72f0023e6a5d44cf64499ebc9079586cc**. Root **52092378665** passed;
+publisher **52092378650** and Pages **52092378558** remain under observation.
+Downloaded-artifact verification remains pending.
+
+The arithmetic-root reproduction failed **48 of 56 initial executions**. Local
+array references now retain the resolved root and hidden outer binding separately
+for reads and writes. Format **261** passes **108 focused Node tests**, including
+repeated subscript increments, associative keys, nested functions, subshells,
+outer declaration replacement, nounset, malformed ownership and KILL after index
+side effects but before the destination write. The initial focused Bun group
+passes **205 tests**. Full-suite, lint/build and fresh-process checks are pending.
+The global root-conversion and readonly-unset follow-ups remain outstanding.
+
+
+Arithmetic-root final checks passed: **22,002 full-suite tests**, **108 final
+focused Node tests** (including two later cancellation/ownership additions),
+**205 focused Bun tests** plus the final **108-test Bun rerun**, lint, both
+typechecks and build. Four fresh processes preserve two distinct subscript
+command effects and produce the expected outer array `[3, 10]`. Format **261**
+is ready for scoped delivery.

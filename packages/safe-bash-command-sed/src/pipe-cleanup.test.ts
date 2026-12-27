@@ -85,3 +85,38 @@ for (const failure of ["read", "release", "stdout"] as const) {
     } finally { await fs.destroy(); }
   });
 }
+
+for (const mode of ["file", "stream"] as const) {
+  test(`literal substitution drains cleanup when a pending ${mode} read is interrupted`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/log", Buffer.from("INFO\n".repeat(30000)));
+    const controller = new AbortController();
+    const reason = new Error("interrupted read");
+    const release = fs.release.bind(fs), read = fs.read.bind(fs);
+    let releases = 0;
+    let closeStream!: () => void;
+    const streamClosed = new Promise<void>(resolve => { closeStream = resolve; });
+    const cleanups: (() => void | Promise<void>)[] = [];
+    fs.release = async (...args) => { await setImmediate(); await release(...args); releases++; };
+    fs.read = async (...args) => {
+      controller.abort(reason);
+      await setImmediate();
+      return read(...args);
+    };
+    try {
+      await assert.rejects(async () => createSedCommand().execute({
+        command: "sed", args: ["s/INFO/OK/g", ...(mode === "file" ? ["/log"] : [])], cwd: "/", env: {}, fs,
+        signal: controller.signal,
+        stdin: { async *[Symbol.asyncIterator]() {
+          try { controller.abort(reason); await setImmediate(); yield Buffer.from("INFO\n"); }
+          finally { await setImmediate(); closeStream(); }
+        } },
+        stdout: { async write() { assert.fail("interrupted input must not produce output"); } },
+        stderr: { async write() {} }, registerCleanup(cleanup) { cleanups.push(cleanup); },
+      }), error => error === reason);
+      await Promise.all(cleanups.map(cleanup => cleanup()));
+      assert.equal(releases, mode === "file" ? 1 : 0);
+      if (mode === "stream") await streamClosed;
+    } finally { await fs.destroy(); }
+  });
+}

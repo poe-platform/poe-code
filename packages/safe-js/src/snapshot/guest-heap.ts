@@ -127,7 +127,7 @@ export type GuestHeapNode<T> =
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
-  | { kind: "promise-aggregate"; method: PromiseAggregateState["method"]; capability: {promise: T; resolve: T; reject: T}; values: T; remaining: number; size: number; iteration: "complete" | "abrupt" }
+  | { kind: "promise-aggregate"; method: PromiseAggregateState["method"]; capability: {promise: T; resolve: T; reject: T}; values: T; remaining: number; size: number; iteration: PromiseAggregateState["iteration"] }
   | { kind: "aggregate-entry"; aggregate: T; index: number; called: boolean }
   | { kind: "aggregate-handler"; entry: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T> }
   | { kind: "finally-handler"; action: "fulfilled" | "rejected"; handler:
@@ -401,7 +401,6 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     return {kind: "capability-executor", resolve: encode(executor.resolve), reject: encode(executor.reject), state: captureObjectState(value, encode)!};
   const aggregate = promiseAggregateStates.get(value);
   if (aggregate !== undefined) {
-    if (aggregate.iteration === "active") throw new TypeError("Cannot snapshot an active promise aggregate iterator.");
     return {kind: "promise-aggregate", method: aggregate.method, remaining: aggregate.remaining,
       size: aggregate.size, iteration: aggregate.iteration,
       values: encode(aggregate.values), capability: {promise: encode(aggregate.capability.promise),

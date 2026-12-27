@@ -515,8 +515,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     fields(node, ["kind", "method", "capability", "values", "remaining", "size", "iteration"]);
     if (!["all", "allSettled", "race", "any"].includes(String(node.method))) throw new TypeError("Invalid promise aggregate method.");
     const size = integer(node.size);
-    if (size > maxArrayLength || (node.iteration !== "complete" && node.iteration !== "abrupt")) throw new TypeError("Invalid promise aggregate iteration.");
-    if (integer(node.remaining) > size + (node.iteration === "abrupt" ? 1 : 0)) throw new TypeError("Invalid promise aggregate remaining count.");
+    if (size > maxArrayLength || !["active", "complete", "abrupt"].includes(String(node.iteration))) throw new TypeError("Invalid promise aggregate iteration.");
+    if (integer(node.remaining) > size + (node.iteration !== "complete" ? 1 : 0)) throw new TypeError("Invalid promise aggregate remaining count.");
     reference(node.values, ["array", "guest-array"]);
     const capability = record(node.capability);
     fields(capability, ["promise", "resolve", "reject"]);
@@ -1554,10 +1554,125 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.construction!==undefined)reference(call.construction,["construction-environment"]);
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
-    fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
+    fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    const aggregateFactory = ["Promise.all", "Promise.allSettled", "Promise.race", "Promise.any"].includes(String(node.operation));
+    if (!aggregateFactory && node.aggregate !== undefined) throw new TypeError("Unexpected aggregate factory owner.");
+    if (aggregateFactory) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      const phase = String(progress.phase);
+      const phaseFields: Record<string, string[]> = {
+        capability: ["executor"], resolve: [], acquire: ["promiseResolve", "acquisition"],
+        step: ["promiseResolve", "iterator"], next: ["promiseResolve", "iterator"],
+        done: ["promiseResolve", "iterator", "result"], value: ["promiseResolve", "iterator", "result"],
+        entry: ["promiseResolve", "iterator", "value"], "resolve-entry": ["promiseResolve", "iterator", "value", "handlers"],
+        then: ["promiseResolve", "iterator", "entry", "handlers"],
+        invoke: ["promiseResolve", "iterator", "entry", "handlers", "value", "previousReactions"],
+        finish: ["promiseResolve", "iterator", "result"], settle: ["promiseResolve", "iterator", "value"],
+        close: ["promiseResolve", "iterator", "failure"], "close-call": ["promiseResolve", "iterator", "failure", "closeMethod"], reject: ["failure"]
+      };
+      if (!Object.hasOwn(phaseFields, phase)) throw new TypeError("Invalid aggregate factory phase.");
+      fields(progress, ["phase", ...(phase === "capability" ? [] : ["represented"]), ...phaseFields[phase]!],
+        phase === "reject" ? ["promiseResolve", "iterator"] : []);
+      let aggregate: Record<string, unknown> | undefined;
+      if (phase === "capability") {
+        reference(progress.executor, ["capability-executor"]);
+        if (node.aggregate !== undefined) throw new TypeError("Unexpected aggregate capability.");
+      } else {
+        aggregate = reference(node.aggregate, ["promise-aggregate"]);
+        if (node.operation !== `Promise.${String(aggregate.method)}` || typeof progress.represented !== "boolean" ||
+            aggregate.iteration !== (["close", "close-call", "reject"].includes(phase) ? "abrupt" : phase === "settle" ? "complete" : "active"))
+          throw new TypeError("Invalid aggregate factory ownership.");
+      }
+      if (progress.promiseResolve !== undefined) callable(progress.promiseResolve);
+      if (progress.closeMethod !== undefined) callable(progress.closeMethod);
+      if (progress.acquisition !== undefined) {
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
+            acquisition.phase === "method" && acquisition.factory !== undefined)
+          throw new TypeError("Invalid aggregate iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        else if (acquisition.iteratorObject !== undefined) throw new TypeError("Unexpected aggregate iterator object.");
+      }
+      if (progress.iterator !== undefined) {
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds); callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid aggregate async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value,
+            ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid aggregate iterator.");
+      }
+      if (progress.result !== undefined) reference(progress.result, objectKinds);
+      if (progress.handlers !== undefined) {
+        const handlers = array(reference(progress.handlers, ["array"]).items);
+        if (handlers.length !== 2) throw new TypeError("Invalid aggregate handlers.");
+        const capability = record(aggregate!.capability);
+        for (const [index, handler] of handlers.entries()) {
+          callable(handler);
+          const direct = aggregate!.method === "race" || aggregate!.method === "all" && index === 1 || aggregate!.method === "any" && index === 0;
+          if (direct) {
+            if (reference(handler) !== reference(capability[index === 0 ? "resolve" : "reject"]))
+              throw new TypeError("Invalid aggregate capability handler.");
+          } else {
+            const closure = reference(handler, ["aggregate-handler"]);
+            const entry = reference(closure.entry, ["aggregate-entry"]);
+            if (reference(entry.aggregate) !== aggregate || entry.index !== Number(aggregate!.size) - 1 ||
+                closure.action !== (index === 0 ? "fulfilled" : "rejected"))
+              throw new TypeError("Invalid aggregate entry handler.");
+          }
+        }
+      }
+      if (progress.previousReactions !== undefined) {
+        for (const reaction of array(reference(progress.previousReactions, ["array"]).items))
+          reference(reaction, ["pending-promise", "promise-reaction", "guest-promise"]);
+        callable(progress.value);
+      }
+      if (node.call !== undefined) {
+        const child = record(node.call);
+        if (["step", "entry", "finish"].includes(phase)) throw new TypeError("Unexpected aggregate factory call.");
+        if (phase === "capability" ? child.construct !== true : child.construct !== undefined)
+          throw new TypeError("Invalid aggregate factory construction.");
+        if (phase !== "acquire" && phase !== "close" && (child.getter === true) !== ["resolve", "done", "value", "then"].includes(phase))
+          throw new TypeError("Invalid aggregate factory property read.");
+        if (phase === "settle" && (aggregate!.remaining !== 0 || aggregate!.method === "race" ||
+            (aggregate!.method === "any" ? reference(progress.value).errorType !== "AggregateError" : reference(progress.value) !== reference(aggregate!.values))))
+          throw new TypeError("Invalid aggregate settlement value.");
+        if (child.tail !== true) {
+          const capability = aggregate === undefined ? undefined : record(aggregate.capability);
+          const target = phase === "resolve-entry" ? progress.promiseResolve : phase === "invoke" ? progress.value
+            : phase === "settle" ? capability![aggregate!.method === "any" ? "reject" : "resolve"]
+            : phase === "reject" ? capability!.reject : phase === "close-call" ? progress.closeMethod : undefined;
+          if (target !== undefined && reference(child.callee) !== reference(target))
+            throw new TypeError("Invalid aggregate factory call target.");
+          const expectedArgs = phase === "capability" ? [progress.executor]
+            : phase === "resolve-entry" || phase === "settle" ? [progress.value]
+            : phase === "invoke" ? [progress.entry, ...array(reference(progress.handlers, ["array"]).items)]
+            : phase === "reject" ? [progress.failure] : phase === "close-call" ? [record(reference(progress.iterator, ["object"]).entries).value] : undefined;
+          if (expectedArgs !== undefined) {
+            const values = array(reference(child.args, ["array"]).items);
+            const args = phase === "invoke" || phase === "close-call" ? [child.thisValue, ...values] : values;
+            if (args.length !== expectedArgs.length || expectedArgs.some((expected, index) => {
+              const actual = args[index];
+              if (Object.is(actual, expected)) return false;
+              if (actual === null || expected === null || typeof actual !== "object" || typeof expected !== "object") return true;
+              return Object.keys(actual).length !== Object.keys(expected).length ||
+                Object.entries(expected).some(([key, value]) => !Object.is(record(actual)[key], value));
+            })) throw new TypeError("Invalid aggregate factory call arguments.");
+          }
+          if (["capability", "settle", "reject"].includes(phase) && !absent(child.thisValue))
+            throw new TypeError("Invalid aggregate resolver receiver.");
+        }
+      }
+    }
     if (node.operation === "Promise.finally") {
       const progress = record(reference(node.state, ["object"]).entries);
       if (!["callback", "resolve", "then", "invoke"].includes(String(progress.phase)))
@@ -2534,6 +2649,19 @@ export function validateGuestHeapGraphs(
       }
       for (const visited of path) finished.add(visited);
     }
+  }
+  const aggregateFactories = new Set<string>();
+  for (const raw of Object.values(heap)) {
+    const node = record(raw);
+    if (node.kind !== "reflection-frame" || node.aggregate === undefined) continue;
+    const owner = String(record(node.aggregate).id);
+    if (aggregateFactories.has(owner)) throw new TypeError("Shared aggregate factory state.");
+    aggregateFactories.add(owner);
+  }
+  for (const [id, raw] of Object.entries(heap)) {
+    const node = record(raw);
+    if (node.kind === "promise-aggregate" && node.iteration === "active" && !aggregateFactories.has(id))
+      throw new TypeError("Missing active aggregate factory.");
   }
   const synchronousFrames = new Set<string>();
   const callParents = new Map<string, string>();

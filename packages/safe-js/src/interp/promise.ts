@@ -18,7 +18,7 @@ import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
-import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "./iteration.js";
+import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
 import { captureJobAttribution, runPromiseJob } from "./jobs.js";
 import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
@@ -256,6 +256,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     call: (_args, context) => context?.thisValue
   });
   const resolveValue = (constructor: SandboxValue, value: SandboxValue, context?: SandboxCallContext): SandboxValue | Promise<SandboxValue> => {
+    const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
     if (typeof constructor !== "object" || constructor === null) {
       throw new TypeError("Promise.resolve requires an object receiver.");
     }
@@ -271,7 +272,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       };
       if (progress.resolve !== undefined) return settle();
       if (constructor === promiseConstructor) {
-        const capability = createPendingPromiseCapability(options.budget, context);
+        const capability = createPendingPromiseCapability(budget, context);
         Object.assign(progress, {promise: capability.promise, resolve: capability.resolve, reject: capability.reject});
         return settle();
       }
@@ -287,12 +288,12 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
         return settle();
       };
       const promise = context?.invokeClosure === undefined
-        ? invokeBuiltinClosure(constructor, [executor], options.budget, context, undefined, true, constructor)
+        ? invokeBuiltinClosure(constructor, [executor], budget, context, undefined, true, constructor)
         : context.invokeClosure(constructor, [executor], undefined, true, constructor);
       return promise instanceof Promise ? promise.then(created) : created(promise);
     };
     if (progress.resolve !== undefined || progress.executor !== undefined || !isSandboxPromise(value)) return finish(undefined);
-    const actualConstructor = readPromiseProperty(value, "constructor", prototype, options.budget, context);
+    const actualConstructor = readPromiseProperty(value, "constructor", prototype, budget, context);
     return actualConstructor instanceof Promise
       ? actualConstructor.then(finish) : finish(actualConstructor);
   };
@@ -423,6 +424,8 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
   });
   reflectionMethods.set(promiseConstructor, "Promise.create");
   reflectionMethods.set(properties.resolve as SandboxClosure, "Promise.resolve");
+  for (const method of ["all", "allSettled", "race", "any"] as const)
+    reflectionMethods.set(properties[method] as SandboxClosure, `Promise.${method}`);
   promiseConstructors.add(promiseConstructor);
   intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
   intrinsicPromiseResolves.set(options.budget.realm, properties.resolve as SandboxClosure);
@@ -792,113 +795,192 @@ async function settleIterable(
   context: SandboxCallContext | undefined
 ): Promise<SandboxValue> {
   budget = budget.forExecution(context?.execution?.budget ?? budget);
-  const capability = await createPromiseCapability(constructor, budget, context);
-  const prototype = getPromisePrototype(budget);
-  if (isSandboxPromise(capability.promise)) unrepresentedPromiseContinuations.add(capability.promise);
-  const values: SandboxValue[] = [];
-  const valuesPrototype = getSandboxPrototype(values, budget);
-  if (valuesPrototype !== null) setSandboxPrototype(values, valuesPrototype, budget);
-  const aggregate: PromiseAggregateState = {method, capability, values, remaining: 1, size: 0, iteration: "active"};
-  promiseAggregateStates.set(aggregate, aggregate);
-  let represented = true;
+  const frame = context?.reflectionFrame?.operation === `Promise.${method}` ? context.reflectionFrame : undefined;
+  const progress = (frame?.state ?? {phase: "capability"}) as {
+    phase: "capability" | "resolve" | "acquire" | "step" | "next" | "done" | "value" | "entry" | "resolve-entry" | "then" | "invoke" | "finish" | "settle" | "close" | "close-call" | "reject";
+    executor?: SandboxClosure; promiseResolve?: SandboxClosure;
+    acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot; result?: SandboxValue; value?: SandboxValue;
+    entry?: SandboxValue; handlers?: SandboxClosure[]; previousReactions?: SandboxPromise[];
+    represented?: boolean; failure?: SandboxValue; closeMethod?: SandboxClosure;
+  };
+  if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
+  let aggregate = frame?.aggregate as unknown as PromiseAggregateState;
+  const release = retainValues(budget, () => [progress as unknown as SandboxValue, aggregate as unknown as SandboxValue]);
   try {
-    const promiseResolve = await readPromiseReceiverProperty(constructor, "resolve", prototype, context);
-    if (!isSandboxClosure(promiseResolve))
-      throw new TypeError("Promise constructor requires a callable resolve.");
-    const iterator = context === undefined ? getSandboxIterator(iterable, budget) : await acquireSandboxIterator(iterable, budget, context);
-    if (iterator === undefined) throw new TypeError("Promise helpers require an iterable.");
-    const releaseIterator = retainValues(budget, () => [iterator.retainedValue]);
-    try {
-      while (true) {
-        budget.visitNode();
-        const next =
-          iterator.generator || iterator.asynchronous
-            ? await iterator.next()
-            : (iterator.next() as IteratorResult<SandboxValue>);
-        if (typeof next !== "object" || next === null)
-          throw new TypeError("Iterator result must be an object.");
-        if ((await readIteratorResult(iterator, next, "done")).value) break;
-        const value = (await readIteratorResult(iterator, next, "value")).value;
-        try {
-          budget.allocateArrayLength(aggregate.size + 1);
-          const entryIndex = aggregate.size++;
-          if (method !== "race") values.push(undefined);
-          const entry = await callPromiseClosure(
-            promiseResolve,
-            [value],
-            constructor,
-            budget,
-            context
-          );
-          const aggregateEntry: PromiseAggregateEntry = {aggregate, index: entryIndex, called: false};
-          const handlers = (["fulfilled", "rejected"] as const).map((state) => {
-            if (method === "race" || (method === "any" && state === "fulfilled"))
-              return state === "fulfilled" ? capability.resolve : capability.reject;
-            if (method === "all" && state === "rejected") return capability.reject;
-            return createPromiseAggregateHandler(aggregateEntry, state, budget, context);
-          });
-          aggregate.remaining++;
-          const then = await readPromiseProperty(entry, "then", prototype, budget, context);
-          if (!isSandboxClosure(then))
-            throw new TypeError("Promise resolver result requires a callable then.");
-          const previousReactions = isSandboxPromise(entry) ? new Set(promiseReactionResults.get(entry)) : undefined;
-          await callPromiseClosure(then, handlers, entry, budget, context);
-          let linked = false;
-          if (isSandboxPromise(entry) && isSandboxPromise(capability.promise)) {
-            for (const producer of promiseReactionResults.get(entry) ?? []) {
-              const reaction = promiseContinuations.get(producer);
-              if (!previousReactions?.has(producer) && reaction?.kind === "reaction" &&
-                  reaction.onFulfilled === handlers[0] && reaction.onRejected === handlers[1]) {
-                linkPromiseAggregateProducer(producer, capability.promise);
-                linked = true;
+    if (progress.phase === "capability") {
+      if (!isSandboxClosure(constructor) || constructor.construct === undefined)
+        throw new TypeError("Promise method requires a constructor receiver.");
+      const executor = progress.executor ??= createPromiseCapabilityExecutor({resolve: undefined, reject: undefined});
+      const promise = await invokeBuiltinClosure(constructor, [executor], budget, context, undefined, true, constructor);
+      const {resolve, reject} = promiseCapabilityExecutors.get(executor)!;
+      if (!isSandboxClosure(resolve) || !isSandboxClosure(reject))
+        throw new TypeError("Promise capability requires callable resolve and reject functions.");
+      const values: SandboxValue[] = [];
+      const valuesPrototype = getSandboxPrototype(values, budget);
+      if (valuesPrototype !== null) setSandboxPrototype(values, valuesPrototype, budget);
+      aggregate = {method, capability: {promise, resolve, reject}, values, remaining: 1, size: 0, iteration: "active"};
+      promiseAggregateStates.set(aggregate, aggregate);
+      if (frame !== undefined) frame.aggregate = aggregate as unknown as SandboxValue;
+      progress.represented = true;
+      delete progress.executor;
+      progress.phase = "resolve";
+      if (frame === undefined && isSandboxPromise(promise)) unrepresentedPromiseContinuations.add(promise);
+    }
+    const {capability, values} = aggregate;
+    const prototype = getPromisePrototype(budget);
+    let iterator: SandboxIterator | undefined;
+    if (progress.iterator !== undefined)
+      iterator = await restoreSandboxIterator(progress.iterator, budget, context!);
+    for (;;) {
+      try {
+        switch (progress.phase) {
+          case "resolve": {
+            const resolve = await readPromiseReceiverProperty(constructor, "resolve", prototype, context);
+            if (!isSandboxClosure(resolve)) throw new TypeError("Promise constructor requires a callable resolve.");
+            progress.promiseResolve = resolve;
+            progress.acquisition = {};
+            progress.phase = "acquire";
+            break;
+          }
+          case "acquire":
+            iterator = context === undefined ? getSandboxIterator(iterable, budget)
+              : await acquireSandboxIterator(iterable, budget, context, false, undefined, progress.acquisition);
+            if (iterator === undefined) throw new TypeError("Promise helpers require an iterable.");
+            progress.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+            delete progress.acquisition;
+            progress.phase = "step";
+            break;
+          case "step":
+            budget.visitNode();
+            progress.phase = "next";
+            break;
+          case "next": {
+            const next = await iterator!.next();
+            if (typeof next !== "object" || next === null) throw new TypeError("Iterator result must be an object.");
+            progress.result = next as unknown as SandboxValue;
+            progress.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
+            progress.phase = "done";
+            break;
+          }
+          case "done":
+            progress.phase = (await readIteratorResult(iterator!, progress.result as unknown as IteratorResult<SandboxValue>, "done")).value ? "finish" : "value";
+            break;
+          case "value":
+            progress.value = (await readIteratorResult(iterator!, progress.result as unknown as IteratorResult<SandboxValue>, "value")).value;
+            delete progress.result;
+            progress.phase = "entry";
+            break;
+          case "entry": {
+            budget.allocateArrayLength(aggregate.size + 1);
+            const entry: PromiseAggregateEntry = {aggregate, index: aggregate.size++, called: false};
+            if (method !== "race") values.push(undefined);
+            progress.handlers = (["fulfilled", "rejected"] as const).map(action =>
+              method === "race" || method === "any" && action === "fulfilled" || method === "all" && action === "rejected"
+                ? action === "fulfilled" ? capability.resolve : capability.reject
+                : createPromiseAggregateHandler(entry, action, budget, context));
+            progress.phase = "resolve-entry";
+            break;
+          }
+          case "resolve-entry":
+            progress.entry = await invokeBuiltinClosure(progress.promiseResolve!, [progress.value], budget, context, constructor);
+            aggregate.remaining++;
+            delete progress.value;
+            progress.phase = "then";
+            break;
+          case "then": {
+            const then = await readPromiseProperty(progress.entry, "then", prototype, budget, context);
+            if (!isSandboxClosure(then)) throw new TypeError("Promise resolver result requires a callable then.");
+            progress.value = then;
+            progress.previousReactions = isSandboxPromise(progress.entry) ? [...promiseReactionResults.get(progress.entry) ?? []] : [];
+            progress.phase = "invoke";
+            break;
+          }
+          case "invoke": {
+            await invokeBuiltinClosure(progress.value as SandboxClosure, progress.handlers!, budget, context, progress.entry);
+            let linked = false;
+            if (isSandboxPromise(progress.entry) && isSandboxPromise(capability.promise)) {
+              for (const producer of promiseReactionResults.get(progress.entry) ?? []) {
+                const reaction = promiseContinuations.get(producer);
+                if (!progress.previousReactions!.includes(producer) && reaction?.kind === "reaction" &&
+                    reaction.onFulfilled === progress.handlers![0] && reaction.onRejected === progress.handlers![1]) {
+                  linkPromiseAggregateProducer(producer, capability.promise);
+                  linked = true;
+                }
               }
             }
+            progress.represented &&= linked;
+            delete progress.entry; delete progress.handlers; delete progress.previousReactions; delete progress.value;
+            progress.phase = "step";
+            break;
           }
-          represented &&= linked;
-        } catch (error) {
-          await closeIterator(iterator, true);
+          case "finish":
+            aggregate.remaining--;
+            aggregate.iteration = "complete";
+            delete progress.result;
+            progress.phase = "settle";
+            break;
+          case "settle":
+            await completePromiseAggregate(aggregate, budget, context);
+            if (isSandboxPromise(capability.promise)) {
+              if (progress.represented) unrepresentedPromiseContinuations.delete(capability.promise);
+              else unrepresentedPromiseContinuations.add(capability.promise);
+            }
+            return capability.promise;
+          case "close":
+            if (progress.iterator?.kind === "guest") {
+              const close = await readPromiseProperty(progress.iterator.value, "return", prototype, budget, context);
+              if (close === undefined || close === null) { progress.phase = "reject"; break; }
+              if (!isSandboxClosure(close)) throw new TypeError("Iterator return must be callable.");
+              progress.closeMethod = close;
+              progress.phase = "close-call";
+              break;
+            }
+            await closeIterator(iterator!, true);
+            progress.phase = "reject";
+            break;
+          case "close-call":
+            await invokeBuiltinClosure(progress.closeMethod!, [], budget, context, (progress.iterator as Extract<IteratorSnapshot, {kind: "guest"}>).value);
+            delete progress.closeMethod;
+            progress.phase = "reject";
+            break;
+          case "reject":
+            await invokeBuiltinClosure(capability.reject, [progress.failure], budget, context, undefined);
+            return capability.promise;
+        }
+      } catch (error) {
+        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+          if (!(isFatalSandboxError(error) && error.budget === "steps" && frame !== undefined) &&
+              ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);
+          if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise);
           throw error;
         }
+        if (progress.phase === "reject") throw error;
+        if (progress.phase === "close" || progress.phase === "close-call") {
+          delete progress.closeMethod;
+          progress.phase = "reject";
+          continue;
+        }
+        progress.failure = createThrowCompletion(error, budget, context?.stack ?? []).value;
+        delete progress.result; delete progress.value; delete progress.entry; delete progress.handlers; delete progress.previousReactions; delete progress.acquisition;
+        aggregate.iteration = "abrupt";
+        progress.phase = ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase) ? "close" : "reject";
       }
-      aggregate.remaining--;
-      aggregate.iteration = "complete";
-      await completePromiseAggregate(aggregate, budget, context);
-      if (represented && isSandboxPromise(capability.promise)) unrepresentedPromiseContinuations.delete(capability.promise);
-    } finally {
-      releaseIterator();
     }
-  } catch (error) {
-    aggregate.iteration = "abrupt";
-    if (
-      error instanceof SandboxError &&
-      (error.code === "budgetExceeded" || error.code === "reentry")
-    ) {
-      if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise);
-      throw error;
-    }
-    await callPromiseClosure(
-      capability.reject,
-      [createThrowCompletion(error, budget, context?.stack ?? []).value],
-      undefined,
-      budget,
-      context
-    );
-  }
-  return capability.promise;
+  } finally { release(); }
 }
 
 async function completePromiseAggregate(aggregate: PromiseAggregateState, budget: Budget, context?: SandboxCallContext): Promise<void> {
   const {method, capability, values, remaining} = aggregate;
   if (remaining !== 0 || method === "race") return;
-  const frame = context?.reflectionFrame?.operation === "Promise.aggregate" ? context.reflectionFrame : undefined;
+  const frame = context?.reflectionFrame?.operation === "Promise.aggregate" || context?.reflectionFrame?.operation === `Promise.${method}` ? context.reflectionFrame : undefined;
   let value = (frame?.state as {value: SandboxValue} | undefined)?.value;
-  if (frame?.state === undefined) {
+  if (frame?.state === undefined || !Object.hasOwn(frame.state as object, "value")) {
     if (method === "any") {
       const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
       Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
       value = allocateProducedSandboxValue(error, budget);
     } else value = allocateProducedSandboxValue(values, budget);
-    if (frame !== undefined) frame.state = {value};
+    if (frame !== undefined) Object.assign(frame.state ??= {}, {value});
   }
   await invokeBuiltinClosure(method === "any" ? capability.reject : capability.resolve, [value], budget, context, undefined);
 }

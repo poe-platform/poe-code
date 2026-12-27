@@ -17,10 +17,16 @@ it("records pending capabilities and their reaction links, then releases settled
       const [promise, resolve, chained, handler] = values;
       assert(isSandboxPromise(promise) && isSandboxPromise(chained) && isSandboxClosure(resolve));
       expect(promiseContinuations.get(promise)).toMatchObject({kind: "capability", state: {promise, settled: false}});
-      expect(promiseContinuations.get(chained)).toMatchObject({kind: "reaction", source: promise, onFulfilled: handler});
-      expect(promiseReactionResults.get(promise)?.has(chained)).toBe(true);
+      const producers = promiseProducers.get(chained);
+      assert(producers !== undefined && producers.size === 1);
+      const producer = [...producers][0]!;
+      expect(promiseContinuations.get(producer)).toMatchObject({kind: "reaction", source: promise, onFulfilled: handler, capability: {promise: chained}});
+      expect(promiseReactionResults.get(promise)?.has(producer)).toBe(true);
       await invokeBuiltinClosure(resolve, [7], budget, undefined, undefined);
       expect(await awaitSandboxValue(chained, undefined, budget)).toBe(8);
+      await producer.promise;
+      expect(promiseContinuations.has(producer)).toBe(false);
+      expect(promiseProducers.has(chained)).toBe(false);
       expect(promiseContinuations.has(promise)).toBe(false);
       expect(promiseContinuations.has(chained)).toBe(false);
       expect(promiseReactionResults.get(promise)?.size ?? 0).toBe(0);

@@ -3,8 +3,8 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: Value | null; body: number; substitution?: true } | { script: number; list: number; command?: number; lastpipe?: true; observation?: true | number }, program: Script[], work: (amount: number) => void, lines?: Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>): Value {
-  const name = 'script' in target ? undefined : target.name;
+export function formatShell(target: { word: Word; observation: true } | { name: Value | null; body: number; substitution?: true } | { script: number; list: number; command?: number; lastpipe?: true; observation?: true | number }, program: Script[], work: (amount: number) => void, lines?: Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>): Value {
+  const name = 'word' in target ? null : 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
   let first = name === null && !('substitution' in target && target.substitution);
@@ -175,7 +175,8 @@ export function formatShell(target: { name: Value | null; body: number; substitu
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
     functionDepth--;
   }
-  if ('substitution' in target && target.substitution) { script(target.body, '', false, true); if (documents.length) newline('', false); }
+  if ('word' in target) word(target.word);
+  else if ('substitution' in target && target.substitution) { script(target.body, '', false, true); if (documents.length) newline('', false); }
   else if (!('script' in target)) {
     if (name === null) put('() '); else { if (typeof name === 'string' && keywordNames.has(name)) put('function '); put(name!); put(' () '); newline(''); }
     definition(program[target.body]!.functionBody!, '');

@@ -39,7 +39,7 @@
    entry->magick=(IsImageFormatHandler *) IsPNG;
    entry->mime_type=ConstantString("image/apng");
    entry->flags&=~CoderBlobSupportFlag;
-@@ -639,3 +652,133 @@
+@@ -639,6 +652,136 @@
        "UnableToWriteFile","`%s'",destination);
    return((status != MagickFalse) && (i != 0) ? MagickTrue : MagickFalse);
  }
@@ -173,3 +173,7 @@
 +  return(status);
 +}
 +#endif
+-
++
+ static MagickBooleanType WriteVIDEOImage(const ImageInfo *image_info,
+   Image *image,ExceptionInfo *exception)

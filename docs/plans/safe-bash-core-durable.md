@@ -11885,3 +11885,32 @@ completed **two cases / 17 restarts / zero iterator observations**, preserving
 binary stdin and exact binary source identity. The first harness launch preceded
 build completion and failed to find its entrypoint; rerunning after the completed
 build passed. Snapshot format remains **240**.
+
+### Live command-write types and downloaded Buffer recovery — 2026-12-27
+
+Input-byte local commit **0971d184ac5** is verified on remote main as
+**1c01bf1bb783949334dc5a42234af5ae2d848d81**. CI/publication verification remains
+pending the API reset.
+
+A live command could pass an empty JavaScript array whose iterator yielded three
+bytes and emit them with **maxPendingBytes: 0**. The queue accepts JSON arrays for
+restored receipts, but live commands must honor the Uint8Array output contract.
+All **four new checks failed** before the fix. Live writes now check the native
+byte-view brand before entering the receipt queue. Invalid admission remains
+fatal when the handler catches its rejection, and it never runs an array's
+iterator or the following command. Existing restored JSON receipts are unchanged.
+
+All **21,202 package tests**, **30 focused checks**, **four Bun checks**, lint,
+both typechecks, and the isolated build passed. The test generator needed an
+explicit undefined return type for the installed TypeScript iterator contract;
+only that test typing changed after the full test/build run. Fresh-process
+qualification passed **two cases / four process launches**, each rejecting the
+write after a restored before-command boundary with zero output and no iterator
+observations. Format remains **240**.
+
+Downloaded **0.0.325** matches **481700789999f2e9089d580a28383080200494ad**,
+SHA-512 and its **77-file payload**. Installed **23 Node**, **23 Bun**, and seven
+background recovery checks passed. Its Buffer-reuse record exactly matches
+source: **18 restarts / one backend read / one recovery acknowledgement**.
+Publisher completion status will still be collected after the API reset;
+registry publication and downloaded-artifact verification are established.

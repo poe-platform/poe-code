@@ -191,6 +191,9 @@ export class Invocation {
   #request(operation: { kind: 'read'; fd?: number; handle?: number; size?: number } | { kind: 'write'; fd?: number; handle?: number; bytes: Uint8Array }
     | { kind: 'open'; fd: number; mode: InvocationHandleState['mode'] } | { kind: 'close'; handle: number }, signal?: AbortSignal): Promise<Uint8Array | null | void | InvocationHandle> {
     if (signal?.aborted) return Promise.reject(signal.reason);
+    if (!this.#failure && !this.#closed && operation.kind === 'write' && byteArrayType.call(operation.bytes) !== 'Uint8Array') {
+      this.#fail(new TypeError('Command output must be a Uint8Array'));
+    }
     const id = this.#issued;
     if (!this.#failure && !this.#closed) this.#issued++;
     return this.#queue(operation.kind !== 'write' ? { id, ...operation }

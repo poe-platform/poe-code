@@ -11257,3 +11257,46 @@ Completed consumers, probes and intermediate logs were removed. Retain only
 `out/durable-arithmetic-lookahead-fresh.mjs` as the current restart harness, plus
 the shared delivery/artifact/background helpers. The 96-hour implementation
 and testing goal remains active through **2026-12-28 04:51:24 UTC**.
+
+
+### Associative expansion audit (2026-12-27, active)
+
+Prior receipt commit local `0a56de06744c`, verified remote
+`01eae86db34de47eb8db2778c9c40ab7b86da46b`, passed root CI **52042628277** and
+Pages **52042628246**.
+
+A 126-case paired Bash probe identified **34 behavior changes** with
+`assoc_expand_once`. The core rejects that option. Recorded **256 scripts / 512
+checks** all fail before implementation; those pending feature tests are retained
+in `out/durable-assoc-once-pending.test.ts` while the prerequisite default
+read/write selection bug receives its own atomic fix. This does not reduce the
+option's implementation scope: after the default fix, implement the option's
+arithmetic and builtin behavior with complete checkpoint ownership.
+
+Default Bash separately evaluates an associative subscript for the read and
+write in quoted `let` expressions and recursively evaluated arithmetic values.
+The core currently preserves one selected key for both. Shared input provides a
+concrete effect witness: the first `key` call reads `0`, the second reads `1`, so
+`let 'a[$(key)]++'` must write the incremented first value to the second key.
+Indexed arrays retain their single selected arithmetic index. A 72-script
+matrix covers prefix/postfix increments, compound assignments, simple writes,
+recursive values and preexpanded arithmetic; its failing run is in progress.
+
+The option needs more than a Boolean. Bash's `already_expanded` arithmetic
+context is initialized by `let` and reset by nested indexed arithmetic. Native
+Bash 5.2.21 confirms that with the option enabled, `a[$k]` can read literal `$k`,
+while `indexed[0]+a[$k]` expands `$k` after the indexed evaluation. Lexical bracket
+recognition also differs when keys are literal. Preserve these decisions and
+transitions in explicit continuations; do not add a flag with partial semantics.
+Eight GNU Bash reference source files are in `out/durable-assoc-bash-*` for this
+investigation. No upstream implementation code is copied into production.
+
+
+The default read/write selection matrix reproduced **28 failures in 144
+checks**. Associative element updates now enter the existing write-selection
+continuation after computing the value; indexed elements retain their original
+index. All **144 matrix checks** pass. Twelve host-recovery cases verify one
+invocation per required evaluation, and three signal cases retain the computed
+value while changing the array between read and write. Combined recovery/array/
+nameref checks passed **38 tests**. Checkpoint format is **236**. Final full
+package checks passed **18,843 tests**, build, lint and both typechecks. The **87-case source fresh-process sweep** is running.

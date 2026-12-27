@@ -360,7 +360,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     const value = String(BigInt.asIntN(64, result));
     if (target?.kind === 'name' || target?.kind === 'element') {
       frame.written = value;
-      if (node.kind === 'binary' && node.operator === '=' || options.nameref(target.name) && !(target.kind === 'element' && frame.selected?.local !== undefined)) {
+      if (node.kind === 'binary' && node.operator === '=' || target.kind === 'element' && frame.selected?.arrayKind === 'associative' || options.nameref(target.name) && !(target.kind === 'element' && frame.selected?.local !== undefined)) {
         if (target.kind === 'element' || options.nameref(target.name)) {
           frame.phase = 'write-select';
           return { kind: 'select', name: target.name, subscript: target.kind === 'element' ? target.subscript : null };

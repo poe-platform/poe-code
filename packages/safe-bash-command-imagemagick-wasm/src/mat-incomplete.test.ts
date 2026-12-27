@@ -104,3 +104,19 @@ for (const fixture of complexFixtures.filter(fixture => fixture.dtype === 'compl
     });
   }
 }
+
+for (const stdin of [false, true]) for (const level of [null, 0]) {
+  test(`MAT cannot read missing samples from a following matrix, level=${level}, stdin=${stdin}`, async () => {
+    const source = Buffer.from(fixtures[0]!.source, 'base64');
+    const header = source.subarray(0, 128);
+    const matrix = inflateSync(source.subarray(136));
+    const partial = Buffer.from(matrix.subarray(0, matrix.length - 1));
+    partial.writeUInt32LE(partial.length - 8, 4);
+    const matrices = Buffer.concat([partial, matrix]);
+    const input = level === null ? Buffer.concat([header, matrices]) : compressed(header, matrices, level);
+    const result = await decode(input, stdin);
+    assert.notEqual(result.exitCode, 0);
+    assert.notEqual(result.stderr, '');
+    assert.equal(result.output.toString(), 'sentinel');
+  });
+}

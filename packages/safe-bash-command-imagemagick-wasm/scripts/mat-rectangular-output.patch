@@ -1,0 +1,66 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1702,9 +1702,6 @@
+     MagickBooleanType
+       is_gray;
+ 
+-    QuantumInfo
+-      *quantum_info;
+-
+     size_t
+       data_size;
+ 
+@@ -1752,33 +1749,21 @@
+     /*
+       Store image data.
+     */
+-    quantum_info=AcquireQuantumInfo(image_info,image);
+-    if (quantum_info == (QuantumInfo *) NULL)
++    pixels=(unsigned char *) AcquireQuantumMemory(image->rows,sizeof(*pixels));
++    if (pixels == (unsigned char *) NULL)
+       ThrowWriterException(ResourceLimitError,"MemoryAllocationFailed");
+-    pixels=(unsigned char *) GetQuantumPixels(quantum_info);
+     do
+     {
+-      const Quantum
+-        *p;
+-
+       ssize_t
+         y;
+ 
+       for (y=0; y < (ssize_t) image->columns; y++)
+       {
+-        size_t
+-          length;
+-
+-        /*
+-          MATLAB stores column-major: each exported "row" is one image column
+-          of image->rows samples, so compare against rows, not columns.
+-        */
+-        p=GetVirtualPixels(image,y,0,1,image->rows,exception);
+-        if (p == (const Quantum *) NULL)
+-          break;
+-        length=ExportQuantumPixels(image,(CacheView *) NULL,quantum_info,
+-          z2qtype[z],pixels,exception);
+-        if (length != image->rows)
++        /* MAT stores one byte per sample in column-major channel planes. */
++        status=ExportImagePixels(image,y,0,1,image->rows,
++          z == 0 ? "I" : z == 1 ? "B" : z == 2 ? "G" : "R",CharPixel,
++          pixels,exception);
++        if (status == MagickFalse)
+           break;
+         if (WriteBlob(image,image->rows,pixels) != (ssize_t) image->rows)
+           break;
+@@ -1789,8 +1774,10 @@
+           break;
+         }
+     } while (z-- >= 2);
+-    (void) WriteBlobPadding(image,padding,'\0');
+-    quantum_info=DestroyQuantumInfo(quantum_info);
++    if ((status != MagickFalse) &&
++        (WriteBlobPadding(image,padding,'\0') != padding))
++      status=MagickFalse;
++    pixels=(unsigned char *) RelinquishMagickMemory(pixels);
+     if (status == MagickFalse)
+       break;
+     if (GetNextImageInList(image) == (Image *) NULL)

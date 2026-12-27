@@ -1448,6 +1448,7 @@ async function sortArray(
   stack: readonly string[]
 ): Promise<void> {
   const length = value.length;
+  if (length <= 1) return;
   const definedValues: SandboxValue[] = [];
   let undefinedCount = 0;
   let currentEntry: SandboxValue;

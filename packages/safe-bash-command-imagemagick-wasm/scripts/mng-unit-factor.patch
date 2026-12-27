@@ -1,0 +1,23 @@
+MNG interval magnification with factor 1 adds no interior pixels.
+Only multiply nonzero extra extents; retain the overflow checks otherwise.
+
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6545,7 +6545,7 @@
+                 if (image->columns > 2)
+                    magnified_width += mng_info->magn_mr-1;
+
+-                if (image->columns > 3)
++                if ((image->columns > 3) && (mng_info->magn_mx > 1))
+                   {
+                     size_t extra_width;
+                     if (HeapOverflowSanityCheckGetSize(image->columns-3,mng_info->magn_mx-1,&extra_width) != MagickFalse)
+@@ -6584,7 +6584,7 @@
+                 if (image->rows > 2)
+                    magnified_height += mng_info->magn_mb-1;
+
+-                if (image->rows > 3)
++                if ((image->rows > 3) && (mng_info->magn_my > 1))
+                   {
+                     size_t extra_height;
+                     if (HeapOverflowSanityCheckGetSize(image->rows-3,mng_info->magn_my-1,&extra_height) != MagickFalse)

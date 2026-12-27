@@ -1,0 +1,66 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2733,5 +2733,9 @@
+ typedef struct _DCMStreamInfo
+ {
++  MagickOffsetType
++    frame_offset,
++    frame_end;
++
+   size_t
+     remaining,
+     segment_count;
+@@ -4253,18 +4257,32 @@
+                   RelinquishMagickMemory(stream_info->offsets);
+               ThrowDCMException(CorruptImageError,"ImproperImageHeader")
+             }
++          stream_info->frame_offset=TellBlob(image);
++          if (stream_info->remaining > blob_size-stream_info->frame_offset)
++            ThrowDCMException(CorruptImageError,"InsufficientImageDataInFile")
++          stream_info->frame_end=stream_info->frame_offset+
++            stream_info->remaining;
+           stream_info->count=0;
+           stream_info->segment_count=ReadBlobLSBLong(image);
++          if ((stream_info->segment_count == 0) ||
++              (stream_info->segment_count > 15))
++            ThrowDCMException(CorruptImageError,"ImproperImageHeader")
+           for (i=0; i < 15; i++)
+             stream_info->segments[i]=(ssize_t) ReadBlobLSBSignedLong(image);
+-          stream_info->remaining-=64;
++          for (i=0; i < (ssize_t) stream_info->segment_count; i++)
++            if ((stream_info->segments[i] < 64) ||
++                ((size_t) stream_info->segments[i] >= stream_info->remaining) ||
++                ((i > 0) && (stream_info->segments[i] <=
++                  stream_info->segments[i-1])))
++              ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++          offset=stream_info->frame_offset+stream_info->segments[0];
++          if (SeekBlob(image,offset,SEEK_SET) != offset)
++            ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++          stream_info->remaining=(size_t) (stream_info->frame_end-offset);
+           if (stream_info->segment_count > 1)
+             {
+               info.bytes_per_pixel=1;
+               info.depth=8;
+-              if (stream_info->offset_count > 0)
+-                (void) SeekBlob(image,(MagickOffsetType)
+-                  stream_info->offsets[0]+stream_info->segments[0],SEEK_SET);
+             }
+         }
+       if ((info.samples_per_pixel > 1) && (image->interlace == PlaneInterlace))
+@@ -4382,10 +4400,12 @@
+             exception);
+           if ((status != MagickFalse) && (stream_info->segment_count > 1))
+             {
+-              if (stream_info->offset_count > 0)
+-                (void) SeekBlob(image,(MagickOffsetType)
+-                  stream_info->offsets[0]+stream_info->segments[1],SEEK_SET);
+-              (void) ReadDCMPixels(image,&info,stream_info,MagickFalse,
++              offset=stream_info->frame_offset+stream_info->segments[1];
++              if (SeekBlob(image,offset,SEEK_SET) != offset)
++                ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++              stream_info->remaining=(size_t) (stream_info->frame_end-offset);
++              stream_info->count=0;
++              status=ReadDCMPixels(image,&info,stream_info,MagickFalse,
+                 endian,exception);
+             }
+         }

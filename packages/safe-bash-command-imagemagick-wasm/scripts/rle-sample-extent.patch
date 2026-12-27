@@ -1,0 +1,20 @@
+--- a/coders/rle.c
++++ b/coders/rle.c
+@@ -449,7 +449,7 @@
+             number_planes+plane);
+           operand++;
+           if ((offset < 0) ||
+-              ((size_t) (offset+operand*(ssize_t) number_planes) > pixel_info_length))
++              ((size_t) (offset+(operand-1)*(ssize_t) number_planes) >= pixel_info_length))
+             ThrowRLEException(CorruptImageError,"UnableToReadImageData");
+           p=pixels+offset;
+           for (i=0; i < (ssize_t) operand; i++)
+@@ -482,7 +482,7 @@
+             (ssize_t) number_planes)+x*(ssize_t) number_planes+plane;
+           operand++;
+           if ((offset < 0) ||
+-              ((size_t) (offset+operand*(ssize_t) number_planes) > pixel_info_length))
++              ((size_t) (offset+(operand-1)*(ssize_t) number_planes) >= pixel_info_length))
+             ThrowRLEException(CorruptImageError,"UnableToReadImageData");
+           p=pixels+offset;
+           for (i=0; i < (ssize_t) operand; i++)

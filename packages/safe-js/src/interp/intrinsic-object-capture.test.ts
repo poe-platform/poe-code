@@ -8,6 +8,24 @@ import { run } from "../run.js";
 import { serialize, type RuntimeSnapshotValue } from "../snapshot/serialize.js";
 import { restore } from "../snapshot/restore.js";
 
+it("captures changed owned tables without native reflection callbacks", () => {
+  const budget = new Budget();
+  const root = createIntrinsicObject({ original: "baseline" });
+  registerIntrinsicObject(budget, root);
+  root.extra = "changed";
+  const keys = vi.spyOn(Reflect, "ownKeys");
+  const descriptor = vi.spyOn(Object, "getOwnPropertyDescriptor");
+  let retained: unknown[];
+  try {
+    retained = [...budget.retainedValues()];
+    expect(keys).not.toHaveBeenCalled();
+    expect(descriptor).not.toHaveBeenCalled();
+  } finally {
+    keys.mockRestore(); descriptor.mockRestore(); releaseObjectPrototype(budget);
+  }
+  expect(retained).toEqual(["extra", "changed"]);
+});
+
 it("reuses unchanged Math descriptor captures and observes native writes", () => {
   const budget = new Budget();
   const { Math: math } = createMathGlobals({ budget });

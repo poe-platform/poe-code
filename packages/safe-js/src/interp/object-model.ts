@@ -82,6 +82,7 @@ const nativePropertyCreate = Object.create;
 const nativePropertyDefine = Object.defineProperties;
 const nativePropertyDefineOne = Object.defineProperty;
 const nativePropertyNames = Object.getOwnPropertyNames;
+const nativePropertyKeys = Reflect.ownKeys;
 const nativePropertySymbols = Object.getOwnPropertySymbols;
 const nativePropertyHasOwn = Object.hasOwn;
 const nativePropertyApply = Reflect.apply;
@@ -193,7 +194,10 @@ function adjustScalarProperty(state: TrackedPropertyData, key: string, descripto
   const item = hasValue ? descriptor.value : undefined;
   const scalar = hasValue &&
     typeof item !== "bigint" && typeof item !== "symbol" && (typeof item !== "object" || item === null);
-  if (!scalar) state.nonScalarProperties += direction;
+  if (!scalar) {
+    state.nonScalarProperties += direction;
+    state.strings = undefined;
+  }
   // Array length is charged by the visitor; indexed scalar payloads add only
   // string units. Named array properties do not participate in this projection.
   const units = (state.array ? 0 : 1 + key.length) + (typeof item === "string" ? item.length : 0);
@@ -234,6 +238,15 @@ export function trackedArrayElementData(value: object): TrackedStringData | unde
 export function trackedPropertyStringData(value: object, includeNonEnumerable: boolean): TrackedStringData | undefined {
   const state = nativePropertyDataGet(value);
   if (state === undefined || state.array) return undefined;
+  // Scalar edits change only the totals. Preserve the immutable edge lists;
+  // their descendants are still measured freshly on every walk.
+  if (state.strings !== undefined && (state.strings.all.units !== state.allScalarUnits ||
+      state.strings.enumerable.units !== state.enumerableScalarUnits)) {
+    state.strings = nativePropertyFreeze({
+      all: nativePropertyFreeze({ units: state.allScalarUnits, references: state.strings.all.references }),
+      enumerable: nativePropertyFreeze({ units: state.enumerableScalarUnits, references: state.strings.enumerable.references })
+    });
+  }
   if (state.strings === undefined && state.nonScalarProperties === 0) {
     state.strings = nativePropertyFreeze({
       all: nativePropertyFreeze({ units: state.allScalarUnits, references: emptyPropertyReferences }),
@@ -424,7 +437,6 @@ function trackPropertyTable(properties: SandboxObject, array = false): SandboxOb
         } else data.symbols = undefined;
         state.revision++;
         data.descriptors = undefined;
-        data.strings = undefined;
         data.elements = undefined;
         state.measuredDescriptors = undefined;
         if (intrinsicRetentionTables.has(tracked)) intrinsicMutationToken = {};
@@ -441,7 +453,6 @@ function trackPropertyTable(properties: SandboxObject, array = false): SandboxOb
         } else data.symbols = undefined;
         state.revision++;
         data.descriptors = undefined;
-        data.strings = undefined;
         data.elements = undefined;
         state.measuredDescriptors = undefined;
         if (intrinsicRetentionTables.has(tracked)) intrinsicMutationToken = {};
@@ -701,8 +712,12 @@ function trackIntrinsicState(
       if (currentPrototype !== parent) (contributions ??= []).push(currentPrototype);
       if (revision === undefined || revision.revision !== record.capturedRevision) {
         let captured: unknown[] | undefined;
-        for (const key of Reflect.ownKeys(value)) {
-          const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+        const owned = nativePropertyDataGet(value);
+        const keys = owned === undefined ? Reflect.ownKeys(value) : nativePropertyKeys(owned.backing);
+        for (let index = 0; index < keys.length; index++) {
+          const key = keys[index]!;
+          const descriptor = owned === undefined ? Object.getOwnPropertyDescriptor(value, key)!
+            : nativePropertyDescriptor(owned.backing, key)!;
           if (unchanged(descriptors.get(key), descriptor)) continue;
           (captured ??= []).push(key, descriptor.value, ...retainedAccessorClosures(descriptor));
         }

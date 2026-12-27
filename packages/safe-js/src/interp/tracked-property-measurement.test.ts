@@ -14,6 +14,35 @@ import { createSandboxClosure, measureSandboxData, reconcileCompiledValues, type
 
 afterEach(() => vi.restoreAllMocks());
 
+it("reuses unchanged reference lists across scalar writes while measuring descendants freshly", () => {
+  const child = { text: "small" };
+  const table = createIntrinsicObject({ child, counter: 0 });
+  const plain = { child, counter: 0 };
+  markDescriptorObject(table);
+  markDescriptorObject(plain);
+  const all = trackedPropertyStringData(table, true)!;
+  const visible = trackedPropertyStringData(table, false)!;
+  for (const descriptor of [
+    { value: "longer", enumerable: true },
+    { value: null, enumerable: false },
+    { value: 1, enumerable: true }
+  ]) {
+    Object.defineProperty(table, "counter", descriptor);
+    Object.defineProperty(plain, "counter", descriptor);
+    child.text += "more";
+    expect(trackedPropertyStringData(table, true)!.references).toBe(all.references);
+    expect(trackedPropertyStringData(table, false)!.references).toBe(visible.references);
+    expect(measureSandboxData([table])).toBe(measureSandboxData([plain]));
+  }
+  Reflect.deleteProperty(table, "counter");
+  Reflect.deleteProperty(plain, "counter");
+  expect(trackedPropertyStringData(table, true)!.references).toBe(all.references);
+  expect(measureSandboxData([table])).toBe(measureSandboxData([plain]));
+  Object.defineProperty(table, "child", { enumerable: false });
+  expect(trackedPropertyStringData(table, false)!.references).toEqual([]);
+  expect(trackedPropertyStringData(table, true)!.references).toEqual([child]);
+});
+
 it("updates scalar totals without materializing descriptor snapshots during construction", () => {
   const table = createIntrinsicObject();
   let expected = 0;

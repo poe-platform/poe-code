@@ -426,6 +426,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const constructingCall = invocation === rootInvocation
           ? invocation.tail !== true && (expected?.kind === "new" || expected?.kind === "call" && expected.superCall === true)
           : invocation.construct === true;
+        if (child.kind === "reflection-frame" && child.operation === "Promise.create" && !constructingCall)
+          throw new TypeError("Invalid Promise constructor frame owner.");
         if (proxyOperation && (callee?.kind !== "guest-proxy" || child.operation !== (constructingCall ? "Proxy.construct" : "Proxy.apply")))
           throw new TypeError("Invalid Proxy call frame owner.");
         if (boundConstruction && (callee?.kind !== "bound-function" || !constructingCall))

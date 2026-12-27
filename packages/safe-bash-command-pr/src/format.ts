@@ -50,8 +50,8 @@ export class Formatter {
       if (!options.useSeparator) { options.useSeparator = true; options.separator = options.join ? "\t" : " "; }
       else if (!options.join && options.separator === "\t") options.separator = " ";
       options.truncate = true;
-      // Joined columns preserve input tabs unless expansion was requested.
-      if (!options.join) options.expand = true;
+      // Only tab-separated joined columns preserve input tabs by default.
+      if (!options.join || options.separator !== "\t") options.expand = true;
       options.tabify = true;
     }
     if (options.join) options.truncate = false;

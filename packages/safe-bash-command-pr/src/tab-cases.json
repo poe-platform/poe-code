@@ -114,5 +114,163 @@
     "input": "a\tb\tc\nm\tn\to\n",
     "files": {},
     "stdout": "a\tb\tc\t\t    m\t    n\t    o\n"
+  },
+  {
+    "name": "colon-separator",
+    "args": [
+      "-T",
+      "-s:",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb:c\t  d\n"
+  },
+  {
+    "name": "pipe-separator",
+    "args": [
+      "-T",
+      "-s|",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb|c\t  d\n"
+  },
+  {
+    "name": "colon-across",
+    "args": [
+      "-T",
+      "-s:",
+      "-2",
+      "-a"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb:c\t  d\n"
+  },
+  {
+    "name": "joined-string-separator",
+    "args": [
+      "-T",
+      "-S:",
+      "-J",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb:c\t  d\n"
+  },
+  {
+    "name": "joined-empty-separator",
+    "args": [
+      "-T",
+      "-S",
+      "-J",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tbc\t d\n"
+  },
+  {
+    "name": "joined-long-separator",
+    "args": [
+      "-T",
+      "-S::",
+      "-J",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb::c\t   d\n"
+  },
+  {
+    "name": "padded-narrow-columns",
+    "args": [
+      "-T",
+      "-W",
+      "30",
+      "-2"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb      c       d\n"
+  },
+  {
+    "name": "padded-narrow-across",
+    "args": [
+      "-T",
+      "-W",
+      "30",
+      "-2",
+      "-a"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb      c       d\n"
+  },
+  {
+    "name": "colon-explicit-expand",
+    "args": [
+      "-T",
+      "-s:",
+      "-2",
+      "-e8"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb:c\t  d\n"
+  },
+  {
+    "name": "single-column",
+    "args": [
+      "-T"
+    ],
+    "input": "a\tb\nc\td\n",
+    "files": {},
+    "stdout": "a\tb\nc\td\n"
+  },
+  {
+    "name": "colon-no-tabs",
+    "args": [
+      "-T",
+      "-s:",
+      "-2"
+    ],
+    "input": "ab\ncd\n",
+    "files": {},
+    "stdout": "ab:cd\n"
+  },
+  {
+    "name": "merge-colon",
+    "args": [
+      "-m",
+      "-T",
+      "-s:",
+      "one",
+      "two"
+    ],
+    "input": "",
+    "files": {
+      "/one": "a\tb\n",
+      "/two": "c\td\n"
+    },
+    "stdout": "a\tb:c\t  d\n"
+  },
+  {
+    "name": "merge-padded",
+    "args": [
+      "-m",
+      "-T",
+      "one",
+      "two"
+    ],
+    "input": "",
+    "files": {
+      "/one": "LEFT\nRIGHT\n",
+      "/two": "a\tb\nc\td\n"
+    },
+    "stdout": "LEFT\t\t\t\t    a\t    b\nRIGHT\t\t\t\t    c\t    d\n"
   }
 ]

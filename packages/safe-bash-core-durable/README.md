@@ -1799,7 +1799,9 @@ Opening `{fd}` through a name reference assigns the opened descriptor to its
 scalar or array element destination. `before-descriptor-variable` pauses before
 resolving that destination; subscript checkpoints retain the opened resource.
 Readonly or invalid destinations fail without running the command body, and
-restore never opens or truncates the resource a second time.
+restore never opens or truncates the resource a second time. Bare `[@]` and
+`[*]` in a descriptor name reference are invalid even for associative arrays;
+quoted or computed keys still select literal entries.
 
 `cd` checks that its destination is a directory and that the supplied filesystem
 allows traversal before changing shell state. Its default logical mode keeps

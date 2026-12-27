@@ -1611,7 +1611,8 @@ export class DurableExecution {
             return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: read ? read.values![read.index!]! : wait ? (wait.result!.pid ?? wait.result!.id) : String(frame.fd) };
           }
           if (frame.phase === 'write' && redirect?.kind === 'redirect') {
-            let valid = frame.key!.length > 0;
+            const subscript = frame.descriptorReference === undefined ? undefined : sliceValue(frame.descriptorReference, frame.name.length + 1, -1);
+            let valid = frame.key!.length > 0 && subscript !== '@' && subscript !== '*';
             if (valid && frame.arrayKind === 'indexed') valid = frame.key !== '@' && frame.key !== '*' && !String(frame.key).startsWith('-');
             const target = redirect.target!;
             if (valid && frame.fd !== null && local !== undefined) await this.#diagnostic(`warning: ${frame.name}: circular name reference\n`);

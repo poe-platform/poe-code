@@ -86,6 +86,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dcm-one-bit.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dcm-compact.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dcm-signed.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dcm-window.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cin-endian.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cin-gray.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/heif-sequence-alpha.patch')]);

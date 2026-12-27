@@ -1,0 +1,28 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2969,19 +2969,18 @@
+                     window_max,
+                     window_min;
+ 
+-                  window_min=ceil(info->window_center-
+-                    (info->window_width-1.0)/2.0-0.5);
+-                  window_max=floor(info->window_center+
+-                    (info->window_width-1.0)/2.0+0.5);
++                  window_min=info->window_center-0.5-
++                    (info->window_width-1.0)/2.0;
++                  window_max=info->window_center-0.5+
++                    (info->window_width-1.0)/2.0;
+                   if (scaled_value <= window_min)
+                     index=0;
+                   else
+                     if (scaled_value > window_max)
+                       index=CastDoubleToInt((double) info->max_value);
+                     else
+-                      index=CastDoubleToInt((double) info->max_value*(((
+-                        scaled_value-info->window_center-0.5)*
+-                        MagickSafeReciprocal(info->window_width-1.0))+0.5));
++                      index=CastDoubleToInt((scaled_value-window_min)*
++                        (double) info->max_value/(info->window_width-1.0));
+                 }
+             }
+           if ((info->signed_data == 1) && (info->polarity != MagickFalse))

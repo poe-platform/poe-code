@@ -203,6 +203,7 @@ export class CsvParser {
   private readonly delimiter: string;
   private field = "";
   private readonly pending: string[] = [];
+  private pendingCharacters = 0;
   private row: CsvCell[] = [];
   private state: "start" | "plain" | "quoted" | "closed" = "start";
   private escaped = false;
@@ -322,6 +323,7 @@ export class CsvParser {
     if (this.notifying) throw new CsvError("INPUT", "CSV event callback cannot reenter the parser");
     this.ended = true;
     this.pending.length = 0;
+    this.pendingCharacters = 0;
     this.field = "";
     this.row = [];
     this.escaped = false;
@@ -336,9 +338,10 @@ export class CsvParser {
     this.fieldUnits += char.length;
     if (!this.events) {
       this.pending.push(char);
-      if (this.pending.length === 2048) {
+      if (++this.pendingCharacters === 2048) {
         this.field += this.pending.join("");
         this.pending.length = 0;
+        this.pendingCharacters = 0;
       }
       return;
     }
@@ -361,6 +364,7 @@ export class CsvParser {
     this.budget.charge("retainedBytes", 32);
     let value: CsvCell = this.field + this.pending.join("");
     this.pending.length = 0;
+    this.pendingCharacters = 0;
     if ((this.dialect.quoting === 2 || this.dialect.quoting === 4) && !this.quotedField && value.length) {
       // Normalize Python's Unicode decimal digits and float whitespace before
       // applying the decimal grammar. Charge before allocating normalized text.
@@ -414,14 +418,58 @@ export class CsvParser {
   }
   private consume(text: string): CsvRow[] {
     const rows: CsvRow[] = [];
+    const quote = this.dialect.quoting === 3 ? undefined : (this.dialect.quote ?? '"');
     for (let idx = 0; idx < text.length; idx++) {
       const code = text.charCodeAt(idx);
-      let char: string;
+      let char = text[idx]!;
+      if (!this.escaped && (this.state === "plain" || this.state === "quoted")
+        && char !== this.delimiter && char !== quote && char !== this.dialect.escape
+        && code !== 0 && code !== 10 && code !== 13 && (code < 0xd800 || code > 0xdfff)) {
+        const stop = Math.min(text.length,
+          idx + (this.dialect.fieldCharacters ?? Infinity) - this.fieldCharacters,
+          idx + 2048 - (this.events ? this.field.length : this.pendingCharacters));
+        let end = idx;
+        try {
+          while (end < stop) {
+            const code = text.charCodeAt(end);
+            const char = text[end]!;
+            if (code === 0 || code === 10 || code === 13 || code >= 0xd800 && code <= 0xdfff
+              || char === this.delimiter || char === quote || char === this.dialect.escape) break;
+            // Keep scalar charges in order; only string assembly is batched.
+            this.budget.chargeWorkAndRetained(1, 0);
+            this.textFileCR = false;
+            this.cr = false;
+            this.lastLine = this.line;
+            this.fieldCharacters++;
+            this.budget.chargeAppend(this.fieldUnits + 1, 1);
+            this.fieldUnits++;
+            end++;
+          }
+        } finally {
+          // A rejected charge retains exactly the prefix already admitted.
+          if (end > idx) {
+            if (this.events) this.field += text.slice(idx, end);
+            else {
+              this.pending.push(text.slice(idx, end));
+              this.pendingCharacters += end - idx;
+              if (this.pendingCharacters === 2048) {
+                this.field += this.pending.join("");
+                this.pending.length = 0;
+                this.pendingCharacters = 0;
+              }
+            }
+          }
+        }
+        if (end > idx) {
+          idx = end - 1;
+          if (this.events && this.field.length >= 2048) this.flushFieldText();
+          continue;
+        }
+      }
       if (code >= 0xd800 && code <= 0xdbff && idx + 1 < text.length) {
         const low = text.charCodeAt(idx + 1);
         if (low >= 0xdc00 && low <= 0xdfff) { char = text.slice(idx, idx + 2); idx++; }
-        else char = text[idx]!;
-      } else char = text[idx]!;
+      }
       this.budget.chargeWorkAndRetained(1, 0);
       if (this.dialect.textFile) {
         const paired = char === "\n" && this.textFileCR;
@@ -459,7 +507,6 @@ export class CsvParser {
           continue;
         }
       }
-      const quote = this.dialect.quoting === 3 ? undefined : (this.dialect.quote ?? '"');
       if (this.state === "quoted") {
         if (char === quote) this.state = "closed";
         else this.append(char);

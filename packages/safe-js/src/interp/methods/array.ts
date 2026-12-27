@@ -225,6 +225,7 @@ export async function callArrayMethod(
   if (methodName === "concat") return concatArray(receiver, args, options);
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
     return copyArray(receiver, methodName, args, options);
+  if (methodName === "fill" || methodName === "copyWithin") return writeArrayRange(receiver, methodName, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -434,51 +435,6 @@ async function callArrayMethodUnlocked(
       budgetProducedValue(value, options.budget);
       return removed;
     }
-    case "fill": {
-      const length = value.length;
-      const start = toIntegerOrInfinity(
-        await sandboxNumber(args[1], options.budget, options.context)
-      );
-      const end =
-        args[2] === undefined
-          ? length
-          : toIntegerOrInfinity(await sandboxNumber(args[2], options.budget, options.context));
-      const first = start < 0 ? Math.max(length + start, 0) : Math.min(start, length);
-      const final = end < 0 ? Math.max(length + end, 0) : Math.min(end, length);
-      for (let index = first; index < final; index++)
-        await writeArrayProperty(value, index, args[0], options);
-      budgetProducedValue(value, options.budget);
-      return value;
-    }
-    case "copyWithin": {
-      const length = value.length;
-      const target = toIntegerOrInfinity(
-        await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const start = toIntegerOrInfinity(
-        await sandboxNumber(args[1], options.budget, options.context)
-      );
-      const end =
-        args[2] === undefined
-          ? length
-          : toIntegerOrInfinity(await sandboxNumber(args[2], options.budget, options.context));
-      let to = target < 0 ? Math.max(length + target, 0) : Math.min(target, length);
-      let from = start < 0 ? Math.max(length + start, 0) : Math.min(start, length);
-      const final = end < 0 ? Math.max(length + end, 0) : Math.min(end, length);
-      let count = Math.min(final - from, length - to);
-      const direction = from < to && to < from + count ? -1 : 1;
-      if (direction < 0) {
-        from += count - 1;
-        to += count - 1;
-      }
-      while (count-- > 0) {
-        await moveArrayElement(value, from, to, options);
-        from += direction;
-        to += direction;
-      }
-      budgetProducedValue(value, options.budget);
-      return value;
-    }
     case "reverse": {
       const length = value.length;
       let lowerValue: SandboxValue;
@@ -603,8 +559,6 @@ function isCallbackArrayMethod(methodName: ArrayMethodName): boolean {
 function isMutatingArrayMethod(methodName: ArrayMethodName): boolean {
   return (
     methodName === "splice" ||
-    methodName === "fill" ||
-    methodName === "copyWithin" ||
     methodName === "sort" ||
     methodName === "reverse" ||
     methodName === "push" ||
@@ -684,6 +638,87 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArrayRangeState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "target" | "start" | "end" | "loop" | "has" | "get" | "set" | "delete";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue; current?: SandboxValue;
+  length: number; from: number; to: number; count: number; direction: number;
+};
+
+async function writeArrayRange(receiver: SandboxValue, method: "fill" | "copyWithin",
+  args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === `Array.${method}` ? options.context.reflectionFrame : undefined;
+  const state: ArrayRangeState = frame?.state as unknown as ArrayRangeState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, from: 0, to: 0, count: 0, direction: 1};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.conversion?.hook]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      assertCollectionMutable(state.receiver as object);
+      delete state.raw; delete state.conversion; state.phase = method === "copyWithin" ? "target" : "start";
+    }
+    if (state.phase === "target") {
+      const target = toIntegerOrInfinity(await sandboxNumber(args[0], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      state.to = target < 0 ? Math.max(state.length + target, 0) : Math.min(target, state.length);
+      delete state.conversion; state.phase = "start";
+    }
+    if (state.phase === "start") {
+      const start = toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      state.from = start < 0 ? Math.max(state.length + start, 0) : Math.min(start, state.length);
+      if (method === "fill") state.to = state.from;
+      delete state.conversion; state.phase = "end";
+    }
+    if (state.phase === "end") {
+      const end = args[2] === undefined ? state.length : toIntegerOrInfinity(await sandboxNumber(args[2], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      const final = end < 0 ? Math.max(state.length + end, 0) : Math.min(end, state.length);
+      state.count = Math.min(final - state.from, state.length - state.to);
+      if (method === "copyWithin" && state.from < state.to && state.to < state.from + state.count) {
+        state.direction = -1; state.from += state.count - 1; state.to += state.count - 1;
+      }
+      delete state.conversion; state.phase = "loop";
+    }
+    while (state.count > 0) {
+      if (state.phase === "loop") {
+        if (method === "copyWithin") options.budget.visitNode();
+        state.phase = method === "fill" ? "set" : "has";
+      }
+      if (state.phase === "has") {
+        const present = await hasArrayElement(state.receiver as ArrayLikeValue, state.from, options, state.property);
+        state.property = {phase: "init"}; state.phase = present ? "get" : "delete";
+      }
+      if (state.phase === "get") {
+        state.current = await read(state.from); state.property = {phase: "init"}; state.phase = "set";
+      }
+      if (state.phase === "set")
+        await writeArrayProperty(state.receiver as ArrayLikeValue, state.to, method === "fill" ? args[0] : state.current, options, state.property);
+      else if (state.phase === "delete")
+        await deleteArrayElement(state.receiver as ArrayLikeValue, state.to, options, state.property);
+      state.property = {phase: "init"}; delete state.current;
+      state.from += state.direction; state.to += state.direction; state.count--; state.phase = "loop";
+    }
+    return budgetProducedValue(state.receiver, options.budget);
+  } finally { release(); }
 }
 
 type ArrayConcatState = {

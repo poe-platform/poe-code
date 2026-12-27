@@ -37,6 +37,8 @@ export const reflectionPaths = {
   "Array.toReversed": ["Array", "prototype", "toReversed"],
   "Array.toSpliced": ["Array", "prototype", "toSpliced"],
   "Array.with": ["Array", "prototype", "with"],
+  "Array.fill": ["Array", "prototype", "fill"],
+  "Array.copyWithin": ["Array", "prototype", "copyWithin"],
   "Array.map": ["Array", "prototype", "map"],
   "Array.filter": ["Array", "prototype", "filter"],
   "Array.find": ["Array", "prototype", "find"],

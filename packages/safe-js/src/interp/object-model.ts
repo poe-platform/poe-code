@@ -810,7 +810,8 @@ export function getSandboxPropertyDescriptor(
   value: SandboxValue,
   key: PropertyKey,
   budget?: Budget,
-  onProxy?: (proxy: object) => void
+  onProxy?: (proxy: object) => void,
+  onIntegerIndexed?: (target: object) => void
 ): PropertyDescriptor | undefined {
   let current = value;
   let depth = 0;
@@ -827,8 +828,13 @@ export function getSandboxPropertyDescriptor(
     }
     // An integer-indexed object stops numeric-key lookup even when it occurs
     // inside another object's prototype chain and the index is invalid.
-    if (isNumericTypedArray(current) && typeof key !== "symbol" && isTypedArrayIndex(String(key)))
+    if (isNumericTypedArray(current) && typeof key !== "symbol" && isTypedArrayIndex(String(key))) {
+      if (onIntegerIndexed !== undefined) {
+        onIntegerIndexed(current);
+        return undefined;
+      }
       return Object.getOwnPropertyDescriptor(current, key);
+    }
     const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isSandboxClosure(current)
       ? key === "prototype" && current.construct !== undefined && current.boundTarget === undefined
         ? materializeFunctionProperties(current) : getGuestFunctionProperties(current)

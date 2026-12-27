@@ -4857,11 +4857,12 @@ export function setSandboxProperty(
     if (checkInherited && hostObjectPrototypeRoot(target) !== undefined && !hasHostObjectMember(target, key)) {
       const prototype = getSandboxPrototype(target, budget);
       if (prototype !== null) {
-        let proxyBoundary: object | undefined;
-        const descriptor = getSandboxPropertyDescriptor(prototype as SandboxValue, property, budget, proxy => { proxyBoundary = proxy; });
-        if (proxyBoundary !== undefined) {
-          return sandboxSetProperty(proxyBoundary as SandboxValue, property, value, target, budget, context).then(success => {
-            if (!success && throwOnFailure) throw new TypeError("Proxy refused property assignment.");
+        let exoticBoundary: object | undefined;
+        const descriptor = getSandboxPropertyDescriptor(prototype as SandboxValue, property, budget,
+          proxy => { exoticBoundary = proxy; }, typed => { exoticBoundary = typed; });
+        if (exoticBoundary !== undefined) {
+          return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context).then(success => {
+            if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
           });
         }
         if (descriptor !== undefined) {
@@ -4882,11 +4883,12 @@ export function setSandboxProperty(
     throw new TypeError("Cannot assign to a module namespace.");
   }
   if (checkInherited || (typeof target === "object" && target !== null && guestProxyStates.has(target))) {
-    let proxyBoundary: object | undefined;
-    const descriptor = getSandboxPropertyDescriptor(target, property, budget, proxy => { proxyBoundary = proxy; });
-    if (proxyBoundary !== undefined) {
-      return sandboxSetProperty(proxyBoundary as SandboxValue, property, value, target, budget, context).then(success => {
-        if (!success && throwOnFailure) throw new TypeError("Proxy refused property assignment.");
+    let exoticBoundary: object | undefined;
+    const descriptor = getSandboxPropertyDescriptor(target, property, budget,
+          proxy => { exoticBoundary = proxy; }, typed => { exoticBoundary = typed; });
+    if (exoticBoundary !== undefined) {
+      return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context).then(success => {
+        if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
       });
     }
     if (descriptor !== undefined) {

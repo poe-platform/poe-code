@@ -15,7 +15,6 @@ import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, registerIntrinsicFunction, registerIntrinsicObject } from "../object-model.js";
-import { toPropertyKey } from "../property-key.js";
 import { retainValues } from "../resources.js";
 import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxObject, type SandboxValue } from "../values.js";
 import { allocateReflectionResult, defineDataProperty, exposePropertyDescriptor, objectProperties, propertyDescriptor } from "./object-array.js";
@@ -82,9 +81,9 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const [target,key,value] = args;
       objectProperties(target,true);
-      const property = await toPropertyKey(key,budget,context);
+      const property = await reflectionKey(key,budget,context);
       const receiver = args.length > 3 ? args[3] : target;
-      return sandboxSetProperty(target, property, value, receiver, budget, context);
+      return sandboxSetProperty(target, property, value, receiver, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     apply: { length: 3, call: ([target,receiver,values],context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

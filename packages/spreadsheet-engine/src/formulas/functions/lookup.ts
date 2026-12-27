@@ -66,9 +66,15 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
   if (!legacy && mode === 3 && seek.kind !== "string") return -1;
   const regex = !legacy && mode === 3 && seek.kind === "string" ? regexSearch(seek.value, host) : undefined;
   if (searchMode === 2 || searchMode === -2 || legacy && mode !== 0) {
+    // Range materialization retains its position across suspended dependency reads.
+    // Only read the lookup vector; other table cells remain lazy.
+    const vector = value.kind === "range" ? host.matrix({ ...value,
+      lastRow: vertical ? value.lastRow : value.firstRow,
+      lastColumn: vertical ? value.firstColumn : value.lastColumn
+    }) : value;
     const data: { value: CellValue; index: number }[] = [];
     for (let index = 0; index < length; index++) {
-      const item = entry(value, vertical ? index : 0, vertical ? 0 : index, host);
+      const item = entry(vector, vertical ? index : 0, vertical ? 0 : index, host);
       if (item.kind === seek.kind) data.push({ value: item, index });
     }
     let low = 0, high = data.length - 1, last = -1;

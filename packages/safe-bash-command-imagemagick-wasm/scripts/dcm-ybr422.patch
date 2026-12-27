@@ -1,0 +1,80 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2698,7 +2698,8 @@
+ typedef struct _DCMInfo
+ {
+   MagickBooleanType
+-    polarity;
++    polarity,
++    ybr_full_422;
+
+   Quantum
+     *scale;
+@@ -2837,7 +2838,8 @@
+ {
+   int
+     byte,
+-    index;
++    index,
++    pair[4];
+
+   MagickBooleanType
+     status;
+@@ -2872,7 +2874,34 @@
+       break;
+     for (x=0; x < (ssize_t) image->columns; x++)
+     {
+-      if (info->samples_per_pixel == 1)
++      if (info->ybr_full_422 != MagickFalse)
++        {
++          double
++            cb,
++            cr,
++            luma;
++
++          /* Native YBR_FULL_422 stores Y1,Y2,Cb,Cr for each horizontal pair. */
++          if ((x & 1) == 0)
++            {
++              for (i=0; i < 4; i++)
++                {
++                  pair[i]=ReadBlobByte(image);
++                  if (pair[i] == EOF)
++                    return(MagickFalse);
++                }
++            }
++          luma=pair[x & 1];
++          cb=pair[2]-128.0;
++          cr=pair[3]-128.0;
++          pixel.red=(unsigned int) ScaleCharToQuantum((unsigned char)
++            MagickMax(0.0,MagickMin(255.0,luma+1.402*cr+0.5)));
++          pixel.green=(unsigned int) ScaleCharToQuantum((unsigned char)
++            MagickMax(0.0,MagickMin(255.0,luma-0.344136*cb-0.714136*cr+0.5)));
++          pixel.blue=(unsigned int) ScaleCharToQuantum((unsigned char)
++            MagickMax(0.0,MagickMin(255.0,luma+1.772*cb+0.5)));
++        }
++      else if (info->samples_per_pixel == 1)
+         {
+           int
+             pixel_value;
+@@ -3612,6 +3641,8 @@
+               for (i=0; i < (ssize_t) MagickMin(length,MagickPathExtent-1); i++)
+                 photometric[i]=(char) data[i];
+               photometric[i]='\0';
++              info.ybr_full_422=LocaleNCompare(photometric,"YBR_FULL_422",12)
++                == 0 ? MagickTrue : MagickFalse;
+               info.polarity=LocaleNCompare(photometric,"MONOCHROME1",11) == 0 ?
+                 MagickTrue : MagickFalse;
+               break;
+@@ -4145,6 +4176,12 @@
+         for (i=0; i <= (ssize_t) GetQuantumRange(info.depth); i++)
+           info.scale[i]=ScaleAnyToQuantum((size_t) i,range);
+       }
++    if (info.ybr_full_422 != MagickFalse)
++      if ((info.samples_per_pixel != 3) || (info.bits_allocated != 8) ||
++          (info.significant_bits != 8) || (info.signed_data != 0) ||
++          ((info.width & 1) != 0) || (image->interlace == PlaneInterlace) ||
++          (image->compression == RLECompression))
++        ThrowDCMException(CorruptImageError,"ImproperImageHeader")
+     if (image->compression == RLECompression)
+       {
+         unsigned int

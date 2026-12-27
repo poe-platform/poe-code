@@ -83,7 +83,7 @@ function infoDuration(seconds: number): string {
 function infoMetric(value: number): string {
   let unit = 0;
   while (value >= 1000 && unit < 4) { value /= 1000; unit++; }
-  return `${Number(value.toPrecision(3))}${["", "k", "M", "G", "T"][unit]}`;
+  return `${unit ? value.toPrecision(3) : Number(value.toPrecision(3))}${["", "k", "M", "G", "T"][unit]}`;
 }
 export async function audioInfo(
   context: CommandContext,

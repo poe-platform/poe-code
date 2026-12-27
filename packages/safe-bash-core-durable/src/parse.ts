@@ -141,7 +141,7 @@ class SubscriptParseError extends Error {
 }
 
 class OperandParseError extends Error {
-  constructor(readonly owner: number, readonly quote: '"' | ')' | null = null) { super('Unclosed decoded parameter operand'); }
+  constructor(readonly owner: number, readonly quote: string | null = null, readonly delimiter = quote ?? '}') { super('Unclosed decoded parameter operand'); }
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
@@ -163,7 +163,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   const commandLines = new Map(inputUnit?.backtick?.lines?.map(([offset, line, endLine, callLine]) => [offset, { line: line + (inputUnit.lineOffset ?? 0), endLine: endLine + (inputUnit.lineOffset ?? 0), callLine: (callLine ?? line) + (inputUnit.lineOffset ?? 0) }]));
   let enclosingLine = inputUnit?.lineOffset ?? 0, enclosingCallLine = enclosingLine, enclosingPhysicalLine = enclosingLine, documentLine = 0;
   const rawWords = new WeakMap<Word, WordPart[]>();
-  const operandFailures = new WeakSet<Word>();
+  const operandFailures = new WeakMap<Word, string>();
   let source = units(inputUnit?.end === undefined ? input : input.slice(0, inputUnit.end));
   let position = 0;
   let offset = 0;
@@ -203,7 +203,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let matchingOperand = false;
   let operandProcesses: Set<number> | undefined;
   const literalProcesses = new Set<number>();
-  let decodedOperandQuotes = 0, capturingOperand = false, prefixWord = false, operandSubstitutions = 0;
+  let decodedOperands = 0, capturingOperand = false, prefixWord = false, operandSubstitutions = 0;
   let capturingTranslation = false;
   let requestedTranslation: Script['translation'];
   let wordDepth = 0, wordOwner = 1, expandingPrompt = inputUnit?.prompt === true;
@@ -290,6 +290,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
   };
   const unsupported = (feature: string): never => { unmatchedQuote = undefined; throw new GrammarError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
+  function unclosedDelimiter(reason: SyntaxError): string | undefined {
+    if (unmatchedQuote !== undefined) return unmatchedQuote;
+    if (reason.message.startsWith('Unclosed backtick substitution')) return '`';
+    if (reason.message.startsWith('Unclosed parameter expansion')) return '}';
+    if (reason.message.startsWith('Unclosed command substitution') || reason.message.startsWith('Unclosed process substitution')) return ')';
+    return undefined;
+  }
   function substitutionDiagnostic(reason: SyntaxError, begin: number): Value {
     if (unmatchedQuote !== undefined) return `command substitution: unexpected EOF while looking for matching \`${unmatchedQuote}'`;
     if (position >= source.length && (reason.message.startsWith('Empty compound command body') || reason.message.startsWith('Unclosed command group') ||
@@ -571,14 +578,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       // Single quotes protect delimiters here, but remain literal during the
       // later quoted expansion. Only lexically parsed process bodies normalize.
       const saved = { source, offsets, position, printed, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine };
-      const count = scripts.length, warningCount = warnings.length, decoded = decodedOperandQuotes, processes = new Set<number>();
+      const count = scripts.length, warningCount = warnings.length, decoded = decodedOperands, processes = new Set<number>();
       let matched = saved;
+      let lexical: Word;
       let end = position;
       matchingOperand = true; printed = new Map(); documents = [...documents];
       try {
-        word(depth, caseWord, false, here, arithmetic, context, decodedContinuations, false, undefined, operandEnd);
-        if (!capturingOperand && operandEnd === undefined && source[position] !== '}' && decodedOperandQuotes !== decoded) throw new OperandParseError(wordOwner);
-        if (!capturingOperand && operandEnd === undefined && decodedOperandQuotes !== decoded) {
+        lexical = word(depth, caseWord, false, here, arithmetic, context, decodedContinuations, false, undefined, operandEnd);
+        if (!capturingOperand && operandEnd === undefined && source[position] !== '}' && decodedOperands !== decoded) throw new OperandParseError(wordOwner);
+        if (!capturingOperand && operandEnd === undefined && decodedOperands !== decoded) {
           const expanded = { source, offsets, position, printed };
           source = saved.source; offsets = saved.offsets; position = saved.position; printed = new Map(); capturingOperand = true;
           try {
@@ -590,9 +598,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         for (const [offset, entry] of printed) if (typeof entry.value === 'object' && !Array.isArray(entry.value) && entry.value.operator) processes.add(offset);
         matched = { ...saved, source, offsets };
       } catch (reason) {
-        if (!capturingOperand && reason instanceof SyntaxError && decodedOperandQuotes !== decoded &&
-          (reason.message.startsWith('Unclosed command substitution') || reason.message.startsWith('Unclosed process substitution'))) throw new OperandParseError(wordOwner, ')');
-        if (!capturingOperand && reason instanceof SyntaxError && unmatchedQuote === '"' && decodedOperandQuotes !== decoded && !substitutionErrors.has(reason)) throw new OperandParseError(wordOwner);
+        if (!capturingOperand && reason instanceof SyntaxError && decodedOperands !== decoded) {
+          const delimiter = unclosedDelimiter(reason);
+          if (delimiter !== undefined) throw new OperandParseError(wordOwner, substitutionErrors.has(reason) ? delimiter : null, delimiter);
+        }
         throw reason;
       } finally {
         for (const [offset, entry] of printed) if (typeof entry.value === 'string' || Array.isArray(entry.value)) saved.printed.set(offset, entry);
@@ -601,6 +610,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       source = matched.source; offsets = matched.offsets;
       if (end < position) syntax('Invalid parameter operand extent');
+      if (capturingOperand) { position = end; return lexical; }
       source = source.slice(position, end); offsets = offsets.slice(position, end + 1); position = 0;
       operandProcesses = processes;
       try { return word(depth, caseWord, true, here, arithmetic, context, decodedContinuations, false, undefined, source.length); }
@@ -779,9 +789,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const captured = { source, offsets, position, aliases, enclosingLine, enclosingCallLine, enclosingPhysicalLine }; aliases = [];
         const pending = documents; documents = [];
         let body: number;
-        try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
+        try {
+          body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document');
+          if (source[position] !== ')') grammar('Unclosed process substitution');
+        } catch (reason) { if (reason instanceof SyntaxError) substitutionErrors.add(reason); throw reason; }
         finally { documents = pending; aliases = captured.aliases; enclosingLine = captured.enclosingLine; enclosingCallLine = captured.enclosingCallLine; enclosingPhysicalLine = captured.enclosingPhysicalLine; }
-        if (source[position] !== ')') grammar('Unclosed process substitution');
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
@@ -861,7 +873,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (context === 'double' && !capturingOperand) {
             printed.set(offsets[dollar]!, { end: offsets[position]!, value: decoded.value });
             const decodedUnits = units(decoded.value);
-            if (decodedUnits.includes('"')) decodedOperandQuotes++;
+            decodedOperands++;
             for (let index = 0; index < decodedUnits.length; index++) {
               if (decodedUnits[index] === '\\' && decodedUnits[index + 1] === '\n') decodedContinuations.add(decoded.offsets[index]!);
               if (decodedUnits[index] === '<' || decodedUnits[index] === '>') literalProcesses.add(decoded.offsets[index]!);
@@ -916,15 +928,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const pending = documents;
           documents = [];
           let body: number, warning: Value | undefined;
-          const count = scripts.length;
+          const count = scripts.length, decoded = decodedOperands, matching = matchingOperand;
+          matchingOperand = true;
           operandSubstitutions++;
           try {
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
             if (!here && !expandingPrompt && source[position] !== ')') grammar('Unclosed command substitution');
           } catch (reason) {
-            if (reason instanceof OperandParseError) {
-              if (operandSubstitutions > 1) throw reason;
+            if (reason instanceof OperandParseError || !capturingOperand && reason instanceof SyntaxError && decodedOperands !== decoded && unclosedDelimiter(reason) !== undefined) {
+              const delimiter = reason instanceof OperandParseError ? reason.quote ?? reason.delimiter : unclosedDelimiter(reason)!;
+              if (operandSubstitutions > 1 || matching) throw new OperandParseError(wordOwner, delimiter);
               source = captured.source; offsets = captured.offsets; position = captured.position; scripts.length = count;
               for (const [offset, entry] of printed) if (typeof entry.value === 'object' && !Array.isArray(entry.value) && entry.value.script >= count) printed.delete(offset);
               const capturing = capturingOperand; capturingOperand = true;
@@ -938,7 +952,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position++;
               enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
               parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar, position)), quoted: true,
-                diagnostic: `command substitution: unexpected EOF while looking for matching \`${reason.quote ?? '"'}'` });
+                diagnostic: `command substitution: unexpected EOF while looking for matching \`${delimiter}'` });
               continue;
             }
             if (reason instanceof SyntaxError) substitutionErrors.add(reason);
@@ -946,7 +960,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             warning = substitutionDiagnostic(reason, captured.position);
             scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
             source = captured.source; offsets = captured.offsets; position = source.length;
-          } finally { documents = pending; aliases = captured.aliases; operandSubstitutions--; }
+          } finally { documents = pending; aliases = captured.aliases; operandSubstitutions--; matchingOperand = matching; }
           if ((here || operandProcesses !== undefined) && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
             scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; if (captured.printed) printed = captured.printed;
             enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
@@ -1225,7 +1239,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         ...(tail?.kind === 'text' || tail?.kind === 'bytes' ? [tail] : []),
       ] };
       rawWords.set(result, result.parts);
-      if (reason instanceof OperandParseError) operandFailures.add(result);
+      if (reason instanceof OperandParseError) operandFailures.set(result, reason.delimiter);
       return result;
     } finally { wordDepth--; }
   }
@@ -1755,7 +1769,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const arrayWord: Word = { parts: [], endLine: endLine() - callLine + line, assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label,
               ...(first !== null && compound ? { error: 'cannot assign list to array member' as const } : first !== null && !children[first]!.parts.length ? { error: 'bad array subscript' as const } : {}) } };
             if (compound) for (const child of children) if (operandFailures.has(child)) for (const part of child.parts) {
-              if (part.kind === 'bad-substitution') part.diagnostic = "array assign: unexpected EOF while looking for matching `}'";
+              if (part.kind === 'bad-substitution') part.diagnostic = `array assign: unexpected EOF while looking for matching \`${operandFailures.get(child)!}'`;
             }
             if (declaration) {
               const parts: WordPart[] = [];

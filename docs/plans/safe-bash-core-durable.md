@@ -15331,3 +15331,38 @@ The next 14-case decoded-delimiter audit reproduces 12 failures for single
 quotes, backticks, trailing backslashes and incomplete parameter/command
 substitutions. These still reject too early and remain the next validated
 follow-up, separate from this double-quote change.
+
+### Decoded operand delimiter failures — 2026-12-27
+
+Recorded comparisons reproduced premature construction failures for ANSI-C
+single quotes, backticks, trailing backslashes and incomplete parameter/command
+substitutions inside quoted fallback operands. Earlier commands must remain
+observable, including when the fallback is unselected. Array and nested command
+substitution diagnostics retain the delimiter selected by lexical parsing.
+
+The parser now tracks all decoded operands, preserves the actual unmatched
+delimiter, and recovers original lexical words without expanding them again.
+Initial command-substitution parsing matches lexical boundaries before the body
+is compiled for execution; malformed nested bodies cannot execute earlier child
+commands. Snapshot format **312** binds the revised AST identities.
+
+The new regression passes **153 Node tests**, including raw-byte diagnostics,
+signal delivery after fatal selection, prior-format rejection, and every-event
+restore. The full **31,631 Node tests**, **858 focused Bun tests**, build, lint
+and source/test typechecks pass. Earlier focused Node coverage passed **6,125
+tests**. Twenty four-process recoveries cover five delimiters in scalar, array,
+command-substitution and raw-byte contexts, retaining each admitted marker once
+through signal entry and fatal unwind.
+
+Double-quote local **cdd04a163f87** is verified on remote main as
+**bd31c33f50c5de83c2c472cbcf732808a89e6e0a**. Root **52180454908** passed;
+publisher **52180454779** is running. Lexical-extent publisher **52178884407**
+passed with **0.0.410**; downloaded Node and Bun checks each pass **4,020 tests**,
+with fresh-process verification still running. Downloaded **0.0.409** verifies
+SHA-512 and gitHead against **bd6b474607130fc14a1753685edb90638c96f9f7**,
+contains 105 files, and passes **3,736 Node / 3,736 Bun tests** plus selected
+fresh-process recovery checks. Its isolated consumer was removed.
+
+An adjacent 276-case quoting audit matched 274 reference cases. The two remaining
+cases concern ANSI-C control bytes in compound-array fallback operands; they are
+recorded for separate investigation and are not claimed fixed here.

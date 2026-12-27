@@ -13253,3 +13253,35 @@ Format **271** passes **23,180 full tests**, **546 focused Bun tests**, lint, bo
 typechecks and build. Three fresh processes retain the global-creation intent,
 invoke the index command once and produce global array `[7]` with the original
 warning order. This increment is ready for scoped delivery.
+
+
+Global circular-root commit **239dab8d0f1** is verified on remote main as
+**641286b65477871416473bae35268ca3e82c9183**. Root **52103350893** passed;
+publisher **52103350863** is active. The queued signal-only publisher was
+superseded by this combined revision. Empty-root publisher **52101540066** passed;
+downloaded **0.0.360** matches its source SHA, SHA-512 and **103 archive files**.
+**255 installed Node / 255 installed Bun** checks and three-process recovery
+passed.
+
+## Arithmetic for signal timing — 2026-12-27
+
+Thirteen recorded loop cases reproduced early shell trap execution in every
+header phase and missing arithmetic diagnostic prefixes. Six delayed native
+runs per case confirmed stable results. Header signals now wait through the
+initialization or increment and subsequent condition, reaching existing body
+admission or loop-completion checkpoints before dispatch. Host signals retain
+checkpoint intervention; child signal scope and loop-body signals remain
+independent. Arithmetic for errors retain the native `((:` diagnostic prefix.
+No snapshot fields or versions changed.
+
+The **39 new tests** cover all header phases, break/continue, false conditions,
+errors, coalesced signals, handler mutations, child scopes, host overrides and
+TERM/KILL/STOP/CONT, including restore at every boundary. **86 focused Node**
+checks passed. Full tests, focused Bun, lint/typechecks, build and three-process
+recovery are running.
+
+
+The loop increment passes **23,219 full tests**, **142 focused Bun tests**, lint,
+both typechecks and build. Three fresh processes preserve the shell signal and
+run the subscript once; the handler observes initialized `x=7` and completed
+condition `y=1`. This increment is ready for scoped delivery.

@@ -12944,3 +12944,43 @@ check still preserves exactly two subscript commands and produces `[3, 4, 10]`
 across the original and converted arrays. Format **262** is ready for delivery.
 The next scalar element-attribute regressions have been added separately and
 remain failing; they are excluded from this scoped commit.
+
+
+## Arithmetic release verified and scalar attribute cleanup — 2026-12-27
+
+Publisher **52092871058** and root **52092871038** passed. Pages **52092871073**
+was cancelled in favor of a newer run. Downloaded release **0.0.352** matches
+remote source **a07a662034ceda4e144b00d2039decb2a21555b8** and SHA-512, contains
+**103 runtime payload files**, and passes **207 installed Node / 207 installed
+Bun** tests plus seven background recovery checks. The installed four-launch
+arithmetic check matches the source build.
+
+Global-root commit **ab098d64441** is verified on remote main as
+**b1a02c26c2c55ff33a9b713fb2a2d7e20aa88e14**. Publisher **52094486482**,
+root **52094486518** and Pages **52094486446** remain under observation;
+downloaded-artifact verification remains pending.
+
+Scalar element-attribute removal failed **12 of 20 initial executions**. Deleting
+a scalar now clears case/trace attributes along with readonly/nameref attributes.
+Expanded checks caught a scope distinction: a self-referencing local over an outer
+scalar removes the local reference and preserves the outer variable. Array
+elements continue to use the selected outer array. Format **263** passes **78
+focused checks**, including preserved array attributes, global/local/subshell
+scopes, combined flags and KILL before removal. Full checks, lint/build, Bun and
+fresh-process verification remain pending.
+
+
+Scalar cleanup now passes **22,302 full-suite tests**, **422 focused Bun tests**
+and both three-launch fresh-process scenarios: ordinary removal clears attributes
+and yields `new`; self-referencing local removal leaves outer `OLD` intact.
+Build, lint and both final typechecks passed. Format **263** is ready for scoped
+delivery. Global-root root **52094486518** and Pages **52094486446** passed;
+publisher **52094486482** remains in progress.
+
+A separate nested-root audit reproduced six differences across sixteen cases:
+local array references whose root itself points at an array element can overwrite
+the local root instead of rejecting; arithmetic writes through unresolved local
+cycles can also convert the root; nested/circular element unset can delete the
+reference itself. Recorded comparisons are in
+`out/durable-nested-array-root-audit.log`. Reproduce in committed regression tests
+and fix as the next atomic increment after scalar cleanup delivery.

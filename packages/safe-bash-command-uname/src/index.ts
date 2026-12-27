@@ -215,7 +215,14 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       }
 
       if (firstOperand !== undefined) {
-        await writeOutput(context, context.stderr, `uname: extra operand '${firstOperand}'\nTry 'uname --help' for more information.\n`);
+        // GNU C-locale quoting for ASCII; leave other characters unchanged.
+        const quoted = firstOperand.replace(/['\\\x00-\x1f\x7f]/g, character => {
+          const code = character.charCodeAt(0);
+          if (character === "'" || character === "\\") return "\\" + character;
+          if (code >= 7 && code <= 13) return "\\" + "abtnvfr"[code - 7];
+          return "\\" + code.toString(8).padStart(3, "0");
+        });
+        await writeOutput(context, context.stderr, `uname: extra operand '${quoted}'\nTry 'uname --help' for more information.\n`);
         return { exitCode: 1 };
       }
 

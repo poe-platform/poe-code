@@ -15,6 +15,7 @@ const routes: { name: string; args: string[]; stream: "stdout" | "stderr"; optio
   { name: "option argument", args: ["--all=yes"], stream: "stderr" },
   { name: "short option", args: ["-z"], stream: "stderr" },
   { name: "operand", args: ["extra"], stream: "stderr" },
+  { name: "escaped operand", args: ["'\\\n\t".repeat(10_000)], stream: "stderr" },
   { name: "argument budget", args: ["-s"], stream: "stderr", options: { limits: { maxArgumentBytes: 1 } } },
 ];
 

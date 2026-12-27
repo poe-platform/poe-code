@@ -12528,3 +12528,61 @@ recursive-glob inspection. Its uncommitted format-252 implementation has passed
 cases and a strict result-shape regression now pass in the **144-check** focused
 group. Final lint/build and delivery remain pending. Do not treat this increment
 as released. The 96-hour goal remains active through **2026-12-28 04:51:24 UTC**.
+
+
+## Pathname inspection and directory release verified — 2026-12-27
+
+Pathname inspection now exposes prepared/started/done and cancellation receipts
+for literal suffixes and recursive-glob candidates. Lookup and temporary-reference
+cleanup can remain pending while pause is acknowledged. Accepted file types and
+missing-path outcomes survive restore without querying the path again. Live
+`globStats` transfer ownership; detached started observations require explicit
+`globStatRecoveries`. Snapshot validation rejects forged paths, owners, quotas
+and non-string result shapes. Format **252**.
+
+The full run passed **21,469 tests**, followed by two added quota/late-result
+cases and a strict result-shape regression. The final group passed **144 Node /
+144 Bun** with **24 new tests**; lint, both typechecks and build passed. Four
+fresh-process cases (text, bytes, missing, trailing slash) each use four launches,
+one inspection, one reconciliation and one command. Local source
+**b6f52bceca5ae1ef97a22035cf180b1c6e3b33e5** is verified on remote main as
+**2a20f3c30cc1a6ad6070d876b856fca5549bfa2d**. Publisher **52080142337**, root
+**52080142339** and Pages **52080142425** passed. Downloaded release **0.0.342**
+matches the exact revision and SHA-512, contains **91 runtime payload files**,
+and passes **144 installed Node / 144 installed Bun** checks plus seven background
+recovery checks. All four installed fresh-process records match the local build.
+
+Directory release now exposes `before-directory-close`, `directory-close-started`
+and `after-directory-close`. Pending release and lookup-reference cleanup allow
+pause and sibling progress. Started closes transfer with their live directory
+bindings or explicit `directoryCloseRecoveries`; accepted closes require no live
+handle. KILL retains cleanup, errors remain fatal without repeat release, and
+stale ownership/invalid recovery results reject. Format **253**.
+
+The corrected full run passed **21,483 tests**. The focused group, including
+**12 new tests**, passed **112 Node / 112 Bun**; lint, both typechecks and build
+passed. Text and byte-entry fresh-process cases each use four launches, one
+release, one reconciliation and one command. Local source
+**d25453daef2718f2b587365577effd6304a3c858** is verified on remote main as
+**feba0c4e3e98015a7092e0cd2324ebd799c8f39b**. Publisher **52081266318**, root
+**52081266272** and Pages **52081266246** passed. Downloaded release **0.0.343**
+matches the revision and SHA-512, contains **93 runtime payload files**, and passes
+**112 installed Node / 112 installed Bun** checks plus seven background recovery
+checks. Both installed fresh-process records exactly match the local build.
+
+Catalogue/directory verification commit **ee6eb180732** is verified on remote
+main as **425073378c72cfe042b556b6cd712edf5d666d84**, with passing root
+**52080066258** and Pages **52080066246**.
+
+File release is the next uncommitted increment. Four initial held release/forget
+cases reproduced blocked pause in redirection and source loading. Format **254**
+now retains started/done close receipts and explicit `fileCloseRecoveries`, with
+accepted releases requiring no live file handle. A separate failing regression
+caught command reordering during retained cleanup; the collector now preserves
+its previous ordering while allowing pause. Stage-owned release allows sibling
+progress. The first full run passed **21,497 of 21,499 tests**; two old close-timing
+assertions have been updated. A corrected full run is underway. The **21 new
+file-close tests** pass, including KILL, detached recovery, stale owners, invalid
+reconciliation and fatal release without retry. Final broad checks, fresh-process
+verification and delivery remain outstanding. The 96-hour goal remains active
+through **2026-12-28 04:51:24 UTC**.

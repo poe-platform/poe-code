@@ -12311,7 +12311,7 @@ to be zero and will need to reflect retained partial progress. The 96-hour goal
 remains active.
 
 
-### Retained file output — 2026-12-27 06:57 UTC
+### Retained file output — 2026-12-27 06:55 UTC
 
 File writes and appends now retain their queued owner, partial offset and
 prepared/started/done backend receipt. `before-file-write`, `file-write-started`
@@ -12354,3 +12354,41 @@ passing afterwards. Three fresh-process readiness values each pass with **four
 launches / one probe / one reconciliation / one release** and zero consumed bytes.
 This increment is still uncommitted. The 96-hour goal remains active through
 **2026-12-28 04:51:24 UTC**.
+
+
+### Retained file readiness — 2026-12-27 07:08 UTC
+
+Readiness probes now expose `before-file-probe`, `file-probe-started` and
+`after-file-probe`. Pending observations acknowledge pause and allow sibling
+pipeline work. Completed readiness belongs to its original read AST frame;
+traps can poll or read the same retained file independently. Pending opens are
+not involved in this release. File replacement, child copies, cancellation and
+unwind preserve probe ownership and retire its one-operation reservation.
+`fileProbeRecoveries` explicitly reconciles started observations; completed
+results are not sampled again. Prepared probes cancelled by KILL never dispatch.
+Snapshot format is **246**.
+
+The full run passed **21,357 tests**, followed by two additional child/unwind
+cases. The final **24 new tests** and related read/write cases pass **113 Node /
+113 Bun** across local and downloaded-package checks. Lint, both typechecks and
+normal build pass. Fresh-process ready/blocked/unknown cases each pass with
+**four launches / one probe / one reconciliation / one release**, zero consumed
+bytes and the expected status. Seven installed background recovery checks pass.
+
+Local source **31388c1b3ea18c9c4119d4f7aebe27718b506dbe** is verified on remote
+main as **5af634e4b173d777eadd6c21894702a7bbb46ccb**. Publisher **52071855873**,
+root CI **52071855917** and Pages **52071855913** passed. Downloaded release
+**0.0.336** matches that exact gitHead, SHA-512 and the expected **83-file payload**;
+its three fresh-process records exactly match the local build.
+File-output verification record **ae87b2d9ee4439a8f7c8b930ecb0ba9fb58b73c6** is
+verified on remote main as **59c477b92c57621aa11c1b3c137af44b457cd6a5**, with
+passing root CI **52071787890** and Pages **52071787821**.
+
+The next increment has three reproduced failures: held redirection opens for
+`<`, `>` and `>>` blocked pause. An uncommitted file-acquisition implementation is
+in progress, with borrowed live openings separate from serializable operation
+receipts, explicit uncertain-open reconciliation, retained path/flags/source
+handles, and scheduler acceptance before descriptor publication. Its first three
+regressions now pass, but restore validation, cancellation, quota, cleanup and
+broader suites are unfinished. Do not treat this increment as delivered. The
+96-hour goal remains active through **2026-12-28 04:51:24 UTC**.

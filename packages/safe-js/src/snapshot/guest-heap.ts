@@ -535,6 +535,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     }
     if (continuation?.kind === "reaction" && (continuation.phase === "waiting" || continuation.phase === "checkpoint"))
       return {kind: "promise-reaction", source: encode(continuation.source),
+        ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)}),
         ...(continuation.call === undefined ? {} : {call: mapSavedCall(continuation.call, encode)}),
         ...(continuation.settlement === undefined ? {} : {settlement: {status: continuation.settlement.status, value: encode(continuation.settlement.value)}}),
         ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),

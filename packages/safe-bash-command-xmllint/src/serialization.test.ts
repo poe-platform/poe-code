@@ -8,16 +8,20 @@ import { createXmllintCommand, type XmllintCommandsOptions } from "./index.js";
 async function run(args: string[], input: string, env: Record<string, string> = {}, options: XmllintCommandsOptions = {}) {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/out.xml", new TextEncoder().encode("original"));
-  let output = "", errors = "";
+  let output = "", errors = "", live = 0;
   const context = {
     ...createCommandArguments(args), command: "xmllint", cwd: "/", env, fs,
     signal: new AbortController().signal, stdin: toByteSource(input),
+    memoryBudget: { reserve(bytes: number) { live += bytes; return () => { live -= bytes; }; } },
     stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } },
   } as CommandContext;
   const result = await createXmllintCommand(options).execute(context);
+  assert.equal(live, 0, "memory reservations are retired");
   assert.equal((await readFuseDirectory(fs, "/")).length, 1, "private storage is retired");
-  return { ...result, output, errors, file: await readFuseFile(fs, "/out.xml") };
+  const file = await readFuseFile(fs, "/out.xml");
+  await fs.destroy();
+  return { ...result, output, errors, file };
 }
 
 for (const indent of ["\t", "", "...."]) test(`XMLLINT_INDENT=${JSON.stringify(indent)}`, async () => {
@@ -32,6 +36,21 @@ for (const [mode, expected] of [
   const result = await run(["--pretty", mode], "<r><a/></r>");
   assert.equal(result.exitCode, 0, result.errors);
   assert.equal(result.output, '<?xml version="1.0"?>\n' + expected);
+});
+for (const file of [false, true]) test(`pretty 2 processing instructions (${file ? "file" : "stdout"})`, async () => {
+  const result = await run(["--pretty", "2", ...(file ? ["-o", "/out.xml"] : [])],
+    '<?before value?><r><?empty?><child><?p value?></child></r><?after value?>', { XMLLINT_INDENT: "\t" });
+  const expected = '<?xml version="1.0"?>\n<?before\nvalue?>\n<r\n\t><?empty\n\t?><child\n\t\t><?p\n\t\tvalue?></child\n\t></r\n>\n<?after\nvalue?>\n';
+  assert.equal(result.exitCode, 0, result.errors);
+  assert.equal(result.errors, "");
+  assert.equal(result.output, file ? "" : expected);
+  assert.equal(new TextDecoder().decode(result.file), file ? expected : "original");
+});
+test("pretty 2 PI whitespace counts toward the atomic output limit", async () => {
+  const result = await run(["--pretty", "2", "-o", "/out.xml"], '<r><?p?></r>', {},
+    { limits: { maxOutputBytes: 40 } });
+  assert.equal(result.exitCode, 5, result.errors);
+  assert.equal(new TextDecoder().decode(result.file), "original");
 });
 test("nsclean applies before XPath serialization and keeps changed bindings", async () => {
   const input = '<r xmlns:p="urn:p"><a xmlns:p="urn:p"/><b xmlns:p="urn:q"/></r>';

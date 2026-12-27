@@ -11414,3 +11414,115 @@ sweep ranges exited successfully. The source and downloaded package both passed
 **170 cases / 4,791 fresh-process restarts**, with **4 host invocations / 12
 recovery handoffs**. Every result record matches. The current uncommitted
 format-238 option implementation remains separate and unpublished.
+
+Receipt documentation local `08e92cd97729` is verified remotely as
+`0bca0a1cebe962122cc76311c51b7464b2b36e3a`. Root CI **52046889144** and Pages
+**52046889163** are being monitored. Completed conditional consumers and logs
+were removed; the format-237 restart harness is retained.
+
+The arithmetic-context matrix now has **94 scripts / 188 checks**, with **124
+passing / 64 failing**. Six added cases inspect actual destinations after RHS
+indexed evaluation: `let 'a[$k]+=indexed[0]+3'` reads literal `$k`, then writes
+the computed value to expanded `slot`. Similarly `a[$(key)]+=indexed[0]+3`
+executes `key` only for the write. Lexical bracket recognition and later
+reference expansion are separate decisions: `a['unclosed]=indexed[0]+3` is
+lexically accepted in literal mode, then the normal write expansion reports
+`let: ...: not a valid identifier`, preserves the array, and retains a successful
+numeric expression status. These recorded effects must survive restore.
+
+Current pending option checks: **50 failures** in the original 512-check
+matrix, **64 failures** in the 188-check arithmetic-context matrix; all **132
+builtin-target checks**, five dedicated recovery/security/byte checks, and the
+corrected option-listing checks pass. Lint and both typechecks pass. There has
+been no full format-238 suite or build, and no arithmetic production change.
+
+The builtin scope matrix adds **18 scripts / 36 checks**: **24 pass / 12 fail**.
+The six failing scripts are direct `read`, `printf -v`, and `unset` through
+`local -n a=a`, both option settings. Native Bash reaches the hidden outer
+associative array; the core currently targets the visible local reference.
+The literal mode must use that hidden array's type too. Ordinary local aliases
+and local associative arrays pass. The fixture is
+`src/assoc-expand-once-scope.test.ts`; failure log is
+`out/durable-assoc-once-scope-red.log`.
+
+Relevant existing machinery: `#resolveNameref` returns the hidden root name for
+local self references; `#binding` retains its `local` frame index for plain
+bindings. `#writeVariable` / `#writeElement` already honor an active binding's
+local index via `globalWrites`, and `#readonlyAttribute` / `#integerValue` use
+that selected scope. Direct read targets now retain `readReference`, but do not
+yet retain hidden-local ownership; printf's direct-reference branch does not
+set `binding.local`; unset's array branch uses visible variables throughout.
+Reference evaluation also needs the retained scope. Warning counts differ by
+lookup stage; preserve actual stages instead of hardcoding extra warnings.
+No production fix for these six scope cases has been made yet.
+
+Receipt root CI **52046889144** passed. Pages **52046889163** remains monitored
+by its background watch. The active goal remains within its requested 96-hour
+window; do not mark it complete or publish the partial option work.
+
+### Hidden builtin reference ownership fixed locally — 2026-12-27
+
+The 12 hidden-scope failures are fixed in the still-uncommitted option work.
+Read targets and direct printf bindings retain the hidden local frame index;
+reference evaluation uses it, and writes flow through the existing scoped
+write helpers. Unset retains the selected scope, checks its readonly attribute,
+reads its array during evaluation/removal, and publishes through `globalWrites`.
+Snapshot validation checks the added read/unset binding ownership.
+
+`#builtinReference` now performs the option-dependent type lookup and syntax
+validation shared by builtin stages. Read validates the first destination
+before consuming input, then validates each destination before binding. Printf
+validates its `-v` target before formatting and again for assignment; unset uses
+its own validation stage. This preserves Bash's circular-reference diagnostics
+through actual lookups, without hardcoded warning multiplicities. Eight new
+recorded scripts reproduced **8 failures / 148 target checks** before the
+first-read validation fix; invalid first operands now leave shared input unread.
+
+Final focused checks passed **189**: **148 target**, **36 scope**, and **5
+recovery/byte/security** checks. All **1,920 existing read/printf/nameref/unset/
+shopt regression checks** passed. Lint and both typechecks passed. The original
+and arithmetic-context option matrices were rerun together: **700 tests,
+586 pass / 114 fail** (50 + 64 arithmetic failures). Arithmetic production code
+is still unchanged, and the incomplete option must not be published. Source is
+provisional format **238**; dist remains committed format **237**.
+
+Receipt Pages **52046889163** passed and its watch was collected; both receipt
+workflows are now successful. The active plan's next step is evolving arithmetic
+context with explicit serializable parsing/evaluation continuations. Preserve
+lexical bracket decisions separately from later read/write expansion decisions;
+assignment RHS evaluation can change the latter. No incremental arithmetic
+parser implementation has been written yet.
+
+### Associative expansion context implemented locally — 2026-12-27
+
+The 114 remaining arithmetic failures are fixed. The arithmetic evaluator now
+advances through explicit expression and token AST frames instead of eagerly
+building a complete expression tree. Frames retain lexical spans/modes,
+precedence, skipped branches, selected references, numeric operands and pending
+writes. Lexical lookahead validates without effects; subsequent token reads use
+the then-current context. `let` initializes expansion suppression, recursive
+values inherit it, and indexed arithmetic resets it. Associative reads and
+writes select independently, including host substitutions required only by the
+write. Format **238** retains this context in each shell environment.
+
+The original **512 option checks**, **188 context checks**, **148 builtin target
+checks**, **36 scope checks**, and **12 recovery/security/byte checks** pass.
+The new recovery cases count host invocations and inspect array contents before
+each pending write. The incremental validator rejects tampered lexical spans,
+modes, destinations, operator positions, and missing current tokens. The latter
+was independently reproduced as a failing mutation test before validation was
+added. Existing arithmetic mutation tests now target source positions instead
+of the removed eager-tree paths.
+
+A complete package run passed **20,075 tests**. Its preceding run exposed three
+read-target bookkeeping regressions in the unfinished builtin changes: direct
+array-element reads must not refresh OPTIND scanning or GLOBIGNORE patterns.
+The scoped write helper now preserves those rules; all **198** targeted
+getopts/globignore/arithmetic/recovery checks pass. A nullable hidden binding
+found by type checking was corrected before rebuilding.
+
+Build, lint and both typechecks passed. The final focused arithmetic, nested
+quoting and option run passed **2,356 checks**. Fresh-process verification is
+running **448 recorded/host-call cases**, restoring after every boundary. The
+standalone package remains disconnected from consumers. Publication and
+downloaded-artifact qualification are still pending.

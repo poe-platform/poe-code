@@ -138,7 +138,7 @@ class SubscriptParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -556,6 +556,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (here) context = 'here';
     const start = position;
     const parts: WordPart[] = [];
+    const lastSubscriptClose = operandEnd === undefined ? -1 : source.lastIndexOf(']', operandEnd - 1);
     const literalArithmetic = arithmetic && operandEnd !== undefined && !source.slice(start, operandEnd).some(unit => typeof unit === 'string' && '$`\x01~'.includes(unit));
     if (literalArithmetic) position = operandEnd!;
     let quote: "'" | '"' | undefined = quotedUnit ? '"' : undefined;
@@ -607,7 +608,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
         if (operandEnd !== undefined && character === "'") indexQuote = !indexQuote;
-        if (character === '[' && !indexQuote) {
+        if (character === '[' && !indexQuote && (operandEnd === undefined || position < lastSubscriptClose)) {
           text('[', false); position++;
           if (source[position] === ']') { text(']', false); position++; continue; }
           const subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
@@ -1547,7 +1548,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position++;
               const index = children.length, start = position;
               if (reference && depth === 0 && source[position] === ']') syntax('Empty array subscript');
-              children.push(source[position] === ']' ? { parts: [], assignment: null, plain: '' }
+              if (inputUnit?.literal && depth === 0) {
+                while (position < source.length && source[position] !== ']') position++;
+                const value = joinValues(source.slice(start, position));
+                children.push({ parts: [typeof value === 'string' ? { kind: 'text', value, quoted: true } : { kind: 'bytes', value, quoted: true }], assignment: null, plain: null });
+              } else children.push(source[position] === ']' ? { parts: [], assignment: null, plain: '' }
                 : inputUnit?.indexed && depth === 0
                   ? word(depth + 1, true, undefined, false, 'expression', undefined, new Set(), reference, undefined, closing - 1)
                   : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));

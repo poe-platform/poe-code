@@ -211,13 +211,14 @@ test("arithmetic snapshots reject forged expression ownership, nonnumeric values
       if ((await execution.step()).kind === 'before-arithmetic-assignment') break;
     }
     const snapshot = execution.snapshot();
-    for (const mutation of ['source', 'path', 'program', 'written', 'value', 'phase', 'owner', 'counter', 'limit']) {
+    for (const mutation of ['source', 'operation', 'token', 'program', 'written', 'value', 'phase', 'owner', 'counter', 'limit']) {
       const state = JSON.parse(snapshot) as Snapshot;
       const frame = state.frames.at(-1)!;
       assert.equal(frame.kind, 'arithmetic');
       const evaluation = frame.evaluation!;
       if (mutation === 'source') evaluation.sources[0] = 'different++';
-      else if (mutation === 'path') Object.assign(evaluation.frames.at(-1)!, { path: [999] });
+      else if (mutation === 'operation') Object.assign(evaluation.frames.at(-1)!, { operation: 999 });
+      else if (mutation === 'token') Object.assign(evaluation.frames[0]!, { token: null });
       else if (mutation === 'program') Object.assign(evaluation.frames.at(-1)!, { program: 999 });
       else if (mutation === 'written') Object.assign(evaluation.frames.at(-1)!, { written: 'NaN' });
       else if (mutation === 'value') evaluation.value = '9223372036854775808';

@@ -5,6 +5,15 @@ import { svgLength, type SvgRenderOptions } from "./layout.js";
 import parse from "css-tree/parser";
 import generate from "css-tree/generator";
 
+// Match the usvg feature set in resvg-wasm 2.6.2 (resvg revision 3495d870).
+const supportedFeatures = new Set([
+  "SVGDOM-static", "SVG-static", "CoreAttribute", "Structure", "BasicStructure",
+  "ContainerAttribute", "ConditionalProcessing", "Image", "Style", "Shape",
+  "Text", "BasicText", "PaintAttribute", "BasicPaintAttribute", "OpacityAttribute",
+  "GraphicsAttribute", "BasicGraphicsAttribute", "Marker", "Gradient", "Pattern",
+  "Clip", "BasicClip", "Mask", "Filter", "BasicFilter", "XlinkAttribute"
+].map(feature => "http://www.w3.org/TR/SVG11/feature#" + feature));
+
 /** CSS dimensions must become SVG user units before styles become attributes. */
 function transformUnits(source: string, fontSize: string | undefined, options: SvgRenderOptions): string {
   const value = parse(source, { context: "value" });
@@ -86,9 +95,11 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
   const style = svgStyles(root, options.stylesheet);
   let selected: XmlElement | undefined;
   const parents = new Map<XmlElement, XmlElement>();
-  const prepare = async (node: XmlElement, inherited: Record<string, string>): Promise<XmlElement> => {
+  const prepare = async (node: XmlElement, inherited: Record<string, string>, inSwitch: boolean): Promise<XmlElement> => {
     await yieldTurn(signal);
     const computed = style(node, inherited);
+    // Selection is resolved here; usvg splits on single spaces, not all SVG whitespace.
+    if (inSwitch) delete computed.requiredFeatures;
     if (computed.transform) computed.transform = transformUnits(computed.transform, computed["font-size"], options);
     const children: XmlElement[] = [];
     const content: XmlElement["content"][number][] = [];
@@ -98,9 +109,10 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
       if (item.localName === "style") continue;
       const own = attributes(item);
       const matches = !own.systemLanguage || own.systemLanguage.split(",").some(tag => languages.some(language => language === "*" || language === tag.trim().toLowerCase() || language.startsWith(tag.trim().toLowerCase() + "-")));
-      if (!matches || node.localName === "switch" && (switched || own.requiredExtensions || own.requiredFeatures)) continue;
+      if (!matches || node.localName === "switch" && (switched || own.requiredExtensions ||
+          own.requiredFeatures && !own.requiredFeatures.trim().split(/\s+/u).every(feature => supportedFeatures.has(feature)))) continue;
       switched = true;
-      const child = await prepare(item, inheritedStyle(computed));
+      const child = await prepare(item, inheritedStyle(computed), node.localName === "switch");
       children.push(child); content.push(child);
     }
     const result: XmlElement = { ...node, children, content,
@@ -111,7 +123,7 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
     if (computed.id === options.exportId) selected = result;
     return result;
   };
-  const prepared = await prepare(root, {});
+  const prepared = await prepare(root, {}, false);
   if (options.exportId === undefined) return prepared;
   if (!selected) throw new SyntaxError(`SVG export ID not found: ${options.exportId}`);
   // Keep other objects as definitions, so references still resolve without painting them.

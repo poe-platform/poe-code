@@ -142,7 +142,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
     const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "ArrayPattern" || node.type === "YieldExpression" && node.delegate === true) &&
-      (record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
+      ((record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined ||
+       node.type === "YieldExpression" && (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined);
     const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true) &&
       (record.expressionStates as Record<string, {kind:string}> | undefined)?.[String(node.nodeId)]?.kind === "for-of-iterator" &&
       ["next", "close", "read"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
@@ -404,7 +405,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) &&
         (expression.phase !== undefined) !== (expected !== undefined && "conversion" in expected && expected.conversion === true))
       throw new TypeError("Invalid binary conversion source position.");
-    const rootInvocation = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
+    const rootInvocation = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
     const invocations = rootInvocation === undefined ? [] : [rootInvocation];
     const consumers = new Set<number>();
     for (const invocation of invocations) {
@@ -484,7 +485,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             throw new TypeError("Invalid promise resolution frame owner.");
         }
         if (!finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
-            !(invocation === rootInvocation && expected?.kind === "for-of" && expression.frame !== undefined && child.kind === "reflection-frame" && child.operation === "Promise.resolve") &&
+            !(invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate") && expression.frame !== undefined && child.kind === "reflection-frame" && child.operation === "Promise.resolve") &&
             !(invocation === rootInvocation && expected?.kind === "dynamic-import" && child.kind === "reflection-frame" && child.operation === "Import") && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "await" || expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||

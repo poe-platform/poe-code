@@ -2243,7 +2243,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid spread iterator frame.");
             }
           } else if (expression.kind === "yield-delegate") {
-            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done"]);
+            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);
+            if (expression.frame !== undefined) {
+              if (expression.async !== true || expression.call !== undefined || !["await", "close"].includes(String(expression.phase)) ||
+                  !Object.hasOwn(expression, "awaited") || reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
+                throw new TypeError("Invalid delegated await preparation.");
+            } else if (Object.hasOwn(expression, "awaited")) throw new TypeError("Unexpected delegated await operand.");
             if (typeof expression.async !== "boolean") throw new TypeError("Invalid delegated yield protocol.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
@@ -2252,7 +2257,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid delegated result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined || expression.done !== undefined) throw new TypeError("Unexpected delegated result.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return", "read"].includes(String(expression.phase)) || (expression.call === undefined && (expression.async !== true || node.awaitPhase !== "await")) || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || node.awaitPhase !== "await")) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);
@@ -2747,7 +2752,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

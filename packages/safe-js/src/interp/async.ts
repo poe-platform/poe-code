@@ -603,7 +603,7 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
     context = {...context, generatorExpressionStates: expressions};
   }
   const iteratorState = node.nodeId === undefined ? undefined : context.generatorExpressionStates?.get(node.nodeId);
-  if (iteratorState?.kind === "for-of-iterator") {delete iteratorState.frame; delete iteratorState.awaited;}
+  if (iteratorState?.kind === "for-of-iterator" || iteratorState?.kind === "yield-delegate") {delete iteratorState.frame; delete iteratorState.awaited;}
   const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId;
   if (!restoring && context.signal?.aborted && !hasPromiseCancellation(awaited, context.signal)) {
     observeSandboxPromise(awaited, true);

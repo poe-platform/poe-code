@@ -3304,9 +3304,17 @@ async function evaluateYieldDelegate(
       } finally {delete state.call;}
     };
   if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined)
-    iterator.awaitValue = (value, awaitState) => {
+    iterator.awaitValue = async (value, awaitState) => {
       state.awaitState = awaitState;
-      return suspendAsyncFunctionValue(value, node, context, undefined, createCoercionContext(context));
+      const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && saved?.frame !== undefined;
+      state.awaited = restoring ? saved.awaited : value;
+      const frame = (restoring ? saved.frame : createReflectionFrame("Promise.resolve")) as unknown as ReflectionFrame;
+      state.frame = frame as unknown as SandboxValue;
+      const services = {...createCoercionContext(context), reflectionFrame: frame,
+        ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
+      const release = retainValues(context.budget, () => [state.awaited, state.frame]);
+      try {return await suspendAsyncFunctionValue(state.awaited, node, context, undefined, services);}
+      finally {release();}
     };
   const releaseIterator = retainValues(context.budget, () => [
     argument.value,

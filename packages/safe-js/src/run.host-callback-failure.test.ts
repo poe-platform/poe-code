@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
-import {Budget,createRealm,run} from "./index.js";
+import {Budget,createRealm,dump,run} from "./index.js";
+import {runResources} from "./interp/resources.js";
 
 it.each(["run","realm"].flatMap(api=>[
   {source:'return await host(()=>{for(;;){}})',limits:{maxSteps:500},budget:"steps"},
@@ -18,4 +19,19 @@ it.each(["run","realm"].flatMap(api=>[
     try{await expect(realm.evaluate(source)).rejects.toMatchObject({code:"budgetExceeded",budget});}
     finally{await realm.close();}
   }
+});
+
+it("preserves the original fatal error for dumps requested during asynchronous cleanup",async()=>{
+  const cleanup=Promise.withResolvers<void>();
+  const finish=Promise.withResolvers<void>();
+  const execution=run('return await host(()=>Array(4))',{
+    budget:new Budget({arrayLength:3}),bindings:{host:async(callback:()=>Promise<unknown>)=>{
+      runResources.getStore()!.add(async()=>{cleanup.resolve();await finish.promise;});
+      try{await callback();}catch{return "host caught";}
+    }}
+  });
+  void execution.catch(()=>undefined);
+  await cleanup.promise;
+  try{await expect(dump(execution)).rejects.toMatchObject({code:"budgetExceeded",budget:"arrayLength"});}
+  finally{finish.resolve();await expect(execution).rejects.toMatchObject({code:"budgetExceeded",budget:"arrayLength"});}
 });

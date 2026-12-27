@@ -720,7 +720,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             ...result,
             snapshot
           };
-        } catch (reason) {
+        } catch (caught) {
+          const failure = runResources.getStore()?.signal;
+          const reason = failure?.aborted && (isFatalSandboxError(failure.reason) || failure.reason instanceof HostCallResumabilityError)
+            ? failure.reason : caught;
           const error = moduleController?.signal.aborted ? moduleController.signal.reason
             : sourceGraph !== undefined && !isFatalSandboxError(reason) && !(reason instanceof HostCallResumabilityError)
               ? surfaceThrownValue(reason, budget) : reason;

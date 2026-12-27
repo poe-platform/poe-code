@@ -12093,3 +12093,55 @@ At 2026-12-27 05:00 UTC the 96-hour work window remains active through
 package tests**, and a current normal dist build. Bulk-source publication
 **52059440791** is active; detached-read publication **52059812871** is pending.
 Their downloaded artifacts still require qualification after publication.
+
+
+### Regular source loading checkpoints — 2026-12-27 05:18 UTC
+
+Three failing regressions showed that a pending regular-file source read blocked
+pause and exposed no read/close checkpoints. Source loading now retains its
+file descriptor and captured bytes in AST frames. Each backend read uses the
+existing prepared/started/done receipts; the complete script remains captured
+before source-enter. Explicit close progress preserves release ownership and
+ordinary source filesystem-error diagnostics. Invalid backend responses remain
+fatal, separately from filesystem read failures. Children launched during a
+signal handler discard copied parent loader ownership; a new failing signal
+regression established why this is necessary.
+
+Snapshot format is **241**. **21,241 package tests**, lint, both typechecks and
+the normal build pass. The new **20-test** source-loading suite also passes Bun.
+It covers held-read pause, explicit recovery at each read phase, pipeline
+progress, cancellation and KILL, partial-read failure, corrupt checkpoints,
+release failures, and nested source/trap launches through background jobs,
+pipelines, process substitutions and coprocesses. Existing source restore tests
+now transfer retained file bindings. The obsolete test requiring pause to wait
+for an entire source read was replaced by the pending-read regression.
+
+Fresh-process verification against the current normal build passed: success
+needed **11 launches / three backend reads / three explicit reconciliations /
+one release**, retained **65,539 input bytes**, and executed the captured command
+once; failure needed **five launches / one read / one reconciliation / one
+release**, returned source status 1, and ran no source body. This includes a
+multibyte character split across the read boundary. Local source commit
+**04a5bb158b24e70dd2ee43ca07c1c6121cc167a2** is verified on remote main as
+**4405479270eafe46346bf85acf09631d08a53e83**. Publication remains separate and
+must be qualified from its exact downloaded artifact.
+
+Bulk-read release **0.0.329** matches revision
+**52ab0842eae9e42c6a02b960887592a6c8385bea**. Downloaded SHA-512 and **77-file
+payload** passed; **eight Node**, **eight Bun**, and seven background-recovery
+checks passed. Detached-read release **0.0.330** matches revision
+**a5b94e8943aaaefa468e31a5a56dfcac142b90f5** with verified SHA-512, **77 files**,
+**ten Node**, **ten Bun**, and seven background checks. Both downloaded packages
+exactly match the source fresh-process records: four source/catalogue cases,
+two launches and two original reads each, no overridden iterator/length
+observations, 13 source bytes or 272 catalogue bytes. Restored filesystems lack
+the original source/catalogue and issue no repeated reads. Publishers
+**52059440791** and **52059812871** passed. The prior receipt Pages run
+**52059990018** was cancelled before jobs; root CI **52059990128** passed.
+
+The 96-hour work window remains active until **2026-12-28 04:51:24 UTC**.
+Next audit: translation catalogue loading still performs its reads in one
+scheduler step; first reproduce pause behavior before changing it.
+
+Source-loading publisher **52061815273**, root CI **52061815366**, and Pages
+**52061815159** are monitored.

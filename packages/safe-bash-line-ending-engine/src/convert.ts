@@ -41,9 +41,12 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
     }
   }
   if (options.addBom || options.keepBom && bom !== "bytes") {
-    const bytes = options.keepUtf16 && wide ? bom === "le" ? [0xff, 0xfe] : [0xfe, 0xff] : bom === "gb" ? [0x84, 0x31, 0x95, 0x33] : [0xef, 0xbb, 0xbf];
+    const outputBom = options.keepUtf16 && wide ? bom
+      : bom === "gb" || codeset === "GB18030" && bom !== "utf8" ? "gb" : "utf8";
+    const bytes = outputBom === "le" ? [0xff, 0xfe] : outputBom === "be" ? [0xfe, 0xff]
+      : outputBom === "gb" ? [0x84, 0x31, 0x95, 0x33] : [0xef, 0xbb, 0xbf];
     for (const byte of bytes) await writer.put(byte);
-    if (options.verbose) await diagnostic(`Writing ${options.keepUtf16 && wide ? encodingLabels[bom] : bom === "gb" ? "GB18030" : "UTF-8"} BOM.`);
+    if (options.verbose) await diagnostic(`Writing ${encodingLabels[outputBom]} BOM.`);
   }
   const table = options.codePage === undefined || bom !== "bytes" ? undefined
     : (direction === "dos2unix" ? dos2unixIso : unix2dosIso)[options.codePage];

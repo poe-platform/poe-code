@@ -2245,7 +2245,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           } else if (expression.kind === "yield-delegate") {
             fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);
             if (expression.frame !== undefined) {
-              if (expression.async !== true || expression.call !== undefined || !["await", "close"].includes(String(expression.phase)) ||
+              if (expression.async !== true || expression.call !== undefined || !["await", "close", "return", "resume-return"].includes(String(expression.phase)) ||
                   !Object.hasOwn(expression, "awaited") || reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
                 throw new TypeError("Invalid delegated await preparation.");
             } else if (Object.hasOwn(expression, "awaited")) throw new TypeError("Unexpected delegated await operand.");
@@ -2257,14 +2257,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid delegated result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined || expression.done !== undefined) throw new TypeError("Unexpected delegated result.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || node.awaitPhase !== "await")) || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await"))) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);
-              if (!["normal", "return", "throw"].includes(String(completion.type)) || (expression.phase === "close" && completion.type !== "throw") || (expression.phase === "return" && completion.type !== "return"))
+              if (!["normal", "return", "throw"].includes(String(completion.type)) || (expression.phase === "close" && completion.type !== "throw") || ((expression.phase === "return" || expression.phase === "resume-return") && completion.type !== "return"))
                 throw new TypeError("Invalid delegated iterator completion.");
               if (expression.call !== undefined) {
-                if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
+                if (expression.phase === "return" || expression.phase === "resume-return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
                 fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
@@ -2288,7 +2288,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                     throw new TypeError("Invalid delegated call frame.");
                 }
-              } else if (expression.phase === "return") {
+              } else if (expression.phase === "return" || expression.phase === "resume-return") {
                 if (expression.awaitState !== undefined) throw new TypeError("Unexpected delegated return iterator state.");
               } else {
               const awaiting = record(expression.awaitState);
@@ -2431,7 +2431,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               protocol = true;
             }
             if (((expression.kind === "for-of-iterator" && expression.awaitState !== undefined && (expression.phase === "next" || expression.phase === "close")) ||
-                 (expression.kind === "yield-delegate" && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return")) &&
+                 (expression.kind === "yield-delegate" && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return" && expression.phase !== "resume-return")) &&
                 record(expression.awaitState).kind !== (depth === 1 ? "value" : "result"))
               throw new TypeError("Iterator await state does not match its adapter.");
             if (iterator.kind === "guest") {

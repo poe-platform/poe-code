@@ -15366,3 +15366,39 @@ fresh-process recovery checks. Its isolated consumer was removed.
 An adjacent 276-case quoting audit matched 274 reference cases. The two remaining
 cases concern ANSI-C control bytes in compound-array fallback operands; they are
 recorded for separate investigation and are not claimed fixed here.
+
+### Compound-array control bytes — 2026-12-27
+
+The adjacent quoting audit reproduced incorrect bytes for quoted compound-array
+operands containing `0x01` and `0x7f`. Bash's repeated tokenization retains escape
+bytes in these operands; nested quoted arrays add another pass. Single quotes,
+ordinary ANSI-C literals, backticks and unquoted substitution bodies follow
+different lexical boundaries. The initial 280-test regression had 48 failures.
+
+The parser now retains the enclosing quoted array passes in deferred modern
+substitution sources. Each compound assignment scopes its own pass, and literal
+or escaped control characters preserve the corresponding bytes. Backticks keep
+their original source context. Snapshot format **313** binds that retained AST
+context; no existing Safe Bash consumer or root workspace is connected.
+
+The final regression passes **648 Node tests**, covering raw/ANSI-C bytes,
+indexed and associative values/keys, selected/unselected fallback operators,
+nested arrays/substitutions, escaped characters and invalid UTF-8. Signal tests
+pause before a selected element write, change the fallback variable, and retain
+the chosen bytes and each previous command once. Eight four-process recoveries
+pass through assignment selection, signal entry and the following command's
+admission. The full **32,279 Node tests**, **1,411 focused Bun tests**, build,
+lint and both source/test typechecks pass.
+
+Delimiter local **016bc6db4a01** is verified on remote main as
+**5a0c53e2b611c889928e24734b35b2358cd006ad**. Root **52181867441** passed;
+publisher **52181867300** is running. Double-quote publisher **52180454779**
+passed with **0.0.411**. Its downloaded artifact verifies SHA-512 and gitHead,
+contains 105 files and passes **4,142 Node / 4,142 Bun tests** plus selected
+fresh-process checks. Downloaded **0.0.410** also completed its fresh-process
+verification after **4,020 Node / 4,020 Bun tests**. Both consumers were removed.
+
+Expanded array comparisons also exposed a separate diagnostic mismatch for
+empty associative keys: the runtime reports the variable name instead of the
+selected quoted entry. Ten original failures and a broader 90-case reference
+matrix are retained in temporary audit output for the next atomic fix.

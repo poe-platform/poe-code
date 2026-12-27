@@ -62,7 +62,7 @@ export interface AndOr {
   background?: true;
 }
 export interface Translation { literal: boolean; values: { message: Value; value: Value | null }[] }
-export interface Script { lists: AndOr[]; warnings?: { offset: number; message: Value }[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; grammarError?: true; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
+export interface Script { lists: AndOr[]; warnings?: { offset: number; message: Value }[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; grammarError?: true; backtick?: { prompt?: true; arrayDepth?: number; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -201,6 +201,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
   let matchingOperand = false;
+  let compoundArrays = 0, inheritedArrays = inputUnit?.backtick?.arrayDepth ?? 0;
   let operandProcesses: Set<number> | undefined;
   const literalProcesses = new Set<number>();
   let decodedOperands = 0, capturingOperand = false, prefixWord = false, operandSubstitutions = 0;
@@ -749,7 +750,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         }
         if (next === '\n') continuation(position);
         position += 2;
-        if (next !== "\n") text(next!, true);
+        if (next !== "\n") text(!here && !arithmetic && inheritedArrays + compoundArrays > 1 && (next === '\x01' || next === '\x7f')
+          ? '\x01'.repeat(2 ** (inheritedArrays + compoundArrays) - 2) + next : next!, true);
         continue;
       }
       if (character === "`") {
@@ -786,16 +788,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (!here && !arithmetic && quote === undefined && !literalProcesses.has(offsets[position]!) && (parameterQuote !== true || operandProcesses === undefined || operandProcesses.has(offsets[position]!)) && (token('<(') || token('>('))) {
         const begin = offsets[position]!, operator = character as '<' | '>';
         position += token(operator + '('); plain = false;
-        const captured = { source, offsets, position, aliases, enclosingLine, enclosingCallLine, enclosingPhysicalLine }; aliases = [];
+        const captured = { source, offsets, position, aliases, enclosingLine, enclosingCallLine, enclosingPhysicalLine, compoundArrays, inheritedArrays }; aliases = [];
+        inheritedArrays += quote !== undefined || parameterQuote === true ? compoundArrays : 0; compoundArrays = 0;
         const pending = documents; documents = [];
         let body: number;
         try {
           body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document');
           if (source[position] !== ')') grammar('Unclosed process substitution');
         } catch (reason) { if (reason instanceof SyntaxError) substitutionErrors.add(reason); throw reason; }
-        finally { documents = pending; aliases = captured.aliases; enclosingLine = captured.enclosingLine; enclosingCallLine = captured.enclosingCallLine; enclosingPhysicalLine = captured.enclosingPhysicalLine; }
+        finally { documents = pending; aliases = captured.aliases; enclosingLine = captured.enclosingLine; enclosingCallLine = captured.enclosingCallLine; enclosingPhysicalLine = captured.enclosingPhysicalLine; compoundArrays = captured.compoundArrays; inheritedArrays = captured.inheritedArrays; }
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
+          ...((inheritedArrays + (quote !== undefined || parameterQuote === true ? compoundArrays : 0)) ? { arrayDepth: inheritedArrays + (quote !== undefined || parameterQuote === true ? compoundArrays : 0) } : {}),
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
           units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
           depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (begin >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
@@ -923,7 +927,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           // Here-documents parse their substitutions after reading the delimiter;
           // ordinary $(...) instead executes Bash's reconstructed command text.
           const documentOffset = here ? (inputUnit?.backtick?.lineOffset ?? 0) + documentLine - sourceLine(offsets[position]!) : undefined;
-          const captured = { source, offsets, position, aliases, printed: here ? new Map(printed) : undefined };
+          const captured = { source, offsets, position, aliases, compoundArrays, inheritedArrays, printed: here ? new Map(printed) : undefined };
+          inheritedArrays += quote !== undefined || parameterQuote === true ? compoundArrays : 0; compoundArrays = 0;
           aliases = [];
           const pending = documents;
           documents = [];
@@ -960,7 +965,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             warning = substitutionDiagnostic(reason, captured.position);
             scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
             source = captured.source; offsets = captured.offsets; position = source.length;
-          } finally { documents = pending; aliases = captured.aliases; operandSubstitutions--; matchingOperand = matching; }
+          } finally { documents = pending; aliases = captured.aliases; operandSubstitutions--; matchingOperand = matching; compoundArrays = captured.compoundArrays; inheritedArrays = captured.inheritedArrays; }
           if ((here || operandProcesses !== undefined) && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
             scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; if (captured.printed) printed = captured.printed;
             enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
@@ -973,6 +978,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
             ...(warning === undefined ? {} : { prompt: true as const }),
+          ...((inheritedArrays + (quote !== undefined || parameterQuote === true ? compoundArrays : 0)) ? { arrayDepth: inheritedArrays + (quote !== undefined || parameterQuote === true ? compoundArrays : 0) } : {}),
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
             depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (offsets[dollar]! >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
@@ -1187,7 +1193,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (parameterQuote !== undefined && character === "}" && operandEnd === undefined && !parameterSingleQuote || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote === undefined && quotedUnit !== 'translation' && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
-      text(character, here || quote !== undefined || parameterQuote === true);
+      // Compound-array words are tokenized again. Each enclosing quoted pass
+      // retains an escape before Bash's two internal control bytes.
+      const arrayDepth = inheritedArrays + (quote === '"' || parameterQuote === true ? compoundArrays : 0);
+      text(!here && !arithmetic && arrayDepth && (character === '\x01' || character === '\x7f')
+        ? '\x01'.repeat(2 ** arrayDepth - 1) + character : character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
     if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt && !(operandProcesses !== undefined && operandEnd !== undefined)) syntax("Unclosed quote", quote);
@@ -1738,6 +1748,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             };
             if (!compound) elements.push({ subscript: first, value: value(), append, label });
             else {
+              compoundArrays++;
+              try {
               position++; whitespace();
               while (source[position] === '\n') { position++; whitespace(); }
               while (position < source.length && source[position] !== ')') {
@@ -1765,6 +1777,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               }
               if (source[position] !== ')') syntax('Unclosed array assignment');
               position++;
+              } finally { compoundArrays--; }
             }
             const arrayWord: Word = { parts: [], endLine: endLine() - callLine + line, assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label,
               ...(first !== null && compound ? { error: 'cannot assign list to array member' as const } : first !== null && !children[first]!.parts.length ? { error: 'bad array subscript' as const } : {}) } };

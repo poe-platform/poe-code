@@ -1,0 +1,11 @@
+--- a/coders/pgx.c
++++ b/coders/pgx.c
+@@ -291,6 +291,8 @@
+   entry->magick=(IsImageFormatHandler *) IsPGX;
+   entry->flags^=CoderAdjoinFlag;
+   entry->flags^=CoderUseExtensionFlag;
++  /* Raster bounds validation requires a known input size. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   (void) RegisterMagickInfo(entry);
+   return(MagickImageCoderSignature);
+ }

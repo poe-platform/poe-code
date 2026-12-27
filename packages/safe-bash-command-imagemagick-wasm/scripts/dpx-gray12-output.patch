@@ -1,0 +1,12 @@
+--- a/MagickCore/quantum-export.c
++++ b/MagickCore/quantum-export.c
+@@ -2200,7 +2200,8 @@ static void ExportGrayQuantum(const Image *image,QuantumInfo *quantum_info,
+           for (x=0; x < (ssize_t) number_pixels; x++)
+           {
+             pixel=ScaleQuantumToShort(ClampToQuantum(GetPixelLuma(image,p)));
+-            q=PopShortPixel(quantum_info->endian,(unsigned short) (pixel >> 4),
++            /* Filled method A puts the 12 sample bits in bits 15..4. */
++            q=PopShortPixel(quantum_info->endian,(unsigned short) (pixel & 0xfff0),
+               q);
+             p+=(ptrdiff_t) GetPixelChannels(image);
+             q+=(ptrdiff_t) quantum_info->pad;

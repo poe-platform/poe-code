@@ -359,11 +359,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (invocation?.frame !== undefined) {
       const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
-      if (child.kind === "native-string-frame") {
+      if (child.kind === "native-string-frame" || child.kind === "promise-then-frame") {
         const frameId = (invocation.frame as {id: number}).id;
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
-        if (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(nativeStringPaths[child.method as NativeStringMethod]) ||
+        if (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod]) ||
             Number(id) !== record.yieldNodeId || (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true))
           throw new TypeError("Invalid native conversion frame owner.");
         if (child.call !== undefined) invocations.push(child.call as Record<string, unknown>);

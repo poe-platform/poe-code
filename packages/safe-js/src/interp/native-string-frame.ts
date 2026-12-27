@@ -1,5 +1,5 @@
 import type {SandboxClosure, SandboxValue} from "./values.js";
-import type {IteratorConsumerState} from "./iterator-consumer-state.js";
+import {mapSavedCall, type IteratorConsumerState} from "./iterator-consumer-state.js";
 import type {PrimitiveConversionState} from "./string-coercion.js";
 
 export const nativeStringPaths = {
@@ -29,8 +29,5 @@ export function mapNativeStringFrame<T, U>(frame: NativeStringFrame<T>, map: (va
   const {call, conversion, ...data} = frame;
   return {...data, receiver: map(frame.receiver), value: map(frame.value),
     ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
-    ...(call === undefined ? {} : {call: {...(call.tail ? {tail: true as const} : {}), ...(call.getter ? {getter: true as const} : {}), callee: map(call.callee), thisValue: map(call.thisValue), args: map(call.args),
-      ...(call.frame === undefined ? {} : {frame: map(call.frame)}),
-      ...(call.consumer === undefined ? {} : {consumer: map(call.consumer)}),
-      ...(call.proxyTarget === undefined ? {} : {proxyTarget: map(call.proxyTarget)})}})};
+    ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

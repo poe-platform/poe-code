@@ -1,3 +1,5 @@
+import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
+import {mapSavedCall} from "../interp/iterator-consumer-state.js";
 import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
 import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
@@ -467,7 +469,7 @@ export function restore(
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
         const callerFrames = new Set<SandboxGenerator>();
         for (const value of state.heapValueById.values()) {
-          if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value))) {
+          if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value) || promiseThenFrames.has(value))) {
             const frame = (value as unknown as IteratorConsumerState).call?.frame;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
@@ -505,10 +507,14 @@ export function restore(
           }
         }
 
-        const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
-          bridge.state.queued === undefined ? [] : [{order: bridge.state.queued.order,
-            run: () => queueMicrotask(() => importGroupContext.run(bridge.state.queued!.importGroup,
-              () => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget})))}]);
+        const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge => {
+          const pending=bridge.state.invocation ?? bridge.state.queued;
+          if (pending===undefined) return [];
+          const then=bridge.state.invocation?.call.callee ?? bridge.state.queued!.then;
+          if (!isSandboxClosure(then)) throw new TypeError("Invalid thenable invocation.");
+          return [{order:pending.order,run:()=>queueMicrotask(()=>importGroupContext.run(pending.importGroup,
+            ()=>enqueueThenableInvocation(then,bridge,{budget,signal:state.signal,context:{stack:[],thisValue:undefined,compilation:state.compilation}})))}];
+        });
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
           if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
@@ -781,6 +787,11 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
   state.initializeIterators.push(() => {
     const source = deserializeValue(serialized.source, state) as SandboxValue;
     const owner = deserializeValue(serialized.owner, state);
+    if (serialized.call !== undefined) {
+      bridge.state.invocation={phase:"checkpoint",call:mapSavedCall(serialized.call,value=>deserializeValue(value,state) as SandboxValue),order:serialized.order!,
+        importGroup:serialized.importGroup===undefined?undefined:deserializeValue(serialized.importGroup,state) as SandboxObject};
+      bridge.state.invocationPending=true;
+    }
     if (serialized.queued !== undefined) {
       const then = deserializeValue(serialized.queued.then, state);
       if (!isSandboxClosure(then)) throw new TypeError("Invalid queued thenable method.");
@@ -1388,6 +1399,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       set.values.add(deserializeValue(entry, state) as SandboxValue);
     }
     return set;
+  }
+
+  if (serialized.kind === "promise-then-frame") {
+    const frame={} as PromiseThenFrame;promiseThenFrames.add(frame);
+    state.heapValueById.set(id,frame as unknown as SandboxValue);
+    state.initializeIterators.push(()=>Object.assign(frame,mapPromiseThenFrame(serialized,value=>deserializeValue(value,state) as SandboxValue)));
+    return frame as unknown as SandboxValue;
   }
 
   if (serialized.kind === "native-string-frame") {

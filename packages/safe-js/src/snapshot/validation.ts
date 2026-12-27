@@ -248,7 +248,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-cleanup-handler": { cleanup: "async-cleanup" },
   "adoption-resolver": { bridge: "promise-adoption" }
 };
-const internalContinuationKinds = new Set([...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame"]);
+const internalContinuationKinds = new Set([...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame"]);
 const propertyMapHeapKinds: ReadonlySet<unknown> = new Set([
   "object", "array", "regexp-iterator", "collection-iterator", "float32array", "typedarray"
 ]);
@@ -295,7 +295,7 @@ function validateDumpReferences(
     const targetKind = String((heap[String(id)] as Record<string, unknown>).kind);
     if (targetKind === "guest-generator" && (heap[String(id)] as Record<string, unknown>).syncFrame !== undefined && allowedContinuationKind !== "sync-frame")
       fail("invalidValue", path, "Internal call frames cannot be guest data");
-    if (internalContinuationKinds.has(targetKind) && targetKind !== allowedContinuationKind && !(targetKind === "native-string-frame" && allowedContinuationKind === "sync-frame"))
+    if (internalContinuationKinds.has(targetKind) && targetKind !== allowedContinuationKind && !(["native-string-frame", "promise-then-frame"].includes(targetKind) && allowedContinuationKind === "sync-frame"))
       fail("invalidValue", path, "Internal continuation records cannot be guest data");
     if (state.scopeResourceNodes?.has(heap[String(id)]) && allowedContinuationKind !== "resource-scope")
       fail("invalidValue", path, "Internal continuation records cannot be guest data");
@@ -322,7 +322,7 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expression" && (record.kind === "iterator-acquire" || record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread" || record.kind === "array-pattern") && key === "call" ? "continuation-call"
-      : role === "heap-node" && ["promise-reaction", "iterator-consumer", "native-string-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
+      : role === "heap-node" && ["promise-reaction", "thenable-state", "iterator-consumer", "native-string-frame", "promise-then-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
@@ -336,7 +336,7 @@ function validateDumpReferences(
       (record.kind === "guest-generator" && ["scope", "closureScope", "suspendedScope"].includes(key))
     );
     validateDumpReferences(entry, `${path}${formatKey(key)}`, depth + 1, state, heapIds, heap, childRole, scopeField,
-      (role === "function-environment" || role === "expression" && ["call", "new", "tagged"].includes(String(record.kind))) && key === "construction",
+      (role === "function-environment" || role === "continuation-call" || role === "expression" && ["call", "new", "tagged"].includes(String(record.kind))) && key === "construction",
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",

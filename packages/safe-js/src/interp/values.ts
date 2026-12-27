@@ -252,6 +252,7 @@ export type SandboxCallContext = {
   readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<import("./tail-call.js").InvocationResult>;
   readonly shouldCheckpoint?: () => boolean;
   readonly iteratorConsumer?: SandboxValue;
+  readonly promiseThenFrame?: import("./promise-then-frame.js").PromiseThenFrame;
   readonly nativeStringFrame?: import("./native-string-frame.js").NativeStringFrame;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];

@@ -135,7 +135,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     if (path === "-" && stdinUsed) fail("standard input file list can only be read once");
     const bytes = path === "-"
       ? await collectBytes(context.stdin, { ...(Number.isFinite(limits.maxFilesFromBytes) ? { maxBytes: limits.maxFilesFromBytes } : {}), signal: context.signal })
-      : await smallFile(context, vfsPath(cwd, path), limits);
+      : await smallFile(context, vfsPath(context.cwd, path), limits);
     if (path === "-") stdinUsed = true;
     filesFromBytes += bytes.length;
     if (filesFromBytes > limits.maxFilesFromBytes) fail("files-from byte limit exceeded");

@@ -382,7 +382,7 @@ test("file-list directories and subsequent operands retain ordering", async () =
   await mkdirFusePath(fs, "/two");
   await writeFuseFile(fs, "/one/a", new Uint8Array([1]));
   await writeFuseFile(fs, "/two/b", new Uint8Array([2]));
-  await writeFuseFile(fs, "/one/list", new TextEncoder().encode("a\n-C\n../two\nb\n"));
+  await writeFuseFile(fs, "/list", new TextEncoder().encode("a\n-C\n../two\nb\n"));
   const result = await run(createTarCommand(), ["-C", "/one", "-T", "list", "-cf", "/out.tar", "b"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await run(createTarCommand(), ["-tf", "/out.tar"], "", fs)).stdout, "a\nb\nb\n");
@@ -461,7 +461,7 @@ for (const listFlag of ["-T", "--files-from"]) {
       await mkdirFusePath(fs, "/sub");
       await writeFuseFile(fs, "/sub/-literal", new Uint8Array([42]));
       const list = `-literal${mode === "--null" ? "\0" : "\n"}`;
-      await writeFuseFile(fs, "/sub/list", new TextEncoder().encode(list));
+      await writeFuseFile(fs, "/list", new TextEncoder().encode(list));
       const created = await run(createTarCommand(), ["-C", "/sub", listFlag, stdin ? "-" : "list", "-cf", "/out.tar", mode], stdin ? list : "", fs);
       assert.equal(created.exitCode, 0, created.stderr);
       const listed = await run(createTarCommand(), ["-tf", "/out.tar"], "", fs);

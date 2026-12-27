@@ -130,3 +130,13 @@ for (const format of ['1/1 "[%02x]"', '1/1 "%#02x"', '1/1 "%02.0x"', '2/1 "%02x"
     assert.deepEqual(result, general);
   });
 }
+
+test('byte hex retains every byte across repeated blocks and output batches', async () => {
+  const input = Uint8Array.from({ length: 18000 }, (_, index) => Math.floor(index / 3) % 256);
+  for (const verbose of [false, true]) {
+    const args = [...(verbose ? ['-v'] : []), '-e'];
+    const specialized = await run([...args, '1/1 "%02x"'], input);
+    const general = await run([...args, '1/1 "%02x" ""'], input);
+    assert.deepEqual(specialized, general);
+  }
+});

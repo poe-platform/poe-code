@@ -33,7 +33,7 @@ export async function portableRuntime(contents: string, options: { removeBuffer?
     },
     Worker: class {
       onmessage?: (event: { data: unknown }) => void;
-      onerror?: (event: { message: string }) => void;
+      onerror?: (event: unknown) => void;
       private readonly worker: Promise<Worker>;
       constructor(url: string) {
         this.worker = resolveObjectURL(url)!.text().then(source => {
@@ -49,7 +49,7 @@ export async function portableRuntime(contents: string, options: { removeBuffer?
             parentPort.on("message", data => realm.onmessage({ data }));
           `, { eval: true, workerData: source });
           worker.on("message", data => this.onmessage?.({ data }));
-          worker.on("error", error => this.onerror?.({ message: error.message }));
+          worker.on("error", error => this.onerror?.(error));
           return worker;
         });
       }

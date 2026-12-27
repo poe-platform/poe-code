@@ -420,6 +420,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         description.mode !== 'r' && description.mode !== 'w' && description.mode !== 'rw' || id !== description.pipe + ':' + description.mode) return invalid();
     }
     else if (description.kind === "file") {
+      if (description.close !== undefined && (description.close !== 'started' && description.close !== 'done' || description.close === 'done' &&
+        (description.read !== undefined || description.write !== undefined || description.probe !== undefined))) return invalid();
       if (!["r", "w", "a", "rw"].includes(String(description.mode)) || !bytes(description.bytes) || (description.bytes as number[]).length > 65536 ||
         !integer(description.cursor) || ((description.bytes as number[]).length === 0 ? description.cursor !== 0 : description.cursor >= (description.bytes as number[]).length) ||
         description.mode !== "r" && description.mode !== "rw" && (description.bytes as number[]).length !== 0 ||
@@ -473,7 +475,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (opening.error === null) {
         const description = descriptions[id];
         if (!record(description) || description.kind !== 'file' || description.mode !== opening.mode || description.position !== '0' ||
-          (description.bytes as number[]).length || description.cursor !== 0 || description.read !== undefined || description.write !== undefined || description.probe !== undefined) return invalid();
+          (description.bytes as number[]).length || description.cursor !== 0 || description.read !== undefined || description.write !== undefined || description.probe !== undefined || description.close !== undefined) return invalid();
       } else if (!record(opening.error) || Object.keys(opening.error).some(key => !['message', 'code'].includes(key)) || typeof opening.error.message !== 'string' ||
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
     } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
@@ -505,7 +507,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 253 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 254 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -2670,6 +2672,15 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !ownedDescriptions.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
+  const referencedFiles = descriptorReferences(state), closingFiles = new Set(state.retained.filter(id => !referencedFiles.has(id)));
+  for (const task of [state, ...Object.values(state.tasks)]) for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
+    if (frame.kind === 'redirect' && frame.phase === 'release') closingFiles.add(frame.resources.at(-1)!);
+    if (frame.kind === 'source' && frame.phase === 'release' && frame.loading) closingFiles.add(frame.loading.descriptor);
+    if (frame.kind === 'prompt' && frame.loading?.phase === 'release') closingFiles.add(frame.loading.descriptor);
+    if (frame.kind === 'script' && frame.catalogue?.phase === 'release') closingFiles.add(frame.catalogue.descriptor);
+    if (frame.kind === 'source' && frame.stream?.translationRequest?.catalogue?.phase === 'release') closingFiles.add(frame.stream.translationRequest.catalogue.descriptor);
+  }
+  for (const [id, description] of Object.entries(state.descriptions)) if (description.kind === 'file' && description.close !== undefined && !closingFiles.has(id)) return invalid();
   for (const task of Object.values(state.tasks)) for (const frame of task.frames.slice(task.scope + 1)) {
     if ((frame.kind === 'simple' || frame.kind === 'redirect') && frame.close !== undefined) {
       const fds = frame.kind === 'simple' && frame.phase === 'invoke' ? frame.invocation!.context.fds : task.fds;

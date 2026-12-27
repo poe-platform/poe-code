@@ -390,7 +390,7 @@ test("a release failure is never retried and remaining files are still closed", 
       const release = binding.file.release.bind(binding.file);
       let calls = 0;
       binding.file.release = async () => { calls++; await release(); throw reason; };
-      await assert.rejects(execution.step(), error => error === reason);
+      await assert.rejects(execution.run(), error => error === reason);
       await assert.rejects(execution.step(), error => error === reason);
       assert.equal(calls, 1);
       assert.equal(execution.files.size, 0);
@@ -415,7 +415,7 @@ test("copied binding maps cannot reclaim a handle after release starts", async (
     binding.file.release = async () => { started.resolve(); await finish.promise; await release(); };
     const completed = execution.run();
     await started.promise;
-    assert.throws(() => DurableExecution.restore(source, checkpoint, { commands, fs, files }), /released|busy/i);
+    assert.throws(() => DurableExecution.restore(source, checkpoint, { commands, fs, files }), /released|busy|Incompatible file close/i);
     finish.resolve();
     await completed;
     assert.throws(() => DurableExecution.restore(source, checkpoint, { commands, fs, files }), /released/i);

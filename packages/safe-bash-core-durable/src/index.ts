@@ -13,3 +13,4 @@ export type { FileOpenRequest, FileOpenResult, FileOpenRecovery, FileOpenBinding
 export type { DirectoryOpenRequest, DirectoryOpenRecovery, DirectoryOpenBinding } from './directory-open.js';
 export type { GlobStatRequest, GlobStatResult, GlobStatRecovery, GlobStatBinding } from './glob-stat.js';
 export type { DirectoryCloseRecovery } from './directory-close.js';
+export type { FileCloseRecovery } from './file-close.js';

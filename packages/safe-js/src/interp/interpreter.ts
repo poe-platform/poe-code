@@ -784,7 +784,9 @@ export async function evaluateNode(
   // data checkpoint, but avoid an empty scope and a copied context.
   const compilation = handler === evaluatePrimitiveLiteral
     ? undefined : new CompileScope(context.compilation?.owner, context.compilation);
-  const evaluationContext = compilation === undefined ? context : {
+  // Only a restored frame needs to share writes to its resume state.
+  const evaluationContext = compilation === undefined ? context
+    : context.generatorResume === undefined ? {...context, compilation} : {
     ...context,
     compilation,
     get generatorResume() {

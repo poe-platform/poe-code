@@ -5,7 +5,7 @@ import type { Variables } from './variable.js';
 export interface DirectoryChangeState {
   kind: 'directory-change';
   script: number; list: number; command: number;
-  phase: 'prepare' | 'resolve' | 'commit' | 'complete';
+  phase: 'prepare' | 'resolve' | 'commit' | 'oldpwd' | 'pwd' | 'print' | 'complete';
   name: 'cd' | 'pushd' | 'popd';
   args: Value[];
   assignments: Variables;
@@ -17,6 +17,7 @@ export interface DirectoryChangeState {
   segment: number;
   parts: string[];
   path: string | null;
+  previous?: Value | null;
   check?: string;
   error: { code: string; message: string } | null;
   status: number;

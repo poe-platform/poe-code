@@ -41,7 +41,7 @@ test("logical and physical cd resolve symlink parents and reject missing interme
     cd -L /link/..; record; cd /missing/..; record "$?"`;
   let execution = new DurableExecution(source, { commands, fs });
   try {
-    for (let count = 0; count < 120; count++) {
+    for (let count = 0; count < 150; count++) {
       const event = await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;

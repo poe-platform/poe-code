@@ -550,7 +550,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 257 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 258 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -841,13 +841,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (typeof name !== 'string' || !Object.hasOwn(frame.assignments, name) || frame.args[0] === 'readonly' && (equals < 0 || frame.arrayKind !== null) && frame.retaining.remaining !== 1) return invalid();
     }
     if (frame.integer !== undefined) {
-      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts', 'printf'].includes(String(frame.kind)) ||
+      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts', 'printf', 'directory-change'].includes(String(frame.kind)) ||
         !record(frame.integer) || !shellValue(frame.integer.source) || frame.integer.value !== null && !number(frame.integer.value)) return invalid();
       const child = value.frames[index + 1];
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
     if (frame.binding !== undefined) {
-      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding', 'descriptor-target', 'conditional', 'read-target', 'unset'].includes(String(frame.kind))) return invalid();
+      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding', 'descriptor-target', 'conditional', 'read-target', 'unset', 'directory-change'].includes(String(frame.kind))) return invalid();
       if (frame.kind === 'descriptor-target' && (frame.phase === 'expand' || !record(frame.binding) || frame.binding.reference !== null)) return invalid();
       if ((frame.kind === 'read-target' || frame.kind === 'unset') && (!record(frame.binding) || frame.binding.name !== frame.name || frame.binding.reference !== null || !integer(frame.binding.local) || frame.kind === 'unset' && !['subscript', 'evaluate', 'remove', 'error'].includes(String(frame.phase)))) return invalid();
       if (frame.kind === 'coproc' && !['pid', 'finish'].includes(String(frame.phase))) return invalid();
@@ -2226,7 +2226,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
                 frame.phase === "body" && frame.body === null || frame.body !== null && (!integer(frame.body) || !sources.get(JSON.stringify(frame.source))?.has(frame.body)) ||
                 frame.phase !== "enter" && frame.args.length > 0 && frame.positional === null)) return invalid();
         } else if (frame.kind === 'directory-change') {
-          if (command.kind !== 'simple' || !['prepare', 'resolve', 'commit', 'complete'].includes(String(frame.phase)) ||
+          if (command.kind !== 'simple' || !['prepare', 'resolve', 'commit', 'oldpwd', 'pwd', 'print', 'complete'].includes(String(frame.phase)) ||
             !['cd', 'pushd', 'popd'].includes(String(frame.name)) || !values(frame.args) || !variables(frame.assignments) ||
             !integer(frame.candidate) || !integer(frame.segment) || !strings(frame.parts) || frame.parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes('\0')) ||
             frame.path !== null && (typeof frame.path !== 'string' || !frame.path.startsWith('/') || frame.path.includes('\0')) || frame.status !== 0 && frame.status !== 1 && frame.status !== 2 ||
@@ -2245,7 +2245,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               plan.candidates.some(candidate => !record(candidate) || Object.keys(candidate).some(key => !['path', 'print'].includes(key)) || typeof candidate.path !== 'string' || typeof candidate.print !== 'boolean' ||
                 (candidate.print ? !candidate.path.endsWith('/' + plan.target) : candidate.path !== plan.target)) ||
               !plan.candidates.some(candidate => record(candidate) && candidate.path === plan.target) || frame.candidate > plan.candidates.length || frame.phase === 'prepare' ||
-              frame.phase !== 'complete' && frame.status !== 0 || (frame.candidate === 0 ? frame.error !== null : frame.error === null)) return invalid();
+              !['oldpwd', 'pwd', 'print', 'complete'].includes(String(frame.phase)) && frame.status !== 0 || (frame.candidate === 0 ? frame.error !== null : frame.error === null)) return invalid();
             if (frame.candidate === plan.candidates.length) {
               if (!['resolve', 'complete'].includes(String(frame.phase)) || frame.path !== null || frame.segment !== 0 || frame.parts.length || frame.check !== undefined || frame.phase === 'complete' && frame.status !== 1) return invalid();
             } else {
@@ -2264,6 +2264,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               }
             }
           }
+          const published = frame.phase === 'oldpwd' || frame.phase === 'pwd' || frame.phase === 'print' || frame.phase === 'complete' && frame.path !== null;
+          if (published ? frame.previous !== null && !shellValue(frame.previous) : frame.previous !== undefined) return invalid();
+          if ((frame.binding !== undefined || frame.integer !== undefined) && frame.phase !== 'oldpwd' && frame.phase !== 'pwd') return invalid();
         } else if (frame.kind === 'directory-stack') {
           if (command.kind !== 'simple' || !['apply', 'change', 'finish'].includes(String(frame.phase)) ||
             !['pushd', 'popd', 'dirs'].includes(String(frame.name)) || !values(frame.args) || !variables(frame.assignments)) return invalid();

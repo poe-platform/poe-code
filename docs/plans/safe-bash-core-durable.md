@@ -13160,3 +13160,31 @@ typechecks also passed. The broader scope audit in
 `out/durable-circular-root-warning-scope-audit.log` also reproduces assignment
 differences when a local reference targets a global circular or uninitialized
 root. Keep those mutation/empty-root cases as the next test-first increment.
+
+
+Circular-warning commit **6c96cccec45** is verified on remote main as
+**dbf5f60a3100726162732892ac477acf67cfded5**. Root **52100809359** passed;
+publisher **52100809215** is queued behind read-root publication **52100018197**.
+
+## Empty arithmetic roots and signal ordering — 2026-12-27
+
+Uninitialized arithmetic roots reproduced **12 failing executions**. Arithmetic
+resolution now distinguishes an empty target from a circular target, retaining
+the empty-target diagnostic after subscript effects without mutating the root.
+Format **269** passes **23,100 full tests**, **512 focused Bun tests**, lint, both
+typechecks and build. Three processes preserve the empty rejected target, invoke
+the subscript once and emit the original diagnostic once. TERM/KILL and negative,
+whole-array and side-effecting subscripts are covered.
+
+The global circular-target audit needs two distinct fixes, not an inferred
+variable-lifetime workaround. Native instrumentation shows caught signals are
+deferred through arithmetic assignment but can run during read subscript
+evaluation. Recorded ordered output is in
+`out/durable-arithmetic-signal-order-recorded.json`; the handler marker appears
+after arithmetic's final warning, and before read's subscript completion.
+The global target mutation cases are recorded in
+`out/durable-circular-global-root-recorded.json`, with scope probes in
+`out/durable-circular-global-root-lifetime-audit.json`. Global declarations in
+handlers must be distinguished from new function-local declarations. Next,
+reproduce deferred arithmetic signal delivery with explicit marker assertions
+before changing destination mutation behavior.

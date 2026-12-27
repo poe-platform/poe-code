@@ -3329,7 +3329,7 @@
           "portable": true
         },
         "safe-bash-command-imagemagick-wasm": {
-          "version": "0.0.74",
+          "version": "0.0.75",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",

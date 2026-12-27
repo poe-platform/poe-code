@@ -253,6 +253,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           const source = await read(path),
             file = path ? relativePath(context.cwd, path) : "STDIN";
           const lines = source.split("\n");
+          let sourceBytes: number | undefined;
           const edits: Edit[] = [];
           let editBytes = 0;
           const allMatches: Match[] = [];
@@ -293,7 +294,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                 );
               else if (opts.scan && !(opts.update && path && edit)) {
                 if (edit) {
-                  const rewrittenBytes = shellValueByteLength(source) + shellValueByteLength(edit.replacement) - (edit.range[1] - edit.range[0]);
+                  const rewrittenBytes = (sourceBytes ??= shellValueByteLength(source)) + shellValueByteLength(edit.replacement) - (edit.range[1] - edit.range[0]);
                   if (rewrittenBytes > limits.maxOutputBytes - outputBytes)
                     throw new Error("output byte limit exceeded");
                   await output(file + "\n" + diagnosticTitle(row));

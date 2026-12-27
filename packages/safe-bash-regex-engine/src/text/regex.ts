@@ -1922,6 +1922,7 @@ export class Pattern {
 type ReplacementSyntax = "sed" | "awk";
 
 function hasCaseConversion(replacement: string): boolean {
+  if (!replacement.includes("\\")) return false;
   return replacement.includes("\\U") || replacement.includes("\\L") || replacement.includes("\\u") || replacement.includes("\\l") || replacement.includes("\\E");
 }
 

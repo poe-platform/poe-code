@@ -1,0 +1,32 @@
+--- a/coders/viff.c
++++ b/coders/viff.c
+@@ -411,10 +411,7 @@
+             if (viff_info.data_storage_type == VFF_TYP_BIT)
+               image->colors=2;
+             else
+-              if (viff_info.data_storage_type == VFF_TYP_1_BYTE)
+-                image->colors=256UL;
+-              else
+-                image->colors=image->depth <= 8 ? 256UL : 65536UL;
++              image->colors=256UL;
+             status=AcquireImageColormap(image,image->colors,exception);
+             if (status == MagickFalse)
+               ThrowReaderException(ResourceLimitError,"MemoryAllocationFailed");
+@@ -640,14 +637,14 @@
+         else
+           if (min_value == max_value)
+             {
+-              scale_factor=(double) QuantumRange/min_value;
++              scale_factor=255.0/min_value;
+               min_value=0;
+             }
+           else
+-            scale_factor=(double) QuantumRange/(max_value-min_value);
++            scale_factor=255.0/(max_value-min_value);
+       }
+     /*
+-      Convert pixels to Quantum size.
++      Convert samples to bytes; explicit colormap indices are not normalized.
+     */
+     p=(unsigned char *) pixels;
+     for (i=0; i < (ssize_t) max_packets; i++)

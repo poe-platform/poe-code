@@ -1462,7 +1462,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if(!Object.hasOwn(reflectionPaths,String(node.operation)) || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
     if(node.conversion!==undefined) {

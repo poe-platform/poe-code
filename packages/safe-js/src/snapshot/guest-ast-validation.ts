@@ -1,4 +1,4 @@
-import {reflectionPaths,type ReflectionOperation} from "../interp/reflection-frame.js";
+import {reflectionPaths} from "../interp/reflection-frame.js";
 import {iteratorHelperPaths, type IteratorHelperOperation} from "../interp/iterator-helper-frame.js";
 import {nativeStringPaths, type NativeStringMethod} from "../interp/native-string-frame.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
@@ -417,9 +417,18 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const frameId = (invocation.frame as {id: number}).id;
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
-        if (!(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
+        const proxyOperation = child.kind === "reflection-frame" && (child.operation === "Proxy.apply" || child.operation === "Proxy.construct");
+        const boundConstruction = child.kind === "reflection-frame" && child.operation === "Bound.construct";
+        const constructingCall = invocation === rootInvocation
+          ? invocation.tail !== true && (expected?.kind === "new" || expected?.kind === "call" && expected.superCall === true)
+          : invocation.construct === true;
+        if (proxyOperation && (callee?.kind !== "guest-proxy" || child.operation !== (constructingCall ? "Proxy.construct" : "Proxy.apply")))
+          throw new TypeError("Invalid Proxy call frame owner.");
+        if (boundConstruction && (callee?.kind !== "bound-function" || !constructingCall))
+          throw new TypeError("Invalid bound construction frame owner.");
+        if (!proxyOperation && !boundConstruction && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
-            (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as ReflectionOperation] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||
+            (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||
             Number(id) !== record.yieldNodeId || (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true))
           throw new TypeError("Invalid native conversion frame owner.");
         if (child.call !== undefined) invocations.push(child.call as Record<string, unknown>);

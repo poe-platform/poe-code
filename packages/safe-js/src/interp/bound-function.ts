@@ -22,8 +22,13 @@ export function createBoundFunction(
       return new TailCallHandoff(state.target, state.thisValue, values);
     },
     ...(state.target.construct === undefined ? {} : {
-      construct: (args, context) => callClosure(state.target, [...state.args, ...args], context?.stack ?? [],
-        undefined, true, context?.newTarget === bound ? state.target : context?.newTarget, context)
+      construct: (args, context) => {
+        const values = [...state.args, ...args];
+        const newTarget = context?.newTarget === bound ? state.target : context?.newTarget;
+        return context?.invokeClosure === undefined
+          ? callClosure(state.target, values, context?.stack ?? [], undefined, true, newTarget, context)
+          : context.invokeClosure(state.target, values, undefined, true, newTarget);
+      }
     })
   });
   // Preserve source argument iteration, but keep the collected root snapshot

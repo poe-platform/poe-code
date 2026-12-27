@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import type { Budget } from "./budget.js";
 import { isSandboxClosure, type SandboxCallContext, type SandboxValue } from "./values.js";
 import { requireActiveGuestProxy, withGuestProxyTrap } from "./guest-proxy.js";
@@ -6,10 +7,10 @@ import { retainValues } from "./resources.js";
 
 export async function prepareGuestProxyCall(
   proxy: object, args: readonly SandboxValue[], budget: Budget,
-  context: SandboxCallContext | undefined, thisValue: SandboxValue
+  context: SandboxCallContext | undefined, thisValue: SandboxValue, progress: PropertyOperationState = {phase: "init"}
 ): Promise<TailCallHandoff> {
   if (!isSandboxClosure(proxy)) throw new TypeError("Proxy target is not callable.");
-  requireActiveGuestProxy(proxy);
+  if (progress.proxy === undefined) requireActiveGuestProxy(proxy);
   budget.visitNode();
   let argumentsList: SandboxValue[] | undefined;
   const release = retainValues(budget, () => [proxy, thisValue, ...args, argumentsList]);
@@ -20,7 +21,7 @@ export async function prepareGuestProxyCall(
       budget.allocateArrayLength(args.length);
       argumentsList = [...args];
       return new TailCallHandoff(trap, handler, [target, thisValue, argumentsList]);
-    });
+    }, progress);
   } finally {
     release();
   }

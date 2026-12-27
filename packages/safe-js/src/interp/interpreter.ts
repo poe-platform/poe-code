@@ -1,3 +1,4 @@
+import {boundFunctionStates} from "./bound-function-state.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import {createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
@@ -5331,17 +5332,13 @@ async function invokeSandboxClosure(
       const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
 
       try {
-        if (guestProxyStates.has(callee)) {
-          const callContext = { ...createCoercionContext(context), stack };
-          return await (constructing
-            ? constructGuestProxy(callee, args, context.budget, callContext, newTarget ?? callee)
-            : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
-        }
+        const proxy = guestProxyStates.has(callee);
         const nativeMethod = nativeStringMethods.get(callee);
         const helperOperation = iteratorHelperMethods.get(callee);
         const helperMethod = (helperOperation === "next" || helperOperation === "return") &&
           (thisValue === null || typeof thisValue !== "object" || !Object.hasOwn(iteratorHelperPaths,iteratorHelperStates.get(thisValue)?.method ?? "")) ? undefined : helperOperation;
-        const reflectionMethod=reflectionMethods.get(callee);
+        const reflectionMethod = proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
+          : constructing && boundFunctionStates.has(callee) ? "Bound.construct" : reflectionMethods.get(callee);
         const promiseThen = promiseThenMethods.has(callee);
         const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined && reflectionMethod === undefined) || callState === undefined || callNode === undefined ? undefined
           : (callState.frame ??= (reflectionMethod !== undefined ? createReflectionFrame(reflectionMethod) : helperMethod !== undefined ? createIteratorHelperFrame(helperMethod,thisValue) : promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);
@@ -5353,7 +5350,11 @@ async function invokeSandboxClosure(
           callState.index = callNode.type === "TaggedTemplateExpression" ? callNode.quasi.expressions.length : callNode.arguments.length;
         const nativeContext = nativeFrame === undefined && consumer === undefined ? undefined
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">, context, stack);
-        let result = frame === undefined || nativeFrame !== undefined ? invokeRawClosure(callee, args,
+        const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
+        let result = proxy ? constructing
+          ? constructGuestProxy(callee, args, context.budget, proxyContext, newTarget ?? callee, (nativeFrame as unknown as ReflectionFrame | undefined)?.property as PropertyOperationState | undefined)
+          : prepareGuestProxyCall(callee, args, context.budget, proxyContext, thisValue, (nativeFrame as unknown as ReflectionFrame | undefined)?.property as PropertyOperationState | undefined)
+          : frame === undefined || nativeFrame !== undefined ? invokeRawClosure(callee, args,
           {
             execution: context,
             sourceReference: context.sourceReference,
@@ -5443,11 +5444,10 @@ function createNativeCallContext(
       ...(getter || property !== undefined ? {getter:true as const} : {}), ...(property === undefined ? {} : {property:property as unknown as SandboxValue}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator consumer invocation.");
     state.call = call;
-    const callNode = call.construct && node.type === "CallExpression" ? {...node,type:"NewExpression" as const,nodeId:node.nodeId} : node;
     try {
       return await invokeSandboxClosure(call.callee, call.args, context, [...stack, formatStackFrame(node, call.callee.name)],
         node.span, call.thisValue, call.construct, call.newTarget as SandboxClosure | undefined, false,
-        createCallFrameExecutor(callNode, call.callee, context, call), call.frame, callNode, call);
+        createCallFrameExecutor(node, call.callee, context, call, call.construct === true && call.tail !== true), call.frame, node, call);
     } finally {delete state.call;}
   };
   const native: Pick<SandboxCallContext, "getProperty" | "invokeClosure"> = {
@@ -5499,10 +5499,10 @@ function createCallFrameExecutor(
   node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
-  state: {frame?: SandboxValue; index?: number; tail?: true}
+  state: {frame?: SandboxValue; index?: number; tail?: true},
+  construct = state.tail !== true && (node.type === "NewExpression" || (node.type === "CallExpression" && node.callee.type === "Super"))
 ): SandboxCallContext["executeSyncFrame"] {
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
-  const construct = state.tail !== true && (node.type === "NewExpression" || (node.type === "CallExpression" && node.callee.type === "Super"));
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? (classOrigin === undefined ? undefined : classConstructorNode(classOrigin.node));
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;

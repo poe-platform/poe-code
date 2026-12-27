@@ -142,7 +142,7 @@ import {
   type ArrayMethodOptions
 } from "./methods/array.js";
 import { getFunctionMember, type FunctionMethodOptions } from "./methods/function.js";
-import { createIntrinsicArray, createIntrinsicObject, getBoxedPrototype, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, isDefaultArrayMethod, isDefaultBoxedMethod, isGuestClosure, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
+import { createIntrinsicArray, createIntrinsicObject, getBoxedPrototype, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, isDefaultArrayMethod, isDefaultBoxedMethod, isGuestClosure, isTrackedIntrinsicObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { constructGuestProxy } from "./guest-proxy-construct.js";
@@ -1688,6 +1688,8 @@ async function evaluateBinding(node: Identifier, context: EvaluationContext, ope
   // Register only if an object environment actually performs an operation. Lexical reads stay allocation-light.
   const operations = {
     has: async (object: SandboxObject, key: string) => {
+      if (state.frame === undefined && isTrackedIntrinsicObject(object) &&
+          Object.getOwnPropertyDescriptor(object, key) !== undefined) return true;
       const callContext = services("Reflect.has");
       const value = await sandboxHasProperty(object, key, context.budget, callContext,
         (state.frame as unknown as ReflectionFrame).property as PropertyOperationState);
@@ -1695,6 +1697,10 @@ async function evaluateBinding(node: Identifier, context: EvaluationContext, ope
       return value;
     },
     get: async (object: SandboxObject, key: PropertyKey) => {
+      if (state.frame === undefined && isTrackedIntrinsicObject(object)) {
+        const descriptor = Object.getOwnPropertyDescriptor(object, key);
+        if (descriptor !== undefined && "value" in descriptor) return descriptor.value;
+      }
       const callContext = services("Reflect.get");
       const value = await getPropertyValue(object, key, context, object, callContext,
         (state.frame as unknown as ReflectionFrame).property as PropertyOperationState);
@@ -3610,10 +3616,13 @@ async function finishUpdateExpression(
     ...(state.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     if (state.frame === undefined) {
-      const callContext = {...createCoercionContext(context),
-        ...(continuable ? createNativeCallContext(node, state, context, context.callStack) : {})};
-      const primitive = await toNumericPrimitive(state.current, context, "number", callContext,
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      let primitive = state.current;
+      if (primitive !== null && typeof primitive === "object") {
+        const callContext = {...createCoercionContext(context),
+          ...(continuable ? createNativeCallContext(node, state, context, context.callStack) : {})};
+        primitive = await toNumericPrimitive(primitive, context, "number", callContext,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      }
       const current = typeof primitive === "bigint" ? primitive : toNumber(primitive);
       state.current = current;
       state.value = typeof current === "bigint"
@@ -5441,7 +5450,6 @@ function createNativeCallContext(
   node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
-  const base = createCoercionContext(context);
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
     const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver,
       ...(getter || property !== undefined ? {getter:true as const} : {}), ...(property === undefined ? {} : {property:property as unknown as SandboxValue}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
@@ -5465,7 +5473,8 @@ function createNativeCallContext(
       if (saved !== undefined && saved.property === undefined) {
         if (!saved.getter || !isSandboxClosure(saved.callee) || !Array.isArray(saved.args)) throw new TypeError("Invalid iterator consumer getter.");
         const result = await invoke(saved.callee, saved.args, saved.thisValue, true, saved.proxyTarget);
-        return saved.proxyTarget === undefined ? result : finishProxyGet(saved.proxyTarget, key, result, context.budget, base);
+        return saved.proxyTarget === undefined ? result
+          : finishProxyGet(saved.proxyTarget, key, result, context.budget, createCoercionContext(context));
       }
       const read = saved?.property as unknown as PropertyOperationState | undefined ?? {phase:"init"};
       const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};

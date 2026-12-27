@@ -2,6 +2,8 @@ import {expect, it} from "vitest";
 import {Budget, declareHostOperation, dump, run, type RunSnapshot} from "./index.js";
 
 it.each([
+  {name: "global data replaced by getter", source: `globalThis.x=1;const before=x;Object.defineProperty(globalThis,'x',{get(){mark(1);return 2},configurable:true});return [before,x]`, expected: [1,2], steps: 1},
+  {name: "own data removed before inherited getter", source: `return Function("mark",${JSON.stringify("const proto={get x(){mark(1);return 2}};const o=Object.create(proto);o.x=1;Object.defineProperty(o,'x',{value:1,configurable:true});with(o){const before=x;delete o.x;return [before,x]}")})(mark)`, expected: [1,2], steps: 1},
   {name: "generator getter", source: `return Function("mark",${JSON.stringify("function* gen(){mark(1);yield 3}const g=gen();Object.defineProperty(g,'x',{get:g.next});with(g){return x.value}")})(mark)`, expected: 3, steps: 1},
   {name: "generator setter", source: `return Function("mark",${JSON.stringify("function* gen(){mark(1);yield 3}const g=gen();Object.defineProperty(g,'x',{set:g.next});with(g){x=7}return g.next().done")})(mark)`, expected: true, steps: 1},
   {name: "mutated lookup prototype", source: `return Function("mark",${JSON.stringify("let n=0;const proto=new Proxy({x:3},{has(t,k){if(k==='x'){Object.setPrototypeOf(o,null);mark(++n)}return Reflect.has(t,k)}});const o=Object.create(proto);with(o){return typeof x}")})(mark)`, expected: "undefined", steps: 1},

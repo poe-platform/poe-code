@@ -28,13 +28,13 @@ for (const monitor of [false, true]) for (const signal of ['STOP', 'TSTP', 'TTIN
             (frame.kind === 'trap' || frame.kind === 'signal') && frame.signal === 'CHLD'),
           'a stop queues a notification unless the owner is already handling CHLD');
           if (!monitor) assert.equal(saved.childSignals, 0);
-          execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+          execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
           execution.deliverSignal('CONT', event.task); execution.deliverSignal('CONT', event.task);
           const continued = JSON.parse(execution.snapshot()) as Snapshot;
           assert.equal(continued.childSignals, saved.childSignals, 'CONT must not create another child notification');
           assert.equal(continued.tasks[event.task!]!.stopped, undefined);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       const children = pipeline ? 2 : 1;
@@ -59,7 +59,7 @@ for (const action of ['bg', 'echo terminate']) test(`stopped-child handler prese
       const event = await execution.step();
       if (event.kind === 'background-started') execution.deliverSignal('STOP', event.child);
       if (event.kind === 'before-dispatch' && event.args[1] === 'terminate') execution.deliverSignal('KILL', (JSON.parse(execution.snapshot()) as Snapshot).lastBackground!);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows.filter(row => row[0] !== 'terminate'), [['child', '0'], ['stopped', '147'], ['child', '0'], ['done', action === 'bg' ? '7' : '137']]);
@@ -91,7 +91,7 @@ for (const monitor of [false, true]) test(`a child's stop targets the suspended 
         assert.equal(owner.saved.childSignals, monitor ? 1 : 0); assert.equal(saved.childSignals, 0);
         execution.deliverSignal('CONT', child);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(queued, true);
     assert.equal(rows.filter(row => row[0] === 'inner').length, 0);
@@ -109,7 +109,7 @@ for (const action of [':', "''"]) test(`caught or ignored stop signals do not no
       const event = await execution.step();
       if (event.kind === 'before-dispatch' && event.args[1] === 'ready') execution.deliverSignal('TSTP', event.task);
       assert.ok(event.kind !== 'signal' || event.action !== 'stop');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['ready'], ['child']]);
   } finally { await fs.destroy(); }
@@ -134,7 +134,7 @@ test('stops of children created inside a CHLD handler do not recursively notify 
         assert.equal((JSON.parse(execution.snapshot()) as Snapshot).childSignals, 0);
         execution.deliverSignal('CONT', event.task);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(stopped.size, 1); assert.equal(effects, 1);
     assert.deepEqual(rows, [['child']]);

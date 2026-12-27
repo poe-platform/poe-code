@@ -13,7 +13,7 @@ test('child function export flags remain isolated without restoring between muta
     assert.equal(result.exitCode, 0);
     assert.deepEqual([...result.stdout], []);
     assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { exported: boolean }) => entry.exported).map((entry: { name: string }) => entry.name), []);
-    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings }));
+    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }));
   } finally { await fs.destroy(); }
 });
 
@@ -26,7 +26,7 @@ test('prepared invocations retain exported function bodies after a signal redefi
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-invocation') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.deepEqual(bodies, ['() {  : old\n}', '() {  : new\n}']);
@@ -41,7 +41,7 @@ test('function export resumes at the next operand without replaying a flag chang
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-declaration' && event.argument === 'g') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { exported: boolean }) => entry.exported).map((entry: { name: string }) => entry.name), ['g']);
@@ -56,7 +56,7 @@ test('function export listing observes later removals without repeating complete
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-declaration-list' && event.argument === 'g') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'f () \n{ \n    :\n}\ndeclare -fx f\n');
@@ -73,7 +73,7 @@ test('exported functions stay isolated across streaming pipeline stages', async 
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(bodies, [undefined, '() {  :\n}']);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'f () \n{ \n    :\n}\ndeclare -fx f\n');
@@ -98,7 +98,7 @@ test('a live pause and explicit pending-write recovery preserve exported functio
     const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, recoveries: new Map([[id, async (context, pending) => {
       recoveries++; assert.deepEqual([...shellValueBytes(getEnvironmentValue(context.env, 'BASH_FUNC_f%%')!)], expected);
       assert.equal(pending.length, 1); await pending[0]!.result; return { exitCode: 7 };
-    }]]), fileOpenings: execution.fileOpenings });
+    }]]), fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     controller.abort(new Error('old host stopped')); await assert.rejects(running, /old host stopped/);
     assert.equal((await restored.run()).exitCode, 7); assert.equal(launches, 1); assert.equal(recoveries, 1);
     assert.deepEqual([...restored.result.stdout], [88]);
@@ -112,7 +112,7 @@ test('exported functions defined by eval remain source-bound and are omitted by 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(environments, [{ 'BASH_FUNC_f%%': '() {  :\n}' }, {}]);
@@ -169,7 +169,7 @@ test('exported body text remains executable after explicit transfer without impo
     const body = 'f' + transported + '\nf';
     let transferred = new DurableExecution(body, { fs, commands });
     for (let count = 0; count < 300 && transferred.executionState !== 'finished'; count++) {
-      await transferred.step(); transferred = DurableExecution.restore(body, transferred.snapshot(), { fs, commands, invocations: transferred.invocations, fileOpenings: transferred.fileOpenings });
+      await transferred.step(); transferred = DurableExecution.restore(body, transferred.snapshot(), { fs, commands, invocations: transferred.invocations, fileOpenings: transferred.fileOpenings, directoryOpenings: transferred.directoryOpenings });
     }
     assert.equal(transferred.executionState, 'finished'); assert.deepEqual(rows, [['raw $x']]);
     const untrusted = new DurableExecution('f', { fs, commands, env: { 'BASH_FUNC_f%%': transported } });
@@ -183,7 +183,7 @@ test('function export output terminates through SIGPIPE when a downstream comman
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
   } finally { await fs.destroy(); }

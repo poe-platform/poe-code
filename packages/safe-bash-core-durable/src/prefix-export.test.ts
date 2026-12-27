@@ -21,7 +21,7 @@ test('command substitutions in command prefixes inherit completed temporary expo
     for (const source of fixtures) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.splice(0), [
@@ -41,7 +41,7 @@ test('assignment-only substitutions preserve existing export flags without expor
       const source = (exported ? 'export x=outer; ' : 'x=outer; ') + 'x=temporary captured=$(inspect); inspect';
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.splice(0), exported ? ['temporary', 'temporary'] : [undefined, undefined]);

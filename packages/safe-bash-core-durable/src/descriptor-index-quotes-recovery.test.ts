@@ -30,18 +30,18 @@ for (const mode of ['direct', 'global', 'local']) for (const associative of [fal
         assert.ok(index >= 0); assert.equal(saved.frames[index].phase, 'subscript');
         assert.equal(saved.frames[index].arrayKind, associative ? 'associative' : 'indexed');
         const changed = structuredClone(saved); changed.frames[index].arrayKind = null;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
         if (!associative) {
           const unit = saved.sources.find((entry: { script: number }) => entry.script === saved.frames[index].reference);
           assert.equal(unit.indexed, true);
           for (const indexed of [undefined, false, 'true']) {
             const changed = structuredClone(saved);
             changed.sources.find((entry: { script: number }) => entry.script === unit.script).indexed = indexed;
-            assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
+            assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
           }
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(opened); assert.ok(selected); assert.equal(calls, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, associative ? 0 : 1);
@@ -62,7 +62,7 @@ for (const mode of ['direct', 'global', 'local']) for (const associative of [fal
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'parameter-enter' && event.name === 'key') { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), associative ? 'declare -a arr=([0]="signal")\n' : 'declare -A arr=([slot]="signal" )\n');

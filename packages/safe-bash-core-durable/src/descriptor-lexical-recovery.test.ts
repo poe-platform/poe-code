@@ -26,7 +26,7 @@ for (const [operand, args] of [
         assert.equal((await readFuseFile(fs, '/out')).length, 0);
         await writeFuseFile(fs, '/out', new TextEncoder().encode('retained')); marked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);

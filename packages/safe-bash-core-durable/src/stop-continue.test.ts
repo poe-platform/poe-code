@@ -26,7 +26,7 @@ for (const trap of ['', 'trap "record caught" STOP;', 'trap "" STOP;']) test('ST
     execution.deliverSignal('CONT');
     const continued = await pending; assert.equal(continued.kind, 'signal');
     if (continued.kind === 'signal') assert.equal(continued.action, 'continue');
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     await execution.run(); assert.deepEqual(rows, ['ready', 'after']); assert.equal(execution.result.exitCode, 0);
   } finally { controller.abort(); await fs.destroy(); }
 });
@@ -36,9 +36,9 @@ test('KILL wakes a stopped task while ordinary termination stays pending', async
   let execution = new DurableExecution(':', { fs, commands });
   try {
     execution.deliverSignal('STOP'); await execution.step(); execution.deliverSignal('TERM');
-    execution = DurableExecution.restore(':', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(':', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     execution.deliverSignal('KILL'); await execution.run(); assert.equal(execution.result.exitCode, 137);
-    DurableExecution.restore(':', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+    DurableExecution.restore(':', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
   } finally { await fs.destroy(); }
 });
 
@@ -52,7 +52,7 @@ test('CONT cancels an undelivered STOP and preserves its caught handler', async 
       const event = await execution.step(); if (event.kind === 'before-dispatch' && event.args[1] === 'ready') break;
     }
     execution.deliverSignal('STOP'); execution.deliverSignal('CONT');
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     await execution.run(); assert.deepEqual(rows, ['continued', 'ready']);
   } finally { await fs.destroy(); }
 });
@@ -84,7 +84,7 @@ for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('a stopped 
   try {
     while ((await execution.step()).kind !== 'command-started') { /* Start the owned invocation. */ }
     execution.deliverSignal(signal); assert.equal((await execution.step()).kind, 'signal');
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     release.resolve(); let advanced = false;
     const pending = execution.step().then(event => { advanced = true; return event; });
     await new Promise<void>(resolve => setImmediate(resolve));
@@ -112,7 +112,7 @@ for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('owned pipe
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(stopped, true); assert.equal(execution.executionState, 'finished'); await running;
     assert.equal(execution.result.exitCode, 143); assert.equal(calls, 2); assert.equal(aborts, 2);
-    DurableExecution.restore('gate | gate', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+    DurableExecution.restore('gate | gate', execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
   } finally { controller.abort(); for (const stop of stops) stop(); await settled; await fs.destroy(); }
 });
 
@@ -127,7 +127,7 @@ for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('stop signa
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!requested && event.kind === 'before-shell-write') { execution.deliverSignal(signal, event.task); requested = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'signal' && event.signal === signal) {
         stopped = true;
         const saved = JSON.parse(execution.snapshot()) as Snapshot, task = saved.tasks[event.task!]!;

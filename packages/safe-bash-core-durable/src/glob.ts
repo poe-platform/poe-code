@@ -21,6 +21,7 @@ export interface GlobState {
   entries: Value[];
   readPage: boolean;
   directory?: string;
+  opening?: string;
   matches: Value[];
   result: Value[];
 }

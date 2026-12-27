@@ -1,3 +1,4 @@
+import {iteratorHelperPaths} from "../interp/iterator-helper-frame.js";
 import {nativeStringPaths} from "../interp/native-string-frame.js";
 import { realmScopeIntrinsics } from "../interp/function-realm.js";
 import { Budget } from "../interp/budget.js";
@@ -1049,10 +1050,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "iterator-helper") {
-    fields(node, ["kind", "method", "status", "callback", "remaining", "index", "state"], ["outer", "inner", "iterables", "joint", "batch"]);
+    fields(node, ["kind", "method", "status", "callback", "remaining", "index", "state"], ["outer", "inner", "iterables", "joint", "batch", "creator"]);
+    const isFramed=Object.hasOwn(iteratorHelperPaths,String(node.method));
+    if(node.creator!==undefined){
+      const creator=reference(node.creator,["intrinsic"]);
+      if(!isFramed || creator.id!==JSON.stringify(iteratorHelperPaths[node.method as keyof typeof iteratorHelperPaths]))throw new TypeError("Invalid helper creator.");
+    }
     const isBatch=node.method==="chunks" || node.method==="windows";
     if (!["map", "filter", "take", "drop", "flatMap", "concat", "zip", "zipKeyed", "chunks", "windows"].includes(String(node.method)) ||
-        !["start", "yield", "done", ...(isBatch?["executing"]:[])].includes(String(node.status))) throw new TypeError("Invalid iterator helper mode.");
+        !["start", "yield", "done", ...(isFramed?["executing"]:[])].includes(String(node.status))) throw new TypeError("Invalid iterator helper mode.");
     if(isBatch && (node.status!=="done" || node.batch!==undefined)){
       const batch=record(node.batch);
       fields(batch,["size","partial","buffer","exhausted","creator"]);
@@ -1075,7 +1081,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.method === "concat") {
       if (node.remaining !== 0 || node.index !== 0 || Object.hasOwn(node,"inner") ||
-          Object.hasOwn(node,"outer") !== (node.status === "yield") ||
+          (node.status === "yield" && !Object.hasOwn(node,"outer")) ||
+          ((node.status === "start" || node.status === "done") && Object.hasOwn(node,"outer")) ||
           Object.hasOwn(node,"iterables") !== (node.status !== "done"))
         throw new TypeError("Invalid concat cursor state.");
       if (Object.hasOwn(node,"iterables")) {
@@ -1133,8 +1140,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     } else if (Object.hasOwn(node,"joint")) throw new TypeError("Unexpected joint iterator state.");
-    if ((node.method !== "concat" && !isJoint && (node.status === "done" && node.batch===undefined) === Object.hasOwn(node, "outer")) ||
-        (Object.hasOwn(node, "inner") && (node.method !== "flatMap" || node.status !== "yield")))
+    if ((node.method !== "concat" && !isJoint && (node.status === "done" && node.batch===undefined && node.creator===undefined) === Object.hasOwn(node, "outer")) ||
+        (Object.hasOwn(node, "inner") && (node.method !== "flatMap" || (node.status !== "yield" && node.status !== "executing"))))
       throw new TypeError("Invalid iterator helper cursor state.");
     if (node.status === "done" || node.method === "take" || node.method === "drop" || node.method === "concat" || isJoint || isBatch) {
       if (!absent(node.callback)) throw new TypeError("Unexpected iterator helper callback.");
@@ -1415,15 +1422,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call"]);
-    if(!["chunks","windows","next","return"].includes(String(node.operation)) ||
-        !["next-method","next","done","value","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
-    const receiver=reference(node.receiver,objectKinds);
-    if(node.operation==="next" || node.operation==="return"){
-      if(receiver.kind!=="iterator-helper" || (receiver.status!=="executing" && !(node.operation==="return" && receiver.status==="done")) || receiver.batch===undefined ||
-          (node.operation==="next"?!["next","done","value"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion"]);
+    for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
+    if(node.throwing!==undefined && node.throwing!==true)throw new TypeError("Invalid helper completion.");
+    if(node.conversion!==undefined){
+      const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback"]);
+      if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+          (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid helper conversion.");
+    }
+    if(!Object.hasOwn(iteratorHelperPaths,String(node.operation)) ||
+        !["limit","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
+    const receiver=node.operation==="concat"?undefined:reference(node.receiver,objectKinds);
+    if(node.operation==="concat"){
+      const helper=reference(node.result,["iterator-helper"]);
+      if(node.phase!=="concat-method" || helper.method!=="concat" || helper.status!=="start")throw new TypeError("Invalid concat creation.");
+    }else if(node.operation==="next" || node.operation==="return"){
+      if(receiver===undefined || receiver.kind!=="iterator-helper" || (receiver.status!=="executing" && !(node.operation==="return" && receiver.status==="done")) || (!Object.hasOwn(iteratorHelperPaths,String(receiver.method))) ||
+          (node.operation==="next"?!["concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
         throw new TypeError("Invalid iterator helper invocation.");
-    }else if(!["next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
+    }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","tail","getter","proxyTarget","construct","newTarget","constructThis","construction"]);
     callable(call.callee);reference(call.args,["array","guest-array"]);

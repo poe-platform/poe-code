@@ -19,7 +19,7 @@ test('independent executions can share invocation storage without replacing each
       for (let count = 0; count < 20; count++) if ((await execution.step()).kind === 'command-started') break;
     }
     assert.equal(invocations.size, 2);
-    const restored = DurableExecution.restore(source, first.snapshot(), { commands, fs, invocations, fileOpenings: first.fileOpenings });
+    const restored = DurableExecution.restore(source, first.snapshot(), { commands, fs, invocations, fileOpenings: first.fileOpenings, directoryOpenings: first.directoryOpenings });
     release.resolve(); await Promise.all([restored.run(), second.run()]);
     assert.equal(calls, 2); assert.equal(invocations.size, 0);
   } finally { release.resolve(); await fs.destroy(); }
@@ -35,7 +35,7 @@ test('partial shell writes retain their dynamic source identity across restore a
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-shell-write' || event.kind === 'after-shell-write') { assert.equal(event.source, body); writes++; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.ok(writes > 2);
@@ -103,7 +103,7 @@ test('queued shell output rejects forged completion boundaries and accounting be
       else if (mutation === 'bytes') state.pendingBytes--;
       else if (mutation === 'operations') state.pendingOperations--;
       else Object.assign(task, { limits: { ...state.limits, maxCommands: 9999 } });
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /snapshot/i, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
     }
     await execution.run();
   } finally { await fs.destroy(); }
@@ -123,7 +123,7 @@ test('missing and stale invocation bindings reject before transferring a running
     const snapshot = execution.snapshot();
     assert.throws(() => DurableExecution.restore(source, snapshot, { commands, fs }), /invocation/i);
     while ((await execution.step()).kind !== 'after-command-write') { /* Commit part of the producer write. */ }
-    assert.throws(() => DurableExecution.restore(source, snapshot, { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /invocation/i);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /invocation/i);
     await execution.run();
     assert.equal(effects, 1);
     assert.deepEqual([...execution.result.stdout], [1, 2, 3, 4]);
@@ -145,7 +145,7 @@ test('a live pause transfers blocked calls and aborting the old run does not can
   const stopped = assert.rejects(running, reason => reason === controller.signal.reason);
   try {
     await ready.promise; await execution.pause();
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     controller.abort(); await stopped;
     assert.throws(() => execution.snapshot(), /failed|transferred/i);
     finish.resolve(); await restored.run();
@@ -179,7 +179,7 @@ test('shell diagnostics obey pipe backpressure and restore without repeating the
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'missing: command not found\n');
@@ -204,7 +204,7 @@ test('streaming stages transfer live invocations across every JSON checkpoint wi
       const snapshot = execution.snapshot();
       const state = JSON.parse(snapshot) as Snapshot;
       assert.ok(Object.values(state.pipes).every(pipe => pipe.bytes.length <= 4));
-      execution = DurableExecution.restore(source, snapshot, { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, snapshot, { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(effects, 3);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'abcdefghijk');

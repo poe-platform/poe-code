@@ -15,6 +15,7 @@ export type IteratorHelperState = {
     keys?: Array<string | symbol>;
   };
   batch?: {size:number; partial:boolean; buffer:SandboxValue[]; exhausted:boolean; creator:SandboxClosure};
+  creator?: SandboxClosure;
   callback: SandboxValue;
   remaining: number;
   index: number;

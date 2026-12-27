@@ -28,11 +28,11 @@ for (const lastpipe of [false, true]) for (const body of ['( trap "record inner"
           const invalid = structuredClone(saved), task = invalid.tasks[child[0]]!;
           if (mutation === 'owner') delete (invalid.frames.find(frame => frame.kind === 'pipeline-join')!).cancelling;
           else Object.assign(task.frames.at(-1)!, mutation === 'target' ? { target: 0 } : { script: 0 });
-          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid/);
+          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/);
         }
         validated = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(terminated, true); assert.equal(validated, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 143);
     assert.equal(calls, 2); assert.equal(aborted, 2); assert.deepEqual(records.sort(), body.includes('exit 7') ? ['root:143', 'stage:143'] : ['inner:143', 'root:143', 'stage:143']);

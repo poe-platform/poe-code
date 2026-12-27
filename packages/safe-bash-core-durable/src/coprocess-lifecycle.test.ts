@@ -13,7 +13,7 @@ for (const point of ['before-coprocess', 'before-coprocess-array', 'before-copro
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === point) { execution.deliverSignal('TERM', '0'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 143); assert.equal(execution.result.stderr.length, 0);
@@ -42,7 +42,7 @@ test('coprocess pipelines cancel every blocked stage and retain EXIT and wait st
         const snapshot: Snapshot = JSON.parse(execution.snapshot());
         execution.deliverSignal('TERM', snapshot.jobs[0]!.id); sent = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
@@ -62,7 +62,7 @@ for (const source of [
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     if (source.startsWith('type')) {
@@ -87,7 +87,7 @@ test('PID reference substitutions retain the original coprocess identity', async
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'same:0\nstatus:0:after:unset\n');
@@ -103,7 +103,7 @@ test('a trapped signal cannot replace coprocess ownership halfway through public
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-coprocess-array') { execution.deliverSignal('USR1', '0'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stderr), "warning: execute_coproc: coproc [3:a] still exists\n");

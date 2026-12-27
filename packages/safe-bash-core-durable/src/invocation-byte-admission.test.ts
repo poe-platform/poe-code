@@ -29,7 +29,7 @@ for (const limit of [2, 3]) test(`command write admission counts actual bytes be
       const checkpoint = execution.snapshot();
       assert.equal(JSON.parse(checkpoint).pendingBytes, 3);
       bytes.fill(9);
-      execution = DurableExecution.restore('emit', checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore('emit', checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       await execution.run();
       assert.deepEqual(Array.from(execution.result.stdout), [0, 255, 65]);
       assert.equal(JSON.parse(execution.snapshot()).pendingBytes, 0);

@@ -152,6 +152,16 @@ export class Budget {
     this.check(this.work + amount, this.limits.maxWork, "work");
     this.work += amount;
   }
+  /** Account for a scan with no remaining graph effects, stopping at the same
+   * work refusal or cooperative checkpoint as individual node visits. Custom
+   * signal accessors still observe each visit. */
+  chargeScan(remaining: number): number {
+    const amount = this.pollSignal ? 1 : Math.min(remaining,
+      Math.max(1, 4096 - (this.work - this.checkpoint)),
+      Math.max(1, Math.min(this.limits.maxWork, Number.MAX_SAFE_INTEGER) - this.work));
+    this.charge(amount);
+    return amount;
+  }
   checkpointWork(): void | Promise<void> {
     this.assertSignalOpen();
     if (this.work - this.checkpoint < 4096) return;

@@ -17,7 +17,7 @@ for (const key of ['-1', '@', '*']) for (const restore of [false, true]) test(`c
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands }), /snapshot/i);
         interrupted = true; execution.deliverSignal('USR1');
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);
@@ -36,7 +36,7 @@ test('termination after rejected PID publication cleans up the coprocess through
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-arithmetic-error') { interrupted = true; execution.deliverSignal('TERM'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 143);

@@ -48,7 +48,7 @@ test('a signal after integer evaluation cannot replay it or restore a removed at
     for (let count = 0; count < 240 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-integer-write') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     const state = JSON.parse(execution.snapshot());
@@ -65,7 +65,7 @@ test('integer array assignments preserve selected subscripts and evaluated value
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-integer-write') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -ai a=([0]="1")\ndeclare -- i="10"\n');
@@ -79,7 +79,7 @@ test('integer arithmetic ceilings carry through restored local declarations', as
     let found = false;
     for (let count = 0; count < 60; count++) if ((await execution.step()).kind === 'before-integer-value') { found = true; break; }
     assert.equal(found, true);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxArithmeticSteps: 999 }, fileOpenings: execution.fileOpenings });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxArithmeticSteps: 999 }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     await assert.rejects(restored.run(), /arithmetic.*limit/i);
   } finally { await fs.destroy(); }
 });
@@ -91,7 +91,7 @@ test('descriptor allocation preserves integer attributes and closing preserves t
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot()); assert.equal(state.variables.saved, state.variables.same);

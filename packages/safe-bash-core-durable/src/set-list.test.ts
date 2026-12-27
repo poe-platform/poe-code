@@ -10,7 +10,7 @@ test('bare set lists initialized bindings then functions and preserves its posit
   let execution = new DurableExecution(source, { fs, commands, env: { 'bad-name': 'hidden' } });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(JSON.parse(execution.snapshot()).positional, ['one', 'two']);
@@ -33,7 +33,7 @@ test('bare set ignores temporary prefixes while function scopes retain their vis
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status ?? 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -53,7 +53,7 @@ test('bare set uses temporary locale prefixes for quoting while printing origina
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -67,7 +67,7 @@ test('bare set output survives retained redirects, bounded pipes and early reade
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let count = 0; count < 1300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/bindings')), "BASHPID=2\nBASH_ARGC=([0]=\"0\")\nBASH_ARGV=()\nBASH_ARGV0=safe-bash-core-durable\nBASH_COMMAND='set > /bindings'\nBASH_LINENO=()\nBASH_SOURCE=()\nBASH_SUBSHELL=0\nLINENO=1\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nPPID=1\nSECONDS=0\nx=one\ny=two\n");
@@ -95,7 +95,7 @@ test('set listing checkpoints reject operands and forged local modes and retain 
         }
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.equal(new TextDecoder().decode(execution.result.stdout), "BASHPID=2\nBASH_ARGC=([0]=\"0\")\nBASH_ARGV=()\nBASH_ARGV0=safe-bash-core-durable\nBASH_COMMAND=set\nBASH_LINENO=()\nBASH_SOURCE=()\nBASH_SUBSHELL=0\nLINENO=1\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nPPID=1\nSECONDS=0\nx=after\n");

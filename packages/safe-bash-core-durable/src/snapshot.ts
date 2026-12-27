@@ -359,6 +359,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   descriptions = value.descriptions;
   if (!record(value.directories) || value.closingDirectory !== null && (typeof value.closingDirectory !== 'string' || !Object.hasOwn(value.directories, value.closingDirectory))) return invalid();
   const directoryOwners = new Set<string>();
+  const directoryOpeningOwners = new Set<string>();
   const probeOwners = new Set<string>();
   const openingOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
@@ -475,10 +476,25 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
     } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
   }
+  if (!record(value.directoryOpenings)) return invalid();
+  for (const [id, opening] of Object.entries(value.directoryOpenings)) {
+    if (!id || fileOperations.has(id) || !record(opening) || Object.keys(opening).some(key => !['path', 'cancelled', 'phase', 'error'].includes(key)) ||
+      !shellValue(opening.path) || indexValue(opening.path, '/') !== 0 || indexValue(opening.path, '\0') !== -1 || typeof opening.cancelled !== 'boolean' ||
+      !['prepared', 'started', 'done'].includes(String(opening.phase)) || opening.phase === 'prepared' && opening.cancelled) return invalid();
+    fileOperations.add(id);
+    const directory = value.directories[id];
+    if (opening.phase === 'done') {
+      if (opening.error === null) {
+        if (!record(directory) || directory.offset !== '0' || directory.anchor !== '0' || directory.distance !== '0' || directory.power !== '1' ||
+          directory.pageSize !== 128 || directory.phase !== 'read' || directory.read !== undefined || directory.error !== undefined) return invalid();
+      } else if (!record(opening.error) || Object.keys(opening.error).some(key => !['message', 'code'].includes(key)) || typeof opening.error.message !== 'string' ||
+        opening.error.code !== undefined && !isErrnoCode(opening.error.code) || directory !== undefined) return invalid();
+    } else if (opening.error !== undefined || directory !== undefined) return invalid();
+  }
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 249 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 251 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -488,6 +504,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps) ||
     !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.limits.maxGlobEntries) || !integer(value.limits.maxGlobBytes) || !integer(value.limits.maxTasks) || !integer(value.limits.maxPendingBytes) || !integer(value.limits.maxPendingOperations)) return invalid();
   const root = value;
+  const checkCatalogueOpening = (pending: unknown, path: Value, umask: number): void => {
+    const opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
+    if (!record(pending) || Object.keys(pending).some(key => key !== 'id') || typeof pending.id !== 'string' || !record(opening) || openingOwners.has(pending.id) ||
+      !equalValues(opening.path as Value, path) || opening.mode !== 'r' || opening.exclusive !== false || opening.descriptor !== null ||
+      opening.permissions !== (0o666 & ~umask) || (opening.phase === 'done' && opening.error === null) !== (root.retained as string[]).includes(pending.id)) return invalid();
+    openingOwners.add(pending.id);
+  };
   const checkCatalogue = (loading: unknown): void => {
     const description = record(loading) && typeof loading.descriptor === 'string' ? descriptions[loading.descriptor] : undefined;
     if (!record(loading) || !record(description) || description.kind !== 'file' || description.mode !== 'r' ||
@@ -561,7 +584,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
-  for (const opening of Object.values(value.openings)) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
+  for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -1051,6 +1074,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !['field', 'walk', 'read', 'match', 'stat', 'descend', 'error', 'finish'].includes(String(frame.phase)) || typeof frame.cwd !== 'string' || !frame.cwd.startsWith('/') || frame.cwd.includes('\0') ||
         !integer(frame.index) || !values(parent.fields) || !values(parent.patterns) || frame.index > parent.fields.length ||
         !values(frame.components) || !Array.isArray(frame.pending) || !values(frame.entries) || !values(frame.matches) || !values(frame.result) || value.patternSteps === 0) return invalid();
+      if (frame.opening !== undefined) {
+        const opening = typeof frame.opening === 'string' ? (root.directoryOpenings as Record<string, unknown>)[frame.opening] : undefined;
+        if (index < scope || frame.phase !== 'read' || frame.directory !== undefined || typeof frame.opening !== 'string' || !record(opening) || directoryOpeningOwners.has(frame.opening) ||
+          !record(frame.current) || !shellValue(frame.current.path) || !equalValues(opening.path as Value, indexValue(frame.current.path, '/') === 0 ? frame.current.path : joinValues([frame.cwd, '/', frame.current.path])) ||
+          root.closingDirectory === frame.opening) return invalid();
+        directoryOpeningOwners.add(frame.opening);
+        if (opening.phase === 'done' && opening.error === null) { if (directoryOwners.has(frame.opening)) return invalid(); directoryOwners.add(frame.opening); }
+      }
       if (frame.directory !== undefined) {
         if (index < scope || typeof frame.directory !== 'string' || frame.phase !== 'read' || !Object.hasOwn(root.directories as object, frame.directory) || directoryOwners.has(frame.directory) || root.closingDirectory === frame.directory) return invalid();
         directoryOwners.add(frame.directory);
@@ -1574,11 +1605,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         const selected = frame.script === 0 ? root.rootTranslation : (root.sources as Snapshot['sources']).find(unit => unit.script === frame.script)?.translation;
         if (!script.translation || frame.list !== 0 || !integer(frame.translating) || !translation(selected) ||
           frame.translating >= Math.max(1, cataloguePaths(selected, () => {}).length) * 2) return invalid();
-        if (frame.catalogue !== undefined) {
-          if (index < scope || frame.translating % 2 !== 0 || !script.translation.message.length || frame.translating / 2 >= cataloguePaths(selected, () => {}).length) return invalid();
-          checkCatalogue(frame.catalogue);
+        if (frame.catalogue !== undefined || frame.opening !== undefined) {
+          if (index < scope || frame.translating % 2 !== 0 || !script.translation.message.length || frame.translating / 2 >= cataloguePaths(selected, () => {}).length || frame.catalogue !== undefined && frame.opening !== undefined) return invalid();
+          if (frame.opening !== undefined) checkCatalogueOpening(frame.opening, cataloguePaths(selected, () => {})[frame.translating / 2]!, Number(task.umask));
+          else checkCatalogue(frame.catalogue);
         }
-      } else if (frame.catalogue !== undefined) return invalid();
+      } else if (frame.catalogue !== undefined || frame.opening !== undefined) return invalid();
       const owner = frame.origin ?? frame.script;
       if (!integer(owner)) return invalid();
       if (frame.origin !== undefined) {
@@ -2034,7 +2066,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               frame.search.value !== null && !shellValue(frame.search.value) || !integer(frame.search.index) || !shellValue(frame.path) ||
               frame.search.index >= sourcePaths(frame.path, frame.search.value as Value | null).length) return invalid();
           }
-          if (frame.opening !== undefined) {
+          if (frame.opening !== undefined && frame.phase !== 'read' && (frame.phase !== 'parse' || !record(frame.stream) || !record(frame.stream.translationRequest))) return invalid();
+          if (frame.opening !== undefined && frame.phase === 'read') {
             const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
             if (!record(frame.search) || !record(pending) || Object.keys(pending).some(key => key !== 'id') || typeof pending.id !== 'string' ||
               !record(opening) || openingOwners.has(pending.id) || opening.mode !== 'r' || opening.exclusive !== false || opening.permissions !== (0o666 & ~Number(task.umask))) return invalid();
@@ -2079,9 +2112,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               const pending = stream.translationRequest;
               if (frame.phase !== 'parse' || !record(pending) || !shellValue(pending.message) || !integer(pending.offset) || !integer(pending.index) || !translation(stream.translation) ||
                 pending.index >= Math.max(1, pending.message.length ? cataloguePaths(stream.translation, () => {}).length : 0) * 2) return invalid();
-              if (pending.catalogue !== undefined) {
-                if (index < scope || pending.index % 2 !== 0 || !pending.message.length || pending.index / 2 >= cataloguePaths(stream.translation, () => {}).length) return invalid();
-                checkCatalogue(pending.catalogue);
+              if (pending.catalogue !== undefined || frame.opening !== undefined) {
+                if (index < scope || pending.index % 2 !== 0 || !pending.message.length || pending.index / 2 >= cataloguePaths(stream.translation, () => {}).length || pending.catalogue !== undefined && frame.opening !== undefined) return invalid();
+                if (frame.opening !== undefined) checkCatalogueOpening(frame.opening, cataloguePaths(stream.translation, () => {})[pending.index / 2]!, Number(task.umask));
+                else checkCatalogue(pending.catalogue);
               }
               const input = [...valueBytes(source as Value), ...(stream.bytes as number[])], parsed: Script[] = [];
               try { parse(input, maxSyntaxDepth, parsed, false, { offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,
@@ -2608,7 +2642,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
       !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
-  if (Object.keys(root.openings as object).some(id => !openingOwners.has(id))) return invalid();
+  if (Object.keys(root.openings as object).some(id => !openingOwners.has(id)) || Object.keys(root.directoryOpenings as object).some(id => !directoryOpeningOwners.has(id))) return invalid();
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
   for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {
     if (pipe.readers !== (endpoints.get(id + ':r') ?? 0) || pipe.writers !== (endpoints.get(id + ':w') ?? 0)) return invalid();

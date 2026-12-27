@@ -34,7 +34,7 @@ for (const [body, count] of [
   try {
     for (let step = 0; step < 1000 && execution.executionState !== 'finished'; step++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows.at(-1), ['count', String(count)]);
@@ -54,7 +54,7 @@ for (const body of ['effect', '(:)', 'value=$(:)', ': | :', ': & wait'])
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 600 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1']]);
       assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
@@ -69,7 +69,7 @@ for (const wait of ['wait $!', 'wait -n -p child', 'wait'])
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 300 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.deepEqual(rows, [['child'], ['done', wait === 'wait' ? '0' : '7']]);
@@ -98,7 +98,7 @@ for (const body of [
       const state = JSON.parse(snapshot);
       if (state.frames.some((frame: { kind: string; saved?: { childSignals: number } }) =>
         (frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved?.childSignals)) queuedInParent = true;
-      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(queuedInParent, true);
     assert.deepEqual(rows, [['release'], ['parent'], ['parent']]);
@@ -119,7 +119,7 @@ for (const body of [
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let step = 0; step < 500 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['inner', '1'], ['outer', body.includes('|') ? '2' : '1']]);
@@ -137,7 +137,7 @@ test('queued child handlers preserve completed foreground status and PIPESTATUS'
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['child', '7', '7'], ['done', '7', '7']]);
   } finally { await fs.destroy(); }

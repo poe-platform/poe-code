@@ -24,7 +24,7 @@ for (const args of ['', '"$child"', '-n "$child"', '-p done "$child"']) test('ca
       if (!delivered && event.kind === 'before-wait' && frame?.kind === 'wait' && frame.phase === 'wait') {
         delivered = true; execution.deliverSignal('USR1', '0');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['trap', '138', 'unset'], ['wait', '138', 'unset'], ['again', '7']]);
@@ -47,7 +47,7 @@ test('restore rejects a wait result for a child that has not completed', async (
     assert.ok(saved); const frame = saved.frames.at(-1)!; assert.equal(frame.kind, 'wait');
     if (frame.kind !== 'wait') throw new Error('Missing wait frame');
     frame.phase = 'publish'; frame.result = { ...saved.jobs[0]!, listed: false, notified: true, status: 7, completed: saved.sequence }; frame.status = 7;
-    assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid/);
+    assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/);
   } finally { release.resolve(); await execution.run(); await fs.destroy(); }
 });
 

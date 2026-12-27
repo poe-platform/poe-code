@@ -47,7 +47,7 @@ test('reference context propagates through nested parameters and arithmetic but 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(effects, 1);
     assert.deepEqual(new Map(JSON.parse(execution.snapshot()).variables.b.elements), new Map([['22', 'arithmetic'], ['key', 'command']]));
@@ -60,7 +60,7 @@ test('named descriptor targets retain source quoting beside expanded reference t
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const elements = new Map(JSON.parse(execution.snapshot()).variables.a.elements);
@@ -80,7 +80,7 @@ test('expanded references and direct arithmetic preserve raw byte keys without A
       await execution.step();
       const state = JSON.parse(execution.snapshot());
       raw ||= state.sources.some((entry: { source: unknown; reference?: true }) => entry.reference && Array.isArray(entry.source) && entry.source.includes(255));
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(raw, true);
     const state = JSON.parse(execution.snapshot());
@@ -100,7 +100,7 @@ for (const point of ['substitution-enter', 'parameter-reference']) test('referen
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && (point === 'substitution-enter' ? event.kind === 'substitution-enter' : event.kind === 'parameter-reference' && event.name === 'a')) { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(signalled, true);
     assert.equal(effects, 2); assert.equal(JSON.parse(execution.snapshot()).variables.selected, 'CHANGED');

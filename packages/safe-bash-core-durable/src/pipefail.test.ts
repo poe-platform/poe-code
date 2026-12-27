@@ -17,7 +17,7 @@ test("pipefail retains the rightmost failure independently from each stage's inc
   try {
     for (let count = 0; count < 210; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -37,7 +37,7 @@ test("pipefail changes in child scopes stay isolated and substitutions inherit t
   try {
     for (let count = 0; count < 240; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -65,7 +65,7 @@ test("pipeline option selection survives signal changes before and between stage
           : event.kind === 'pipeline-stage-enter' && event.index === (boundary === 'first-stage' ? 0 : 1))) {
           execution.deliverSignal('USR1'); signalled = true;
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.ok(signalled);
@@ -87,7 +87,7 @@ test("pipefail combines with errexit, conditions and negation through EXIT clean
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -108,7 +108,7 @@ test("stage EXIT handlers and redirection failures contribute their completed st
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -170,7 +170,7 @@ test("a live stage pause retains binary buffers, completed failures and cumulati
     let restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxCommands: 100, maxPipelineBytes: 100, maxOutputBytes: 100, maxInputBytes: 100 } });
     for (let count = 0; count < 60; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, fileOpenings: restored.fileOpenings });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, fileOpenings: restored.fileOpenings, directoryOpenings: restored.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');

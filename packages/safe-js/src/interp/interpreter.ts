@@ -1,5 +1,5 @@
 import {iteratorHelperStates} from "./iterator-helper.js";
-import {createIteratorHelperFrame, iteratorHelperMethods, type IteratorHelperFrame} from "./iterator-helper-frame.js";
+import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
 import type {SavedCall} from "./iterator-consumer-state.js";
 import {createNativeStringFrame, nativeStringMethods, type NativeStringFrame} from "./native-string-frame.js";
@@ -5193,7 +5193,7 @@ async function invokeSandboxClosure(
         const nativeMethod = nativeStringMethods.get(callee);
         const helperOperation = iteratorHelperMethods.get(callee);
         const helperMethod = (helperOperation === "next" || helperOperation === "return") &&
-          (thisValue === null || typeof thisValue !== "object" || iteratorHelperStates.get(thisValue)?.batch === undefined) ? undefined : helperOperation;
+          (thisValue === null || typeof thisValue !== "object" || !Object.hasOwn(iteratorHelperPaths,iteratorHelperStates.get(thisValue)?.method ?? "")) ? undefined : helperOperation;
         const promiseThen = promiseThenMethods.has(callee);
         const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined) || callState === undefined || callNode === undefined ? undefined
           : (callState.frame ??= (helperMethod !== undefined ? createIteratorHelperFrame(helperMethod,thisValue) : promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);

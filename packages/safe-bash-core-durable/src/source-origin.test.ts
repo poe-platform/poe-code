@@ -143,7 +143,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands });
     for (let count = 0; count < 1000; count++) {
       const event = await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -166,7 +166,7 @@ test('raw source filenames survive a return and a fresh restored function call',
   try {
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -186,7 +186,7 @@ test('identical source text retains separate filenames without rereading complet
     for (let count = 0; count < 500; count++) {
       const event = await execution.step();
       if (event.kind === 'source-enter') await writeFuseFile(fs, event.path as string, new TextEncoder().encode('exit 99'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2);

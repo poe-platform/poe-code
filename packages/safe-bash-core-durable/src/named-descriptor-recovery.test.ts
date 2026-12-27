@@ -20,10 +20,10 @@ test('a descriptor subscript pauses after acquisition and resumes against the re
     assert.equal(indices, 0); assert.equal(effects, 0); assert.equal(execution.files.size, 1);
     const checkpoint = execution.snapshot();
     await renameFusePath(fs, '/file', '/moved'); await writeFuseFile(fs, '/file', new TextEncoder().encode('replacement'));
-    let restored = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    let restored = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     const stopped = new Error('old host stopped'); controller.abort(stopped); await assert.rejects(running, error => error === stopped);
     for (let count = 0; count < 250 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, invocations: restored.invocations });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, directoryOpenings: restored.directoryOpenings, invocations: restored.invocations });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(restored.result.exitCode, 0);
     assert.equal(indices, 1); assert.equal(effects, 1); assert.equal(restored.files.size, 0);
@@ -47,7 +47,7 @@ test('the final persistent handle is released once after its before-close snapsh
         const state = JSON.parse(execution.snapshot()) as Snapshot;
         assert.equal(state.frames.length, 0); assert.equal(state.closing, event.binding);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(closes, 1); assert.equal(releases, 1); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
@@ -72,9 +72,9 @@ test('retained ownership rejects forged owners and closing a descriptor that rem
       else if (mutation === 'closing-missing') state.closing = 'absent';
       else if (mutation === 'option') Object.assign(state, { varredir_close: null });
       else state.fds['10'] = 'absent';
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
     }
-    const restored = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    const restored = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     assert.equal((await restored.run()).exitCode, 0); assert.equal(restored.files.size, 0);
   } finally { await fs.destroy(); }
 });
@@ -90,7 +90,7 @@ test('successive child scopes release escaped file aliases before the next comma
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(checks, 8); assert.equal(releases, 8);
   } finally { await fs.destroy(); }
@@ -114,7 +114,7 @@ test('a pipeline child keeps its borrowed file when a parent signal closes the l
         assert.equal((JSON.parse(execution.snapshot()) as Snapshot).fds['10'], undefined);
         assert.equal(execution.files.size, 1); assert.equal(effects, 0); gate.resolve();
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.ok(signalled); assert.equal(effects, 1); assert.equal(execution.files.size, 0);
@@ -132,7 +132,7 @@ test('named aliases keep streaming pipe readers alive only until their stage com
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
     assert.equal(producers, 1); assert.equal(consumers, 1); assert.deepEqual([...execution.result.stdout], [120, 10]);

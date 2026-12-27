@@ -19,7 +19,7 @@ for (const pipefail of [false, true]) test('background pipeline stage identities
     try {
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(left, 1); assert.equal(right, 1);
       assert.equal(rows.length, 3); const [leader, last] = rows[0]!;
@@ -43,7 +43,7 @@ test('interrupting a background pipeline before stage launch preserves all reser
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'background-started' && !interrupted) { interrupted = true; execution.deliverSignal('TERM', event.child); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(interrupted, true); assert.equal(calls, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), "[1]+ 4 Exit 143                left\n     5                       | right\n");
@@ -72,7 +72,7 @@ test('pipeline stage receipts reject forged identities and completion before dis
       (state: Snapshot) => { state.jobs[0]!.processes!.pop(); },
     ]) {
       const invalid = structuredClone(saved); mutate(invalid);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
   } finally { released.resolve(); await execution.run(); await fs.destroy(); }
 });
@@ -96,7 +96,7 @@ for (const fixture of waitFixtures) test('pipeline waits preserve selected stage
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); const [leader, last] = rows[0]!;
     assert.notEqual(leader, last);
@@ -119,7 +119,7 @@ for (const wait of ['wait %1', 'wait', 'wait "$!"']) test('inherited pipeline st
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     const running = '[1]+ 4 Running                 left\n     5                       | right &\n';
     const completed = '[1]+ 4 Done                    left\n     5                       | right\n';
@@ -143,7 +143,7 @@ for (const pipe of ['|', '|&']) test('long pipeline listings preserve individual
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'pipeline-stage-leave' && event.index === 0) settled.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     const producer = pipe === '|&' ? 'left 2>&1' : 'left';
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 3);

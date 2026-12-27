@@ -73,7 +73,7 @@ for (const source of [': "$( : )" | :', '{ :; } | :']) test('pipeline depth mark
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /Invalid/); checked++;
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.ok(checked > 0); assert.equal(execution.executionState, 'finished');

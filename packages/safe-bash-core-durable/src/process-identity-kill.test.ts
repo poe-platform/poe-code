@@ -16,7 +16,7 @@ for (const body of ['(kill_parent)', 'value=$(kill_parent)', '( (kill_parent) )'
         if (event.kind === 'signal' && event.action === 'stop') {
           stopped = true; execution.deliverSignal('KILL', event.task ?? '0');
         }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(stopped, false, 'a killed owner must not wait for its stopped foreground child');
       assert.equal(execution.executionState, 'finished');

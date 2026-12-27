@@ -223,6 +223,7 @@ export async function callArrayMethod(
     return lookupArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
   if (methodName === "splice") return spliceArray(receiver, args, options);
+  if (methodName === "flat") return flattenArray(receiver, args, options);
   if (methodName === "concat") return concatArray(receiver, args, options);
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
     return copyArray(receiver, methodName, args, options);
@@ -372,20 +373,6 @@ async function callArrayMethodUnlocked(
         localeArrays.delete(receiver);
       }
     }
-    case "flat": {
-      const length = value.length;
-      return budgetProducedValue(
-        await flattenArray(
-          value,
-          args[0] === undefined
-            ? 1
-            : toIntegerOrInfinity(await sandboxNumber(args[0], options.budget, options.context)),
-          options,
-          length
-        ),
-        options.budget
-      );
-    }
 
   }
 }
@@ -433,17 +420,6 @@ function getRequiredCallback(
 function hasArrayElement(value: ArrayLikeValue, index: number, options: ArrayMethodOptions, progress?: PropertyOperationState): boolean | Promise<boolean> {
   const receiver = arrayLikeSources.get(value) ?? value;
   return options.hasProperty === undefined ? index in value : options.hasProperty(receiver, String(index), progress);
-}
-
-function readArrayElement(
-  value: ArrayLikeValue,
-  index: number,
-  options: ArrayMethodOptions
-): SandboxValue | Promise<SandboxValue> {
-  const receiver = arrayLikeSources.get(value) ?? value;
-  return options.context?.getProperty !== undefined
-    ? options.context.getProperty(receiver, index)
-    : getSandboxDataProperty(receiver, index, options.budget);
 }
 
 function writeArrayProperty(
@@ -1277,53 +1253,88 @@ async function iterateArrayCallback(state: ArrayCallbackState, method: ArrayMeth
   } finally { release(); }
 }
 
-async function flattenArray(
-  value: ArrayLikeValue,
-  depth: number,
-  options: ArrayMethodOptions,
-  length: number
-): Promise<SandboxValue & object> {
-  const result = await arraySpeciesCreate(value, 0, options);
-  const retained = {};
-  options.budget.setRetainedValues(retained, () => [result]);
+type ArrayFlatState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "depth" | "species" | "loop" | "has" | "get" | "entry" | "child-length" | "child-length-number" | "define" | "next";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; species?: ArraySpeciesState;
+  raw?: SandboxValue; current?: SandboxValue; result?: SandboxValue & object;
+  length: number; depth: number; targetIndex: number;
+  levels: Array<{source: SandboxValue; length: number; depth: number; index: number}>;
+};
+
+async function flattenArray(receiver: SandboxValue, args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.flat" ? options.context.reflectionFrame : undefined;
+  const state: ArrayFlatState = frame?.state as unknown as ArrayFlatState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, depth: 1, targetIndex: 0, levels: []};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (target: SandboxValue, key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(target, key, options.budget)
+    : options.context.getProperty(target, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.result, state.levels,
+    state.conversion?.hook, state.species?.candidate]);
   try {
-    await appendFlattenedEntries(value, depth, result, options, 0, length);
-    return result;
-  } finally {
-    options.budget.setRetainedValues(retained, undefined);
-  }
-}
-
-async function appendFlattenedEntries(
-  value: ArrayLikeValue,
-  depth: number,
-  result: SandboxValue & object,
-  options: ArrayMethodOptions,
-  targetIndex: number,
-  length = value.length
-): Promise<number> {
-  let entry: SandboxValue;
-  const release = retainValues(options.budget, () => [arrayLikeSources.get(value) ?? value, entry]);
-  try {
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    if (!await hasArrayElement(value, index, options)) {
-      continue;
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
     }
-
-    entry = await readArrayElement(value, index, options);
-    if (depth > 0 && sandboxIsArray(entry, options.budget)) {
-      const source = Array.isArray(entry) ? entry : await arrayLikeView(entry as SandboxValue & object, options);
-      targetIndex = await appendFlattenedEntries(source, depth - 1, result, options, targetIndex);
-      continue;
+    if (state.phase === "length") {
+      state.raw = await read(state.receiver, "length"); state.property = {phase: "init"}; state.phase = "length-number";
     }
-
-    await defineArrayResult(result, targetIndex++, entry, options);
-  }
-  return targetIndex;
-  } finally {
-    release();
-  }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion; state.phase = "depth";
+    }
+    if (state.phase === "depth") {
+      state.depth = args[0] === undefined ? 1 : toIntegerOrInfinity(await sandboxNumber(args[0], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      delete state.conversion; state.phase = "species";
+    }
+    if (state.phase === "species") {
+      state.result = await arraySpeciesCreate(state.receiver as ArrayLikeValue, 0, options,
+        state.species ??= {phase: "constructor", property: {phase: "init"}});
+      delete state.species;
+      state.levels.push({source: state.receiver, length: state.length, depth: state.depth, index: 0}); state.phase = "loop";
+    }
+    while (state.levels.length > 0) {
+      const level = state.levels[state.levels.length - 1]!;
+      if (state.phase === "loop") {
+        if (level.index >= level.length) {state.levels.pop(); continue;}
+        options.budget.visitNode(); state.phase = "has";
+      }
+      if (state.phase === "has") {
+        const exists = await hasArrayElement(level.source as ArrayLikeValue, level.index, options, state.property);
+        state.property = {phase: "init"}; state.phase = exists ? "get" : "next";
+      }
+      if (state.phase === "get") {
+        state.current = await read(level.source, level.index); state.property = {phase: "init"}; state.phase = "entry";
+      }
+      if (state.phase === "entry")
+        state.phase = level.depth > 0 && sandboxIsArray(state.current, options.budget) ? "child-length" : "define";
+      if (state.phase === "child-length") {
+        state.raw = await read(state.current, "length"); state.property = {phase: "init"}; state.phase = "child-length-number";
+      }
+      if (state.phase === "child-length-number") {
+        const number = await sandboxNumber(state.raw, options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        const length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+        level.index++;
+        state.levels.push({source: state.current, length, depth: level.depth - 1, index: 0});
+        delete state.current; delete state.raw; delete state.conversion; state.phase = "loop";
+        continue;
+      }
+      if (state.phase === "define") {
+        await defineArrayResult(state.result!, state.targetIndex, state.current, options, state.property);
+        state.property = {phase: "init"}; state.targetIndex++; state.phase = "next";
+      }
+      if (state.phase === "next") {level.index++; delete state.current; state.phase = "loop";}
+    }
+    return budgetProducedValue(state.result, options.budget);
+  } finally { release(); }
 }
 
 type ArraySortState = {

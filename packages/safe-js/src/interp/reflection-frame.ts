@@ -56,6 +56,7 @@ export const reflectionPaths = {
   "Array.reduce": ["Array", "prototype", "reduce"],
   "Array.reduceRight": ["Array", "prototype", "reduceRight"],
   "Array.forEach": ["Array", "prototype", "forEach"],
+  "Array.flat": ["Array", "prototype", "flat"],
   "Array.flatMap": ["Array", "prototype", "flatMap"],
 
   "instanceof": ["%FunctionPrototype%", {symbol: "hasInstance"}],

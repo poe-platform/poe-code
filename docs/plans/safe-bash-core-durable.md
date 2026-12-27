@@ -12889,3 +12889,58 @@ focused Node tests** (including two later cancellation/ownership additions),
 typechecks and build. Four fresh processes preserve two distinct subscript
 command effects and produce the expected outer array `[3, 10]`. Format **261**
 is ready for scoped delivery.
+
+
+## Local-root release verified and global-root follow-up — 2026-12-27
+
+Publisher **52092378650**, root **52092378665** and Pages **52092378558** passed.
+Downloaded release **0.0.351** matches remote source
+**96ef26a72f0023e6a5d44cf64499ebc9079586cc** and SHA-512, contains **103 runtime
+payload files**, and passes **420 installed Node / 420 installed Bun** tests plus
+seven background recovery checks. The installed four-launch local-root check
+matches the source build.
+
+Arithmetic-root commit **113ca265b1d** is verified on remote main as
+**a07a662034ceda4e144b00d2039decb2a21555b8**. Root **52092871038** passed;
+publisher **52092871058** and Pages **52092871073** remain under observation.
+Downloaded-artifact verification remains pending.
+
+Global-root cases failed **86 initial executions**. Writes now clear the root
+nameref before evaluating its subscript; arithmetic reads follow the referenced
+array. Element unset resolves nested roots without converting them. Further
+recorded cases reproduced readonly element removal through bare nameref operands
+and scalar element no-ops; direct element syntax retains readonly checks. A bare
+nameref can remove scalar element zero and its readonly attribute. Format **262**
+is in progress. **188 focused checks** now pass, including cancellation after
+conversion but before index effects.
+
+The first full run caught overly broad negative-scalar handling, duplicate
+self-reference warnings and conversion during descriptor reads. The correction
+limits scalar handling to assigning reference frames, avoids resolving direct
+unset roots twice and preserves read-only select/descriptor paths. Final broad
+checks and fresh-process verification remain pending.
+
+
+The narrowed global-root implementation passed **22,192 full-suite tests**,
+**667 focused regression checks**, **533 focused Bun tests**, lint/typechecks
+and build. Fresh-process conversion preserves two distinct subscript effects,
+leaves the original array `[3, 4]` unchanged and writes `[10]` into the converted
+root. A follow-up declaration audit then exposed **20 failing executions** for
+nonassigning export/readonly operands and attributed declarations. These now
+preserve references or follow the referenced array according to Bash; the
+expanded **220 focused tests** pass. Full checks are running again against this
+final declaration correction. No delivery claim is made yet.
+
+A separate manual audit reproduced stale case/trace attributes after scalar
+element-zero removal through a nameref: six of ten cases differed. Export and
+integer attributes already clear correctly. Keep the next increment test-first;
+reproduction and recorded expected values are in
+`out/durable-scalar-unset-attribute-audit.log`.
+
+
+Global-root final checks passed: **22,224 full-suite tests**, **565 focused Bun
+tests**, lint, both typechecks and build. The rebuilt four-launch conversion
+check still preserves exactly two subscript commands and produces `[3, 4, 10]`
+across the original and converted arrays. Format **262** is ready for delivery.
+The next scalar element-attribute regressions have been added separately and
+remain failing; they are excluded from this scoped commit.

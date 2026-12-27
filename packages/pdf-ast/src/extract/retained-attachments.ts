@@ -10,6 +10,8 @@ export interface PdfRetainedAttachment {
   /** Source metadata may contain references and must be copied before closing the document. */
   readonly description?: PdfCosNode | undefined;
   readonly metadata?: PdfCosDict | undefined;
+  /** EmbeddedFiles name-tree identity, independent of the displayed filename. */
+  readonly key?: string;
   /** Decoded owned chunks; the document must remain open during iteration. */
   contents(): AsyncGenerator<Uint8Array, void, void>;
 }
@@ -20,7 +22,7 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
   const filespecs = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
   const visited = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
   let count = 0; let failed = false;
-  async function* filespec(node: PdfCosNode | undefined, fallback: string): AsyncGenerator<PdfRetainedAttachment> {
+  async function* filespec(node: PdfCosNode | undefined, fallback: string, key?: string): AsyncGenerator<PdfRetainedAttachment> {
     const resolved = await document.lookup(node); if (resolved?.value.kind !== "dict") return;
     const spec = resolved.value;
     const filename = (await document.lookup(dictGet(spec, "UF") ?? dictGet(spec, "F")))?.value;
@@ -33,7 +35,7 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     // (for example through AF and an annotation) describe the same attachment.
     if (resolved.reference && !await filespecs.add(resolved.reference.objectNumber)) return;
     const reference = data.reference;
-    yield { index: count++, name, description: dictGet(spec, "Desc"), metadata: data.value.kind === "dict" ? data.value : undefined, contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
+    yield { index: count++, name, description: dictGet(spec, "Desc"), metadata: data.value.kind === "dict" ? data.value : undefined, ...(key !== undefined ? { key } : {}), contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
   }
   async function* associated(node: PdfCosNode | undefined, prefix: string): AsyncGenerator<PdfRetainedAttachment> {
     const resolved = (await document.lookup(node))?.value;
@@ -49,7 +51,8 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     const pairs = (await document.lookup(dictGet(dict, "Names")))?.value;
     if (pairs?.kind === "array") for (let i = 0; i + 1 < pairs.items.length; i += 2) {
       const key = (await document.lookup(pairs.items[i]))?.value;
-      yield* filespec(pairs.items[i + 1], key?.kind === "string" ? decodePdfString(key) : `attachment_${count + 1}`);
+      const name = key?.kind === "string" ? decodePdfString(key) : `attachment_${count + 1}`;
+      yield* filespec(pairs.items[i + 1], name, name);
     }
     const kids = (await document.lookup(dictGet(dict, "Kids")))?.value;
     if (kids?.kind === "array") for (const kid of kids.items) yield* tree(kid, depth + 1);

@@ -25,8 +25,9 @@ export class PdfMergeAttachments {
     const { CodecReader, codec } = createCompressionCodec();
     for await (const attachment of document.attachments()) {
       this.signal.throwIfAborted();
-      if (!(await this.names.intern(attachment.name)).added) continue;
-      const metadata = cosDict({ Name: cosString(attachment.name) });
+      const key = attachment.key ?? attachment.name;
+      if (!(await this.names.intern(key)).added) continue;
+      const metadata = cosDict({ Key: cosString(key), Name: cosString(attachment.name) });
       if (attachment.description) dictSet(metadata, "Desc", await copyRetainedAttachmentMetadata(document, attachment.description, this.signal));
       if (attachment.metadata) for (const key of ["Subtype", "Params"]) {
         const value = dictGet(attachment.metadata, key);
@@ -74,7 +75,7 @@ export class PdfMergeAttachments {
     dictSet(names, "EmbeddedFiles", tree);
     dictSet(catalog, "Names", await target.allocate(names));
     this.order = await orderRetainedAttachmentNames(this.objects, this.storage, this.signal, value => {
-      const name = value.kind === "dict" ? dictGet(value, "Name") : undefined;
+      const name = value.kind === "dict" ? dictGet(value, "Key") : undefined;
       return name?.kind === "string" ? name : undefined;
     });
     const order = this.order, objects = this.objects, signal = this.signal, encoder = new TextEncoder();
@@ -83,7 +84,7 @@ export class PdfMergeAttachments {
       for await (const identity of order.values()) {
         const object = (await objects.get(identity))!;
         if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
-        const name = dictGet(object.value as PdfCosDict, "Name")!;
+        const name = dictGet(object.value as PdfCosDict, "Key")!;
         yield* serializeCosNodeChunks(name, { chunkBytes: 16384, signal }); yield encoder.encode(" ");
         yield* serializeCosNodeChunks(cosRef(firstSpec + (object.objectNumber - 1) * 2), { chunkBytes: 16384, signal }); yield encoder.encode(" ");
       }

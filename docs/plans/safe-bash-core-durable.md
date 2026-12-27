@@ -13593,8 +13593,11 @@ for a separate atomic fix.
 
 Streamed-source commit **ceace71522a3** is verified on remote main as
 **8bab6e022b9c025498a6b91a15cce3d600c43ac3**. The tested package and plan match
-the delivered revision. Root **52121644206** passed. Publisher **52121644237**
-is running; Pages **52121643991** was cancelled.
+the delivered revision. Root **52121644206** and publisher **52121644237** passed;
+Pages **52121643991** was cancelled. Downloaded **0.0.372** matches the revision,
+SHA-512 and **103 archive files**; **277 installed Node / 277 installed Bun**
+checks and all four four-process recovery cases passed. The verified consumer
+directory has been removed.
 
 ## Regular-source parsing admission — 2026-12-27
 
@@ -13623,3 +13626,32 @@ the caller's RETURN handler. Empty regular files do not add a `source` call-stac
 entry. Recorded comparisons also found source NUL handling differences and the
 native syntax-failure status **257** visible to RETURN handlers. Those remain
 explicit follow-up work; they are not counted as passing compatibility cases.
+
+Parsing-admission commit **74af7bc043fd** is verified on remote main as
+**1a2f40407b97a7d34d0f95a1ac9c5420b2ff5498**. The tested package and plan match
+the delivered revision. Root **52122959887** and Pages **52122959786** passed;
+publisher **52122959871** is running.
+
+## Source finish context — 2026-12-27
+
+Twelve recorded empty-source cases produced **24 failing regression checks**.
+Format **282** skips a source call-stack entry for empty regular files and
+retains pending shell signals through cleanup or RETURN-handler entry. Returning
+through a completed source transfers its saved temporary bindings to the caller,
+so the caller's RETURN handler sees the source's arguments and values before
+final restoration. Top-level exits through completed sources retain explicit
+cleanup progress before EXIT handlers run; redirections restore before EXIT.
+
+**60 new tests** cover empty and nonempty source completion, top-level and
+function callers, return/exit handlers, supplied arguments, temporary bindings,
+call-stack identity, restoration at every step, forged exit-cleanup flags,
+host signal queues, TERM/KILL, STOP/CONT and cancellation. The full package passes
+**24,116 Node tests**, **804 focused Bun tests**, build, lint and both typechecks.
+Two four-process recovery cases preserve transferred caller bindings and pending
+EXIT cleanup. Pathname and handler effects execute once, and EXIT output uses
+restored descriptors after source cleanup.
+
+A separate recorded comparison shows that nonempty source RETURN handlers also
+omit the completed source from FUNCNAME. The present fix preserves empty-file
+stack identity; nonempty RETURN-stack cleanup, source NUL handling and the native
+syntax-failure status **257** remain validated follow-up work.

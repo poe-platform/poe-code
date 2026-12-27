@@ -12145,3 +12145,45 @@ scheduler step; first reproduce pause behavior before changing it.
 
 Source-loading publisher **52061815273**, root CI **52061815366**, and Pages
 **52061815159** are monitored.
+
+
+### Translation catalogue loading checkpoints — 2026-12-27 05:30 UTC
+
+Four failing regressions reproduced blocked pause and missing read/close
+boundaries for both ordinary parsed scripts and streamed source units. Catalogue
+readers now retain their descriptor, captured bytes and close progress in the
+owning AST frame, using the existing file-read recovery protocol. Child launches
+discard copied catalogue ownership. Missing catalogues still follow language
+fallbacks; filesystem read, invalid response and release failures remain fatal.
+Input and catalogue byte limits still apply before commands execute.
+
+Two further failing snapshot tests showed that changing the retained language to
+C could leave an impossible live catalogue loader. Validation now requires an
+actual selected candidate as well as the correct cursor, byte count, descriptor,
+owner and close phase. The existing budget test now runs through the added read
+boundaries and still verifies that no command output occurs before rejection.
+
+Format is **242**. The final **21,259 package tests**, lint, both typechecks, and
+normal build pass. **18 catalogue tests** also pass Bun. Fresh-process tests for
+ordinary and streamed input each complete in **eight launches / two backend
+reads / two explicit reconciliations / one release**, with exactly one translated
+command and **272 / 289 input bytes** respectively. Restored filesystems lack
+the original catalogue path and receive retained descriptor authority explicitly.
+Local commit **7fae237a3ed96887ba69f88f23cc1596d66bd0be** is verified on remote main
+as **5b047c0afc8fe6a0b2bebbaa177378f2f08f286b**. Its publication still requires
+qualification after the owning publisher completes.
+
+Source-loading publication **0.0.331** is fully qualified against exact revision
+**4405479270eafe46346bf85acf09631d08a53e83**, downloaded SHA-512 and **77-file
+payload**: **60 Node**, **60 Bun**, seven background checks, and an exact match
+with both fresh-process source-loading records passed. Its publisher, root CI
+and Pages all passed. Source-loading receipt revision
+**895b59b3176ff09e96793c01857c4e5615b6dfa0** has passing root CI **52061933769**;
+Pages **52061933580** was cancelled.
+
+The 96-hour window remains active. The next read-boundary audit is prompt identity
+loading: `/etc/passwd` and `/etc/hostname` still use a bulk read inside the prompt
+frame. Reproduce held-read pause before changing that code.
+
+Catalogue publisher **52063011242**, root CI **52063011251**, and Pages
+**52063011163** are monitored.

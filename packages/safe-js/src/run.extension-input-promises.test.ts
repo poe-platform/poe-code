@@ -22,7 +22,6 @@ it.each(["fulfilled", "rejected"] as const)("restores aliased pending entry prom
   let snapshot: SafeJSSnapshot;
   try {
     await ready;
-    await new Promise<void>(resolve => setImmediate(resolve));
     snapshot = JSON.parse(await dump(original));
   } finally {
     release({message: "original"});
@@ -88,7 +87,6 @@ it("recaptures pending input reconciliation without repeating entry work", async
     void execution.catch(() => {entered();});
     try {
       await ready;
-      await new Promise<void>(resolve => setImmediate(resolve));
       snapshot = JSON.parse(await dump(execution));
     } finally {controller.abort(); await execution.catch(() => undefined);}
   }

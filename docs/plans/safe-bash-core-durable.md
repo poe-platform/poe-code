@@ -13505,3 +13505,27 @@ Recorded comparisons restore after every step. **23,757 full Node tests**,
 recovery cases pass. The fresh processes preserve the pending transfer and
 nested loop count; completed value, handler and body effects execute once.
 Lint and both typechecks also passed for the final implementation.
+
+Loop-transfer commit **9463c3a08ea2** is verified on remote main as
+**e5eac6a6d4b440d660d731102ed83bec87f50820**. All tested package files and the
+plan match the delivered revision. Root **52116557832** passed; publisher
+**52116557825** is running.
+
+## Overlapping pending loop transfers — 2026-12-27
+
+Six recorded cases reproduced lost break/continue requests when an admitted
+body issues another transfer or returns from its function. Format **278** keeps
+independent break and continue counts on AST script frames. Each loop consumes
+one count; remaining transfers move to the surrounding script and survive
+function return. An admitted body's own break/continue updates only its
+corresponding count. Restored counters validate their origin, admission state,
+loop bounds and progress bounds. Host handlers still act at checkpoints.
+
+**46 new tests** cover both transfer orders, same-kind replacement, nested counts,
+returns, exits, caller loops, restoration at every step, malformed counters,
+host delivery, TERM/KILL, STOP/CONT and cancellation. The updated package passes
+**23,803 full Node tests**, **1,672 focused Bun tests**, build and two
+four-process recovery cases. Both counters survive a fresh process; residual
+transfers also survive a function return with status **5**. Completed value and
+handler effects execute once.
+Lint and both typechecks passed for the final format **278** implementation.

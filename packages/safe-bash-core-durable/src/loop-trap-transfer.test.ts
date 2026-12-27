@@ -521,9 +521,9 @@ for (const action of ['resume', 'host', 'TERM', 'KILL', 'STOP', 'abort'] as cons
     const owner = saved.frames.findIndex((frame: { loopFlow?: unknown }) => frame.loopFlow !== undefined);
     const signal = saved.frames.findIndex((frame: { kind: string }) => frame.kind === 'signal');
     assert.ok(owner >= 0); assert.ok(signal >= 0);
-    assert.equal(saved.frames[owner].loopFlow.action, 'break');
-    assert.equal(saved.frames[owner].loopFlow.levels, 1); assert.equal(saved.frames[signal].shell, true);
-    for (const flow of [null, false, {}, { ...saved.frames[owner].loopFlow, levels: 0 }, { ...saved.frames[owner].loopFlow, levels: 2 },
+    assert.equal(saved.frames[owner].loopFlow.breaks, 1); assert.equal(saved.frames[owner].loopFlow.continues, 0);
+    assert.equal(saved.frames[owner].loopFlow.admitted, true); assert.equal(saved.frames[signal].shell, true);
+    for (const flow of [null, false, {}, { ...saved.frames[owner].loopFlow, breaks: 0 }, { ...saved.frames[owner].loopFlow, continues: -1 }, { ...saved.frames[owner].loopFlow, breaks: 2 },
       { ...saved.frames[owner].loopFlow, action: 'exit' }, { ...saved.frames[owner].loopFlow, script: 999 }, { ...saved.frames[owner].loopFlow, target: 0 }]) {
       const invalid = JSON.parse(snapshot); invalid.frames[owner].loopFlow = flow;
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /Invalid durable shell snapshot/);

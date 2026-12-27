@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 277 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 278 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -818,12 +818,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.shell !== undefined && frame.kind !== 'signal') return invalid();
     if (frame.loopFlow !== undefined) {
       const flow = frame.loopFlow;
+      const boundary = value.frames.slice(0, index).findLastIndex(entry => entry.kind === 'call' || (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+      const loops = value.frames.slice(boundary + 1, index).filter(entry => ['for', 'select', 'arithmetic-for', 'while', 'until'].includes(String(entry.kind))).length;
       if (frame.kind !== 'script' || !record(flow) || !integer(flow.script) || !integer(flow.list) || !integer(flow.command) ||
-        program[flow.script]?.lists[flow.list]?.commands[flow.command]?.kind !== 'simple' || !['break', 'continue'].includes(String(flow.action)) ||
-        !integer(flow.levels) || flow.levels === 0 || flow.levels > value.frames.slice(value.frames.slice(0, index).findLastIndex(entry => entry.kind === 'call' || (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT') + 1, index).filter(entry => ['for', 'select', 'arithmetic-for', 'while', 'until'].includes(String(entry.kind))).length ||
-        !parent || !['for', 'select', 'arithmetic-for'].includes(String(parent.kind)) || parent.phase !== 'body' ||
-        script.lists.length !== 1 || script.lists[0]!.commands.length !== 1 || script.lists[0]!.background ||
-        Object.keys(flow).some(key => !['script', 'list', 'command', 'action', 'levels'].includes(key))) return invalid();
+        program[flow.script]?.lists[flow.list]?.commands[flow.command]?.kind !== 'simple' || typeof flow.admitted !== 'boolean' ||
+        !integer(flow.breaks) || !integer(flow.continues) || flow.breaks + flow.continues === 0 || Math.max(flow.breaks, flow.continues) > Number(root.sequence) ||
+        flow.admitted && (Math.max(flow.breaks, flow.continues) > loops || !parent || !['for', 'select', 'arithmetic-for'].includes(String(parent.kind)) || parent.phase !== 'body' ||
+          script.lists.length !== 1 || script.lists[0]!.commands.length !== 1 || script.lists[0]!.background) ||
+        Object.keys(flow).some(key => !['script', 'list', 'command', 'breaks', 'continues', 'admitted'].includes(key))) return invalid();
     }
     if (frame.initializeRoot !== undefined && (frame.kind !== 'arithmetic-reference' || frame.initializeRoot !== true || frame.rejectedRoot !== null)) return invalid();
     if (frame.rootWarnings !== undefined && (frame.kind !== 'arithmetic-reference' || frame.rejectedRoot !== null || !strings(frame.rootWarnings) || frame.rootWarnings.length === 0 || !frame.rootWarnings.every(identifier))) return invalid();

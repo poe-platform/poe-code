@@ -21,7 +21,7 @@ export async function assembleRetainedCommonMark(
   extensions: Readonly<Record<string, boolean>>,
   imageTarget?: (target: RtfValue, line: number) => Promise<void>,
   noteRoot = parser.root, active: readonly number[] = [], initialDepth = 1, citationsState = {note: 0},
-  identifiers = new BackedTextSet(tape, ast.text), gfmCounts = new IntegerTable(tape)
+  identifiers = new BackedTextSet(tape, ast.text), identifierCounts = new IntegerTable(tape)
 ): Promise<RtfValue> {
   const source = parser.source, definitions = parser.lookup.bind(parser);
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(source.chunks(range)));
@@ -66,7 +66,7 @@ export async function assembleRetainedCommonMark(
         if (!note || active.includes(note)) return undefined;
         context.bound("depth", depth + 1);
         context.charge("retainedBytes", (active.length + 1) * 8);
-        return ast.tag("Note", await assembleRetainedCommonMark(parser, ast, tape, context, extensions, imageTarget, note, [...active, note], depth + 1, citationsState, identifiers, gfmCounts));
+        return ast.tag("Note", await assembleRetainedCommonMark(parser, ast, tape, context, extensions, imageTarget, note, [...active, note], depth + 1, citationsState, identifiers, identifierCounts));
       } : undefined, citationsState
     );
   };
@@ -169,7 +169,7 @@ export async function assembleRetainedCommonMark(
             const range = await source.append([text]);
             const nested = new RetainedCommonMarkBlocks(source, tape, context, parser.sourceName, extensions);
             await nested.parse(range);
-            const content = await assembleRetainedCommonMark(nested, ast, tape, context, extensions, imageTarget, nested.root, active, depth + 1, citationsState, identifiers, gfmCounts);
+            const content = await assembleRetainedCommonMark(nested, ast, tape, context, extensions, imageTarget, nested.root, active, depth + 1, citationsState, identifiers, identifierCounts);
             if (cell && await ast.count(content) === 1) {
               const first = (await ast.at(content, 0))!;
               if (await ast.name(first) === "Para") await ast.set(content, 0, await ast.tag("Plain", (await ast.content(first))!));
@@ -285,16 +285,26 @@ export async function assembleRetainedCommonMark(
           id = base;
           if (extensions.gfm_auto_identifiers) {
             const key = BigInt(await identifiers.add(base));
-            const count = await gfmCounts.get(key) ?? 0n;
+            const count = await identifierCounts.get(key) ?? 0n;
             if (!count) {context.charge("references", 1); context.charge("retainedBytes", base.units * 2);}
             if (count) {
               id = await ast.text.from(ast.text.chunks(base));
               await ast.text.append(id, await ast.text.from([`-${count}`]));
             }
-            await gfmCounts.set(key, count + 1n);
-          } else for (let suffix = 1; await identifiers.has(id); suffix++) {
-            id = await ast.text.from(ast.text.chunks(base));
-            await ast.text.append(id, await ast.text.from([`-${suffix}`]));
+            await identifierCounts.set(key, count + 1n);
+          } else {
+            // The identifier set only grows. Remember the next suffix in the
+            // existing backed table, retaining exact scans for finite work.
+            let present = await identifiers.has(id);
+            const key = context.limits.work === Infinity && present
+              ? BigInt(await identifiers.add(base)) : undefined;
+            let suffix = key === undefined ? 1n : await identifierCounts.get(key) ?? 1n;
+            while (present) {
+              id = await ast.text.from(ast.text.chunks(base));
+              await ast.text.append(id, await ast.text.from([`-${suffix++}`]));
+              present = await identifiers.has(id);
+            }
+            if (key !== undefined) await identifierCounts.set(key, suffix);
           }
           await ast.set(attributes, 0, await ast.string(id));
         }

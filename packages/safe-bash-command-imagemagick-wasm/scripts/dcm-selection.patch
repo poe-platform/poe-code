@@ -1,0 +1,16 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -4411,6 +4411,13 @@
+             break;
+         }
+     }
++    /*
++      Stop after the requested scenes.  Unread frames are pixel data, not
++      another DICOM header.
++    */
++    if (image_info->number_scenes != 0)
++      if (image->scene >= (image_info->scene+image_info->number_scenes-1))
++        break;
+     if (TellBlob(image) < ((MagickOffsetType) blob_size-10))
+       {
+         /*

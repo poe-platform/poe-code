@@ -156,7 +156,7 @@ test("glob redirects reject multiple matches before opening and keep scalar docu
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(effects, 2);
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'ambiguous redirect\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), '*.txt: ambiguous redirect\n');
     assert.equal((await readFuseFile(fs, '/a.txt')).length, 0);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/dir/a.txt')), '*.txt\n');
     assert.equal(execution.files.size, 0);

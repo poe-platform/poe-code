@@ -1,0 +1,11 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -468,6 +468,8 @@
+   complete_mask->alpha_trait=BlendPixelTrait;
+   GetPixelInfo(complete_mask,&color);
+   color.red=(MagickRealType) background;
++  color.green=(MagickRealType) background;
++  color.blue=(MagickRealType) background;
+   (void) SetImageColor(complete_mask,&color,exception);
+   status=CompositeImage(complete_mask,mask,OverCompositeOp,MagickTrue,
+     mask->page.x-image->page.x,mask->page.y-image->page.y,exception);

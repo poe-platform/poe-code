@@ -13355,3 +13355,27 @@ lint, both typechecks and build. Two four-process recovery runs preserve signals
 from argument and descriptor expansion, invoke each completed effect once, and
 run the handler after the builtin write. This increment is ready for scoped
 delivery.
+
+
+Command-expansion commit **128185f0f735** is verified on remote main as
+**8760e717514d301161ac0bda3a65e57acf3fa57b**. All **509 tracked package files**
+matched the checked workspace after rebasing over concurrent changes. Root
+**52109172926** passed; publisher **52109172917** is still running.
+
+## Return expansion signal recovery — 2026-12-27
+
+Recorded comparisons reproduced pending signals observing a returned function's
+locals, positional arguments and redirects. Direct returns now defer those
+signals through caller restoration. Return builtins executing within eval,
+source or callback input release them before the transfer, preserving the prior
+status and active context. RETURN handlers establish a shell-signal scope, with
+validation for nested signal frames in format **274**. Host signals retain
+checkpoint intervention.
+
+**58 new tests** pass, covering function and source returns, wrappers, nested
+input contexts, callback returns, RETURN-handler mutation/return/exit, child
+notifications, corrupted nesting, host override and TERM/KILL/STOP/CONT. Recorded
+fixtures also restore at every boundary. Format **274** passes **23,455 full
+package tests**, **709 focused Bun tests**, lint, both typechecks and build.
+Two four-process runs preserve direct-return caller cleanup and nested RETURN
+handler context; each completed effect runs once.

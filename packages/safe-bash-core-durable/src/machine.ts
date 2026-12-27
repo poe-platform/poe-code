@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 273;
+  version: 274;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -579,7 +579,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 273, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 274, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1103,7 +1103,7 @@ export class DurableExecution {
         }
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
-        const handlerScope = Math.max(signalScope, state.frames.findLastIndex(frame => frame.kind === 'trap' && frame.signal === 'EXIT'));
+        const handlerScope = Math.max(signalScope, state.frames.findLastIndex(frame => frame.kind === 'trap' && (frame.signal === 'EXIT' || frame.signal === 'RETURN')));
         const commandSignals = new Set<Signal>();
         // The list frame survives builtin frame replacement and redirection cleanup.
         for (let index = handlerScope + 1; index < state.frames.length; index++) {
@@ -1113,7 +1113,11 @@ export class DurableExecution {
           const childIndex = index + (redirect?.kind === 'redirect' ? 2 : 1);
           const child = state.frames[childIndex];
           const callback = state.frames[childIndex + 1];
-          if (!state.frames[index + 1] || child?.kind === 'call' && child.phase !== 'enter' ||
+          const returningInput = child?.kind === 'simple' && (child.phase === 'dispatch' || child.phase === 'resolve') && child.args[0] === 'return' &&
+            this.#builtin('return') && (child.resolution || !this.#function('return')) &&
+            state.frames.slice(handlerScope + 1, childIndex).some(frame => frame.kind === 'eval' || frame.kind === 'source');
+          if (!state.frames[index + 1] || child?.kind === 'call' && (child.phase === 'start' || child.phase === 'body') ||
+            returningInput ||
             child?.kind === 'mapfile' && child.phase === 'callback-body' && callback?.kind === 'eval' && callback.phase === 'body' ||
             (child?.kind === 'eval' || child?.kind === 'source') && ['body', 'input', 'parse', 'finish'].includes(child.phase)) {
             delete owner.deferredSignals; continue;
@@ -1123,7 +1127,7 @@ export class DurableExecution {
             redirect?.kind === 'redirect' && ['targets', 'apply', 'variable'].includes(redirect.phase) &&
             (redirect.phase !== 'targets' || redirect.index > 0 || child !== undefined) &&
             this.#program[owner.script]!.lists[owner.list]!.commands[owner.command - 1]?.kind === 'simple';
-          if (expanding && (state.shellSignals.length || state.childSignals))
+          if ((expanding || child?.kind === 'call' && child.phase === 'finish' && child.returning) && (state.shellSignals.length || state.childSignals))
             owner.deferredSignals = [...new Set([...owner.deferredSignals ?? [], ...state.shellSignals, ...(state.childSignals ? ['CHLD' as const] : [])])];
           for (const signal of owner.deferredSignals ?? []) commandSignals.add(signal);
         }

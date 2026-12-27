@@ -330,6 +330,8 @@ export function materializeFunctionProperties(closure: SandboxClosure, initialPr
     // This newly owned table has no external backing alias. Track writes just
     // like ordinary guest objects so repeated accounting can reuse snapshots.
     const prototype = createIntrinsicObject();
+    const parent = getFunctionRealmPrototype(closure, "Object", getSandboxPrototype(prototype));
+    if (parent !== null) storePrototype(prototype, parent);
     nativePropertyDefineOne(prototype, "constructor", {
       value: closure,
       writable: true,

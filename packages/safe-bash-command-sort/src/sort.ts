@@ -408,46 +408,40 @@ function legacySortArguments(args: readonly string[]): string[] {
   return translated;
 }
 
-async function keyBytes(line: Uint8Array, key: SortKey, separator: number | undefined, blanks: boolean, work: SortWork): Promise<Uint8Array> {
-  const fields: { start: number; end: number }[] = [];
+/** Only resident records reach this scanner; the caller charges the bounded scan. */
+function keyBytes(line: Uint8Array, key: SortKey, separator: number | undefined, blanks: boolean): Uint8Array {
+  let first: { start: number; end: number } | undefined, last: typeof first;
+  let number = 0, offset = 0;
+  const finalField = Math.max(key.start, key.end ?? key.start);
+  const visit = (start: number, end: number): void => {
+    number++;
+    if (number === key.start) first = { start, end };
+    if (number === key.end) last = { start, end };
+  };
   if (separator !== undefined) {
     let start = 0;
-    for (let offset = 0; offset <= line.length; offset++) {
-      if (offset > 0 && offset % 1024 === 0) await work.charge(1024);
-      if (offset === line.length || line[offset] === separator) {
-        fields.push({ start, end: offset }); start = offset + 1;
-      }
-    }
-  } else {
-    let offset = 0;
-    while (offset < line.length) {
-      const leading = offset;
-      while (offset < line.length && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) {
-        if (++offset % 1024 === 0) await work.charge(1024);
-      }
-      const start = leading;
-      while (offset < line.length && line[offset] !== 32 && line[offset] !== 9 && line[offset] !== 10) {
-        if (++offset % 1024 === 0) await work.charge(1024);
-      }
-      fields.push({ start, end: offset });
-    }
-  }
-  await work.charge(line.length % 1024);
-  const fieldStart = async (field: { start: number; end: number } | undefined, skipBlanks: boolean) => {
-    let offset = field?.start ?? line.length;
-    if (skipBlanks) while (offset < (field?.end ?? line.length) && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) {
-      const checkpoint = work.charge();
-      if (checkpoint) await checkpoint;
+    while (offset <= line.length && number < finalField) {
+      if (offset === line.length || line[offset] === separator) { visit(start, offset); start = offset + 1; }
       offset++;
     }
+  } else {
+    while (offset < line.length && number < finalField) {
+      const start = offset;
+      while (offset < line.length && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) offset++;
+      while (offset < line.length && line[offset] !== 32 && line[offset] !== 9 && line[offset] !== 10) offset++;
+      visit(start, offset);
+    }
+  }
+  const fieldStart = (field: typeof first, skipBlanks: boolean): number => {
+    let offset = field?.start ?? line.length;
+    if (skipBlanks) while (offset < (field?.end ?? line.length) && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) offset++;
     return offset;
   };
   const inheritBlanks = key.flags.size === 0 && blanks;
-  const start = await fieldStart(fields[key.start - 1], key.startBlanks || inheritBlanks) + key.startCharacter - 1;
-  const last = key.end === undefined ? undefined : fields[key.end - 1];
+  const start = fieldStart(first, key.startBlanks || inheritBlanks) + key.startCharacter - 1;
   // Explicit character positions can extend beyond a field, up to the record boundary.
-  const end = key.end === undefined ? line.length : last === undefined ? line.length
-    : key.endCharacter === undefined ? last.end : Math.min(line.length, await fieldStart(last, key.endBlanks || inheritBlanks) + key.endCharacter);
+  const end = key.end === undefined || last === undefined ? line.length
+    : key.endCharacter === undefined ? last.end : Math.min(line.length, fieldStart(last, key.endBlanks || inheritBlanks) + key.endCharacter);
   return line.subarray(Math.min(start, line.length), Math.max(start, end));
 }
 
@@ -552,7 +546,9 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   }
   const limits = resolveSortLimits(settings.limits, parsed);
   const simple = !keys.length && !["b", "f", "h", "n", "g", "M", "R", "V", "d", "i"].some(flag => parsed.flags.has(flag));
-  const numeric = !keys.length && parsed.flags.has("n") && !parsed.flags.has("f");
+  const numericKey = keys.length === 1 ? keys[0] : undefined;
+  const numericFlags = numericKey?.flags.size ? numericKey.flags : parsed.flags;
+  const numeric = keys.length <= 1 && numericFlags.has("n") && !numericFlags.has("f");
   const generalNumeric = parsed.flags.has("g") || keys.some(key => key.flags.has("g"));
   let randomSeed = 0;
   const direction = parsed.flags.has("r") ? -1 : 1;
@@ -594,8 +590,10 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
         for (const key of keys.length ? keys : [undefined]) {
           await work.charge();
           const flags = key?.flags.size ? key.flags : parsed.flags;
-          let first = key ? await keyBytes(left, key, separator, flags.has("b"), work) : left;
-          let second = key ? await keyBytes(right, key, separator, flags.has("b"), work) : right;
+          // Field scans and both optional blank trims stay within resident records.
+          if (key) await work.charge(3 * (left.length + right.length));
+          let first = key ? keyBytes(left, key, separator, flags.has("b")) : left;
+          let second = key ? keyBytes(right, key, separator, flags.has("b")) : right;
           if (!key && flags.has("b")) {
             const trim = async (bytes: Uint8Array) => {
               let offset = 0;
@@ -641,10 +639,13 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     active.signal.throwIfAborted();
     // Numeric parsing already ignores leading blanks. Charge both bounded scans
     // together and only suspend when a real work checkpoint is due.
-    const checkpoint = work.charge(2 + left.length + right.length);
+    const checkpoint = work.charge(2 + (numericKey ? 4 : 1) * (left.length + right.length));
     const compareNumeric = () => {
-      const result = compareNumericValues(parseNumericSync(left.bytes!), parseNumericSync(right.bytes!), work);
-      return typeof result === "number" ? result * direction : result.then(order => order * direction);
+      const first = numericKey ? keyBytes(left.bytes!, numericKey, separator, numericFlags.has("b")) : left.bytes!;
+      const second = numericKey ? keyBytes(right.bytes!, numericKey, separator, numericFlags.has("b")) : right.bytes!;
+      const result = compareNumericValues(parseNumericSync(first), parseNumericSync(second), work);
+      const numericDirection = numericFlags.has("r") ? -1 : 1;
+      return typeof result === "number" ? result * numericDirection : result.then(order => order * numericDirection);
     };
     return checkpoint ? checkpoint.then(compareNumeric) : compareNumeric();
   };

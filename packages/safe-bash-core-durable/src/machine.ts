@@ -148,7 +148,7 @@ export type Frame = (
   | { kind: 'coproc-cleanup'; script: number; list: number; command: number; child: string; phase: 'fds' | 'array' | 'pid' | 'finish' }
   | { kind: 'process-start'; script: number; list: number; command: number; body: number; mode: 'r' | 'w' }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; processes?: { fd: number; descriptor: string; closing?: true }[]; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -228,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 297;
+  version: 298;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -581,7 +581,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 297, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 298, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1345,7 +1345,7 @@ export class DurableExecution {
           }
           const target = state.frames.length - 2 === frame.target;
           if (pending.kind === 'read' && pending.probe?.readiness !== undefined) { delete pending.probe; this.#state.pendingOperations--; }
-          if (pending.kind === 'and-or') {
+          if (pending.kind === 'and-or' || pending.kind === 'background') {
             const event = this.#releaseProcesses(pending); if (event) return event;
           }
           if (pending.kind === 'conditional' && pending.predicate) {
@@ -5664,6 +5664,7 @@ export class DurableExecution {
           return this.#completed(frame, false, statuses);
         }
         if (frame.kind === 'background' || frame.kind === 'pipeline' && command.kind === 'pipeline') {
+          if (frame.kind === 'background') { const event = this.#releaseProcesses(frame); if (event) return event; }
           if (frame.phase === 'body') {
             if (frame.kind === 'pipeline' || frame.foreground || frame.substitution || frame.coprocess || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
               const event = this.#startExitTrap(); if (event) return event;
@@ -8128,11 +8129,11 @@ export class DurableExecution {
 
   #openShellPipe(description: Extract<Description, { kind: 'pipe' }>, mode: 'r' | 'w' | 'rw'): string {
     const state = this.#state, id = description.pipe + ':' + mode, task = state.tasks[this.#taskId];
-    const frames = this.#task.frames.slice((task?.scope ?? -1) + 1);
+    const frames = this.#task.frames.slice(task?.scope ?? 0);
     for (const endpoint of mode === 'rw' ? ['r', 'w'] : [mode]) {
       const descriptor = description.pipe + ':' + endpoint;
       if (task?.endpoints.includes(descriptor) || state.retainedEndpoints.some(entry => entry.owner === this.#taskId && entry.descriptor === descriptor) ||
-        frames.some(frame => frame.kind === 'and-or' && frame.processes?.some(resource => resource.descriptor === descriptor))) continue;
+        frames.some(frame => (frame.kind === 'and-or' || frame.kind === 'background') && frame.processes?.some(resource => resource.descriptor === descriptor))) continue;
       const pipe = state.pipes[description.pipe]!, count = endpoint === 'r' ? 'readers' : 'writers';
       if (pipe[count] === Number.MAX_SAFE_INTEGER) throw new RangeError('Pipe endpoint count exceeded');
       pipe[count]++;
@@ -8966,7 +8967,7 @@ export class DurableExecution {
     const frames = structuredClone(state.frames), scope = frames.length - 1;
     for (const inherited of frames) {
       if (inherited.kind === 'redirect') inherited.resources = [];
-      if (inherited.kind === 'and-or') delete inherited.processes;
+      if (inherited.kind === 'and-or' || inherited.kind === 'background') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
@@ -9001,8 +9002,8 @@ export class DurableExecution {
     const state = this.#task;
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
     if (state.jobs.length + state.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
-    const owner = state.frames.slice((this.#state.tasks[this.#taskId]?.scope ?? -1) + 1).findLast(entry => entry.kind === 'and-or');
-    if (owner?.kind !== 'and-or') throw new Error('Missing process substitution command scope');
+    const owner = state.frames.slice(this.#state.tasks[this.#taskId]?.scope ?? 0).findLast(entry => entry.kind === 'and-or' || entry.kind === 'background' && entry.foreground);
+    if (owner?.kind !== 'and-or' && owner?.kind !== 'background') throw new Error('Missing process substitution command scope');
     const read = this.#availableDescriptor(0), write = this.#availableDescriptor(0, read);
     let fd = 63; while (fd >= 0 && (Object.hasOwn(state.fds, String(fd)) || fd === read || fd === write)) fd--;
     if (fd < 0) fd = frame.mode === 'r' ? read : write;
@@ -9032,7 +9033,7 @@ export class DurableExecution {
     const frames = structuredClone(state.frames), scope = frames.length - 1;
     for (const inherited of frames) {
       if (inherited.kind === 'redirect') inherited.resources = [];
-      if (inherited.kind === 'and-or') delete inherited.processes;
+      if (inherited.kind === 'and-or' || inherited.kind === 'background') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
@@ -9063,12 +9064,12 @@ export class DurableExecution {
     this.#notify(); return { child, fd };
   }
 
-  #releaseProcesses(frame: Extract<Frame, { kind: 'and-or' }>): FrameBoundary | undefined {
+  #releaseProcesses(frame: Extract<Frame, { kind: 'and-or' | 'background' }>): FrameBoundary | undefined {
     while (frame.processes?.length) {
       const resource = frame.processes.at(-1)!;
       if (!resource.closing) {
         resource.closing = true;
-        return { kind: 'before-process-release', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command - 1]!.offset, fd: resource.fd };
+        return { kind: 'before-process-release', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command - Number(frame.kind === 'and-or')]!.offset, fd: resource.fd };
       }
       if (this.#task.fds[String(resource.fd)] === resource.descriptor) delete this.#task.fds[String(resource.fd)];
       this.#state.retainedEndpoints.push({ owner: this.#taskId, descriptor: resource.descriptor }); frame.processes.pop();
@@ -9097,7 +9098,7 @@ export class DurableExecution {
     const frames = structuredClone(this.#task.frames);
     for (const inherited of frames) {
       if (inherited.kind === 'redirect') inherited.resources = [];
-      if (inherited.kind === 'and-or') delete inherited.processes;
+      if (inherited.kind === 'and-or' || inherited.kind === 'background') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }
@@ -9159,7 +9160,7 @@ export class DurableExecution {
     const frames = structuredClone(this.#task.frames);
     for (const inherited of frames) {
       if (inherited.kind === 'redirect') inherited.resources = [];
-      if (inherited.kind === 'and-or') delete inherited.processes;
+      if (inherited.kind === 'and-or' || inherited.kind === 'background') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; delete inherited.stat; }

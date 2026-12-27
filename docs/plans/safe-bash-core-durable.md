@@ -14536,3 +14536,42 @@ Four three-process recoveries stop before replacement and before invocation,
 retain the earlier effect once, read the replacement once and release all pipes.
 Format remains 297. A separate monitored process-substitution redirection failure
 was reproduced during the matrix and is the next implementation target.
+
+Replacement handling is local commit **c783bf6dacc5**, verified on remote main as
+**c6cbd7a7fceae214c38a320354ff7313d6e79c93**. Exact root CI **52153471669**
+passed; publisher **52153471696** is pending. The delivery checkout was removed.
+Background-status exact root CI **52152630159** also passed; its publisher
+**52152630121** remains in progress. API queries resumed after the rate reset.
+
+## Monitored process-substitution redirection ownership — 2026-12-27
+
+`set -m; cat < <(printf payload)` lacked a process-resource owner after the
+foreground job fork. Six input/output/combined direct and restored tests failed
+with `Missing process substitution command scope`. The existing foreground
+background frame now retains these endpoints when there is no inner list frame.
+Normal completion and unwind emit the same release checkpoints as list-owned
+substitutions. Descendant tasks clear copied ownership, and shell reopening
+recognizes the foreground frame's existing endpoint lease.
+
+Snapshot format **298** validates this ownership only on the active foreground
+frame in its body phase. Tests reject duplicate endpoints, moved inherited
+ownership and forged frame phase/kind. Nested substitutions, failure cleanup,
+STOP/fg, TERM/KILL and reused coprocess slots are covered with one-byte pipes.
+The original full run passed 29,811 cases with three new signal-harness failures;
+the harness now resumes its gate on fg and waits for admission before cancellation.
+The corrected **16 tests pass on Node/Bun**. The prior focused Bun run passed
+**810 tests**. The final full run, build and lint/typechecks are running.
+Four three-process recoveries preserve input/output/nested/combined streams and
+run each receiving command once after restart.
+
+The final full Node run passes **29,814 tests**; build, lint and both typechecks
+pass. The 16 final monitored-process tests also pass in Bun. A four-process
+recovery additionally pauses at `before-process-release`, then releases the
+foreground endpoint without replaying its command. Background-status publisher
+**52152630121** succeeded; downloaded artifact verification follows.
+
+A further native comparison identified descriptor close-on-exec state as the
+next target: `exec 63<&0; cat /dev/fd/63 63<&0` keeps the explicit replacement,
+while self-duplication closes it. A duplicate of an original coprocess endpoint
+in fd 3 also closes on external invocation, although it remains usable for shell
+redirection to stdin. Descriptor identity alone cannot represent this flag.

@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 297 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 298 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -835,6 +835,19 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     const script = program[frame.script];
     if (!script) return invalid();
     const parent = value.frames[index - 1] as Record<string, unknown> | undefined;
+    if (frame.processes !== undefined) {
+      if (!Array.isArray(frame.processes) || !frame.processes.length ||
+        !(frame.kind === 'and-or' && integer(frame.command) && frame.command > 0 && (index > scope || id === '0') ||
+          frame.kind === 'background' && frame.foreground === true && frame.phase === 'body' && index === scope && id !== '0')) return invalid();
+      for (const resource of frame.processes) {
+        const description = record(resource) && typeof resource.descriptor === 'string' ? descriptions[resource.descriptor] : undefined;
+        if (!record(resource) || !integer(resource.fd) || typeof resource.descriptor !== 'string' ||
+          !record(description) || description.kind !== 'pipe' || resource.closing !== undefined && resource.closing !== true ||
+          processEndpoints.has(id + ':' + resource.descriptor)) return invalid();
+        processEndpoints.add(id + ':' + resource.descriptor);
+        endpoints.set(resource.descriptor, (endpoints.get(resource.descriptor) ?? 0) + 1);
+      }
+    }
     if (frame.shell !== undefined && frame.kind !== 'signal') return invalid();
     if (frame.loopFlow !== undefined) {
       const flow = frame.loopFlow;
@@ -1804,17 +1817,6 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           !frame.deferredSignals.every(signal) || new Set(frame.deferredSignals).size !== frame.deferredSignals.length ||
           frame.command === 0 || !command || !command.redirects.length && !['simple', 'conditional', 'arithmetic-command', 'for', 'select', 'arithmetic-for', 'case'].includes(command.kind))) return invalid();
         if (frame.invertedErrexit !== undefined && (frame.invertedErrexit !== true || frame.command === 0 || !list.commands[frame.command - 1]?.negate)) return invalid();
-        if (frame.processes !== undefined) {
-          if (index <= scope && id !== '0' || frame.command === 0 || !Array.isArray(frame.processes) || !frame.processes.length) return invalid();
-          for (const resource of frame.processes) {
-            const description = record(resource) && typeof resource.descriptor === 'string' ? descriptions[resource.descriptor] : undefined;
-            if (!record(resource) || !integer(resource.fd) || typeof resource.descriptor !== 'string' ||
-              !record(description) || description.kind !== 'pipe' || resource.closing !== undefined && resource.closing !== true ||
-              processEndpoints.has(id + ':' + resource.descriptor)) return invalid();
-            processEndpoints.add(id + ':' + resource.descriptor);
-            endpoints.set(resource.descriptor, (endpoints.get(resource.descriptor) ?? 0) + 1);
-          }
-        }
         if (frame.command > list.commands.length || !(parent.kind === 'script' && parent.list === frame.list + 1 ||
           parent.kind === 'background' && parent.list === frame.list && parent.phase === 'body')) return invalid();
       } else {

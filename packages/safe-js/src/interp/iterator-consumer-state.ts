@@ -1,0 +1,32 @@
+import type {SandboxClosure, SandboxValue} from "./values.js";
+
+export type IteratorConsumerMethod = "toArray" | "reduce" | "forEach" | "some" | "every" | "find" | "includes";
+export type IteratorConsumerState<T = SandboxValue> = {
+  method: IteratorConsumerMethod;
+  phase: "validate" | "next-method" | "next" | "done" | "value" | "callback" | "close-method" | "close";
+  receiver: T; callback: T; next: T; result: T; value: T; accumulator: T; values: T; closeMethod: T; completion: T;
+  initialized: boolean; throwing: boolean; index: number;
+  call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+};
+export const iteratorConsumerMethods = new WeakMap<SandboxClosure, IteratorConsumerMethod>();
+export const iteratorConsumerStates = new WeakSet<object>();
+
+export function createIteratorConsumerState(method: IteratorConsumerMethod, receiver: SandboxValue, args: readonly SandboxValue[]): IteratorConsumerState {
+  const state: IteratorConsumerState = {method, phase: "validate", receiver, callback: args[0], next: undefined,
+    result: undefined, value: undefined, accumulator: args[1], values: [], closeMethod: undefined, completion: undefined,
+    initialized: method !== "reduce" || args.length > 1, throwing: false, index: 0};
+  iteratorConsumerStates.add(state);
+  return state;
+}
+
+export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, map: (value: T) => U): IteratorConsumerState<U> {
+  const {call, ...data} = state;
+  return {...data, receiver: map(state.receiver), callback: map(state.callback), next: map(state.next),
+    result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),
+    closeMethod: map(state.closeMethod), completion: map(state.completion),
+    ...(call === undefined ? {} : {call: {...(call.tail ? {tail: true as const} : {}), ...(call.getter ? {getter: true as const} : {}), callee: map(call.callee),
+      thisValue: map(call.thisValue), args: map(call.args),
+      ...(call.frame === undefined ? {} : {frame: map(call.frame)}),
+      ...(call.consumer === undefined ? {} : {consumer: map(call.consumer)}),
+      ...(call.proxyTarget === undefined ? {} : {proxyTarget: map(call.proxyTarget)})}})};
+}

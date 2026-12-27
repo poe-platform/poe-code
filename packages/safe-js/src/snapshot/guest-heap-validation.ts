@@ -217,7 +217,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -1389,6 +1389,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     callable(node.target);
     reference(node.target);
     state(node.state);
+  } else if (node.kind === "iterator-consumer") {
+    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call"]);
+    if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes"].includes(String(node.method)) ||
+        !["next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
+        typeof node.initialized !== "boolean" || typeof node.throwing !== "boolean") throw new TypeError("Invalid iterator consumer progress.");
+    integer(node.index);
+    reference(node.receiver, objectKinds);
+    reference(node.values, ["array", "guest-array"]);
+    if (["done", "value", "callback"].includes(String(node.phase))) reference(node.result, objectKinds);
+    if (node.call !== undefined) {
+      const call = record(node.call);
+      fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+      callable(call.callee);
+      reference(call.args, ["array", "guest-array"]);
+      if (call.frame !== undefined) reference(call.frame, ["guest-generator"]);
+      if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+      if (call.frame !== undefined && call.consumer !== undefined) throw new TypeError("Conflicting iterator consumer frames.");
+      if (call.tail !== undefined && call.tail !== true || call.getter !== undefined && call.getter !== true)
+        throw new TypeError("Invalid iterator consumer call flags.");
+      if (["next-method", "done", "value", "close-method"].includes(String(node.phase)) !== (call.getter === true))
+        throw new TypeError("Invalid iterator consumer call phase.");
+      if (call.proxyTarget !== undefined) {
+        if (call.getter !== true) throw new TypeError("Invalid iterator consumer Proxy getter.");
+        reference(call.proxyTarget, objectKinds);
+      }
+    }
   } else if (node.kind === "guest-function") {
     fields(node, ["kind", "astNodeId", "scope", "state"], ["name", "environment", "dynamicSource", "realm", "sourceReference"]);
     sourceReference(node.sourceReference);
@@ -1538,13 +1564,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.phase === "next") reference(expression.iteratorObject, objectKinds);
           else if (expression.iteratorObject !== undefined) throw new TypeError("Unexpected acquired iterator.");
           const call = record(expression.call);
-          fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+          fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail"]);
           if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
           callable(call.callee);
           if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
-          const frame = reference(call.frame, ["guest-generator"]);
-          if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
-            throw new TypeError("Invalid iterator factory frame.");
+          if (call.consumer !== undefined) {
+            reference(call.consumer, ["iterator-consumer"]);
+            if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+          } else {
+            const frame = reference(call.frame, ["guest-generator"]);
+            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+              throw new TypeError("Invalid iterator factory frame.");
+          }
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate" || expression.kind === "spread") {
           if (expression.call !== undefined && record(expression.call).proxyTarget !== undefined) {
             const call = record(expression.call);
@@ -1564,7 +1595,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             fields(expression, ["kind", "value", "values", "iterator", "call"], ["iteration", "read"]);
             reference(expression.values, ["array"]);
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             if (expression.iteration !== undefined) {
               reference(expression.iteration, objectKinds);
@@ -1572,9 +1603,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             } else if (expression.read !== undefined || call.getter !== undefined) throw new TypeError("Missing spread result.");
             callable(call.callee);
             if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid spread iterator arguments.");
-            const frame = reference(call.frame, ["guest-generator"]);
-            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
-              throw new TypeError("Invalid spread iterator frame.");
+            if (call.consumer !== undefined) {
+              reference(call.consumer, ["iterator-consumer"]);
+              if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+            } else {
+              const frame = reference(call.frame, ["guest-generator"]);
+              if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                throw new TypeError("Invalid spread iterator frame.");
+            }
           } else if (expression.kind === "yield-delegate") {
             fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done"]);
             if (typeof expression.async !== "boolean") throw new TypeError("Invalid delegated yield protocol.");
@@ -1594,7 +1630,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
+                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
@@ -1608,9 +1644,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   if (entries.length !== Object.keys(actual).length || entries.some(([key, value]) => !Object.is(actual[key], value)))
                     throw new TypeError("Invalid delegated call argument value.");
                 }
-                const frame = reference(call.frame, ["guest-generator"]);
-                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
-                  throw new TypeError("Invalid delegated call frame.");
+                if (call.consumer !== undefined) {
+                  reference(call.consumer, ["iterator-consumer"]);
+                  if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+                } else {
+                  const frame = reference(call.frame, ["guest-generator"]);
+                  if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                    throw new TypeError("Invalid delegated call frame.");
+                }
               } else if (expression.phase === "return") {
                 if (expression.awaitState !== undefined) throw new TypeError("Unexpected delegated return iterator state.");
               } else {
@@ -1640,14 +1681,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.iteration === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid pattern iterator arguments.");
-              const frame = reference(call.frame, ["guest-generator"]);
-              if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
-                throw new TypeError("Invalid pattern iterator frame.");
+              if (call.consumer !== undefined) {
+                reference(call.consumer, ["iterator-consumer"]);
+                if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+              } else {
+                const frame = reference(call.frame, ["guest-generator"]);
+                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                  throw new TypeError("Invalid pattern iterator frame.");
+              }
             }
             if (expression.phase === "close") {
               if (expression.done !== true || expression.call === undefined || expression.values !== undefined || Object.hasOwn(expression, "referenceObject"))
@@ -1675,14 +1721,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid iterator call arguments.");
-              const frame = reference(call.frame, ["guest-generator"]);
-              if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
-                throw new TypeError("Invalid iterator call frame.");
+              if (call.consumer !== undefined) {
+                reference(call.consumer, ["iterator-consumer"]);
+                if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+              } else {
+                const frame = reference(call.frame, ["guest-generator"]);
+                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                  throw new TypeError("Invalid iterator call frame.");
+              }
             } else if (expression.phase === "next" || expression.phase === "close") {
               if (expression.kind !== "for-of-iterator" || expression.async !== true) throw new TypeError("Invalid async iterator suspension.");
               const awaiting = record(expression.awaitState);
@@ -1818,8 +1869,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "tail", "constructThis", "construction"]);
-          if (expression.tail !== undefined && (expression.tail !== true || expression.frame === undefined))
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "tail", "constructThis", "construction"]);
+          if (expression.consumer !== undefined) {
+            reference(expression.consumer, ["iterator-consumer"]);
+            if (expression.frame !== undefined) throw new TypeError("Conflicting invocation frames.");
+          }
+          if (expression.tail !== undefined && (expression.tail !== true || (expression.frame === undefined && expression.consumer === undefined)))
             throw new TypeError("Invalid tail invocation.");
           if (expression.constructThis !== undefined || expression.construction !== undefined) {
             if (expression.tail !== true || (expression.constructThis !== undefined && expression.construction !== undefined))
@@ -2018,10 +2073,20 @@ export function validateGuestHeapGraphs(
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
     }
+    if (node.kind === "iterator-consumer" && node.call !== undefined) {
+      const call = record(node.call);
+      const childRef = call.frame ?? call.consumer;
+      if (childRef !== undefined) {
+        const child = String(record(childRef).id);
+        if (callParents.has(child)) throw new TypeError("Shared iterator consumer frame.");
+        callParents.set(child, id);
+      }
+    }
+    if (node.kind === "iterator-consumer") synchronousFrames.add(id);
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
+      const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

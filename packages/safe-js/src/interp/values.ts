@@ -251,6 +251,7 @@ export type SandboxCallContext = {
   readonly execution?: import("./async.js").AsyncEvaluationContext;
   readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<import("./tail-call.js").InvocationResult>;
   readonly shouldCheckpoint?: () => boolean;
+  readonly iteratorConsumer?: SandboxValue;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => Promise<SandboxValue>;
@@ -1854,6 +1855,7 @@ function measureSandboxDataWithSeen(
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
+                if ("consumer" in expression) visit(expression.consumer, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
                 if ((expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
@@ -1861,6 +1863,7 @@ function measureSandboxDataWithSeen(
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);
                   visit(expression.call.frame, depth + 1);
+                  visit(expression.call.consumer, depth + 1);
                   if ("proxyTarget" in expression.call) visit(expression.call.proxyTarget, depth + 1);
                 }
                 if ("target" in expression) visit(expression.target, depth + 1);

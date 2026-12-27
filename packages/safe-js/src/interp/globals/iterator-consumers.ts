@@ -1,16 +1,18 @@
+import {HostCallResumabilityError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { closeIterator, type SandboxIterator } from "../iteration.js";
+import {createThrowCompletion} from "../exceptions.js";
+import {createIteratorConsumerState, iteratorConsumerMethods, type IteratorConsumerState} from "../iterator-consumer-state.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { getSandboxPrototype, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
 export function installIteratorConsumers(prototype: SandboxObject,realmBudget: Budget): void {
-  for (const name of ["toArray","reduce","forEach","some","every","find"] as const) {
-    Object.defineProperty(prototype,name,{writable:true,configurable:true,value:createSandboxClosure({
+  for (const name of ["toArray","reduce","forEach","some","every","find","includes"] as const) {
+    const closure = createSandboxClosure({
       guest:true,sandbox:true,name,length:name === "toArray" ? 0 : 1,
       call:async (args,context)=>{
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -26,81 +28,122 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
             invokeBuiltinClosure(callee,args,budget,caller,target,construct,newTarget))
         };
         context=bridge;
-        const callback=args[0];
-        let next: SandboxValue;
-        let accumulator: SandboxValue=args[1];
-        let value: SandboxValue;
-        const values: SandboxValue[]=[];
-        if (name === "toArray") {
+        const state = context.iteratorConsumer === undefined ? createIteratorConsumerState(name, receiver, args)
+          : context.iteratorConsumer as unknown as IteratorConsumerState;
+        const values = state.values as SandboxValue[];
+        if (name === "toArray" && state.phase === "validate") {
           const prototype=getSandboxPrototype(values,budget);
           if (prototype !== null) setSandboxPrototype(values,prototype,budget);
         }
-        const release=retainValues(budget,()=>[receiver,callback,next,accumulator,value,values]);
+        const release=retainValues(budget,()=>[state as unknown as SandboxValue]);
         const checkpoint=createDataCheckpoint(budget,context);
-        const iterator: SandboxIterator={
-          asynchronous:true,
-          next:async ()=>{
-            if (!isSandboxClosure(next)) throw new TypeError("Iterator next must be callable.");
-            const result=await invokeBuiltinClosure(next,[],budget,context,receiver);
-            if (result === null || typeof result !== "object") throw new TypeError("Iterator result must be an object.");
-            // Protocol results are guest objects; done/value are read observably below.
-            return result as unknown as IteratorResult<SandboxValue>;
-          },
-          getOperation:async ()=>{
-            const method=await bridge.getProperty!(receiver,"return");
-            if (method === undefined || method === null) return undefined;
-            if (!isSandboxClosure(method)) throw new TypeError("Iterator return must be callable.");
-            return async ()=>await invokeBuiltinClosure(method,[],budget,context,receiver) as unknown as IteratorResult<SandboxValue>;
-          }
+        const close = (value: SandboxValue, throwing = false) => {
+          state.completion = value;
+          state.throwing = throwing;
+          state.phase = "close-method";
         };
         try {
-          if (name !== "toArray" && !isSandboxClosure(callback)) {
-            await closeIterator(iterator,true);
-            throw new TypeError("Iterator callback must be callable.");
-          }
-          next=await bridge.getProperty!(receiver,"next");
-          let initialized=name !== "reduce" || args.length>1;
-          let index=0;
-          while (true) {
+          for (;;) {
             budget.visitNode();
-            const result=await iterator.next();
-            if (await bridge.getProperty!(result as unknown as SandboxValue,"done")) {
-              if (!initialized) throw new TypeError("Cannot reduce an empty iterator without an initial value.");
-              if (name === "toArray") return values;
-              if (name === "reduce") return accumulator;
-              if (name === "some") return false;
-              if (name === "every") return true;
-              return undefined;
-            }
-            value=await bridge.getProperty!(result as unknown as SandboxValue,"value");
-            if (name === "toArray") {
-              budget.allocateArrayLength(values.length+1);
-              values.push(value);
-              checkpoint(values,0,true);
-            } else if (!initialized) {
-              accumulator=value;
-              initialized=true;
-            } else {
-              let selected: SandboxValue;
-              try {
-                selected=await invokeBuiltinClosure(callback as SandboxClosure,
-                  name === "reduce" ? [accumulator,value,index] : [value,index],budget,context,undefined);
-              } catch(error) {
-                if (!isFatalSandboxError(error)) await closeIterator(iterator,true);
-                throw error;
+            switch (state.phase) {
+              case "validate": {
+                const toSkip = args[1] === undefined ? 0 : args[1];
+                const error = name === "includes"
+                  ? typeof toSkip !== "number" || (toSkip !== Infinity && toSkip !== -Infinity && !Number.isInteger(toSkip))
+                    ? new TypeError("Skipped elements must be an integral number.")
+                    : toSkip < 0 || (Number.isFinite(toSkip) && toSkip > Number.MAX_SAFE_INTEGER)
+                      ? new RangeError("Skipped elements must be nonnegative and at most the maximum safe integer, or Infinity.") : undefined
+                  : name !== "toArray" && !isSandboxClosure(state.callback) ? new TypeError("Iterator callback must be callable.") : undefined;
+                if (error !== undefined) close(createThrowCompletion(error, budget, context.stack).value, true);
+                else {
+                  state.phase = "next-method";
+                }
+                break;
               }
-              if (name === "reduce") accumulator=selected;
-              else if ((name === "some" || name === "find") && selected || name === "every" && !selected) {
-                await closeIterator(iterator);
-                return name === "find" ? value : name === "some";
+              case "next-method":
+                state.next = await bridge.getProperty!(state.receiver, "next");
+                state.phase = "next";
+                break;
+              case "next":
+                if (!isSandboxClosure(state.next)) throw new TypeError("Iterator next must be callable.");
+                state.result = await invokeBuiltinClosure(state.next, [], budget, context, state.receiver);
+                if (state.result === null || typeof state.result !== "object") throw new TypeError("Iterator result must be an object.");
+                state.phase = "done";
+                break;
+              case "done":
+                if (await bridge.getProperty!(state.result, "done")) {
+                  if (!state.initialized) throw new TypeError("Cannot reduce an empty iterator without an initial value.");
+                  if (name === "toArray") return values;
+                  if (name === "reduce") return state.accumulator;
+                  if (name === "some" || name === "includes") return false;
+                  if (name === "every") return true;
+                  return undefined;
+                }
+                state.phase = "value";
+                break;
+              case "value":
+                state.value = await bridge.getProperty!(state.result, "value");
+                state.phase = "callback";
+                break;
+              case "callback": {
+                if (name === "toArray") {
+                  budget.allocateArrayLength(values.length + 1);
+                  values.push(state.value);
+                  checkpoint(values, 0, true);
+                } else if (name === "includes") {
+                  if (state.index >= (state.accumulator === undefined ? 0 : state.accumulator as number) && (state.value === state.callback || Object.is(state.value, state.callback))) {
+                    close(true);
+                    break;
+                  }
+                } else if (!state.initialized) {
+                  state.accumulator = state.value;
+                  state.initialized = true;
+                } else {
+                  let selected: SandboxValue;
+                  try {
+                    selected = await invokeBuiltinClosure(state.callback as SandboxClosure,
+                      name === "reduce" ? [state.accumulator, state.value, state.index] : [state.value, state.index], budget, context, undefined);
+                  } catch (error) {
+                    if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+                    close(createThrowCompletion(error, budget, context.stack).value, true);
+                    break;
+                  }
+                  if (name === "reduce") state.accumulator = selected;
+                  else if ((name === "some" || name === "find") && selected || name === "every" && !selected) {
+                    close(name === "find" ? state.value : name === "some");
+                    break;
+                  }
+                }
+                state.value = state.result = undefined;
+                state.index++;
+                state.phase = "next";
+                break;
+              }
+              case "close-method":
+              case "close": {
+                try {
+                  if (state.phase === "close-method") {
+                    state.closeMethod = await bridge.getProperty!(state.receiver, "return");
+                    state.phase = "close";
+                  }
+                  if (state.closeMethod !== undefined && state.closeMethod !== null) {
+                    if (!isSandboxClosure(state.closeMethod)) throw new TypeError("Iterator return must be callable.");
+                    const result = await invokeBuiltinClosure(state.closeMethod, [], budget, context, state.receiver);
+                    if (result === null || typeof result !== "object") throw new TypeError("Iterator return must return an object.");
+                  }
+                } catch (error) {
+                  if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError || !state.throwing) throw error;
+                }
+                if (state.throwing) throw state.completion;
+                return state.completion;
               }
             }
-            value=undefined;
-            index++;
           }
         } finally {release()}
       }
-    })});
+    });
+    iteratorConsumerMethods.set(closure, name);
+    Object.defineProperty(prototype,name,{writable:true,configurable:true,value:closure});
   }
   registerBuiltinIdentities(realmBudget,{"%IteratorPrototype%":prototype});
   registerIntrinsicObject(realmBudget,prototype);

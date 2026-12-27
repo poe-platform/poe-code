@@ -76,3 +76,28 @@ test("wide records stop at a cancelled checkpoint before publishing the record",
   budget.checkpointSync = async () => { controller.abort(reason); controller.signal.throwIfAborted(); };
   await assert.rejects(async () => { await instance["setRecordSliceSync"](record, 0, record.length); }, error => error === reason);
 });
+
+for (const materialized of [false, true]) for (const replacement of ["short", "wide", "assigned"] as const) {
+ test(`replacing a wide record releases cached field values: ${replacement}, materialized=${materialized}`, async () => {
+  const { instance } = runtime();
+  const first = "17 " + "retained".repeat(128);
+  await instance["setRecordSliceSync"](first, 0, first.length);
+  const cached = instance["getField"](2);
+  if (materialized) instance["ensureFields"]();
+  const next = replacement === "wide" ? "1 " + "next".repeat(128) : "1 next";
+  if (replacement === "assigned") await instance["setRecordSync"](next, { kind: "string", text: next });
+  else await instance["setRecordSliceSync"](next, 0, next.length);
+  assert.equal(instance["lazyFields"].includes(cached), false);
+  assert.equal(instance["rawFields"].includes(cached), false);
+  assert.equal(instance["getFieldNumber"](1), 1);
+ });
+}
+
+test("finishing a wide-record invocation releases cached field values", async () => {
+ const { instance } = runtime();
+ const first = "17 " + "retained".repeat(128);
+ await instance["setRecordSliceSync"](first, 0, first.length);
+ const cached = instance["getField"](2);
+ assert.equal(await instance.runSyncOrAsync(), 0);
+ assert.equal(instance["lazyFields"].includes(cached), false);
+});

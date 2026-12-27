@@ -767,6 +767,10 @@ export class AwkRuntime {
   private setRecordSliceSync(source: string, recStart: number, recEnd: number): void | Promise<void> {
     const recLen = recEnd - recStart;
     if (recLen > this.budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
+    if (this.recordLength >= 256) {
+      this.lazyFields.length = 0;
+      this.rawFields.length = 0;
+    }
     if (this.fieldWidths !== undefined) return this.setRecordSlow(source.slice(recStart, recEnd), "", false);
     const separator = this.varText("FS");
     const paragraph = this.varText("RS") === "";
@@ -907,6 +911,7 @@ export class AwkRuntime {
       fieldBytes += textSize(field);
     }
     this.retention.admit(this.recordLength + this.fieldBytes, record.length + fieldBytes);
+    if (this.recordLength >= 256) this.lazyFields.length = 0;
     this.record = record; this.fields = fields; this.fieldCount = fields.length; this.fieldsMaterialized = true; this.fieldBytes = fieldBytes;
     this.recordValue = value.kind === "string" || value.kind === "numeric" ? { ...value, text: this.record } : value;
     this.nfNum = fields.length;
@@ -2283,6 +2288,7 @@ export class AwkRuntime {
     this.retention.release(this.recordLength + this.fieldBytes);
     this.record = "";
     if (this.rawFields.length > 0) this.rawFields.length = 0;
+    this.lazyFields.length = 0;
     this.fieldCount = 0; this.fieldsMaterialized = true; this.fieldBytes = 0;
     this.sliceBox.source = "";
     this.recordValue = unset;

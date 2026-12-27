@@ -461,21 +461,28 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const name = formatName(display, rendering);
       const namePadding = alignQuotes && name[0] !== 39 && name[0] !== 34 ? " " : "";
       let suffix = suffixFor(stat);
-      const fields = fieldsFor(stat);
       rendering.reserve(256 + Object.values(widths).reduce((sum, size) => sum + size, 0) * 8);
+      if (!parsed.flags.has("l")) {
+        const known = "size" in stat ? stat : undefined;
+        const prefix = `${indent}${parsed.flags.has("i") ? String(known?.ino ?? "?").padStart(widths.inode) + " " : ""}${parsed.flags.has("s") ? formatSize(known?.allocatedBytes, blockSize).padStart(widths.blocks) + " " : ""}`;
+        await emit([prefix, parsed.flags.has("Z") ? "? " : "", linkedName(name, path, rendering), suffix, eol]);
+        outputWritten = true;
+        return;
+      }
+      const fields = fieldsFor(stat);
       const prefix = `${indent}${parsed.flags.has("i") ? fields.inode.padStart(widths.inode) + " " : ""}${parsed.flags.has("s") ? fields.blocks.padStart(widths.blocks) + " " : ""}`;
       const owner = fields.owner + " ".repeat(Math.max(0, widths.owner - fieldWidth(fields.owner)));
       const group = fields.group + " ".repeat(Math.max(0, widths.group - fieldWidth(fields.group)));
       const ownerField = "size" in stat && owners.has(stat.uid ?? 0) ? owner : fields.owner.padStart(widths.owner);
       const groupField = "size" in stat && groups.has(stat.gid ?? 0) ? group : fields.group.padStart(widths.group);
-      const metadata = parsed.flags.has("l") ? `${modeText(stat)} ${fields.links.padStart(widths.links)}${showOwner ? ` ${ownerField}` : ""}${showGroup ? ` ${groupField}` : ""}${parsed.flags.has("author") ? ` ${ownerField}` : ""}${parsed.flags.has("Z") ? " ?" : ""}` : "";
-      if (parsed.flags.has("l") && !("size" in stat)) {
+      const metadata = `${modeText(stat)} ${fields.links.padStart(widths.links)}${showOwner ? ` ${ownerField}` : ""}${showGroup ? ` ${groupField}` : ""}${parsed.flags.has("author") ? ` ${ownerField}` : ""}${parsed.flags.has("Z") ? " ?" : ""}`;
+      if (!("size" in stat)) {
         const before = `${prefix}${metadata} ${"?".padStart(widths.size)} ? ${namePadding}`;
         const offset = outputBytes;
         if (dired) diredMemory.reserve(64);
         await emit([before, linkedName(name, path, rendering), suffix, eol]);
         if (dired) recordRange(diredNames, offset, before, name);
-      } else if (parsed.flags.has("l") && "size" in stat) {
+      } else {
         let size = fields.size;
         // GNU ls uses half an average Gregorian year to classify recent times.
         const instant = stat[timeKey];
@@ -514,7 +521,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (dired) diredMemory.reserve(64);
         await emit([before, date, " ", namePadding, linkedName(name, path, rendering), suffix, target, eol]);
         if (dired) recordRange(diredNames, offset + (typeof date === "string" ? encoder.encode(date).length : date.length) + 1 + namePadding.length, before, name);
-      } else await emit([prefix, parsed.flags.has("Z") ? "? " : "", linkedName(name, path, rendering), suffix, eol]);
+      }
       outputWritten = true;
     };
     const measure = (entries: ListingEntry[]) => {

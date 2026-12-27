@@ -40,6 +40,24 @@ async function run(fs: CommandContext["fs"], args: string[], configuration: LsCo
   return { ...result, stdout, stderr };
 }
 
+test("single-column operands do not consume unused owner, group or link metadata", async t => {
+  const { fs } = await fixture();
+  t.after(() => fs.destroy());
+  const lookup = fs.lookup;
+  const reads: PropertyKey[] = [];
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: new Proxy(entry.attr, { get(target, key) {
+      if (key === "uid" || key === "gid" || key === "nlink") reads.push(key);
+      return Reflect.get(target, key);
+    } }) };
+  };
+  assert.deepEqual(await run(fs, ["-1", "/d/a", "/d/b"]), {
+    exitCode: 0, stdout: "/d/a\n/d/b\n", stderr: "",
+  });
+  assert.deepEqual(reads, []);
+});
+
 // GNU coreutils long-listing contract: numeric fields align right within the
 // operand group or directory; resolved owner/group names align left.
 test("long numeric fields align across operands and directory entries", async () => {

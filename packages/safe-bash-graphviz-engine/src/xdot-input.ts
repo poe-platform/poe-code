@@ -3,7 +3,8 @@ import type { Operation } from "./structured-output.js";
 
 function decodeString(bytes: Uint8Array): string {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // Length-prefixed fields contain text, so an initial U+FEFF is content.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new SyntaxError("invalid UTF-8 xdot string");
   }

@@ -59,20 +59,39 @@ export const verification = (async () => {
     shell.use(wgetCommands({ ...options, replace: true, limits: { ...options.limits, maxDownloadBytes: 3 } }));
     check((await shell.exec("wget -q -O - https://offline.invalid/file")).exitCode !== 0, "explicit download quota");
   } finally { await shell.dispose(); }
-  const mirrored = new Shell({ fs }).use(wgetCommands({
-    authorize: () => true,
-    limits: { maxUrls: 2, maxBufferBytes: 4096, maxDownloadBytes: 4096, maxRetries: 0 },
-    async transport({ url }) {
-      return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
-        body: (async function* () { yield encoder.encode(url.endsWith("/") ? '<a href="next.html">next</a>' : '<a href="./">home</a>'); })(),
-        async dispose() {} };
-    },
-  }));
-  try {
-    const result = await mirrored.exec("wget -q -r -l 1 -k https://offline.invalid/docs/");
-    check(result.exitCode === 0 && result.stderr === "", "recursive mirror through public command entry point: " + result.stderr);
-    check(new TextDecoder().decode(await readFuseFile(fs, "/offline.invalid/docs/next.html")).includes('href="index.html"'), "offline link conversion");
-  } finally { await mirrored.dispose(); }
+  for (const policy of [undefined, "User-agent: *\nDisallow:\n"]) for (const maxUrls of [2, 3]) {
+    const mirrorFs = createMemoryFuseFileSystem();
+    const root = "https://offline.invalid/docs/", robots = "https://offline.invalid/robots.txt", child = root + "next.html";
+    const mirrorRequests = [];
+    const mirrored = new Shell({ fs: mirrorFs }).use(wgetCommands({
+      authorize: () => true,
+      limits: { maxUrls, maxBufferBytes: 4096, maxDownloadBytes: 4096, maxRetries: 0 },
+      async transport({ url }) {
+        check([root, robots, child].includes(url), "unexpected mirror request: " + url);
+        mirrorRequests.push(url);
+        const missing = url === robots && policy === undefined;
+        return { status: missing ? 404 : 200, statusText: missing ? "Not Found" : "OK",
+          headers: [["Content-Type", url === robots ? "text/plain" : "text/html"]],
+          body: (async function* () { yield encoder.encode(url === robots ? policy ?? "missing"
+            : url === root ? '<a href="next.html">next</a>' : '<a href="./">home</a>'); })(),
+          async dispose() {} };
+      },
+    }));
+    try {
+      const result = await mirrored.exec("wget -q -r -l 1 -k " + root);
+      check(result.stdout === "", "recursive mirror has no stdout");
+      check(mirrorRequests.join() === [root, ...maxUrls === 3 ? [robots, child] : []].join(), "recursive mirror request order including robots policy");
+      if (maxUrls === 2) {
+        check(result.exitCode === 2 && result.stderr === "wget: (2) Recursive URL count exceeds host limit\n", "robots policy consumes URL budget: " + result.stderr);
+        let missing = false;
+        try { await readFuseFile(mirrorFs, "/offline.invalid/docs/next.html"); } catch (error) { missing = error.code === "ENOENT"; }
+        check(missing, "URL quota prevents child publication");
+      } else {
+        check(result.exitCode === 0 && result.stderr === "", "recursive mirror through public command entry point: " + result.stderr);
+        check(new TextDecoder().decode(await readFuseFile(mirrorFs, "/offline.invalid/docs/next.html")).includes('href="index.html"'), "offline link conversion");
+      }
+    } finally { await mirrored.dispose(); await mirrorFs.destroy(); }
+  }
   const collision = new Shell({ fs: fs }).use(wgetCommands(options)).use(wgetCommands(options));
   try {
     let rejected = false;

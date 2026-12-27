@@ -444,7 +444,7 @@ export class CsvParser {
       if (paired && this.state !== "quoted" && !this.escaped) continue;
       if (this.escaped) {
         this.append(char);
-        if (this.state === "start" && this.dialect.profile === "utf8-sig-strict-v1") this.state = "plain";
+        if (this.state === "start") this.state = "plain";
         this.escaped = false;
         this.active = true;
         continue;

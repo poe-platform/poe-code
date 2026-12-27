@@ -19,7 +19,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, optionFlags, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, processReplacesCommand, processTailEnvironment, processTrapsAllowReplacement, functionReplacesCommand } from './descriptors.js';
+import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, subshellTailScope, processReplacesCommand, processTailEnvironment, processTrapsAllowReplacement, functionReplacesCommand } from './descriptors.js';
 import { formatTime } from './time-format.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
@@ -222,13 +222,13 @@ export type Frame = (
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; returnStatus?: number; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "syntax" | "array" | "parameter" | "errexit" | "nounset" | "nameref" | "arithmetic" | "declaration" | "readonly" | "failglob" | "handler" | "debug" | "let" | null;
       replacement?: true; initialStatus?: number; integerFailure?: true; subscriptFailure?: true; reference?: number; childExit?: true; sourceExit?: true; cleanup?: { phase: 'children' | 'unwind' | 'trap'; fds: Record<string, string>; closeOnExec: number[]; saved: Record<string, string>; savedCloseOnExec: number[]; positional: Value[]; calls?: { kind: 'call'; stacked?: true; name: Value; script: number; list: number; command: number; body: number; args: Value[]; argumentCount?: number }[] } }
-  | { kind: "simple"; replacement?: true; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "resolve" | "execute" | "invoke" | "complete"; resolution?: 'command' | 'builtin'; external?: boolean; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; emptyArrays?: number[]; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
+  | { kind: "simple"; replacementScope?: number; replacement?: true; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "resolve" | "execute" | "invoke" | "complete"; resolution?: 'command' | 'builtin'; external?: boolean; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; emptyArrays?: number[]; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       assignmentTargets?: { word: number; name: string; local?: number }[];
       close?: string;
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 302;
+  version: 303;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -582,7 +582,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 302, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 303, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -5843,7 +5843,7 @@ export class DurableExecution {
           const foreground = owner?.kind === 'background' && owner.foreground;
           const redirectFailure = frame.redirectFailure === true && !foreground && !frame.redirectionOnly;
           state.status = redirectFailure ? 1 : negate && !foreground ? Number(status === 0) : status;
-          if (frame.replacement) this.#exitReplacedProcess(frame);
+          if (frame.replacement) this.#exitReplacedShell(frame);
           return this.#completed(frame, redirectFailure, redirectFailure ? undefined : [status]);
         }
         if (frame.kind === 'time' && command.kind === 'time') {
@@ -7314,7 +7314,7 @@ export class DurableExecution {
           }
           if (!definition) {
             const task = this.#state.tasks[this.#taskId];
-            implicitFailure = !frame.exec && external && !!task && (processReplacesCommand(this.#program, task, state.frames.length - 1) || functionReplacesCommand(this.#program, task, state.frames.length - 1));
+            implicitFailure = !frame.exec && external && (frame.replacementScope !== undefined || !!task && (processReplacesCommand(this.#program, task, state.frames.length - 1) || functionReplacesCommand(this.#program, task, state.frames.length - 1)));
             if (external) this.#cleanupJobs();
             await this.#diagnostic(joinValues([name, ': command not found\n']));
             if (!frame.exec) this.#childChanged(state, state.frames.length - 1);
@@ -7356,7 +7356,7 @@ export class DurableExecution {
         }
         state.status = negate && unwind?.action !== "exit" && unwind?.action !== "return" ? Number(exitCode === 0) : exitCode;
         frame.phase = "complete";
-        if (implicitFailure) this.#exitReplacedProcess(frame);
+        if (implicitFailure) this.#exitReplacedShell(frame);
         else if (unwind) { unwind.status = state.status; state.frames.push(unwind); }
         return this.#completed(frame, false, [exitCode]);
       }
@@ -7388,6 +7388,10 @@ export class DurableExecution {
   #startDebugTrap(frame: Frame & { command: number }): FrameBoundary | undefined {
     const state = this.#task;
     if (frame.debugged) return;
+    if (frame.kind === 'simple') {
+      const target = subshellTailScope(this.#program, state.frames, state.frames.indexOf(frame));
+      if (target !== null && processTrapsAllowReplacement(state.traps)) frame.replacementScope = target;
+    }
     const task = this.#state.tasks[this.#taskId];
     if (frame.kind === 'simple' && task) {
       const environment = processTailEnvironment(this.#program, task, state.frames.indexOf(frame));
@@ -10536,15 +10540,15 @@ export class DurableExecution {
     this.#recoveries.delete(id);
   }
 
-  #exitReplacedProcess(frame: { script: number; list: number; command: number }): void {
-    const task = this.#state.tasks[this.#taskId];
-    if (!task) throw new Error('Missing replaced process');
-    task.traps = {}; task.exitTrapFired = true;
-    for (const scope of task.frames.slice(task.scope + 1)) if ((scope.kind === 'subshell' || scope.kind === 'substitution') && scope.saved) {
+  #exitReplacedShell(frame: { script: number; list: number; command: number; replacementScope?: number }): void {
+    const state = this.#task, target = frame.replacementScope ?? this.#state.tasks[this.#taskId]?.scope;
+    if (target === undefined) throw new Error('Missing replaced shell');
+    state.traps = {}; state.exitTrapFired = true;
+    for (const scope of state.frames.slice(target + 1)) if ((scope.kind === 'subshell' || scope.kind === 'substitution') && scope.saved) {
       scope.saved.traps = {}; scope.saved.exitTrapFired = true;
     }
-    task.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
-      phase: 'before', action: 'exit', status: task.status, interrupt: null, target: task.scope, replacement: true });
+    state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
+      phase: 'before', action: 'exit', status: state.status, interrupt: null, target, replacement: true });
   }
 
   #releaseCommandHandle(handle: InvocationHandleState, fds: Record<string, string>): void {
@@ -10569,12 +10573,14 @@ export class DurableExecution {
       const scope = task?.frames[task.scope], wrapper = this.#task.frames.at(-2);
       const first = task ? task.scope + (task.kind === 'background' ? scope?.kind === 'background' && scope.foreground ? 1 : 2 : 3) : -1;
       const outer = task?.frames[first];
+      const replacementScope = frame.replacementScope === undefined ? undefined : this.#task.frames[frame.replacementScope];
+      const replaced = replacementScope?.kind === 'subshell' ? this.#program[replacementScope.script]!.lists[replacementScope.list]!.commands[replacementScope.command] : undefined;
       const subshellCommand = outer?.kind === 'subshell' && this.#program[outer.script]!.lists[outer.list]!.commands.length === 1 && subshellReplacesCommand(this.#program,
-        this.#program[outer.script]!.lists[outer.list]!.commands[outer.command], this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!);
+        this.#program[outer.script]!.lists[outer.list]!.commands[outer.command], replaced ?? this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!);
       const wholeCommand = frame.external && task &&
         (processReplacesCommand(this.#program, task, this.#task.frames.indexOf(frame)) || functionReplacesCommand(this.#program, task, this.#task.frames.indexOf(frame)) ||
-          (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) &&
-          (subshellCommand || this.#task.frames.indexOf(frame) === first + Number(wrapper?.kind === 'redirect')));
+          subshellCommand || (task.kind === 'pipeline' || scope?.kind === 'background' && scope.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) &&
+          this.#task.frames.indexOf(frame) === first + Number(wrapper?.kind === 'redirect'));
       const endpoint = frame.exec || wholeCommand ? task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(frame.invocation!.context.fds)).has(id)) : undefined;
       if (endpoint !== undefined) {
         frame.close = endpoint;
@@ -10595,7 +10601,7 @@ export class DurableExecution {
       if (frame.external) this.#notifyCompletedJobs();
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
       const task = this.#state.tasks[this.#taskId];
-      const implicit = !frame.exec && frame.external && task && (processReplacesCommand(this.#program, task, task.frames.indexOf(frame)) || functionReplacesCommand(this.#program, task, task.frames.indexOf(frame)));
+      const implicit = !frame.exec && frame.external && (frame.replacementScope !== undefined || task && (processReplacesCommand(this.#program, task, task.frames.indexOf(frame)) || functionReplacesCommand(this.#program, task, task.frames.indexOf(frame))));
       const replacement = frame.exec;
       const launchFailure = invocation.result.launchFailure === true;
       const target = this.#task.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
@@ -10616,7 +10622,7 @@ export class DurableExecution {
       if (replacement && !continues) this.#task.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
         phase: 'before', action: 'exit', status: this.#task.status, interrupt: null,
         target });
-      if (implicit) this.#exitReplacedProcess(frame);
+      if (implicit) this.#exitReplacedShell(frame);
       return this.#completed(frame, false, [invocation.result.exitCode]);
     }
     const blocked = new Set<string>();

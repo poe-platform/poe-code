@@ -14851,3 +14851,46 @@ DEBUG-installed EXIT. Bash finishes these with `x`; the current sole-command
 subshell check retains an excluded writer. A command with its own redirection
 and an existing EXIT handler are negative controls and retain their shells in
 both implementations. This is the next validated follow-up.
+
+
+Downloaded **0.0.398** verifies SHA-512 and archive `gitHead` against
+**c74425df1c331915f08809ec7147f55de471b7f7**. Its 105-file package passes
+**2,148 Node / 2,148 Bun tests** and all selected fresh-process recoveries,
+including the five four-process terminal-function cases. Publisher
+**52162869154** passed; the isolated consumer was removed.
+
+The nested endpoint fix is local commit **1ff8abb09770**, verified on remote
+main as **ecdd82747af4769fa31ec28c5318556903069140**. Root CI **52164364654**
+passed and publisher **52164364672** is running. The queued DEBUG-only publisher
+**52163704573** was superseded; the newer revision includes both changes.
+The delivery checkout was removed.
+
+
+## Subshell commands after a prelude — 2026-12-27
+
+The maintained streaming matrix reproduced twelve timeouts before the fix.
+Final external commands after subshell preludes now retain the selected real
+subshell scope before DEBUG, and use it for endpoint release and exit unwind.
+The release check follows sole enclosing subshells and verifies that no caller
+work remains. Conditional-list ownership is checked against the containing task,
+not the number of commands in the inner list. Own-command redirections, existing
+handlers, and additional caller work retain their shell. Snapshot format is
+**303**; restore validates the selected AST scope and replacement unwind.
+
+All **32 focused cases** pass: semicolon and conditional lists, persistent stdin,
+pipeline and nested subshell scopes, handler controls, parent EXIT restoration,
+missing commands, forged scope references and TERM/KILL before/after invocation.
+Broader Node/Bun, build/typecheck and fresh-process verification is running.
+
+
+The final full Node suite passes **30,092 tests**, with **136 focused Bun tests**.
+Build, lint and source/test typechecks pass. Five four-process recoveries cover
+prelude, conditional list, persistent stdin, nested subshell and DEBUG-installed
+EXIT. Each runs the earlier marker and consuming command once, emits `x`, exits
+zero and leaves no pipes.
+
+A modifier audit identified the next distinction: `! (:; cat) <&4` and
+`! (exec <&4; cat)` finish in Bash but still retain a writer in the durable core.
+Negating the inner simple command or timing the subshell retains the shell in
+both implementations. The existing traversal rejects an outer negation before
+checking its selected subshell; that remains a separate follow-up.

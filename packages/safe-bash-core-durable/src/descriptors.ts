@@ -5,12 +5,27 @@ import type { Value } from './value.js';
 /** A sole external command replaces these explicit subshells without a waiting shell. */
 export function subshellReplacesCommand(program: Script[], outer: Command | undefined, command: Command): boolean {
   while (outer?.kind === 'subshell' && !outer.negate) {
+    if (outer === command) return true;
     const body = program[outer.body];
     if (!body || body.lists.length !== 1 || body.lists[0]!.background || body.lists[0]!.commands.length !== 1) return false;
     outer = body.lists[0]!.commands[0];
     if (outer === command) return !command.negate;
   }
   return false;
+}
+
+/** Direct terminal commands after a subshell prelude select replacement before DEBUG. */
+export function subshellTailScope(program: Script[], frames: Snapshot['frames'], index: number): number | null {
+  const frame = frames[index], script = frames[index - 2], list = frames[index - 1];
+  if (frame?.kind !== 'simple' || script?.kind !== 'script' || list?.kind !== 'and-or' || frame.script !== script.script || list.script !== script.script || frame.list !== list.list) return null;
+  const scope = index - (frames[index - 3]?.kind === 'subshell-body' ? 5 : 3), owner = frames[scope];
+  if (owner?.kind !== 'subshell' || owner.phase !== 'body' || owner.externalRedirection || owner.redirectionOnly) return null;
+  const outer = program[owner.script]?.lists[owner.list]?.commands[owner.command];
+  const body = program[frame.script], commands = body?.lists[frame.list], command = commands?.commands[frame.command];
+  if (outer?.kind !== 'subshell' || outer.body !== frame.script || !body || !commands || command?.kind !== 'simple' || command.negate || command.redirects.length ||
+    script.list !== body.lists.length || frame.list !== body.lists.length - 1 || frame.command !== commands.commands.length - 1 || commands.background ||
+    body.lists.length === 1 && commands.commands.length === 1) return null;
+  return scope;
 }
 
 /** Environment selected by a final direct process-substitution command. */

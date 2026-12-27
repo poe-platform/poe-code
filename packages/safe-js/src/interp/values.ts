@@ -1877,6 +1877,7 @@ function measureSandboxDataWithSeen(
                 if ("consumer" in expression) visit(expression.consumer, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
+                if ("sourceReference" in expression) visit(expression.sourceReference, depth + 1);
                 if ((expression.kind === "update" || expression.kind === "unary" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
@@ -1887,6 +1888,7 @@ function measureSandboxDataWithSeen(
                   if ("newTarget" in expression.call) visit(expression.call.newTarget, depth + 1);
                   if ("constructThis" in expression.call) visit(expression.call.constructThis, depth + 1);
                   if ("construction" in expression.call) visit(expression.call.construction, depth + 1);
+                  if ("sourceReference" in expression.call) visit(expression.call.sourceReference, depth + 1);
                   if ("proxyTarget" in expression.call) visit(expression.call.proxyTarget, depth + 1);
                 }
                 if ("target" in expression) visit(expression.target, depth + 1);
@@ -1964,6 +1966,7 @@ function measureSandboxDataWithSeen(
               visit(continuation.call.consumer, depth + 1); visit(continuation.call.property, depth + 1);
               visit(continuation.call.proxyTarget, depth + 1); visit(continuation.call.newTarget, depth + 1);
               visit(continuation.call.constructThis, depth + 1); visit(continuation.call.construction, depth + 1);
+              visit(continuation.call.sourceReference, depth + 1);
             }
             visit(continuation.source, depth + 1);
             visit(continuation.onFulfilled, depth + 1);

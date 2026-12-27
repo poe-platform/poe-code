@@ -10,3 +10,7 @@ export async function waitForAtomicValue(view: Int32Array | BigInt64Array, index
     { async: false; value: string } | { async: true; value: Promise<string> };
   return result.async ? { ...result, startedAt } : result;
 }
+
+export function notifyAtomicWaiters(view: Int32Array | BigInt64Array, index: number, count: number | undefined): number {
+  return Reflect.apply(Atomics.notify, Atomics, [nativeTypedArrayView(view), index, count]) as number;
+}

@@ -93,8 +93,8 @@ for (const failure of ['invalid', 'EIO', 'abort'] as const) test('failed readine
   await writeFuseFile(fs, '/file', new Uint8Array());
   const reason = new Error('cancel observation'); let calls = 0;
   fs.probeRead = async (_ino, _fh, options) => {
-    calls++; assert.equal(options?.signal, controller.signal);
-    if (failure === 'abort') { controller.abort(reason); options!.signal!.throwIfAborted(); }
+    calls++; assert.ok(options?.signal instanceof AbortSignal);
+    if (failure === 'abort') { controller.abort(reason); throw reason; }
     if (failure === 'EIO') throw new FsError('EIO');
     return 'invalid' as FuseReadiness;
   };

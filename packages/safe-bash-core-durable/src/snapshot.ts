@@ -357,6 +357,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   descriptions = value.descriptions;
   if (!record(value.directories) || value.closingDirectory !== null && (typeof value.closingDirectory !== 'string' || !Object.hasOwn(value.directories, value.closingDirectory))) return invalid();
   const directoryOwners = new Set<string>();
+  const probeOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
   const directoryError = (candidate: unknown): boolean => record(candidate) && Object.keys(candidate).every(key => ['code', 'message'].includes(key)) &&
     ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(candidate.code)) && typeof candidate.message === 'string';
@@ -428,6 +429,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           (read.phase === 'done' ? read.bytes === null ? read.deadline === undefined : !bytes(read.bytes) || (read.bytes as number[]).length > read.size : read.bytes !== undefined)) return invalid();
         fileOperations.add(read.id);
       }
+      if (description.probe !== undefined) {
+        const probe = description.probe;
+        if (!record(probe) || typeof probe.id !== 'string' || !probe.id.length || fileOperations.has(probe.id) ||
+          Object.keys(probe).some(key => !['id', 'phase'].includes(key)) || !['prepared', 'started'].includes(String(probe.phase)) ||
+          description.read !== undefined || description.write !== undefined || (description.bytes as number[]).length !== 0) return invalid();
+        fileOperations.add(probe.id);
+      }
       if (description.write !== undefined) {
         const write = description.write;
         if (!record(write) || typeof write.id !== 'string' || !write.id.length || fileOperations.has(write.id) || typeof write.owner !== 'string' || !write.owner.length ||
@@ -449,7 +457,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 245 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 246 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -531,6 +539,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.write)) {
     pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
+  for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -2080,6 +2089,18 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (frame.phase === 'next' && frame.written === 0) return invalid();
           if (frame.phase === 'input' && frame.eof) return invalid();
         } else if (frame.kind === "read") {
+          if (frame.probe !== undefined) {
+            const probe = frame.probe, description = record(probe) && typeof probe.descriptor === 'string' ? descriptions[probe.descriptor] : undefined;
+            if (index < scope || !record(probe) || Object.keys(probe).some(key => !['id', 'descriptor', 'readiness'].includes(key)) || typeof probe.id !== 'string' || !probe.id.length || frame.timeout !== 0 || frame.phase !== 'input' ||
+              !record(description) || description.kind !== 'file' || probeOwners.has(probe.id)) return invalid();
+            if (probe.readiness === undefined) {
+              if (!record(description.probe) || description.probe.id !== probe.id) return invalid();
+            } else {
+              if (!['ready', 'blocked', 'unknown'].includes(String(probe.readiness)) || fileOperations.has(probe.id)) return invalid();
+              fileOperations.add(probe.id); pendingOperations++;
+            }
+            probeOwners.add(probe.id); ownedDescriptions.add(String(probe.descriptor));
+          }
           if (command.kind === 'select' && (parent.kind !== 'select' || parent.phase !== 'input' || frame.fd !== 0 || frame.raw !== false || frame.delimiter !== 10 || frame.count !== null || frame.exact !== false || frame.reply !== true || frame.array !== undefined || !record(frame.assignments) || Object.keys(frame.assignments).length !== 0)) return invalid();
           if (command.kind !== "simple" && command.kind !== "select" || !["input", "assign", "target", "array-clear", "array-write"].includes(String(frame.phase)) ||
             !integer(frame.fd) || frame.fd > 2147483647 || typeof frame.raw !== "boolean" || !integer(frame.delimiter) || frame.delimiter > 255 ||

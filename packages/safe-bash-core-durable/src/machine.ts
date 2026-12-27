@@ -42,6 +42,7 @@ import { advanceArithmetic, createArithmetic, type ArithmeticState, type Arithme
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
 import { DirectoryRead, type DirectoryBinding, type DirectoryState, type DirectoryReadRecovery } from './directory-read.js';
+import { FileProbe, type FileProbeCheckpoint, type FileProbeRecovery, type FileProbeResult } from './file-probe.js';
 import { FileWrite, type FileWriteCheckpoint, type FileWriteRecovery } from './file-write.js';
 import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 import { mapfileOptions, type MapfileOptions } from './mapfile.js';
@@ -79,7 +80,7 @@ export type Description = ({ kind: "empty" | "stdout" | "stderr" }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
   | { kind: "pipe"; pipe: string; mode: "r" | "w" | "rw" }) & { stat: StreamStat }
-  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint; write?: FileWriteCheckpoint };
+  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint; write?: FileWriteCheckpoint; probe?: FileProbeCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -97,6 +98,7 @@ export interface ExecutionOptions {
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
   fileWriteRecoveries?: ReadonlyMap<string, FileWriteRecovery>;
+  fileProbeRecoveries?: ReadonlyMap<string, FileProbeRecovery>;
 }
 type Environment = Pick<Snapshot, "random" | "seconds" | "argv0" | "diagnosticName" | "currentCommand" | "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "tracedVariables" | "caseAttributes" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extdebug" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "arithmeticExpanded" | "assoc_expand_once" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
@@ -158,7 +160,7 @@ export type Frame = (
   | { kind: 'set'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; actions: SetAction[]; index: number; status: number }
   | { kind: 'shopt'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: ShoptOptions; index: number; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
-  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
+  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; probe?: { descriptor: string; id: string; readiness?: FileProbeResult }; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
@@ -200,7 +202,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 245;
+  version: 246;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -354,6 +356,7 @@ type FrameBoundary = (
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
   | { kind: 'before-directory-read' | 'directory-read-started' | 'after-directory-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-directory-close'; sequence: number; binding: string }
+  | { kind: 'before-file-probe' | 'file-probe-started' | 'after-file-probe'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-write' | 'file-write-started' | 'after-file-write'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-read' | 'file-read-started' | 'after-file-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-mapfile' | 'before-mapfile-callback' | 'mapfile-callback-leave'; sequence: number; offset: number; name: string }
@@ -420,6 +423,7 @@ export class DurableExecution {
   static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
   static readonly #released = new WeakSet<FileBinding | DirectoryBinding>();
+  static readonly #fileProbes = new WeakMap<FileBinding, FileProbe>();
   static readonly #fileWrites = new WeakMap<FileBinding, FileWrite>();
   static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
   static readonly #fileHosts = new WeakMap<FileBinding, DurableExecution>();
@@ -455,6 +459,7 @@ export class DurableExecution {
   #failure: { reason: unknown } | undefined;
   #transferred = false;
   readonly #recoveries = new Map<string, InvocationContinuation>();
+  readonly #fileProbeRecoveries = new Map<string, FileProbeRecovery>();
   readonly #fileWriteRecoveries = new Map<string, FileWriteRecovery>();
   readonly #fileReadRecoveries = new Map<string, FileReadRecovery>();
 
@@ -505,7 +510,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 245, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 246, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -533,6 +538,9 @@ export class DurableExecution {
     const execution = new DurableExecution('', restoredOptions);
     execution.#state = readSnapshot(typeof source === 'string' ? source : valueFromBytes(source), snapshot, execution.#program, options.limits);
     execution.#task = execution.#state;
+    for (const task of [execution.#state, ...Object.values(execution.#state.tasks)]) for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
+      if (frame.kind === 'read' && frame.probe?.readiness !== undefined && options.fileProbeRecoveries?.has(frame.probe.id)) throw new Error(`Incompatible file probe recovery: ${frame.probe.id}`);
+    }
     const bindings = Object.entries(execution.#state.descriptions).filter(([, value]) => value.kind === "file").map(([id]) => {
       const binding = execution.files.get(id);
       if (!binding || binding.fs !== options.fs || typeof binding.file?.release !== "function") throw new Error(`Missing or incompatible file binding: ${id}`);
@@ -553,6 +561,13 @@ export class DurableExecution {
         if (write || writing!.phase === 'done' || typeof writeRecovery !== 'function') throw new Error(`Incompatible file write recovery: ${id}`);
         execution.#fileWriteRecoveries.set(writing!.id, writeRecovery);
       } else if (writing?.phase === 'started' && !write) throw new Error(`Missing file write recovery: ${writing.id}`);
+      const probe = DurableExecution.#fileProbes.get(binding), polling = description.probe;
+      const probeRecovery = polling && options.fileProbeRecoveries?.get(polling.id);
+      if (probe && (!polling || polling.phase !== 'started' || probe.id !== polling.id)) throw new Error(`Incompatible file probe: ${id}`);
+      if (probeRecovery !== undefined) {
+        if (probe || typeof probeRecovery !== 'function') throw new Error(`Incompatible file probe recovery: ${id}`);
+        execution.#fileProbeRecoveries.set(polling!.id, probeRecovery);
+      } else if (polling?.phase === 'started' && !probe) throw new Error(`Missing file probe recovery: ${polling.id}`);
       return binding;
     });
     const directories = Object.entries(execution.#state.directories).map(([id, directory]) => {
@@ -746,6 +761,8 @@ export class DurableExecution {
         this.#options.signal?.throwIfAborted();
         const directoryEvent = this.#finishDirectoryRead();
         if (directoryEvent) return directoryEvent;
+        const probeEvent = this.#finishFileProbe();
+        if (probeEvent) return probeEvent;
         const writeEvent = this.#finishFileWrite();
         if (writeEvent) return writeEvent;
         const fileEvent = this.#finishFileRead();
@@ -1000,6 +1017,7 @@ export class DurableExecution {
               action: frame.action, frame: pending.kind };
           }
           const target = state.frames.length - 2 === frame.target;
+          if (pending.kind === 'read' && pending.probe?.readiness !== undefined) { delete pending.probe; this.#state.pendingOperations--; }
           if (pending.kind === 'and-or') {
             const event = this.#releaseProcesses(pending); if (event) return event;
           }
@@ -5887,7 +5905,7 @@ export class DurableExecution {
         if (frame.kind === "read") {
           if (frame.phase === "input") {
             if (frame.timeout === 0) {
-              const id = state.fds[String(frame.fd)], description = id === undefined ? undefined : this.#state.descriptions[id];
+              const id = frame.probe?.descriptor ?? state.fds[String(frame.fd)], description = id === undefined ? undefined : this.#state.descriptions[id];
               const pipe = description?.kind === 'pipe' ? this.#state.pipes[description.pipe]! : undefined;
               if (!description) {
                 await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
@@ -5895,18 +5913,10 @@ export class DurableExecution {
                 let ready = description.kind === 'pipe' ? description.mode !== 'w'
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
-                if (description.kind === 'file' && description.cursor === description.bytes.length) {
-                  ready = description.write ? false : description.read ? description.read.phase === 'done' && description.read.bytes !== null : await this.#enqueue(id!, async () => {
-                    const { fs, file } = this.#file(id!);
-                    if (fs.probeRead) {
-                      try {
-                        const readiness = await fs.probeRead(file.ino, file.fh, this.#options.signal ? { signal: this.#options.signal } : {});
-                        if (readiness !== 'ready' && readiness !== 'blocked' && readiness !== 'unknown') throw new FsError('EIO');
-                        return readiness === 'ready';
-                      } catch (reason) { if (!(reason instanceof FsError) || reason.code !== 'ENOTSUP') throw reason; }
-                    }
-                    return file.attr.type === 'file';
-                  });
+                if (description.kind === 'file' && (frame.probe || description.cursor === description.bytes.length)) {
+                  const result = this.#probeFile(frame, id!);
+                  if (typeof result !== 'boolean') return result;
+                  ready = result;
                 }
                 frame.status = ready ? 0 : 1;
               }
@@ -8076,6 +8086,7 @@ export class DurableExecution {
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8137,6 +8148,7 @@ export class DurableExecution {
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8197,6 +8209,7 @@ export class DurableExecution {
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8254,6 +8267,7 @@ export class DurableExecution {
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -9592,9 +9606,10 @@ export class DurableExecution {
     const binding = this.#file(id);
     const read = DurableExecution.#fileReads.get(binding);
     const write = DurableExecution.#fileWrites.get(binding);
+    const probe = DurableExecution.#fileProbes.get(binding);
     const cancelled = new Error('File IO closed');
-    read?.controller.abort(cancelled); write?.controller.abort(cancelled);
-    await Promise.all([read?.finished, write?.finished]);
+    read?.controller.abort(cancelled); write?.controller.abort(cancelled); probe?.controller.abort(cancelled);
+    await Promise.all([read?.finished, write?.finished, probe?.finished]);
     const description = this.#state.descriptions[id];
     if (description?.kind === 'file' && description.read) {
       this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--;
@@ -9604,7 +9619,10 @@ export class DurableExecution {
       this.#state.pendingBytes -= description.write.bytes.length; this.#state.pendingOperations--;
       this.#fileWriteRecoveries.delete(description.write.id);
     }
-    DurableExecution.#fileWrites.delete(binding); DurableExecution.#fileReads.delete(binding); DurableExecution.#fileHosts.delete(binding);
+    if (description?.kind === 'file' && description.probe) {
+      this.#state.pendingOperations--; this.#fileProbeRecoveries.delete(description.probe.id);
+    }
+    DurableExecution.#fileProbes.delete(binding); DurableExecution.#fileWrites.delete(binding); DurableExecution.#fileReads.delete(binding); DurableExecution.#fileHosts.delete(binding);
     this.files.delete(id);
     delete this.#state.descriptions[id];
     DurableExecution.#released.add(binding);
@@ -9612,6 +9630,7 @@ export class DurableExecution {
     await binding.file.release();
     if (read?.failure && read.failure.reason !== cancelled && read.failure.reason !== this.#failure?.reason) throw read.failure.reason;
     if (write?.failure && write.failure.reason !== cancelled && write.failure.reason !== this.#failure?.reason) throw write.failure.reason;
+    if (probe?.failure && probe.failure.reason !== cancelled && probe.failure.reason !== this.#failure?.reason) throw probe.failure.reason;
   }
 
   async #fail(reason: unknown): Promise<unknown> {
@@ -9625,7 +9644,7 @@ export class DurableExecution {
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); } catch (cleanup) { errors.push(cleanup); }
       this.invocations.delete(id); DurableExecution.#owners.delete(binding);
     }
-    for (const binding of this.files.values()) if (DurableExecution.#owners.get(binding) === this.#owner) { DurableExecution.#fileReads.get(binding)?.controller.abort(reason); DurableExecution.#fileWrites.get(binding)?.controller.abort(reason); }
+    for (const binding of this.files.values()) if (DurableExecution.#owners.get(binding) === this.#owner) { DurableExecution.#fileReads.get(binding)?.controller.abort(reason); DurableExecution.#fileWrites.get(binding)?.controller.abort(reason); DurableExecution.#fileProbes.get(binding)?.controller.abort(reason); }
     for (const binding of this.directories.values()) if (DurableExecution.#owners.get(binding) === this.#owner) DurableExecution.#directoryReads.get(binding)?.controller.abort(reason);
     await Promise.all(this.#io.values());
     for (const [id, binding] of this.directories) if (DurableExecution.#owners.get(binding) === this.#owner) {
@@ -9727,6 +9746,7 @@ export class DurableExecution {
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
       description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w") throw new FsError("EBADF");
+    if (description.kind === 'file' && description.probe) return description.probe.phase === 'prepared' ? this.#startFileProbe(id!) : -1;
     if (description.kind === 'file' && description.write) return -1;
     if (description.kind === 'file' && description.cursor === description.bytes.length) {
       if (description.position === null) throw new FsError('EBADF');
@@ -9821,8 +9841,71 @@ export class DurableExecution {
     for (const byte of bytes) output.push(byte);
   }
 
+  #probeFile(frame: Extract<Frame, { kind: 'read' }>, id: string): boolean | FrameBoundary | undefined {
+    const description = this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>;
+    if (frame.probe) {
+      if (frame.probe.readiness !== undefined) {
+        const readiness = frame.probe.readiness; delete frame.probe; this.#state.pendingOperations--;
+        return readiness === 'ready';
+      }
+      if (DurableExecution.#fileProbes.has(this.#file(id))) return;
+      return this.#startFileProbe(id);
+    }
+    if (description.probe) return description.probe.phase === 'prepared' ? this.#startFileProbe(id) : undefined;
+    if (description.write) return false;
+    if (description.read) return description.read.phase === 'done' && description.read.bytes !== null;
+    this.#admitPending(0);
+    const operation = crypto.randomUUID();
+    description.probe = { id: operation, phase: 'prepared' }; frame.probe = { descriptor: id, id: operation };
+    return { kind: 'before-file-probe', sequence: ++this.#state.sequence, binding: id, operation };
+  }
+
+  #startFileProbe(id: string): FrameBoundary {
+    const binding = this.#file(id), pending = (this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>).probe!;
+    const recovery = this.#fileProbeRecoveries.get(pending.id);
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing file probe recovery: ${pending.id}`);
+    DurableExecution.#fileHosts.set(binding, this);
+    const { fs, file } = binding;
+    const probe = new FileProbe(pending.id, async signal => {
+      if (recovery) return recovery({ fs, file, signal }, { id: pending.id });
+      signal.throwIfAborted();
+      if (fs.probeRead) {
+        try { return await fs.probeRead(file.ino, file.fh, { signal }); }
+        catch (reason) { if (!(reason instanceof FsError) || reason.code !== 'ENOTSUP') throw reason; }
+      }
+      return file.attr.type === 'file' ? 'ready' : 'unknown';
+    }, () => { const host = DurableExecution.#fileHosts.get(binding); if (host) host.#notify(); });
+    DurableExecution.#fileProbes.set(binding, probe); pending.phase = 'started'; this.#fileProbeRecoveries.delete(pending.id);
+    return { kind: 'file-probe-started', sequence: ++this.#state.sequence, binding: id, operation: pending.id };
+  }
+
+  #finishFileProbe(): FrameBoundary | undefined {
+    for (const [id, description] of Object.entries(this.#state.descriptions)) {
+      if (description.kind !== 'file' || !description.probe) continue;
+      const pending = description.probe;
+      const owned = [this.#state, ...Object.values(this.#state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1))
+        .find((frame): frame is Extract<Frame, { kind: 'read' }> => frame.kind === 'read' && frame.probe?.id === pending.id);
+      if (pending.phase === 'started') {
+        const binding = this.#file(id), probe = DurableExecution.#fileProbes.get(binding);
+        if (!probe) return this.#startFileProbe(id);
+        if (!owned && !probe.controller.signal.aborted) probe.controller.abort(new Error('Readiness poll abandoned'));
+        if (probe.failure && (owned || probe.failure.reason !== probe.controller.signal.reason)) throw probe.failure.reason;
+        if (probe.result === undefined && !probe.failure) continue;
+        DurableExecution.#fileProbes.delete(binding);
+        if (owned) {
+          owned.probe!.readiness = probe.result!; delete description.probe; this.#eventSource = this.#state.source;
+          return { kind: 'after-file-probe', sequence: ++this.#state.sequence, binding: id, operation: pending.id };
+        }
+      }
+      if (!owned) {
+        delete description.probe; this.#state.pendingOperations--; this.#fileProbeRecoveries.delete(pending.id);
+      }
+    }
+  }
+
   #writeFile(id: string, bytes: readonly number[], offset: number, owner: string): number | FrameBoundary {
     const description = this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>;
+    if (description.probe) return description.probe.phase === 'prepared' ? this.#startFileProbe(id) : -1;
     const pending = description.write;
     if (pending) {
       if (pending.owner !== owner) return -1;

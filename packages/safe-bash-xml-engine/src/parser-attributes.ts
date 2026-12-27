@@ -21,6 +21,13 @@ export class StoredParserAttributes {
 
   private async append(attribute: Omit<XmlAttributeRecord, "next" | "value"> & { nameKey?: number }): Promise<number> {
     const source = JSON.stringify(attribute), encoder = new TextEncoder();
+    if (source.length <= 4096) {
+      const body = encoder.encode(source), bytes = new Uint8Array(16 + body.length);
+      const checkpoint = this.budget.tick(body.length); if (checkpoint) await checkpoint;
+      new DataView(bytes.buffer).setFloat64(8, body.length, true);
+      bytes.set(body, 16);
+      return this.storage.append(bytes);
+    }
     const reference = await this.storage.append(new Uint8Array(16));
     let size = 0;
     for (let offset = 0; offset < source.length;) {
@@ -66,21 +73,24 @@ export class StoredParserAttributes {
     }
     if (request.attributeOperation === "append") {
       const reference = store || await this.storage.append(new Uint8Array(32));
-      const values = new StoredStringMap(this.storage, this.budget, await this.number(reference, 16));
+      const header = await this.storage.read(reference + 8, 16), view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+      const last = view.getFloat64(0, true);
+      const values = new StoredStringMap(this.storage, this.budget, view.getFloat64(8, true));
       const nameKey = request.attribute.nameSource ? await values.storeString(this.sourceParts(request.attribute.nameSource)) : request.attribute.name;
       const existing = await values.lookup(nameKey);
       const updated = await values.set(nameKey, request.attribute.source ? "" : request.attribute.value);
       const { value: ignoredValue, ...metadata } = request.attribute;
       const attribute = await this.append({ ...metadata, ...(typeof nameKey === "number" ? { nameKey } : {}) });
-      const last = await this.number(reference, 8);
       if (last) await this.set(last, 0, attribute); else await this.set(reference, 0, attribute);
-      await this.set(reference, 8, attribute); await this.set(reference, 16, updated.reference);
+      view.setFloat64(0, attribute, true); view.setFloat64(8, updated.reference, true);
+      await this.storage.write(reference + 8, header);
       request.result = { reference, first: request.state.first || attribute, length: request.state.length + 1,
         size: request.state.size + (existing === undefined ? 1 : 0) };
       return;
     }
     if (request.attributeOperation === "read") {
-      const size = await this.number(request.reference, 8), decoder = new TextDecoder(), parts: string[] = [];
+      const header = await this.storage.read(request.reference, 16), view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+      const size = view.getFloat64(8, true), decoder = new TextDecoder(), parts: string[] = [];
       for (let offset = 0; offset < size; offset += 16384) {
         const length = Math.min(16384, size - offset);
         const checkpoint = this.budget.tick(length); if (checkpoint) await checkpoint;
@@ -92,7 +102,7 @@ export class StoredParserAttributes {
       const value = request.values && !metadata.source ? await values.get(metadata.nameKey ?? metadata.name) : "";
       if (value === undefined) throw new TypeError("Missing stored XML attribute value");
       const { nameKey: ignoredKey, ...attribute } = metadata;
-      request.result = { ...attribute, value, next: await this.number(request.reference) };
+      request.result = { ...attribute, value, next: view.getFloat64(0, true) };
     }
   }
 }

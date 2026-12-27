@@ -2,15 +2,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { formatDate } from "safe-bash-calendar-engine/time-env/format";
+import { settings } from "safe-bash-calendar-engine/time-env/shared";
 import { createPrintfCommand } from "./index.js";
+import { printfTime } from "./printf-time.js";
 
 // Recorded Bash/glibc results at the Unix epoch in C.UTF-8 and UTC.
 for (const [format, expected] of [
+  ["%-5Y", " 1970"],
+  ["%-5d", "    1"],
+  ["%-10B", "   January"],
+  ["%_5Y", " 1970"],
+  ["%05Y", "01970"],
+  ["%5Y", "01970"],
+  ["%-Y|%-d|%-B", "1970|1|January"],
+  ["%-1Y|%-1d|%-1B", "1970|1|January"],
+  ["%0-5Y|%-05Y|%_-5d|%-_5d|%-^10B|%-5EY|%-5Od", " 1970|01970|    1|    1|   JANUARY| 1970|    1"],
   ["%N|%Q|%K", "%N|%Q|%K"],
   ["%:z|%::z", "%:z|%::z"],
   ["%E|%O", "%E|%O"],
   ["%_Q|%-N|%^K|%#Q|%0Q", "%_Q|%-N|%^K|%#Q|%0Q"],
   ["%_3EQ|%0ON", "%_3EQ|%0ON"],
+  ["%-5Q|%-5N|%-5E", "%-5Q|%-5N|%-5E"],
   ["%E", "%E"],
   ["%_", "%_"],
   ["%_E", "%_E"],
@@ -42,3 +56,10 @@ for (const [format, expected] of [
     });
   }
 }
+
+test("timestamp minus widths preserve GNU date semantics and allocation limits", async () => {
+  assert.equal(formatDate("%-5Y|%-5d|%-10B", 0n, new TimeZone("UTC0"), settings({}).limits, "C.UTF-8"),
+    "1970|1|January\n");
+  await assert.rejects(printfTime("%-1000001Y", 0n, { TZ: "UTC0" }, new AbortController().signal),
+    /format width/);
+});

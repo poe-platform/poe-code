@@ -23,11 +23,14 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
       offset++;
       if (offset % 1024 === 0) await yieldTurn(signal);
     }
+    const widthStart = offset;
     while (offset < format.length && format[offset]! >= "0" && format[offset]! <= "9") {
       offset++;
       if (offset % 1024 === 0) await yieldTurn(signal);
     }
-    const flags = format.slice(flagsStart, offset);
+    // Bash/glibc retains explicit minimum widths after '-', unlike GNU date.
+    const flags = offset > widthStart ? format.slice(flagsStart, offset).replaceAll("-", "_")
+      : format.slice(flagsStart, offset);
     const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++]! : "";
     const code = format[offset++];
     if (code === "%") append("%%");

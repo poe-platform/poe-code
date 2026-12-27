@@ -1,0 +1,29 @@
+Keep the cropped pixel cache and cloned animation metadata in the image list.
+CropImage detaches its result from the input blob, so retain the MNG stream
+before replacing the original image. Empty intersections remain transparent.
+
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -7110,8 +7110,10 @@
+                 if (im != (Image *) NULL)
+                   {
+-                    image->columns=im->columns;
+-                    image->rows=im->rows;
+-                    im=DestroyImage(im);
++                    /* Keep reading subsequent chunks from the MNG blob. */
++                    DestroyBlob(im);
++                    im->blob=ReferenceBlob(image->blob);
++                    ReplaceImageInList(&image,im);
++                    mng_info->image=image;
+                     image->page.width=image->columns;
+                     image->page.height=image->rows;
+                     image->page.x=crop_box.left;
+@@ -7129,6 +7131,8 @@
+                 image->columns=1;
+                 image->rows=1;
+                 image->colors=2;
++                image->background_color.alpha_trait=BlendPixelTrait;
++                image->background_color.alpha=(MagickRealType) TransparentAlpha;
+                 (void) SetImageBackgroundColor(image,exception);
+                 image->page.width=1;
+                 image->page.height=1;

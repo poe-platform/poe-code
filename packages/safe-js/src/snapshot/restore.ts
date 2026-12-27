@@ -2411,6 +2411,7 @@ function restoreGuestGenerator(
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
@@ -2420,6 +2421,7 @@ function restoreGuestGenerator(
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
@@ -2432,6 +2434,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
@@ -2454,6 +2457,7 @@ function restoreGuestGenerator(
           ...(expression.values === undefined ? {} : {values: deserializeValue(expression.values, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue, args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}), ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
@@ -2474,6 +2478,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
@@ -2508,7 +2513,8 @@ function restoreGuestGenerator(
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index }
         : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}), kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
-        : { ...(expression.tail ? {tail: true as const} : {}),
+        : { ...(expression.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.sourceReference, state) as SandboxValue}),
+            ...(expression.tail ? {tail: true as const} : {}),
             ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),
             ...(expression.construction === undefined ? {} : {construction: restoreConstructionEnvironment(expression.construction, state) as unknown as SandboxValue}),
             ...(expression.consumer === undefined ? {} : {consumer: deserializeValue(expression.consumer, state) as SandboxValue}),

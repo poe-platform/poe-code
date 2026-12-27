@@ -455,7 +455,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       integer(node.order);
       if (node.importGroup!==undefined) reference(node.importGroup,["object","guest-object"]);
       const call=record(node.call);
-      fields(call,["callee","thisValue","args"],["frame","consumer","tail","constructThis","construction"]);
+      fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","constructThis","construction"]);
+      sourceReference(call.sourceReference);
       callable(call.callee);reference(call.args,["array"]);
       if ((call.frame===undefined)===(call.consumer===undefined)) throw new TypeError("Invalid thenable call frame.");
       if(call.frame!==undefined) reference(call.frame,["guest-generator","native-string-frame","promise-then-frame","iterator-helper-frame", "reflection-frame"]);
@@ -671,7 +672,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined) {
         const call = record(node.call);
-        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "constructThis", "construction"]);
+        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "constructThis", "construction"]);
+        sourceReference(call.sourceReference);
         if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid promise callback child frame.");
         if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
         if (call.getter !== undefined && call.getter !== true) throw new TypeError("Invalid promise cleanup getter.");
@@ -1549,7 +1551,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid iterator helper invocation.");
     }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
     const call=record(node.call);
-    fields(call,["callee","thisValue","args"],["frame","consumer","tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    sourceReference(call.sourceReference);
     if (call.property !== undefined) {
       if (call.getter !== true) throw new TypeError("Invalid saved property read.");
       reference(call.property, ["object", "guest-object"]);
@@ -1848,7 +1851,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid reflection key conversion.");
     }
     const call=record(node.call);
-    fields(call,["callee","thisValue","args"],["frame","consumer","tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    sourceReference(call.sourceReference);
     if (call.property !== undefined) {
       if (call.getter !== true) throw new TypeError("Invalid saved property read.");
       reference(call.property, ["object", "guest-object"]);
@@ -1867,7 +1871,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.receiver,["pending-promise","promise-reaction","guest-promise"]);
     if (!absent(node.executor)) reference(node.executor,["capability-executor"]);
     const call=record(node.call);
-    fields(call,["callee","thisValue","args"],["frame","consumer","tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
+    sourceReference(call.sourceReference);
     if (call.property !== undefined) {
       if (call.getter !== true) throw new TypeError("Invalid saved property read.");
       reference(call.property, ["object", "guest-object"]);
@@ -1899,7 +1904,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid native primitive conversion progress.");
     }
     const call = record(node.call);
-    fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "property", "proxyTarget"]);
+    fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
+    sourceReference(call.sourceReference);
     if (call.property !== undefined) {
       if (call.getter !== true) throw new TypeError("Invalid saved property read.");
       reference(call.property, ["object", "guest-object"]);
@@ -1933,7 +1939,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.call !== undefined) {
       const call = record(node.call);
-      fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "property", "proxyTarget"]);
+      fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
+      sourceReference(call.sourceReference);
       if (call.property !== undefined) {
         if (call.getter !== true) throw new TypeError("Invalid saved property read.");
         reference(call.property, ["object", "guest-object"]);
@@ -2081,7 +2088,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value")
               throw new TypeError("Invalid binary primitive conversion.");
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+            sourceReference(call.sourceReference);
             callable(call.callee); reference(call.args, ["array", "guest-array"]);
             if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid binary conversion child frame.");
             if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
@@ -2204,7 +2212,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.phase === "next") reference(expression.iteratorObject, objectKinds);
           else if (expression.iteratorObject !== undefined) throw new TypeError("Unexpected acquired iterator.");
           const call = record(expression.call);
-          fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail"]);
+          fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail"]);
+          sourceReference(call.sourceReference);
           if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
           callable(call.callee);
           if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
@@ -2235,7 +2244,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             fields(expression, ["kind", "value", "values", "iterator", "call"], ["iteration", "read"]);
             reference(expression.values, ["array"]);
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+            sourceReference(call.sourceReference);
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             if (expression.iteration !== undefined) {
               reference(expression.iteration, objectKinds);
@@ -2275,7 +2285,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.phase === "resume-return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+                sourceReference(call.sourceReference);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
@@ -2326,7 +2337,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              sourceReference(call.sourceReference);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.iteration === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
@@ -2372,7 +2384,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              sourceReference(call.sourceReference);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
@@ -2528,7 +2541,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "tail", "constructThis", "construction"]);
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "sourceReference", "tail", "constructThis", "construction"]);
+          sourceReference(expression.sourceReference);
           if (expression.consumer !== undefined) {
             reference(expression.consumer, ["iterator-consumer"]);
             if (expression.frame !== undefined) throw new TypeError("Conflicting invocation frames.");

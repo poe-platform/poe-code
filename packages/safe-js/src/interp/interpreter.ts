@@ -5371,10 +5371,12 @@ async function invokeSandboxClosure(
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
   callNode?: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
-  callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
+  callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
+  if (callState?.sourceReference !== undefined)
+    context = {...context, sourceReference: callState.sourceReference as AsyncEvaluationContext["sourceReference"]};
   let construction = callState?.construction;
   let constructThis = callState?.constructThis;
   try {
@@ -5471,6 +5473,7 @@ async function invokeSandboxClosure(
       if (next.node !== undefined) stack = [...stack.slice(0, -1), formatStackFrame(next.node, next.callee.name)];
       if (callState !== undefined && callNode !== undefined) {
         Object.assign(callState, {callee: next.callee, thisValue: next.thisValue, args: next.args, tail: true});
+        if (context.sourceReference !== undefined) callState.sourceReference = context.sourceReference;
         if (constructThis !== undefined) callState.constructThis = constructThis;
         if (construction !== undefined) callState.construction = construction;
         delete callState.frame;

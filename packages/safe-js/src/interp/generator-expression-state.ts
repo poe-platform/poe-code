@@ -24,21 +24,21 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
-  | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+  | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       phase?: "await" | "close" | "return" | "resume-return" | "read"; iteration?: T; read?: "done" | "value"; done?: boolean; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
-  | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true} } & IteratorAcquisition<T>)
-  | { kind: "spread"; value: T; values: T; iterator: I; iteration?: T; read?: "done" | "value"; call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T} }
+  | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true} } & IteratorAcquisition<T>)
+  | { kind: "spread"; value: T; values: T; iterator: I; iteration?: T; read?: "done" | "value"; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T} }
   | { kind: "declaration"; index: number }
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "array-pattern"; phase: "reference" | "value" | "binding" | "close"; index: number; done: boolean; current: T; iterator: I; values?: T;
       iteration?: T; read?: "done" | "value";
-      call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+      call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "for-of-array"; phase: "left" | "body"; values: T; current: T; index: number; scope: S }
   | { kind: "for-of-iterator"; phase: "left" | "body" | "next" | "close" | "read"; iteration?: T; read?: "done" | "value"; awaitState?: IteratorAwaitState; frame?: T; awaited?: T;
-      call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+      call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }
   | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }
@@ -51,7 +51,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
   | { kind: "template"; prefix: string; index: number }
   | { kind: "object"; value: T; index: number; key?: T }
-  | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T }
+  | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; sourceReference?: T; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T }
   | { kind: "array-call"; target: T; method: string; args: T; index: number; frame?: T }
   | { kind: "array"; values: T; index: number };
 

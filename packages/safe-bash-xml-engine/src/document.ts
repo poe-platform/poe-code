@@ -409,8 +409,9 @@ export async function* serializeDocument(
     else if (current.kind === "processing-instruction") {
       yield "<?";
       yield* typeof reference === "number" ? stored!.targetText(current) : [current.target];
+      if (markupWhitespace) yield* indentation(frame.depth, indentText);
       if (current.text) {
-        yield " ";
+        if (!markupWhitespace) yield " ";
         yield* typeof reference === "number" ? stored!.text(reference) : [current.text];
       }
       yield "?>";

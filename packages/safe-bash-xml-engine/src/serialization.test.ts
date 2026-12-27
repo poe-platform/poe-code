@@ -25,6 +25,49 @@ for (const storage of ["buffered", "stored"]) for (const [pretty, expected] of [
   } finally { await stored?.close(); }
 });
 
+// Processing-instruction output recorded from libxml2 2.13.8.
+for (const storage of ["buffered", "stored"]) for (const [xml, expected, indent] of [
+  ['<?p value?><r/>', '<?p\nvalue?>\n<r\n/>\n', '  '],
+  ['<r/><?p value?>', '<r\n/>\n<?p\nvalue?>\n', '  '],
+  ['<r><?p?></r>', '<r\n  ><?p\n  ?></r\n>\n', '  '],
+  ['<r><child><?p value?></child></r>', '<r\n\t><child\n\t\t><?p\n\t\tvalue?></child\n\t></r\n>\n', '\t'],
+  ['<r>before<?p value?>after</r>', '<r\n  >before<?p\n  value?>after</r\n>\n', '  '],
+  ['<r xml:space="preserve"><?p value?></r>', '<r\n    xml:space="preserve"\n  ><?p\n  value?></r\n>\n', '  '],
+] as const) test(`${storage} pretty 2 processing instruction in ${xml}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const signal = new AbortController().signal;
+  const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
+  const stored = storage === "stored" ? await StoredXmlDocument.parse([...xml],
+    { fs, cwd: "/", env: {}, signal }, budget, 1) : undefined;
+  try {
+    let actual = "";
+    for await (const part of serializeDocument(stored ?? parseXml(xml), "format", budget, false,
+      { indent, pretty: 2 })) actual += part;
+    assert.equal(actual, '<?xml version="1.0"?>\n' + expected);
+  } finally { await stored?.close(); await fs.destroy(); }
+});
+
+for (const storage of ["buffered", "stored"]) for (const [mode, pretty, expected] of [
+  ["format", 0, '<?xml version="1.0"?>\n<?p value?>\n<r><?empty?></r>\n<?end data?>\n'],
+  ["format", 1, '<?xml version="1.0"?>\n<?p value?>\n<r>\n  <?empty?>\n</r>\n<?end data?>\n'],
+  ["c14n", 2, '<?p value?>\n<r><?empty?></r>\n<?end data?>'],
+  ["c14n11", 2, '<?p value?>\n<r><?empty?></r>\n<?end data?>'],
+  ["exc-c14n", 2, '<?p value?>\n<r><?empty?></r>\n<?end data?>'],
+] as const) test(`${storage} ${mode} pretty ${pretty} preserves ordinary processing instructions`, async () => {
+  const xml = '<?p value?><r><?empty?></r><?end data?>';
+  const fs = createMemoryFuseFileSystem();
+  const signal = new AbortController().signal;
+  const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
+  const stored = storage === "stored" ? await StoredXmlDocument.parse([xml],
+    { fs, cwd: "/", env: {}, signal }, budget, 1) : undefined;
+  try {
+    let actual = "";
+    for await (const part of serializeDocument(stored ?? parseXml(xml), mode, budget, pretty === 1,
+      { pretty })) actual += part;
+    assert.equal(actual, expected);
+  } finally { await stored?.close(); await fs.destroy(); }
+});
+
 test("namespace cleanup preserves rebindings and reverse attribute links", async () => {
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});

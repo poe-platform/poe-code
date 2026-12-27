@@ -4,6 +4,27 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
+for (const enabled of [false, true]) for (const scope of ['subshell', 'substitution', 'subshell-exit', 'substitution-exit', 'pipeline', 'background'] as const)
+  for (const restore of [false, true]) test(`promptvars remains in its child scope: ${scope}, enabled=${enabled}, restore=${restore}`, async () => {
+    const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+    const commands = new CommandRegistry([{ name: 'record', execute(context) { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+    const change = `shopt -${enabled ? 'u' : 's'} promptvars`;
+    const body = scope === 'subshell' ? `(${change})` : scope === 'substitution' ? `capture=$(${change})` :
+      scope === 'subshell-exit' ? `(${change}; exit 7)` : scope === 'substitution-exit' ? `capture=$(${change}; exit 7)` :
+        scope === 'pipeline' ? `${change} | :` : `${change} & wait`;
+    const source = `shopt -${enabled ? 's' : 'u'} promptvars; text='$name'; name=value; ${body}; shopt -q promptvars; record "$?" "\${text@P}"`;
+    try {
+      let execution = new DurableExecution(source, { fs, commands });
+      for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
+        await execution.step();
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      }
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+      assert.deepEqual(rows, [[enabled ? '0' : '1', enabled ? 'value' : '$name']]);
+      assert.equal(JSON.parse(execution.snapshot()).promptvars, enabled);
+    } finally { await fs.destroy(); }
+  });
+
 test('pending shell-option changes survive signals while completed regex captures keep their result', async () => {
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);

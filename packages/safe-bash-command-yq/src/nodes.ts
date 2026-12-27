@@ -283,8 +283,10 @@ async function decodeJsonDocument(source: string, filename: string, yaml: YamlMo
       if (!escaped && character === '"') {
         let value: string;
         try { value = JSON.parse(source.slice(start, offset)) as string; } catch { return fail(); }
-        if (utf8ByteLength(value) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
-        return utf8Decoder.decode(utf8Encoder.encode(value));
+        const bytes = utf8ByteLength(value);
+        if (bytes > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+        // ASCII needs no UTF-8 round trip; other strings still replace lone surrogates.
+        return bytes === value.length ? value : utf8Decoder.decode(utf8Encoder.encode(value));
       }
       if (!escaped && character === "\\") escaped = true;
       else escaped = false;

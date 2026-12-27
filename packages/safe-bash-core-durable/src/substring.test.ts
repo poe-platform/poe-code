@@ -188,7 +188,7 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
   const commands = new CommandRegistry([{ name: 'record', execute: async context => { rows.push([...context.args]); await context.stdout.write(new TextEncoder().encode(context.args.join('|'))); return { exitCode: 0 }; } }]);
   try {
     for (const [expression, options, value, message, released] of [
-      ['${x:2: -9}', '', '0', /substring expression < 0/, false],
+      ['${x:2: -9}', '', '0', /substring expression < 0/, true],
       ['${x:(i=1, 1\/0):2}', '', '1', /division by 0/, true],
       ['${x:1:(i=2, 2+)}', '', '2', /operand expected/, true],
       ['${x:#word}', '', '0', /operand expected/, true],

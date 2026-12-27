@@ -1614,6 +1614,11 @@ length raises an expansion error. Empty selections preserve normal `$@`/`$*`
 quoting rules. Arithmetic uses signed 64-bit values, including Bash's positional
 end-overflow behavior.
 
+An invalid slice discards the current input unit and allows the next unit or
+its eval/source caller to continue. In an external command's redirection, it
+fails just that command, so conditionals and errexit retain their normal behavior.
+A saved slice error keeps its selected value, earlier effects and unwind target.
+
 The optional `argv0` creation argument supplies `$0`, defaulting to
 `safe-bash-core-durable`. It is independent of `set --`, function arguments and
 sourced arguments. Snapshots retain it; restoring with a different creation

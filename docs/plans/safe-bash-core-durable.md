@@ -14020,3 +14020,51 @@ Further validated work remains separate:
   before changing these failure classes, including set-u status differences.
 - Streaming NUL input and dynamic eval/source fatal-function stack cleanup remain
   outstanding from the earlier audits.
+
+
+Malformed-document publication **0.0.382** is verified: registry gitHead and
+SHA-512 match **58ebd2c6d2d20a41fd981f03e61a2f38967bf037**. Its 105-file archive
+passed **1,049 Node / 1,049 Bun checks** and three four-process recoveries. The
+installed consumer was removed. Publisher **52136301540** passed.
+
+Arithmetic-recovery local commit **609d0ef71645** is verified on remote main as
+**14ad14c7aac9d198937b4d220ba67bb44aa60d1a**. A shallow isolated clone replaced
+the slow history download; delivery still compared package/plan trees, rebased,
+pushed and verified remote ancestry. Publication verification remains pending.
+
+The expanded parameter-error audit is recorded at
+`out/durable-parameter-error-audit.json` (**148 mismatches in 256 cases**). It
+separates malformed substitutions, unterminated delimiters, required parameters,
+invalid transforms, negative substring length and nounset, for builtins/external
+commands with errexit/nounset options and direct/eval/file/stream input. Negative
+substring length is the next bounded correction; the other categories retain
+distinct native fatal statuses and need their own recorded cases.
+
+
+## Negative substring input-unit recovery — 2026-12-27
+
+The initial recorded matrix exposed **240 failures in 320 tests**. Format **292**
+uses the existing discard continuation for a negative substring/vector length or
+an end before the selected start. Ordinary errors recover at the input reader;
+external-command redirections fail only that command. Child-shell failures and
+callbacks retain their scope-specific behavior. Snapshot validation admits the
+new destination only for a matching substring expression and redirection owner.
+
+The new file passes **338 checks**, including scalar/array slices, errexit/nounset,
+functions, traps, subshells, substitution, direct/eval/file/stream input,
+restore at each step, destination tampering, STOP/CONT, KILL and cancellation.
+The existing negative-length EXIT assertion now follows the recorded native
+outcome: redirections close before EXIT output. Nounset cleanup in that mixed
+fixture remains outstanding. The final full suite passed **26,736 Node tests**;
+the five-file Bun run passed **1,650 checks**. Build, lint and both typechecks
+pass. Three four-process recoveries preserve one diagnostic and one set of
+effects for external/internal/raw-byte sourced input without recreating the file.
+
+
+A new fatal-parameter audit records **64 mismatches in 128 cases** at
+`out/durable-fatal-parameter-audit.json`. It compares nounset, required parameters,
+invalid transforms and missing arithmetic operands across group/function/child
+scopes and eval/source readers, with and without errexit. The output-file contents
+are recorded alongside stdout/status, so EXIT descriptor cleanup is observable.
+Use this to isolate the next correction; do not infer one shared fatal status
+for all parameter failures.

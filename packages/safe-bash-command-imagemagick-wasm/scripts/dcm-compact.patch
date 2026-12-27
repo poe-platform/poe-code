@@ -1,0 +1,11 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -4088,8 +4088,6 @@
+           Compute pixel scaling table.
+         */
+         length=(size_t) (GetQuantumRange(info.depth)+1);
+-        if (length > (size_t) blob_size)
+-          ThrowDCMException(CorruptImageError,"InsufficientImageDataInFile")
+         if (info.scale != (Quantum *) NULL)
+           info.scale=(Quantum *) RelinquishMagickMemory(info.scale);
+         info.scale_size=MagickMax(length,MaxMap);

@@ -1,4 +1,4 @@
-import {reflectionMethods} from "./reflection-frame.js";
+import {createReflectionFrame, reflectionMethods} from "./reflection-frame.js";
 import {invokeJobCall} from "./interpreter.js";
 import {createPromiseThenFrame,promiseThenMethods} from "./promise-then-frame.js";
 import {invokeRawClosure} from "./values.js";
@@ -54,6 +54,7 @@ let nextReactionOrder = 0;
 const promiseConstructors = new WeakSet<SandboxClosure>();
 const intrinsicPromiseThenMethods = new WeakSet<SandboxClosure>();
 const intrinsicPromiseConstructors = new WeakMap<Budget, SandboxClosure>();
+const intrinsicPromiseResolves = new WeakMap<Budget, SandboxClosure>();
 const promisePrototypes = new WeakMap<Budget, SandboxObject>();
 export const pendingPromiseRejectors = new WeakMap<SandboxPromise, (reason: unknown) => void>();
 export const pendingPromiseFulfillers = new WeakMap<SandboxPromise, (value: SandboxValue) => void>();
@@ -423,6 +424,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
   reflectionMethods.set(properties.resolve as SandboxClosure, "Promise.resolve");
   promiseConstructors.add(promiseConstructor);
   intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
+  intrinsicPromiseResolves.set(options.budget.realm, properties.resolve as SandboxClosure);
   registerIntrinsicFunction(options.budget, species);
   registerIntrinsicFunction(options.budget, promiseConstructor);
   installPromisePrototype(options.budget, prototype, promiseConstructor);
@@ -682,30 +684,36 @@ export function createPromiseFinallyHandler(state: PromiseFinallyHandler, budget
         sandbox: true, guest: true, name: "", length: 1,
         retainedValues: () => [state.callback, state.constructor, state.prototype],
         call: async ([value], caller) => {
-          const callContext = context ?? caller;
-          const result = caller?.invokeClosure === undefined
-            ? await callPromiseClosure(state.callback, [], undefined, budget, callContext)
-            : await caller.invokeClosure(state.callback, [], undefined);
-          let pending: SandboxValue;
-          const actualConstructor = isSandboxPromise(result)
-            ? await readPromiseProperty(result, "constructor", state.prototype, budget, callContext)
-            : undefined;
-          if (isSandboxPromise(result) && actualConstructor === state.constructor) {
-            pending = result;
-          } else if (state.constructor === intrinsicPromiseConstructors.get(budget.realm)) {
-            const capability = createPendingPromiseCapability(budget, callContext);
-            pending = capability.promise;
-            await capability.resolve.call([result], callContext);
-          } else {
-            pending = await settleConstructedPromise(state.constructor, result, "fulfilled", budget, callContext);
+          const callContext = caller ?? context;
+          const executionBudget = budget.forExecution(callContext?.execution?.budget ?? budget);
+          const frame = callContext?.reflectionFrame?.operation === "Promise.finally" ? callContext.reflectionFrame : undefined;
+          const progress = (frame?.state ?? {phase: "callback"}) as {
+            phase: "callback" | "resolve" | "then" | "invoke";
+            result?: SandboxValue; pending?: SandboxValue; then?: SandboxClosure; handler?: SandboxClosure;
+          };
+          if (frame !== undefined) frame.state = progress;
+          if (progress.phase === "callback") {
+            progress.result = await invokeBuiltinClosure(state.callback, [], executionBudget, callContext, undefined);
+            progress.phase = "resolve";
           }
-          const then = await readPromiseProperty(pending, "then", state.prototype, budget, callContext);
-          if (!isSandboxClosure(then)) throw new TypeError("Promise cleanup requires a callable then.");
-          return callPromiseClosure(then,
-            [createPromiseFinallyHandler({kind: "value", action: state.action, value}, budget)], pending, budget, callContext);
+          if (progress.phase === "resolve") {
+            if (!intrinsicPromiseResolves.has(budget.realm)) createPromiseGlobals({budget});
+            progress.pending = await invokeBuiltinClosure(intrinsicPromiseResolves.get(budget.realm)!, [progress.result], executionBudget, callContext, state.constructor);
+            progress.phase = "then";
+          }
+          if (progress.phase === "then") {
+            const then = await readPromiseProperty(progress.pending, "then", state.prototype, executionBudget, callContext);
+            if (!isSandboxClosure(then)) throw new TypeError("Promise cleanup requires a callable then.");
+            progress.then = then;
+            progress.handler = createPromiseFinallyHandler({kind: "value", action: state.action, value}, budget);
+            progress.phase = "invoke";
+          }
+          return invokeBuiltinClosure(progress.then!, [progress.handler], executionBudget, callContext, progress.pending);
         }
       });
   promiseFinallyHandlers.set(handler, state);
+  if (state.kind === "callback") reflectionMethods.set(handler, "Promise.finally");
+  registerFunctionRealm(handler, budget);
   return handler;
 }
 
@@ -1313,19 +1321,12 @@ async function invokeReactionClosure(
   context: SandboxCallContext | undefined, budget: Budget | undefined,
   continuation?: Extract<PromiseContinuation, {kind: "reaction"}>, getter?: true
 ): Promise<{value: SandboxValue | Promise<SandboxValue>}> {
-  if (continuation !== undefined && promiseFinallyHandlers.get(handler)?.kind === "callback") {
-    const callback = continuation;
-    const caller = context;
-    let invokingCallback = true;
-    context = {...context, stack: context?.stack ?? [], thisValue,
-      invokeClosure: async (callee, values, receiver, construct, newTarget) => {
-        if (invokingCallback) {
-          invokingCallback = false;
-          return (await invokeReactionClosure(callee, values, receiver, caller, budget, callback)).value;
-        }
-        return invokeBuiltinClosure(callee, values, budget ?? new Budget(), caller, receiver, construct, newTarget);
-      }};
-    continuation = undefined;
+  const cleanup = promiseFinallyHandlers.get(handler);
+  if (continuation?.call !== undefined && cleanup?.kind === "callback" && continuation.call.callee !== handler) {
+    const frame = createReflectionFrame("Promise.finally");
+    frame.state = {phase: "callback"};
+    frame.call = continuation.call;
+    continuation.call = {callee: handler, args: [...args], thisValue, frame: frame as unknown as SandboxValue};
   }
   try {
     if (continuation === undefined)

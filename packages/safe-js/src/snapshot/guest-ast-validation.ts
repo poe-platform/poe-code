@@ -435,6 +435,29 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (classConstruction && (callee?.kind !== "guest-class" || !constructingCall ||
             (resolveOrigin(callee) as import("../parse.js").ClassNode).superClass !== undefined))
           throw new TypeError("Invalid class construction prefix owner.");
+        const finallyCallback = child.kind === "reflection-frame" && child.operation === "Promise.finally";
+        if (finallyCallback && (constructingCall || callee?.kind !== "finally-handler" || (callee.handler as {kind?: string})?.kind !== "callback"))
+          throw new TypeError("Invalid cleanup callback frame owner.");
+        if (finallyCallback) {
+          const handler = callee!.handler as {callback: {id: number}; constructor: {id: number}};
+          const progress = (heap[String((child.state as {id: number}).id)] as {entries: Record<string, unknown>}).entries;
+          const saved = child.call as {tail?: true; callee: {id: number}; thisValue?: {id?: number}};
+          if (saved.tail !== true && (progress.phase === "callback" && saved.callee.id !== handler.callback.id ||
+              progress.phase === "resolve" && saved.thisValue?.id !== handler.constructor.id))
+            throw new TypeError("Invalid cleanup continuation owner.");
+          if (progress.phase === "invoke") {
+            const finish = heap[String((progress.handler as {id: number}).id)] as {action: unknown; handler: {value: unknown}};
+            const args = (heap[String((invocation.args as {id: number}).id)] as {items: unknown[]}).items;
+            const value = finish.handler.value;
+            const expected = args.length === 0 ? {kind: "undefined"} : args[0];
+            if (finish.action !== callee!.action) throw new TypeError("Invalid cleanup completion action.");
+            if (!Object.is(value, expected) && (value === null || typeof value !== "object" ||
+                expected === null || typeof expected !== "object" ||
+                Object.keys(value).length !== Object.keys(expected).length ||
+                Object.entries(expected).some(([key, entry]) => !Object.is((value as Record<string, unknown>)[key], entry))))
+              throw new TypeError("Invalid cleanup completion value.");
+          }
+        }
         const aggregateSettlement = child.kind === "reflection-frame" && child.operation === "Promise.aggregate";
         if (aggregateSettlement) {
           const progress = heap[String((child.state as {id: number}).id)] as {entries: {value: {id: number}}};
@@ -454,7 +477,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               (callee.promise as {id: number}).id !== progress.entries.promise.id)
             throw new TypeError("Invalid promise resolution frame owner.");
         }
-        if (!aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
+        if (!finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
             !(invocation === rootInvocation && expected?.kind === "dynamic-import" && child.kind === "reflection-frame" && child.operation === "Import") && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||

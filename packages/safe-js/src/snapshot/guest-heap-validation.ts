@@ -680,7 +680,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const callee = reference(call.callee);
         const frame = reference(call.frame ?? call.consumer, call.consumer === undefined
           ? ["guest-generator", "reflection-frame", "native-string-frame", "promise-then-frame", "iterator-helper-frame"] : ["iterator-consumer"]);
-        reference(call.args, ["array"]);
+        const args = array(reference(call.args, ["array"]).items);
         if (frame.kind === "guest-generator") {
           if (callee.kind !== "guest-function" || frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
               reference(frame.closureScope) !== reference(callee.scope) ||
@@ -688,6 +688,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise callback frame owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Proxy.apply") {
           if (callee.kind !== "guest-proxy") throw new TypeError("Invalid promise Proxy callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.finally") {
+          if (callee.kind !== "finally-handler" || record(callee.handler).kind !== "callback")
+            throw new TypeError("Invalid cleanup callback frame owner.");
+          const handler = record(callee.handler);
+          const progress = record(reference(frame.state, ["object"]).entries);
+          const child = record(frame.call);
+          if (child.tail !== true && (progress.phase === "callback" && reference(child.callee) !== reference(handler.callback) ||
+              progress.phase === "resolve" && reference(child.thisValue) !== reference(handler.constructor)))
+            throw new TypeError("Invalid cleanup continuation owner.");
+          if (progress.phase === "invoke") {
+            const finish = reference(progress.handler, ["finally-handler"]);
+            if (finish.action !== callee.action) throw new TypeError("Invalid cleanup completion action.");
+            const value = record(finish.handler).value;
+            if (!Object.is(value, args[0])) {
+              const actual = record(value);
+              const expected = record(args[0]);
+              if (Object.keys(actual).length !== Object.keys(expected).length ||
+                  Object.entries(expected).some(([key, entry]) => !Object.is(actual[key], entry)))
+                throw new TypeError("Invalid cleanup completion value.");
+            }
+          }
         } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.aggregate") {
           const progress = record(reference(frame.state, ["object"]).entries);
           const entry = reference(callee.entry, ["aggregate-entry"]);
@@ -711,7 +732,6 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid native promise callback owner.");
         }
         const source = reference(node.source, ["guest-promise"]);
-        const args = array(reference(call.args, ["array"]).items);
         if (node.iterator !== undefined) {
           const iterator = record(node.iterator);
           if (source.status !== "rejected" || iterator.close === undefined)
@@ -734,7 +754,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else {
           if (call.getter !== undefined) throw new TypeError("Unexpected promise callback getter.");
           const handler = reference(source.status === "fulfilled" ? node.onFulfilled : node.onRejected);
-          const finallyHandler = handler.kind === "finally-handler" ? record(handler.handler) : undefined;
+          const finallyHandler = handler.kind === "finally-handler" && !(frame.kind === "reflection-frame" && frame.operation === "Promise.finally") ? record(handler.handler) : undefined;
           if (finallyHandler !== undefined && finallyHandler.kind !== "callback") throw new TypeError("Invalid finally callback invocation.");
           if (call.tail !== true) {
             if (callee !== (finallyHandler === undefined ? handler : reference(finallyHandler.callback)) || !absent(call.thisValue) ||
@@ -1535,9 +1555,63 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "Promise.finally") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      if (!["callback", "resolve", "then", "invoke"].includes(String(progress.phase)))
+        throw new TypeError("Invalid cleanup continuation phase.");
+      fields(progress, ["phase", ...(progress.phase === "callback" ? [] : ["result"]),
+        ...(["then", "invoke"].includes(String(progress.phase)) ? ["pending"] : []),
+        ...(progress.phase === "invoke" ? ["then", "handler"] : [])]);
+      const child = record(node.call);
+      const args = array(reference(child.args, ["array"]).items);
+      if (child.construct !== undefined || (child.getter === true) !== (progress.phase === "then"))
+        throw new TypeError("Invalid cleanup continuation call.");
+      if (progress.phase === "invoke") {
+        callable(progress.then);
+        const finish = reference(progress.handler, ["finally-handler"]);
+        if (record(finish.handler).kind !== "value") throw new TypeError("Invalid cleanup completion handler.");
+      }
+      if (child.tail !== true) {
+        if (progress.phase === "callback" && (!absent(child.thisValue) || args.length !== 0))
+          throw new TypeError("Invalid cleanup callback arguments.");
+        if (progress.phase === "resolve") {
+          const callee = reference(child.callee, ["intrinsic"]);
+          if (callee.id !== '["Promise","resolve"]' || args.length !== 1)
+            throw new TypeError("Invalid cleanup resolution call.");
+          if (!Object.is(args[0], progress.result)) {
+            const actual = record(args[0]);
+            const expected = record(progress.result);
+            if (Object.keys(actual).length !== Object.keys(expected).length ||
+                Object.entries(expected).some(([key, value]) => !Object.is(actual[key], value)))
+              throw new TypeError("Invalid cleanup resolution value.");
+          }
+        }
+        if (progress.phase === "then" && reference(child.thisValue) !== reference(progress.pending)) {
+          const receiver = reference(child.thisValue);
+          let property = child.property;
+          const visited = new Set<Record<string, unknown>>();
+          let matched = false;
+          while (property !== undefined && !absent(property)) {
+            const read = record(reference(property, ["object"]).entries);
+            if (visited.has(read)) break;
+            visited.add(read);
+            if (read.proxy !== undefined && reference(record(reference(read.proxy, ["object"]).entries).handler) === receiver) {
+              matched = true;
+              break;
+            }
+            property = read.child;
+          }
+          if (!matched) throw new TypeError("Invalid cleanup then receiver.");
+        }
+        if (progress.phase === "invoke" && (reference(child.callee) !== reference(progress.then) ||
+            reference(child.thisValue) !== reference(progress.pending) || args.length !== 1 ||
+            reference(args[0]) !== reference(progress.handler)))
+          throw new TypeError("Invalid cleanup completion invocation.");
+      }
+    }
     if (node.operation === "Promise.aggregate") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["value"]);

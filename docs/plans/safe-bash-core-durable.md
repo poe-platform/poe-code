@@ -14734,3 +14734,48 @@ in a process substitution can also replace the child shell. Bash selects its
 final-command optimization when entering the function, before the function can
 install an EXIT trap; a successful replacement also skips RETURN handlers.
 The direct-command fix above does not yet change that function path.
+
+
+Downloaded **0.0.396** verifies SHA-512 and archive `gitHead` against
+**0a5dcca67a6c22a5f3f923acd1c57eee00e783f2**. Its 105-file package passes
+**2,071 Node / 2,071 Bun tests**, including both fresh-process subshell endpoint
+recoveries. Root CI **52159158078** and publisher **52159158011** passed.
+The isolated consumer was removed.
+
+The direct process-substitution change is local commit **7cd444eaea64**, verified
+on remote main as **313f088c64281dbdfbd5259da05ee51129530ce5**. Root CI
+**52160109061** and publisher **52160109107** passed. Downloaded **0.0.397**
+verifies SHA-512 and archive `gitHead`; its 105-file package passes
+**2,108 Node / 2,108 Bun tests** and all selected fresh-process recoveries,
+including the four direct process-command cases. The delivery checkout and
+isolated consumer were removed.
+
+## Terminal process-substitution functions — 2026-12-27
+
+Recorded Bash behavior and failing streaming tests established that a final
+function can replace its process-substitution shell. The AST call frame now
+retains that decision from function entry, including nested calls and function
+redirections. The final external command releases excluded inherited endpoints
+and exits the replaced process without running RETURN/EXIT handlers installed
+inside that function. Missing commands and failed external redirections preserve
+the same exit path. Snapshot format is **301**; restore validates caller and
+function terminal positions, external-redirection provenance and replacement
+unwinds. Nonterminal and compound-body controls retain their shell leases.
+
+TERM/KILL tests exposed valid coprocess cleanup scheduled above an interrupted
+unwind. Restore now accepts that interleaving while still validating the cleanup
+against its completed owning job; forged owners remain rejected. All **31**
+function tests pass, including restoration at every event and cancellation before
+and after invocation. Final broader checks are running.
+
+A separate native comparison reproduced direct-command selection happening too
+late when DEBUG installs EXIT: Bash selects replacement before DEBUG, while the
+current direct-command path rechecks traps afterward. This remains the next
+validated follow-up, outside the terminal-function fix.
+
+The final full Node suite passes **30,011 tests**. Focused Bun checks pass
+**204 tests** across six files. Five fresh-process scenarios (simple, locals,
+RETURN, installed EXIT, nested functions) each pass through four separate
+launches, pausing at function entry, endpoint release and command completion:
+one marker, one consuming command, output `x`, status zero, no remaining pipes.
+Build, lint, source typecheck and test typecheck pass.

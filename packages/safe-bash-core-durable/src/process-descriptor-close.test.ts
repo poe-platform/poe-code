@@ -35,6 +35,10 @@ for (const [body, expected] of [
   ['trap : ERR; inspect', false], ["trap '' ERR; inspect", false],
   ['trap : USR1; inspect', false], ["trap '' USR1; inspect", true],
   ['trap : DEBUG; inspect', true], ['trap : RETURN; inspect', true],
+  ['f(){ inspect; }; f', true], ['f(){ inspect; :; }; f', false], ['f(){ inspect; }; f; :', false],
+  ['trap : EXIT; f(){ inspect; }; f', false], ['f(){ trap : EXIT; inspect; }; f', true],
+  ['f(){ if :; then inspect; fi; }; f', false], ['f(){ local value=x; inspect; }; f', true],
+  ['f(){ trap : ERR; inspect; }; f', true], ['f(){ trap : USR1; inspect; }; f', true],
 ] as const) test(`process substitution retains leases when shell work remains: ${JSON.stringify(body)}`, async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0, invocation: string | undefined, owner: string | undefined, descriptor: string | undefined, closed = false;
   const commands = new CommandRegistry([createPrintfCommand(), { name: 'inspect', execute: () => { calls++; return { exitCode: 0 }; } }, { name: 'cat', async execute(context) {

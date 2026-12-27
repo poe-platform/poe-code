@@ -12003,3 +12003,42 @@ Constructor ownership passed all **21,212 package tests**, lint, both typechecks
 and its isolated build. The focused regression checks include restoration after
 every successful retry boundary and verify one final release, so no additional
 checkpoint representation or recovery protocol was needed.
+
+### Source/catalogue byte accounting — 2026-12-27
+
+Constructor ownership local commit **6eec66d4720** is verified on remote main as
+**74e552255d224b87f9a7d8b7549513520621c605**. Root CI **52058954141** passed;
+publisher **52058954134** and Pages **52058954038** are monitored. Signal-identity
+publisher **52058588344** was superseded while pending; qualify its cleanup fix
+through a containing release.
+
+Regular source-file and translation-catalogue reads had separate bulk admission
+paths. Shadowed lengths could turn nonempty input into EOF and evade byte limits;
+overridden iterators could replace the accepted contents. **Six of eight new
+checks failed** before correction. Both paths now validate the native byte-view
+brand, account intrinsic byte length and consume native byte storage. The tests
+cover accepted content and rejecting insufficient input/read budgets across
+interpreter replacement. All **241 focused checks** and **eight Bun checks** pass.
+Full tests, lint/typechecks and the normal package build are running; this normal
+build refreshes the package's previously older dist tree.
+
+Observer publisher **52058224944**, root CI **52058224963**, and Pages
+**52058224906** passed. Exact published version **0.0.327** matches the observer
+revision; downloaded qualification is starting and includes the superseded
+write-type fix. Input Pages **52057370052** also passed.
+
+Bulk byte admission passed all **21,220 package tests**, lint, both typechecks
+and the normal build. Four fresh-process cases completed **eight launches**,
+with exactly **two original reads per case** (data and EOF), no shadowed metadata
+or iterator observations, and no reads after restoration. The source and MO
+catalogue were absent in the restored filesystem; retained input still produced
+the original command/translation. Input accounting remained **13 source bytes**
+and **272 catalogue bytes** per corresponding case.
+
+Downloaded **0.0.327** qualification is complete: exact observer source revision,
+SHA-512, **77-file payload**, **seven Node**, **seven Bun**, and seven background
+recovery checks passed. Both fresh-process records exactly match source:
+observer **two launches / two commands / one final observation / status 7**;
+write-type **two cases / four launches**, each rejecting invalid output with
+zero retained bytes and zero iterator observations. This release qualifies the
+superseded write-type publisher as well.

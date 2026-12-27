@@ -52,15 +52,19 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       const outChunkMax = Math.min(16384, limits.maxChunkBytes);
       const outBuf = new Uint8Array(outChunkMax);
       let outLen = 0;
-      const emitSlice = async (slice: Uint8Array): Promise<void> => {
+      const emitSlice = (slice: Uint8Array): void | Promise<void> => {
         if (slice.length >= outChunkMax) {
-          if (outLen > 0) { await session.output(outBuf.subarray(0, outLen)); outLen = 0; }
-          await session.output(slice);
-          return;
+          if (outLen > 0) return session.output(outBuf.subarray(0, outLen)).then(() => {
+            outLen = 0;
+            return session.output(slice);
+          });
+          return session.output(slice);
         }
         if (outLen + slice.length > outChunkMax) {
-          await session.output(outBuf.subarray(0, outLen));
-          outLen = 0;
+          return session.output(outBuf.subarray(0, outLen)).then(() => {
+            outBuf.set(slice);
+            outLen = slice.length;
+          });
         }
         outBuf.set(slice, outLen);
         outLen += slice.length;
@@ -93,9 +97,12 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
             session.check(size - retained, limits.maxRecordBytes, "record");
             if (stored) {
               const boundary = end - size + retained;
-              for await (const bytes of stored.range(boundary, end)) await emitSlice(bytes);
+              for await (const bytes of stored.range(boundary, end)) { const emitted = emitSlice(bytes); if (emitted) await emitted; }
               end = boundary;
-            } else await emitSlice(record!.subarray(record!.length - size + retained));
+            } else {
+              const emitted = emitSlice(record!.subarray(record!.length - size + retained));
+              if (emitted) await emitted;
+            }
             size = retained;
             if (retained && record) record.set(separator, record.length - retained);
             matched = 0;
@@ -112,8 +119,11 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       }
       session.check(size, limits.maxRecordBytes, "record");
       if (stored) {
-        for await (const bytes of stored.range(0, end)) await emitSlice(bytes);
-      } else await emitSlice(record!.subarray(record!.length - size));
+        for await (const bytes of stored.range(0, end)) { const emitted = emitSlice(bytes); if (emitted) await emitted; }
+      } else {
+        const emitted = emitSlice(record!.subarray(record!.length - size));
+        if (emitted) await emitted;
+      }
       if (outLen > 0) await session.output(outBuf.subarray(0, outLen));
     };
     await session.files(session.names(parsed.operands), async (source, name) => {

@@ -15188,3 +15188,28 @@ Downloaded **0.0.405** verifies SHA-512 and gitHead against
 **ae783f0699d889239f7355d15551a6c6a142d571**, contains 105 payload files,
 and passes **2,912 Node / 2,912 Bun tests** plus all selected fresh-process
 recoveries. Its isolated consumer was removed.
+
+
+### Reference child source ownership — 2026-12-27
+
+The sole-subshell inversion change is local **aceed045e620**, verified on remote
+main as **85a6d85beb3c255c64300fbda01bab103594b795**. Root **52175380845** passed;
+publisher **52175380818** is still running. Downloaded **0.0.406** verifies
+SHA-512 and gitHead against **29282a54182baa6dc7677887f9972ff10d86dab9**,
+contains 105 payload files and passes **2,914 Node / 2,914 Bun tests** plus
+selected fresh-process recovery checks. Its isolated consumer was removed.
+
+The quoted-process audit exposed a separate recovery failure in an unquoted
+expanded array reference. A process-substitution child retains its reference
+source in the source inventory, but boundary and queued-write validation accepted
+only ordinary and prompt sources. Two new recovery tests failed while their
+uninterrupted equivalents passed. Both ownership checks now recognize retained
+reference sources. Unknown source text still rejects before resumed effects.
+
+The 12-case regression covers process, command and backtick substitutions, text
+and invalid UTF-8 input, every-event restore, exactly-once external markers,
+queued output ownership and forged source rejection. **503 Node / 503 Bun tests**
+pass across reference, process-substitution, coprocess, snapshot and streaming
+pipeline suites. Build, lint and source/test typechecks pass. Text and byte-source
+three-process recoveries retain the pending printf write and execute each marker
+once. The quoted-process parser work remains separate and uncommitted.

@@ -11,6 +11,7 @@ const png = encodeImage({ width: 64, height: 64, data: pixels, format: "png", sp
 
 // Independent Palm ImageViewer reader, per ImageMagick 7.1.2-35 coders/pdb.c.
 // PDB wraps inverted grayscale samples in database records; it is not PALM bitmap.
+// Netpbm 11.5.2 -4depth recordings preserve all sixteen multiples of 17.
 function readPdb(bytes: Uint8Array, width = 64, height = 64): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   assert.equal(new TextDecoder().decode(bytes.subarray(60, 68)), "vIMGView");
@@ -20,11 +21,11 @@ function readPdb(bytes: Uint8Array, width = 64, height = 64): Uint8Array {
   assert.equal(record, 86);
   assert.deepEqual([...bytes.subarray(82, 86)], [0x40, 0x6f, 0x80, 0]);
   assert.equal(bytes[record + 32], 1); // RLE
-  assert.equal(bytes[record + 33], 0); // two-bit grayscale
+  assert.equal(bytes[record + 33], 2); // four-bit grayscale
   const storedWidth = view.getUint16(record + 54);
   assert.equal(storedWidth, Math.ceil(width / 16) * 16);
   assert.equal(view.getUint16(record + 56), height);
-  const packed = new Uint8Array(storedWidth * height / 4);
+  const packed = new Uint8Array(storedWidth * height / 2);
   let input = record + 58, output = 0;
   while (output < packed.length) {
     assert.ok(input < bytes.length, "complete RLE packet");
@@ -41,12 +42,12 @@ function readPdb(bytes: Uint8Array, width = 64, height = 64): Uint8Array {
     output += count;
   }
   assert.equal(input, bytes.length);
-  return Uint8Array.from({ length: storedWidth * height }, (_, i) => (3 - ((packed[i >>> 2]! >>> (6 - (i % 4) * 2)) & 3)) * 85);
+  return Uint8Array.from({ length: storedWidth * height }, (_, i) => (15 - ((packed[i >>> 1]! >>> (4 - (i % 2) * 4)) & 15)) * 17);
 }
 
 test("bundled ImageMagick writes Palm Database records through suffix, prefix and retained files", async () => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs, cwd: "/" }).use(imagemagickCommands());
-  const expected = pixels.filter((_, i) => i % 4 === 0).map(value => Math.floor(value / 64) * 85);
+  const expected = pixels.filter((_, i) => i % 4 === 0);
   try {
     await writeFuseFile(fs, "/large.png", png);
     for (const [destination, path] of [["sample.pdb", "sample.pdb"], ["pdb:prefpdb", "prefpdb"], ["PDB:upper", "upper"], ["-write pdb:written null:", "written"]] as const) {
@@ -60,7 +61,7 @@ test("bundled ImageMagick writes Palm Database records through suffix, prefix an
     }
     const padded = await shell.exec("magick large.png -crop 17x11+0+0 +repage pdb:padded");
     assert.equal(padded.exitCode, 0, padded.stderr);
-    assert.deepEqual(readPdb(await readFuseFile(fs, "/padded"), 17, 11), Uint8Array.from({ length: 32 * 11 }, (_, i) => i % 32 < 17 ? Math.floor((i % 32 % 16) / 4) * 85 : 255));
+    assert.deepEqual(readPdb(await readFuseFile(fs, "/padded"), 17, 11), Uint8Array.from({ length: 32 * 11 }, (_, i) => i % 32 < 17 ? (i % 32 % 16) * 17 : 255));
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["large.png", "padded", "prefpdb", "sample.pdb", "upper", "written"]);
     assert.deepEqual(await readFuseFile(fs, "/large.png"), png);
   } finally { await shell.dispose(); await fs.destroy(); }
@@ -99,7 +100,7 @@ for (const refusal of ["cpu", "memory", "file", "stdout", "cancel", "none"] as c
       assert.equal(live, 0);
       if (refusal !== "memory") assert.ok(peak > 0);
       if (refusal === "cpu") assert.ok(reading);
-      if (refusal === "none") assert.deepEqual(readPdb(await readFuseFile(fs, "/out.pdb")), pixels.filter((_, i) => i % 4 === 0).map(value => Math.floor(value / 64) * 85));
+      if (refusal === "none") assert.deepEqual(readPdb(await readFuseFile(fs, "/out.pdb")), pixels.filter((_, i) => i % 4 === 0));
       else assert.deepEqual(await readFuseFile(fs, "/out.pdb"), original);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["large.png", "out.pdb"]);
     } finally { await fs.destroy(); }

@@ -1,0 +1,27 @@
+--- a/coders/pdb.c
++++ b/coders/pdb.c
+@@ -273,6 +273,9 @@
+ 
+   MagickBooleanType
+     status;
++
++  MagickSizeType
++    length;
+ 
+   PDBImage
+     pdb_image;
+@@ -412,8 +415,12 @@
+       return(GetFirstImageInList(image));
+     }
+   packets=(bits_per_pixel*image->columns+7)/8;
+-  if (((packets+257UL) > GetBlobSize(image)) ||
+-      (image->rows > GetBlobSize(image)))
++  length=(MagickSizeType) packets*image->rows;
++  /* Each RLE pair expands to at most 128 packed bytes.  The decoder checks
++     that the actual runs/literals supply the entire raster. */
++  if ((pdb_image.version & 0x07) == 1)
++    length=2*((length+127)/128);
++  if ((MagickSizeType) TellBlob(image)+length > GetBlobSize(image))
+     ThrowReaderException(CorruptImageError,"InsufficientImageDataInFile");
+   status=SetImageExtent(image,image->columns,image->rows,exception);
+   if (status != MagickFalse)

@@ -55,13 +55,13 @@ export async function optimize(
       {
         svgo: async () => ({
           source: runtime,
-          names: ["optimize", "builtinPlugins", "decodeSVGDatauri", "encodeSVGDatauri"]
+          names: ["optimize", "builtinPlugins", "decodeSVGDatauri"]
         })
       }
     ]
   });
   const script = `
-    import { optimize, builtinPlugins, decodeSVGDatauri, encodeSVGDatauri } from "svgo";
+    import { optimize, builtinPlugins, decodeSVGDatauri } from "svgo";
     import fs from "node:fs";
     import path from "node:path";
     function optimizeSvg(source, options, config, maxOutputBytes) {
@@ -84,9 +84,7 @@ export async function optimize(
       settings.plugins = [guard, ...(settings.plugins ?? ["preset-default"])];
       if (options.stringInput) source = decodeSVGDatauri(source);
       const start = Date.now();
-      let {data} = optimize(source, settings);
-      // SVGO 4 CLI applies its data-URI option once more after optimize().
-      if (settings.datauri) data = encodeSVGDatauri(data, settings.datauri);
+      const {data} = optimize(source, settings);
       const elapsed = Date.now() - start;
       const inputBytes = Buffer.byteLength(source);
       const outputBytes = Buffer.byteLength(data);

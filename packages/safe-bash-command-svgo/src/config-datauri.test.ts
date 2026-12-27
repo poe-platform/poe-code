@@ -5,21 +5,20 @@ import { expect, test } from "vitest";
 import { createSvgoCommand } from "./index.js";
 
 const source = "<svg><!-- remove --><text>é</text></svg>";
-// Recorded SVGO 4.0.0 CLI file bytes, including its second data-URI encoding pass.
+// Recorded SVGO 4.1.0 CLI file bytes; data URIs are encoded once.
 const cases = [
   [undefined, "<svg><text>é</text></svg>"],
-  [
-    "base64",
-    "data:image/svg+xml;base64,ZGF0YTppbWFnZS9zdmcreG1sO2Jhc2U2NCxQSE4yWno0OGRHVjRkRDdEcVR3dmRHVjRkRDQ4TDNOMlp6ND0="
-  ],
-  [
-    "enc",
-    "data:image/svg+xml,data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%253E%253Ctext%253E%25C3%25A9%253C%252Ftext%253E%253C%252Fsvg%253E"
-  ],
-  ["unenc", "data:image/svg+xml,data:image/svg+xml,<svg><text>é</text></svg>"]
+  ["base64", "data:image/svg+xml;base64,PHN2Zz48dGV4dD7DqTwvdGV4dD48L3N2Zz4="],
+  ["enc", "data:image/svg+xml,%3Csvg%3E%3Ctext%3E%C3%A9%3C%2Ftext%3E%3C%2Fsvg%3E"],
+  ["unenc", "data:image/svg+xml,<svg><text>é</text></svg>"]
 ] as const;
 
-async function run(datauri: string | undefined, explicit: boolean, maxOutputBytes: number) {
+async function run(
+  datauri: string | undefined,
+  selection: string,
+  maxOutputBytes: number,
+  output = "file"
+) {
   const fs = createMemoryFuseFileSystem();
   try {
     await mkdirFusePath(fs, "/assets", { recursive: true });
@@ -27,13 +26,21 @@ async function run(datauri: string | undefined, explicit: boolean, maxOutputByte
     await writeFuseFile(
       fs,
       "/svgo.config.mjs",
-      new TextEncoder().encode("export default " + JSON.stringify({ datauri }))
+      new TextEncoder().encode(
+        "export default " + JSON.stringify(selection === "flag" ? {} : { datauri })
+      )
     );
     let stdout = "",
       stderr = "";
     const result = await createSvgoCommand({ limits: { maxOutputBytes } }).execute({
       command: "svgo",
-      args: ["-q", "assets/a.svg", ...(explicit ? ["--config", "svgo.config.mjs"] : [])],
+      args: [
+        "-q",
+        "assets/a.svg",
+        ...(selection === "explicit" ? ["--config", "svgo.config.mjs"] : []),
+        ...(selection === "flag" && datauri ? ["--datauri", datauri] : []),
+        ...(output === "stdout" ? ["-o", "-"] : [])
+      ],
       cwd: "/",
       env: {},
       fs,
@@ -56,30 +63,37 @@ async function run(datauri: string | undefined, explicit: boolean, maxOutputByte
   }
 }
 
-for (const explicit of [false, true]) {
-  test.each(cases)(
-    `matches recorded %s config output (${explicit ? "explicit" : "discovered"}) at its byte limit`,
-    async (datauri, output) => {
-      const bytes = new TextEncoder().encode(output);
-      expect(await run(datauri, explicit, bytes.length)).toEqual({
-        exitCode: 0,
-        stdout: "",
-        stderr: "",
-        file: bytes
-      });
-    }
-  );
-}
+for (const selection of ["flag", "discovered", "explicit"]) {
+  for (const output of ["file", "stdout"]) {
+    test.each(cases)(
+      `matches recorded %s ${selection} ${output} output at its byte limit`,
+      async (datauri, expected) => {
+        const bytes = new TextEncoder().encode(expected);
+        expect(await run(datauri, selection, bytes.length, output)).toEqual({
+          exitCode: 0,
+          stdout: output === "stdout" ? expected : "",
+          stderr: "",
+          file: output === "stdout" ? new TextEncoder().encode(source) : bytes
+        });
+      }
+    );
 
-test.each(cases)(
-  "rejects oversized %s config output before replacing the source",
-  async (datauri, output) => {
-    const result = await run(datauri, false, new TextEncoder().encode(output).length - 1);
-    expect(result).toMatchObject({
-      exitCode: 1,
-      stdout: "",
-      file: new TextEncoder().encode(source)
-    });
-    expect(result.stderr).toContain("output byte limit exceeded");
+    test.each(cases)(
+      `rejects oversized %s ${selection} ${output} output before publishing`,
+      async (datauri, expected) => {
+        const result = await run(
+          datauri,
+          selection,
+          new TextEncoder().encode(expected).length - 1,
+          output
+        );
+        expect(result).toMatchObject({
+          exitCode: 1,
+          stdout: "",
+          file: new TextEncoder().encode(source)
+        });
+        expect(result.stderr).toContain("output byte limit exceeded");
+      }
+    );
   }
-);
+}

@@ -4,7 +4,7 @@ import { toByteSource } from "safe-bash-contracts";
 import { expect, test } from "vitest";
 import { createSvgoCommand, type SvgoCommandsOptions } from "./index.js";
 
-// Recorded SVGO 4.0.0 CLI output; elapsed milliseconds vary at runtime.
+// Recorded SVGO 4.1.0 CLI output; elapsed milliseconds vary at runtime.
 const source = '<svg>\n  <text x="1.23456">Hi é</text>\n</svg>';
 const compact = '<svg><text x="1.235">Hi é</text></svg>';
 async function run(args: string[], config?: string, options: SvgoCommandsOptions = {}) {
@@ -54,21 +54,16 @@ test.each(["--version", "-v"])("reports the bundled upstream version with %s", a
 });
 
 test.each([
-  [
-    "base64",
-    "data:image/svg+xml;base64,PHN2Zz48dGV4dCB4PSIxLjIzNSI+SGkgw6k8L3RleHQ+PC9zdmc+",
-    "data:image/svg+xml;base64,ZGF0YTppbWFnZS9zdmcreG1sO2Jhc2U2NCxQSE4yWno0OGRHVjRkQ0I0UFNJeExqSXpOU0krU0drZ3c2azhMM1JsZUhRK1BDOXpkbWMr"
-  ],
+  ["base64", "data:image/svg+xml;base64,PHN2Zz48dGV4dCB4PSIxLjIzNSI+SGkgw6k8L3RleHQ+PC9zdmc+"],
   [
     "enc",
-    "data:image/svg+xml,%3Csvg%3E%3Ctext%20x%3D%221.235%22%3EHi%20%C3%A9%3C%2Ftext%3E%3C%2Fsvg%3E",
-    "data:image/svg+xml,data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%253E%253Ctext%2520x%253D%25221.235%2522%253EHi%2520%25C3%25A9%253C%252Ftext%253E%253C%252Fsvg%253E"
+    "data:image/svg+xml,%3Csvg%3E%3Ctext%20x%3D%221.235%22%3EHi%20%C3%A9%3C%2Ftext%3E%3C%2Fsvg%3E"
   ],
-  ["unenc", "data:image/svg+xml," + compact, "data:image/svg+xml,data:image/svg+xml," + compact]
-])("encodes %s data URIs and decodes string input", async (format, uri, output) => {
+  ["unenc", "data:image/svg+xml," + compact]
+])("encodes %s data URIs and decodes string input", async (format, uri) => {
   expect(await run(["--datauri=" + format])).toEqual({
     exitCode: 0,
-    stdout: output,
+    stdout: uri,
     stderr: "",
     file: source
   });
@@ -133,16 +128,16 @@ test("prints file timing and byte savings, and quiet suppresses only status", as
 
 test("config formatting and quiet settings work with CLI overrides", async () => {
   const config =
-    'export default {quiet: true, datauri: "unenc", js2svg: {eol: "crlf", finalNewline: true}};';
+    'export default {quiet: true, datauri: "enc", js2svg: {eol: "crlf", finalNewline: true}};';
   expect(await run(["input.svg"], config)).toEqual({
     exitCode: 0,
     stdout: "",
     stderr: "",
-    file: "data:image/svg+xml,data:image/svg+xml," + compact + "\r\n"
+    file: "data:image/svg+xml,%3Csvg%3E%3Ctext%20x%3D%221.235%22%3EHi%20%C3%A9%3C%2Ftext%3E%3C%2Fsvg%3E%0D%0A"
   });
   expect(await run(["--eol=lf", "--datauri=unenc"], config)).toMatchObject({
     exitCode: 0,
-    stdout: "data:image/svg+xml,data:image/svg+xml," + compact + "\n",
+    stdout: "data:image/svg+xml," + compact + "\n",
     stderr: ""
   });
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const entry = import.meta.resolve("svgo/browser");
 const result = await build({
   stdin: {
-    contents: `export * from ${JSON.stringify(fileURLToPath(entry))}; export {decodeSVGDatauri, encodeSVGDatauri} from ${JSON.stringify(fileURLToPath(new URL("../lib/svgo/tools.js", entry)))};`,
+    contents: `export * from ${JSON.stringify(fileURLToPath(entry))}; export {decodeSVGDatauri} from ${JSON.stringify(fileURLToPath(new URL("../lib/svgo/tools.js", entry)))};`,
     resolveDir: process.cwd()
   },
   bundle: true,

@@ -3,6 +3,7 @@ import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,getCommandArguments,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { decodeBytes,encodeBytes,latin1Text,writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
 import { assertPathRequirements,requiredFileInput,sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
 import { Budget,ProgramError,byteString,bytes,command,input,lineRecordBatches,readProgram,virtualPath,type LineRecordBatch,type RecordLine,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
@@ -1262,12 +1263,27 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
       if (stdinRes !== undefined) return stdinRes;
     }
     const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
-    context.registerCleanup?.(() => fs.destroy());
-    const work = Object.create(context, { fs: { value: fs } }) as CommandContext;
+    const cleanups: (() => Promise<void>)[] = [];
+    const work = Object.create(context, {
+      fs: { value: fs },
+      registerCleanup: { value(cleanup: () => void | Promise<void>) {
+        let pending: Promise<void> | undefined;
+        const close = (): Promise<void> => pending ??= Promise.resolve().then(cleanup);
+        cleanups.push(close);
+        context.registerCleanup?.(close);
+      } },
+    }) as CommandContext;
+    const outputBudget = context.registerCleanup && filesystemOutputBudgets.get(context.registerCleanup);
+    if (outputBudget) filesystemOutputBudgets.set(work.registerCleanup!, outputBudget);
     const programReleases: (() => void)[] = [];
     return executeSedGeneral(work, options, maxProgramInstructions, programReleases).finally(async () => {
       for (const release of programReleases) release();
-      await fs.destroy();
+      // Cancelled byte readers can return before their resource cleanup settles.
+      // Drain the same callbacks as the invocation before destroying their scope.
+      const results = await Promise.allSettled(cleanups.map(cleanup => cleanup()));
+      try {
+        for (const result of results) if (result.status === "rejected") throw result.reason;
+      } finally { await fs.destroy(); }
     });
   }, error => error instanceof ProgramError ? 1 : 4);
   return { ...definition, filesystemRequirements: sedRequirements };

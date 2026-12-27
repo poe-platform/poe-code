@@ -377,12 +377,35 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   UNIQUE: (args, host) => {
     const rows = host.matrix(args[0]!).rows, byColumn = asBoolean(scalarArg(args, 1, host)), once = asBoolean(scalarArg(args, 2, host));
-    const groups = byColumn ? Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => row[column]!)) : rows;
+    admitMatrix(rows, host);
+    // At most one bucket entry per admitted row/column, without retaining text keys.
+    // Byte strings keep the original comparison order and conditional rejection.
+    const buckets = rows.some(row => row.some(value => { host.tick(); return value.kind === "byte-string"; }))
+      ? undefined : new Map<number, number[]>();
+    const groups = byColumn ? Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => { host.tick(); return row[column]!; })) : rows;
     const kept: CellValue[][] = [], counts: number[] = [];
     for (const group of groups) {
+      host.tick();
+      let hash = 2166136261;
+      if (buckets) for (const value of group) {
+        host.tick();
+        hash = Math.imul(hash ^ value.kind.charCodeAt(0), 16777619);
+        // Match comparison's default Unicode folding, independent of locale.
+        if (value.kind === "string") for (let index = 0; index < value.value.length; index++) host.tick();
+        const text = value.kind === "string" ? foldSheetName(value.value) : value.kind === "blank" ? "" : String(value.value);
+        for (let index = 0; index < text.length; index++) {
+          host.tick(); hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+        }
+        hash = Math.imul(hash, 16777619);
+      }
+      const candidates = buckets?.get(hash);
       let match = -1;
-      for (let index = 0; index < kept.length; index++) if (group.every((value, column) => { host.tick(); const previous = kept[index]![column]!; return value.kind === previous.kind && comparison(value, previous) === 0; })) { match = index; break; }
-      if (match < 0) { kept.push([...group]); counts.push(1); } else counts[match] = counts[match]! + 1;
+      // Hashes only select candidates; collisions still use the exact equality rule.
+      for (const index of buckets ? candidates ?? [] : counts.keys()) if (group.every((value, column) => { host.tick(); const previous = kept[index]![column]!; return value.kind === previous.kind && comparison(value, previous) === 0; })) { match = index; break; }
+      if (match < 0) {
+        if (candidates) candidates.push(kept.length); else buckets?.set(hash, [kept.length]);
+        kept.push([...group]); counts.push(1);
+      } else counts[match] = counts[match]! + 1;
     }
     const result = kept.filter((_, index) => !once || counts[index] === 1);
     if (!result.length) return error("#VALUE!");

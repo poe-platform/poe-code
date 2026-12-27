@@ -2,7 +2,7 @@ import type { SandboxClosure, SandboxValue } from "./values.js";
 import type { IteratorWrapperState } from "./iterator-wrapper.js";
 
 export type IteratorHelperState = {
-  method: "map" | "filter" | "take" | "drop" | "flatMap" | "concat" | "zip" | "zipKeyed";
+  method: "map" | "filter" | "take" | "drop" | "flatMap" | "concat" | "zip" | "zipKeyed" | "chunks" | "windows";
   status: "start" | "executing" | "yield" | "done";
   outer?: IteratorWrapperState;
   inner?: IteratorWrapperState;
@@ -14,6 +14,7 @@ export type IteratorHelperState = {
     arrayPrototype?: SandboxValue;
     keys?: Array<string | symbol>;
   };
+  batch?: {size:number; partial:boolean; buffer:SandboxValue[]; exhausted:boolean; creator:SandboxClosure};
   callback: SandboxValue;
   remaining: number;
   index: number;

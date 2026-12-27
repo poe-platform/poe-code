@@ -478,7 +478,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 248 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 249 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1098,6 +1098,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (!integer(frame.cursor) || frame.cursor > parent.operands[frame.values.length]!.length || frame.now !== null && !integer(frame.now) || !record(frame.identity) ||
         Object.keys(frame.identity).some(key => key !== 'passwd' && key !== 'hostname') || Object.values(frame.identity).some(value => value !== null && !shellValue(value))) return invalid();
       if (frame.phase === 'read' ? frame.reading !== '/etc/passwd' && frame.reading !== '/etc/hostname' || frame.identity[frame.reading === '/etc/passwd' ? 'passwd' : 'hostname'] !== undefined : frame.reading !== undefined) return invalid();
+      if (frame.opening !== undefined) {
+        const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
+        if (index < scope || frame.phase !== 'read' || frame.loading !== undefined || !record(pending) || Object.keys(pending).some(key => key !== 'id') ||
+          typeof pending.id !== 'string' || !record(opening) || openingOwners.has(pending.id) || opening.path !== frame.reading || opening.mode !== 'r' ||
+          opening.exclusive !== false || opening.descriptor !== null || opening.permissions !== (0o666 & ~Number(task.umask)) ||
+          (opening.phase === 'done' && opening.error === null) !== (root.retained as string[]).includes(pending.id)) return invalid();
+        openingOwners.add(pending.id);
+      }
       if (frame.loading !== undefined) {
         const loading = frame.loading;
         const description = record(loading) && typeof loading.descriptor === 'string' ? descriptions[loading.descriptor] : undefined;

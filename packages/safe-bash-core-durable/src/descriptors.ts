@@ -57,7 +57,7 @@ export function taskDescriptorReferences(state: Snapshot, owner: string): Set<st
   const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
   table(task.fds);
   for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
-    if ((frame.kind === 'source' || frame.kind === 'redirect') && frame.opening) {
+    if ((frame.kind === 'source' || frame.kind === 'redirect' || frame.kind === 'prompt') && frame.opening) {
       const opening = state.openings[frame.opening.id];
       if (opening?.descriptor) references.add(opening.descriptor);
       if (opening?.phase === 'done' && opening.error === null) references.add(frame.opening.id);

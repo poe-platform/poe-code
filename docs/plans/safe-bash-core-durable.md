@@ -12392,3 +12392,47 @@ handles, and scheduler acceptance before descriptor publication. Its first three
 regressions now pass, but restore validation, cancellation, quota, cleanup and
 broader suites are unfinished. Do not treat this increment as delivered. The
 96-hour goal remains active through **2026-12-28 04:51:24 UTC**.
+
+
+## Redirection acquisition verified; source acquisition delivered — 2026-12-27
+
+Redirection acquisition now retains prepared/started/done operation receipts,
+path bytes, flags, permissions and descriptor-source authority. It exposes
+`before-file-open`, `file-open-started`, `after-file-open` and cancellation
+boundaries. Live recovery transfers `fileOpenings`; detached recovery requires
+explicit `fileOpenRecoveries` for uncertain acquisitions. Completed acquisitions
+publish their retained file under the operation ID without reopening or
+retruncating the path. Quotas, KILL, late results and cleanup preserve ownership.
+Invalid recovery results fail execution before subsequent commands. Format **247**.
+
+The full run passed **21,382 tests**, followed by the sibling-pipeline regression.
+The final group, including **24 new tests**, passed **97 Node / 97 Bun** locally
+and against the downloaded package. Lint, both typechecks and build passed.
+Four fresh-process cases (`<`, `>`, `>>`, `<>`) each passed with **four launches /
+one acquisition / one reconciliation / one release / one final command** and
+exact filesystem bytes. Installed results match the local build. Seven installed
+background recovery checks passed.
+
+Local source **81c965e34b21fef18ff7feeece4498dc7164bcd7** is verified on remote
+main as **70c65ab2fca7289f0c5d4640d09803a41a6d5f59**. Publisher **52074778918**,
+root CI **52074778945** and Pages **52074778952** passed. Downloaded release
+**0.0.337** matches the exact gitHead and SHA-512 and has the expected **85-file
+payload**. The broad test migration supplies the newly borrowed opening map;
+the package remains disconnected from consumers and root workspaces.
+
+The next atomic source-acquisition change is committed locally as
+**9d1ebc9ada24fb2d9f5acdb2cebe5fca2754c35c**, verified on remote main as
+**53b0947e7decdae3f24a2b5fb3a17beb4395aa6c**. It adds retained PATH selection and
+candidate progress, with the same opening receipts and cancellation cleanup.
+Format **248**. Its full run passed **21,385 tests**, then eleven added recovery,
+signal, cancellation and sibling tests brought the focused group to **100 Node /
+100 Bun**, including **13 new tests**. Lint, typechecks and build passed. Three
+fresh-process cases (`source`, `.`, PATH lookup) each passed with four launches,
+one acquisition, one reconciliation, one release and one sourced command.
+Publisher **52075735401**, root **52075736696** and Pages **52075735355** are
+still pending verification; no source-acquisition release is yet qualified.
+
+Two further failures reproduced blocked prompt identity opens (`/etc/hostname`
+and `/etc/passwd`). Their uncommitted acquisition change now passes the initial
+**201-test** focused group. It is not delivered. The goal remains active through
+**2026-12-28 04:51:24 UTC**.

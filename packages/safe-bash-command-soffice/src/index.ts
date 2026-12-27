@@ -7541,7 +7541,7 @@ function* runSofficeSteps(
         // Plain text / Markdown / HTML input uses the selected document writer.
         const rawText = plainTextDecoder(inputBytes).decode(inputBytes);
         const preserveEmptyLines = targetExt === "pdf" && lowerIn.endsWith(".txt");
-        const lines = rawText.split(/\r?\n/);
+        const lines = rawText.split(/\r\n|[\r\n]/);
         if (preserveEmptyLines && lines.at(-1) === "") lines.pop();
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
         const htmlDocument = isHtml && targetExt === "txt" ? parseHtml(rawText) : undefined;

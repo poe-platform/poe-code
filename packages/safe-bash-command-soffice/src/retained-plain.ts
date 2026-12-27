@@ -59,7 +59,7 @@ export class RetainedPlainText {
         signal.throwIfAborted();
         if (value === "\n") { pendingCr = false; await line(); }
         else {
-          if (pendingCr) await character("\r");
+          if (pendingCr) await line();
           pendingCr = value === "\r";
           if (!pendingCr) await character(value);
         }
@@ -72,7 +72,7 @@ export class RetainedPlainText {
       await consume(decoder.decode(bytes, { stream: true }));
       await yieldTurn(signal);
     }
-    await consume(decoder?.decode() ?? ""); if (pendingCr) await character("\r");
+    await consume(decoder?.decode() ?? ""); if (pendingCr) await line();
     if (length > start) await line();
     await flush();
     return { firstPage, firstBlock, count: this.count - firstBlock };

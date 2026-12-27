@@ -82,7 +82,7 @@ export async function recordHeadComments(node: Node, prefix: readonly CST.Token[
 }
 
 // yaml stores a mapping key's footer on the following key (or its document).
-function footer(candidate: Candidate, yaml: YamlModule): { owner: { comment?: string | null; commentBefore?: string | null }; field: "comment" | "commentBefore"; text: string } | undefined {
+function footer(candidate: Candidate, yaml: YamlModule, work: NativeWork): { owner: { comment?: string | null; commentBefore?: string | null }; field: "comment" | "commentBefore"; text: string } | undefined {
   const node = candidate.keyNode && candidate.ancestry && yaml.isNode(candidate.ancestry.key) ? candidate.ancestry.key : candidate.node;
   const document = candidate.document;
   const parent = candidate.parent ?? (candidate.keyNode && yaml.isCollection(candidate.ancestry?.parent.node) ? candidate.ancestry.parent.node : undefined);
@@ -97,7 +97,9 @@ function footer(candidate: Candidate, yaml: YamlModule): { owner: { comment?: st
       return undefined;
     }
     if (parent !== document.doc.contents) return parent.comment ? { owner: parent, field: "comment", text: parent.comment } : undefined;
-  } else if (yaml.isCollection(node) && !node.flow) return undefined;
+    if (work.documentFootCommentNodes.get(document.doc) !== node) return undefined;
+  } else if (yaml.isCollection(node) && !node.flow
+    && (node !== document.doc.contents || work.documentFootCommentNodes.has(document.doc))) return undefined;
   return document.doc.comment ? { owner: document.doc, field: "comment", text: document.doc.comment } : undefined;
 }
 
@@ -106,7 +108,7 @@ export function readComment(candidate: Candidate, name: string, yaml: YamlModule
   const edited = name === "head_comment" ? edits?.head_comment : name === "line_comment" ? edits?.line_comment : edits?.foot_comment;
   if (edited !== undefined) return edited.split("\n").map(line => line.startsWith("# ") ? line.slice(2) : line).join("\n");
   if (name === "head_comment") return work.headComments.get(candidate.node) ?? "";
-  const text = name === "foot_comment" ? footer(candidate, yaml)?.text ?? ""
+  const text = name === "foot_comment" ? footer(candidate, yaml, work)?.text ?? ""
     : yaml.isCollection(candidate.node) && !candidate.node.flow ? "" : candidate.node.comment ?? "";
   return text ? text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n") : "";
 }
@@ -122,13 +124,13 @@ export async function detachMapFootComments(parent: YAMLMap, document: NativeDoc
     if (yaml.isNode(next)) {
       if (next.spaceBefore) continue;
     } else if (parent === document.doc.contents) {
-      if (work.documentFootCommentKeys.get(document.doc) !== key) continue;
+      if (work.documentFootCommentNodes.get(document.doc) !== key) continue;
     } else {
       const token = parent.srcToken;
       if (token?.type !== "block-map" || token.items.at(-2)?.key !== key.srcToken
         || token.items.at(-1)?.start.find(token => token.type !== "space")?.type !== "comment") continue;
     }
-    const source = footer({ node: key, parent, slot, document }, yaml);
+    const source = footer({ node: key, parent, slot, document }, yaml, work);
     if (!source) continue;
     const text = source.text.split("\n\n", 1)[0]!;
     { const t = work.tick(text.length + 1); if (t) await t; }
@@ -137,7 +139,7 @@ export async function detachMapFootComments(parent: YAMLMap, document: NativeDoc
       ...work.commentEdits.get(key),
       foot_comment: text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n"),
     });
-    if (parent === document.doc.contents && !next) work.documentFootCommentKeys.delete(document.doc);
+    if (parent === document.doc.contents && !next) work.documentFootCommentNodes.delete(document.doc);
   }
 }
 
@@ -163,7 +165,7 @@ export async function assignComment(candidate: Candidate, name: string, text: st
     candidate.node.comment = null;
   }
   if (name === "comments" || name === "foot_comment") {
-    const source = footer(candidate, yaml);
+    const source = footer(candidate, yaml, work);
     if (source) source.owner[source.field] = (source.owner[source.field] ?? "").slice(source.text.length).trimStart() || null;
     edits.foot_comment = text;
   }

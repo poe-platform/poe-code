@@ -163,6 +163,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/otb-packed-size.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/wpg-palette-colors.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/wpg-compact.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/wpg-palette-offset.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/wpg-xor.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat-name-endian.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat-name-padding.patch')]);

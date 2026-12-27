@@ -1,0 +1,57 @@
+--- a/coders/wpg.c
++++ b/coders/wpg.c
+@@ -1277,19 +1277,17 @@
+               goto UnpackRaster;
+ 
+             case 0x0E:  /*Color palette */
++              if (Rec.RecordLength < 4)
++                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+               WPG_Palette.StartIndex=ReadBlobLSBShort(image);
+               WPG_Palette.NumOfEntries=ReadBlobLSBShort(image);
+-              if (Rec.RecordLength < 4)
++              if (WPG_Palette.NumOfEntries > (Rec.RecordLength-4)/3)
+                 ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              if ((WPG_Palette.NumOfEntries-WPG_Palette.StartIndex) > (Rec.RecordLength-2-2)/3)
+-                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              if (WPG_Palette.StartIndex > WPG_Palette.NumOfEntries)
+-                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              image->colors=WPG_Palette.NumOfEntries;
+-              if (AcquireImageColormap(image,image->colors,exception) == MagickFalse)
++              if (WPGGrowColormap(image,(size_t) WPG_Palette.StartIndex+
++                    WPG_Palette.NumOfEntries,exception) == MagickFalse)
+                 goto NoMemory;
+               for (i=(int) WPG_Palette.StartIndex;
+-                   i < (int) WPG_Palette.NumOfEntries; i++)
++                   i < (int) (WPG_Palette.StartIndex+WPG_Palette.NumOfEntries); i++)
+                 {
+                   image->colormap[i].red=ScaleCharToQuantum((unsigned char)
+                     ReadBlobByte(image));
+@@ -1511,21 +1509,17 @@
+               StartWPG.PosSizePrecision=(unsigned char) ReadBlobByte(image);
+               break;
+             case 0x0C:    /* Color palette */
++              if (Rec2.RecordLength < 4)
++                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+               WPG_Palette.StartIndex=ReadBlobLSBShort(image);
+               WPG_Palette.NumOfEntries=ReadBlobLSBShort(image);
+-              if (Rec2.RecordLength < 4)
++              if (WPG_Palette.NumOfEntries > (Rec2.RecordLength-4)/4)
+                 ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              if ((WPG_Palette.NumOfEntries-WPG_Palette.StartIndex) >
+-                  (Rec2.RecordLength-2-2) / 4)
+-                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              if (WPG_Palette.StartIndex >= WPG_Palette.NumOfEntries)
+-                ThrowReaderException(CorruptImageError,"InvalidColormapIndex");
+-              image->colors=WPG_Palette.NumOfEntries;
+-              if (AcquireImageColormap(image,image->colors,exception) == MagickFalse)
+-                ThrowReaderException(ResourceLimitError,
+-                  "MemoryAllocationFailed");
++              if (WPGGrowColormap(image,(size_t) WPG_Palette.StartIndex+
++                    WPG_Palette.NumOfEntries,exception) == MagickFalse)
++                goto NoMemory;
+               for (i=(int) WPG_Palette.StartIndex;
+-                   i < (int) WPG_Palette.NumOfEntries; i++)
++                   i < (int) (WPG_Palette.StartIndex+WPG_Palette.NumOfEntries); i++)
+                 {
+                   image->colormap[i].red=ScaleCharToQuantum((unsigned char)
+                     ReadBlobByte(image));

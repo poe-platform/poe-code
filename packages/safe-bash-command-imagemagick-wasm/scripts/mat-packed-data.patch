@@ -1,0 +1,41 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -917,7 +917,7 @@
+   unsigned int status;
+   MATHeader MATLAB_HDR;
+   size_t size;
+-  size_t CellType;
++  size_t CellType,small_data_size;
+   QuantumInfo *quantum_info;
+   ImageInfo *clone_info;
+   ssize_t i;
+@@ -1166,8 +1166,17 @@
+       (void) LogMagickEvent(CoderEvent,GetMagickModule(),
+         "MATLAB_HDR.CellType: %.17g",(double) CellType);
+
+-    /* data size */
+-    if (ReadBlob(image2, 4, (unsigned char *) &size) != 4)
++    /* A small data element stores its size in the upper tag half and
++       its payload immediately after the tag, padded to four bytes. */
++    small_data_size=CellType >> 16;
++    if (small_data_size != 0)
++      {
++        CellType &= 0xffff;
++        if ((small_data_size > 4) ||
++            (TellBlob(image2)+4 > (MagickOffsetType) GetBlobSize(image2)))
++          goto MATLAB_KO;
++      }
++    else if (ReadBlob(image2,4,(unsigned char *) &size) != 4)
+       goto MATLAB_KO;
+
+     NEXT_FRAME:
+@@ -1244,6 +1253,9 @@
+     if ((ldblk < 0) ||
+          ((size_t) ldblk > ((size_t) ~0)/MATLAB_HDR.SizeY) ||
+          (((size_t) ldblk*MATLAB_HDR.SizeY) > MATLAB_HDR.ObjectSize))
++      goto MATLAB_KO;
++    if ((small_data_size != 0) &&
++        ((size_t) ldblk*MATLAB_HDR.SizeY > small_data_size/z2/Frames))
+       goto MATLAB_KO;
+     /* Image is gray when no complex flag is set and 2D Matrix */
+     if ((MATLAB_HDR.DimFlag == 8) &&

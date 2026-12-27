@@ -1269,13 +1269,15 @@ async function evaluateBinaryExpression(
   }
 
   let leftValue = left.value;
+  const state: Extract<GeneratorExpressionState, {kind: "binary"}> = {...restored, kind: "binary", left: leftValue};
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
-    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, { kind: "binary", left: leftValue }]])
+    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
   let rightValue: SandboxValue;
   const release = retainValues(context.budget, () => [leftValue, rightValue]);
   try {
-    const right = await evaluateNode(node.right, context);
+    const right = restored?.frame === undefined ? await evaluateNode(node.right, context)
+      : {kind: "normal" as const, value: restored.right};
     if (right.kind !== "normal") {
       return right;
     }
@@ -1285,9 +1287,17 @@ async function evaluateBinaryExpression(
       if (typeof right.value !== "object" || right.value === null) {
         throw new TypeError("Right-hand side of 'in' must be an object.");
       }
-      leftValue = await toPropertyKey(leftValue, context.budget, createCoercionContext(context));
+      const frame = state.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Reflect.has");
+      state.right = rightValue;
+      state.frame = frame as unknown as SandboxValue;
+      const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+      const callContext = {...createCoercionContext(context),
+        ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {}), reflectionFrame: frame};
+      const key = await reflectionKey(leftValue, context.budget, callContext);
+      return {kind: "normal", hasValue: true, value: await sandboxHasProperty(rightValue, key, context.budget,
+        callContext, frame.property as PropertyOperationState)};
     }
-    if (!["in", "instanceof", "===", "!=="].includes(node.operator)) {
+    if (!["instanceof", "===", "!=="].includes(node.operator)) {
       const equality = node.operator === "==" || node.operator === "!=";
       const hint = equality || node.operator === "+" ? "default" : "number";
       if (leftValue !== null && typeof leftValue === "object" && (!equality || (rightValue !== null && rightValue !== undefined && typeof rightValue !== "object")))
@@ -4531,8 +4541,6 @@ function applyBinaryOperator(
       return toNumber(left) >>> toNumber(right);
     case "instanceof":
       return evaluateInstanceof(left, right, context.budget, createCoercionContext(context));
-    case "in":
-      return sandboxHasProperty(right, left as string | symbol, context.budget, createCoercionContext(context));
   }
 }
 
@@ -5203,7 +5211,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5323,7 +5331,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5385,7 +5393,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}
@@ -5409,7 +5417,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "BinaryExpression" && node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

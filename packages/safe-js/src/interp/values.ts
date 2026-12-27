@@ -1839,6 +1839,7 @@ function measureSandboxDataWithSeen(
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if ("left" in expression) visit(expression.left, depth + 1);
+                if ("right" in expression) visit(expression.right, depth + 1);
                 if ("parent" in expression) visit(expression.parent, depth + 1);
                 if ("prototypeParent" in expression) visit(expression.prototypeParent, depth + 1);
                 if ("keys" in expression) for (const key of expression.keys) visit(key, depth + 1);

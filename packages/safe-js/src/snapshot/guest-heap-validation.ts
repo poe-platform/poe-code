@@ -1686,7 +1686,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
         }
         if (expression.kind === "binary") {
-          fields(expression, ["kind", "left"]);
+          fields(expression, ["kind", "left"], ["right", "frame"]);
+          if ((expression.frame !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
+          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.has")
+            throw new TypeError("Invalid binary operation frame.");
         } else if (expression.kind === "class") {
           fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"]);
           if (expression.phase !== "heritage" && expression.phase !== "keys") throw new TypeError("Invalid class phase.");

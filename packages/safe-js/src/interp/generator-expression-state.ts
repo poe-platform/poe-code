@@ -25,7 +25,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }
   | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }
   | { kind: "for"; phase: "init" | "test" | "body" | "update" | "dispose"; loopScope: S; activeScope: S }
-  | { kind: "binary"; left: T }
+  | { kind: "binary"; left: T; right?: T; frame?: T }
   | { kind: "dynamic-import"; source: T }
   | { kind: "identifier-assignment"; current: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T }
   | { kind: "member"; object: T; superReceiver?: T; property?: T; frame?: T }

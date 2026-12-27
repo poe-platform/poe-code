@@ -87,6 +87,48 @@ test("repository excludes apply from a child search and stop at a nested reposit
   });
 });
 
+// Recorded ripgrep 15.1.0 behavior: --no-require-git also disables nested
+// repository boundaries. Repeated operands exercise cached ignore loading.
+for (const ignoreFile of [".gitignore", ".git/info/exclude"]) {
+  for (const marker of ["directory", "file"]) {
+    test(`nested Git ${marker} preserves inherited ${ignoreFile} with --no-require-git`, async () => {
+      const files = {
+        "/repo/.git/config": "",
+        [`/repo/${ignoreFile}`]: "*.rs\n",
+        "/repo/main.rs": "needle\n",
+        "/repo/keep.txt": "needle\n",
+        "/repo/sub/child.rs": "needle\n",
+        "/repo/sub/keep.txt": "needle\n",
+        ...(marker === "directory" ? { "/repo/sub/.git/config": "" }
+          : { "/repo/sub/.git": "gitdir: ../../nested-git\n" }),
+      };
+      for (const [flags, stdout] of [
+        [["--no-require-git"], "./keep.txt\n./sub/keep.txt\n"],
+        [[], "./keep.txt\n./sub/child.rs\n./sub/keep.txt\n"],
+        [["--no-require-git", "--no-ignore-vcs"], "./keep.txt\n./main.rs\n./sub/child.rs\n./sub/keep.txt\n"],
+      ] as const) {
+        assert.deepEqual(await run(files, ["--sort", "path", ...flags, ".", "."]), {
+          stdout: stdout + stdout, stderr: "", exitCode: 0,
+        });
+      }
+    });
+  }
+}
+
+test("--no-require-git still discovers nested repository excludes and honors dot-ignore priority", async () => {
+  assert.deepEqual(await run({
+    "/repo/.git/info/exclude": "*.rs\n",
+    "/repo/sub/.git": "gitdir: ../../nested-git\n",
+    "/nested-git/info/exclude": "*.txt\n",
+    "/repo/.ignore": "!keep.txt\n",
+    "/repo/sub/child.rs": "needle\n",
+    "/repo/sub/ignored.txt": "needle\n",
+    "/repo/sub/keep.txt": "needle\n",
+  }, ["--sort", "path", "--no-require-git", ".", "."]), {
+    stdout: "./sub/keep.txt\n./sub/keep.txt\n", stderr: "", exitCode: 0,
+  });
+});
+
 test("dot ignores override repository excludes and explicit operands remain searchable", async () => {
   assert.deepEqual(await run({ ...repository, "/repo/.ignore": "!repo.txt\n" }), {
     stdout: "global.txt\nkeep.txt\nrepo.txt\n", stderr: "", exitCode: 0,

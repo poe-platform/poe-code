@@ -182,12 +182,13 @@ export class Walker {
       }
       return { repository: cached.repository, rules: [...(cached.root ? inherited.filter(rule => rule.priority !== 1 && rule.priority !== 0) : inherited), ...cached.rules] };
     }
-    const root = entries ? entries.some(entry => entry.name === ".git") : await this.exists(`${directory}/.git`);
-    repository ||= root;
+    const hasGit = entries ? entries.some(entry => entry.name === ".git") : await this.exists(`${directory}/.git`);
+    const root = hasGit && this.args.requireGit;
+    repository ||= hasGit;
     if (root && inherited.length > 0) inherited = inherited.filter(rule => rule.priority !== 1 && rule.priority !== 0);
     let local: IgnoreRule[] = EMPTY_IGNORE_RULES;
     if (this.args.ignore) {
-      if (root && this.args.ignoreVcs) {
+      if (hasGit && this.args.ignoreVcs) {
         let gitDirectory = `${directory}/.git`;
         await assertPathRequirements(this.context, searchRequirements, ["metadata"], [gitDirectory]);
         if ((await statFusePath(this.context.fs, new BytePath(pathBytes(gitDirectory)), { signal: this.context.signal })).type === "file") {

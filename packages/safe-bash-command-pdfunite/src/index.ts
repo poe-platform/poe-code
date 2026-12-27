@@ -28,6 +28,7 @@ function resolveLimits(options: PdfuniteCommandsOptions): Partial<PdfuniteLimits
 }
 
 interface DetachedEmbeddedFile {
+  readonly key: string;
   readonly name: string;
   readonly data: Uint8Array;
 }
@@ -35,12 +36,16 @@ interface DetachedEmbeddedFile {
 function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const cos = doc.cos;
   const results: DetachedEmbeddedFile[] = [];
-  const seenNames = new Set<string>();
+  const seenKeys = new Set<string>();
+  const seenFilespecs = new Set<PdfCosDict>();
 
-  const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string) => {
+  const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string, treeKey?: string) => {
     if (!fsDict) return;
+    if (treeKey === undefined && seenFilespecs.has(fsDict)) return;
+    seenFilespecs.add(fsDict);
     const ufNode = cos.resolve(dictGet(fsDict, "UF") ?? dictGet(fsDict, "F"));
     const name = ufNode?.kind === "string" ? decodePdfString(ufNode) : fallbackName;
+    const key = treeKey ?? name;
     const efDict = cos.resolveDict(dictGet(fsDict, "EF"));
     const streamNode = efDict
       ? cos.resolve(
@@ -51,9 +56,9 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
             dictGet(efDict, "Unix")
         )
       : undefined;
-    if (streamNode?.kind === "stream" && !seenNames.has(name)) {
-      seenNames.add(name);
-      results.push({ name, data: cos.decodeStream(streamNode) });
+    if (streamNode?.kind === "stream" && !seenKeys.has(key)) {
+      seenKeys.add(key);
+      results.push({ key, name, data: cos.decodeStream(streamNode) });
     }
   };
 
@@ -76,7 +81,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       for (let i = 0; i + 1 < namesArr.items.length; i += 2) {
         const keyNode = cos.resolve(namesArr.items[i]);
         const fallback = keyNode?.kind === "string" ? decodePdfString(keyNode) : `attachment_${results.length + 1}`;
-        extractFromFilespec(cos.resolveDict(namesArr.items[i + 1]), fallback);
+        extractFromFilespec(cos.resolveDict(namesArr.items[i + 1]), fallback, fallback);
       }
     }
     const kidsArr = cos.resolveArray(dictGet(node, "Kids"));
@@ -141,7 +146,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         level: number;
     }> = [];
     const mergedAttachments: DetachedEmbeddedFile[] = [];
-    const seenAttachmentNames = new Set<string>();
+    const seenAttachmentKeys = new Set<string>();
     const mergedPageLabelNums: PdfCosNode[] = [];
     let pageOffset = 0;
     for (const srcPath of sourcePaths) {
@@ -169,8 +174,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         for (const att of collectEmbeddedAttachments(srcDoc)) {
             if (++cooperativeWork % 64 === 0)
                 yield;
-            if (!seenAttachmentNames.has(att.name)) {
-                seenAttachmentNames.add(att.name);
+            if (!seenAttachmentKeys.has(att.key)) {
+                seenAttachmentKeys.add(att.key);
                 mergedAttachments.push(att);
             }
         }
@@ -288,7 +293,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     const finalDstCat = merged.cos.resolveDict(merged.cos.rootRef);
     if (finalDstCat) {
         if (mergedAttachments.length > 0) {
-            const namesPairs: PdfCosNode[] = [];
+            const namesPairs: { key: ReturnType<typeof cosString>; value: PdfCosNode }[] = [];
             for (const att of mergedAttachments) {
                 if (++cooperativeWork % 64 === 0)
                 if (bm.flags) dictSet(iDict, "F", bm.flags);
@@ -304,9 +309,14 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     UF: cosString(att.name),
                     EF: cosDict({ F: efRef, UF: efRef }),
                 }));
-                namesPairs.push(cosString(att.name), fsRef);
+                namesPairs.push({ key: cosString(att.key), value: fsRef });
             }
-            const efTreeRef = merged.cos.allocateObject(cosDict({ Names: cosArray(namesPairs) }));
+            namesPairs.sort((left, right) => {
+                const a = left.key.bytes, b = right.key.bytes;
+                for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+                return a.length - b.length;
+            });
+            const efTreeRef = merged.cos.allocateObject(cosDict({ Names: cosArray(namesPairs.flatMap(({ key, value }) => [key, value])) }));
             const names = merged.cos.resolveDict(dictGet(finalDstCat, "Names")) ?? cosDict({});
             dictSet(names, "EmbeddedFiles", efTreeRef);
             dictSet(finalDstCat, "Names", merged.cos.allocateObject(names));

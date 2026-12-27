@@ -34,9 +34,9 @@ describe("retained attachment discovery", () => {
     for await (const attachment of f.document.attachments()) {
       const bytes = [];
       for await (const chunk of attachment.contents()) bytes.push(...chunk);
-      files.push([attachment.index, attachment.name, new TextDecoder().decode(new Uint8Array(bytes))]);
+      files.push([attachment.index, attachment.key, attachment.name, new TextDecoder().decode(new Uint8Array(bytes))]);
     }
-    expect(files).toEqual([0, 1, 2].map(index => [index, "same.txt", `payload-${index}`]));
+    expect(files).toEqual([0, 1, 2].map(index => [index, `key-${index}`, "same.txt", `payload-${index}`]));
     await f.close();
   });
 

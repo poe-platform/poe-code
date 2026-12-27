@@ -21,7 +21,7 @@ import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsi
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { acquireSandboxIterator, readIteratorResult, type SandboxIterator } from "../iteration.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxBox } from "../boxed.js";
@@ -65,8 +65,8 @@ function copyTypedArrayElements(target: NumericTypedArray, source: NumericTypedA
   }
 }
 
-export function typedArrayElement(value: SandboxValue, Native: NumericTypedArrayConstructor, budget: Budget, context?: SandboxCallContext): number | Promise<number | bigint> {
-  return hasBigIntContent(Native) ? sandboxBigInt(value, budget, context) : sandboxNumber(value, budget, context);
+export function typedArrayElement(value: SandboxValue, Native: NumericTypedArrayConstructor, budget: Budget, context?: SandboxCallContext, progress?: PrimitiveConversionState): number | Promise<number | bigint> {
+  return hasBigIntContent(Native) ? sandboxBigInt(value, budget, context, false, progress) : sandboxNumber(value, budget, context, false, progress);
 }
 
 export function createNumericTypedArrayGlobal(realmBudget: Budget, nativePrototype = false, Native: NumericTypedArrayConstructor = Float32Array): SandboxClosure {

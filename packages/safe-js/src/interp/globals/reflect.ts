@@ -69,9 +69,10 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     defineProperty: { length: 3, call: async ([target, key, input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target,true);
-      const property = await toPropertyKey(key,budget,context);
-      const descriptor = await propertyDescriptor(input,budget,context);
-      return await defineDataProperty(target,property,descriptor,budget,context,false);
+      const property = await reflectionKey(key,budget,context);
+      const frame = context.reflectionFrame;
+      const descriptor = await propertyDescriptor(input,budget,context,frame === undefined ? undefined : (frame.state ??= {phase:"has"}) as PropertyOperationState);
+      return await defineDataProperty(target,property,descriptor,budget,context,false,frame?.property as PropertyOperationState | undefined);
     } },
     setPrototypeOf: { length: 2, call: ([target, prototype], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

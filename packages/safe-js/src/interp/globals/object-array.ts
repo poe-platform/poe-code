@@ -231,13 +231,14 @@ export function createObjectArrayGlobals(options: {
           call: async ([value, key, descriptor], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             objectProperties(value, true);
-            const property = await toPropertyKey(key, budget, context);
+            const property = await reflectionKey(key, budget, context);
+            const frame = context?.reflectionFrame;
             await defineDataProperty(
               value,
               property,
-              await propertyDescriptor(descriptor, budget, context),
+              await propertyDescriptor(descriptor, budget, context, frame === undefined ? undefined : (frame.state ??= {phase:"has"}) as PropertyOperationState),
               budget,
-              context
+              context, true, frame?.property as PropertyOperationState | undefined
             );
             return value;
           },
@@ -1003,24 +1004,36 @@ export function defineDataProperty(
   descriptor: PropertyDescriptor,
   budget: Budget,
   context?: SandboxCallContext,
-  throwOnFailure = true
+  throwOnFailure = true,
+  progress: PropertyOperationState = {phase:"init"}
 ): undefined | boolean | Promise<undefined | boolean> {
   budget.visitNode();
   if (typeof target === "object" && target !== null && guestProxyStates.has(target)) {
-    return defineGuestProxyProperty(target, key, descriptor, budget, context).then(success => {
+    return defineGuestProxyProperty(target, key, descriptor, budget, context, progress).then(success => {
       if (!success && throwOnFailure) throw new TypeError("Proxy refused defineProperty.");
       return throwOnFailure ? undefined : success;
     });
   }
+  const conversionContext = context?.getProperty === undefined || descriptor.value === null || typeof descriptor.value !== "object" ? context : {...context,
+    getProperty: async (value: SandboxValue, property: PropertyKey, sourceReference?: SandboxCallContext["sourceReference"]) => {
+      const result = await context.getProperty!(value, property, sourceReference, progress.child ??= {phase:"init"});
+      delete progress.child;
+      return result;
+    }
+  };
   if (isNumericTypedArray(target) && typeof key !== "symbol" && isTypedArrayIndex(String(key)) && "value" in descriptor) {
     const { value, ...attributes } = descriptor;
     // Validates index and descriptor restrictions without writing an element.
-    if (throwOnFailure) Object.defineProperty(target, key, attributes);
-    else if (!Reflect.defineProperty(target, key, attributes)) return false;
+    if (progress.phase === "init") {
+      if (throwOnFailure) Object.defineProperty(target, key, attributes);
+      else if (!Reflect.defineProperty(target, key, attributes)) return false;
+      progress.phase = "element";
+    }
     return (async () => {
       const release = retainValues(budget, () => [target, value]);
       try {
-        const number = await typedArrayElement(value, typedArrayStorage(target).Native, budget, context);
+        const number = await typedArrayElement(value, typedArrayStorage(target).Native, budget, conversionContext,
+          progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
         // Conversion may detach or shrink storage; TypedArraySetElement then
         // succeeds without writing, rather than revalidating the definition.
         Reflect.set(target, key, number);
@@ -1051,9 +1064,15 @@ export function defineDataProperty(
         const release = retainValues(budget, () => [target,descriptor.value]);
         try {
           // ArraySetLength intentionally converts object inputs twice.
-          const first = await sandboxNumber(descriptor.value,budget,context);
-          const second = await sandboxNumber(descriptor.value,budget,context);
-          return applyLength(first,second);
+          if (progress.phase === "init") {
+            progress.result = await sandboxNumber(descriptor.value,budget,conversionContext,false,
+              progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+            delete progress.conversion;
+            progress.phase = "length-second";
+          }
+          const second = await sandboxNumber(descriptor.value,budget,conversionContext,false,
+            progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+          return applyLength(progress.result as number,second);
         } finally { release(); }
       })();
     } else if (typeof key !== "symbol") {

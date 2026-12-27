@@ -1,13 +1,13 @@
 import type { Budget } from "../budget.js";
 import { primitiveReceiver } from "../boxed.js";
 import { createIntrinsicObject, installBoxedPrototype, materializeFunctionProperties } from "../object-model.js";
-import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from "../values.js";
 import { formatNumberLocale } from "../number-locale.js";
 
-export async function sandboxBigInt(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowNumber = false): Promise<bigint> {
+export async function sandboxBigInt(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowNumber = false, progress?: PrimitiveConversionState): Promise<bigint> {
     const primitive = value !== null && typeof value === "object"
-      ? await objectToPrimitive(value, budget, context, new Set(), "number") : value;
+      ? await objectToPrimitive(value, budget, context, new Set(), "number", false, progress) : value;
     return budgetedBigInt(primitive, budget, allowNumber);
 }
 

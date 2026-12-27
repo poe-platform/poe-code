@@ -1,0 +1,114 @@
+[
+  {
+    "id": "palm10-w4-distinct-transparent0",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000000ff0000000400dc1e2801db1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e2800db1e28ff143ce6ff1fc951ff143ce6ff1fc951ffdc1e2800db1e28ffdc1e2800db1e28ff143ce6ff1fc951ff"
+  },
+  {
+    "id": "palm10-w4-distinct-transparent1",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000001ff0000000400dc1e2801db1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e28ffdb1e2800143ce6ff1fc951ff143ce6ff1fc951ffdc1e28ffdb1e2800dc1e28ffdb1e2800143ce6ff1fc951ff"
+  },
+  {
+    "id": "palm10-w4-distinct-transparent2",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000002ff0000000400dc1e2801db1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e28ffdb1e28ff143ce6001fc951ff143ce6001fc951ffdc1e28ffdb1e28ffdc1e28ffdb1e28ff143ce6001fc951ff"
+  },
+  {
+    "id": "palm10-w4-duplicates-transparent0",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000000ff0000000400dc1e2801dc1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e2800dc1e28ff143ce6ff1fc951ff143ce6ff1fc951ffdc1e2800dc1e28ffdc1e2800dc1e28ff143ce6ff1fc951ff"
+  },
+  {
+    "id": "palm10-w4-duplicates-transparent1",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000001ff0000000400dc1e2801dc1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e28ffdc1e2800143ce6ff1fc951ff143ce6ff1fc951ffdc1e28ffdc1e2800dc1e28ffdc1e2800143ce6ff1fc951ff"
+  },
+  {
+    "id": "palm10-w4-duplicates-transparent2",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000002ff0000000400dc1e2801dc1e2802143ce6031fc951000102030203000100010203",
+    "rgba": "dc1e28ffdc1e28ff143ce6001fc951ff143ce6001fc951ffdc1e28ffdc1e28ffdc1e28ffdc1e28ff143ce6001fc951ff"
+  },
+  {
+    "id": "palm10-w9-distinct-transparent0",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000000ff0000000400dc1e2801db1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e2800db1e28ff143ce6ff1fc951ffdc1e2800db1e28ff143ce6ff1fc951ffdc1e2800143ce6ff1fc951ffdc1e2800db1e28ff143ce6ff1fc951ffdc1e2800db1e28ff143ce6ffdc1e2800db1e28ff143ce6ff1fc951ffdc1e2800db1e28ff143ce6ff1fc951ffdc1e2800"
+  },
+  {
+    "id": "palm10-w9-distinct-transparent1",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000001ff0000000400dc1e2801db1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e28ffdb1e2800143ce6ff1fc951ffdc1e28ffdb1e2800143ce6ff1fc951ffdc1e28ff143ce6ff1fc951ffdc1e28ffdb1e2800143ce6ff1fc951ffdc1e28ffdb1e2800143ce6ffdc1e28ffdb1e2800143ce6ff1fc951ffdc1e28ffdb1e2800143ce6ff1fc951ffdc1e28ff"
+  },
+  {
+    "id": "palm10-w9-distinct-transparent2",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000002ff0000000400dc1e2801db1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e28ffdb1e28ff143ce6001fc951ffdc1e28ffdb1e28ff143ce6001fc951ffdc1e28ff143ce6001fc951ffdc1e28ffdb1e28ff143ce6001fc951ffdc1e28ffdb1e28ff143ce600dc1e28ffdb1e28ff143ce6001fc951ffdc1e28ffdb1e28ff143ce6001fc951ffdc1e28ff"
+  },
+  {
+    "id": "palm10-w9-duplicates-transparent0",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000000ff0000000400dc1e2801dc1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e2800dc1e28ff143ce6ff1fc951ffdc1e2800dc1e28ff143ce6ff1fc951ffdc1e2800143ce6ff1fc951ffdc1e2800dc1e28ff143ce6ff1fc951ffdc1e2800dc1e28ff143ce6ffdc1e2800dc1e28ff143ce6ff1fc951ffdc1e2800dc1e28ff143ce6ff1fc951ffdc1e2800"
+  },
+  {
+    "id": "palm10-w9-duplicates-transparent1",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000001ff0000000400dc1e2801dc1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e28ffdc1e2800143ce6ff1fc951ffdc1e28ffdc1e2800143ce6ff1fc951ffdc1e28ff143ce6ff1fc951ffdc1e28ffdc1e2800143ce6ff1fc951ffdc1e28ffdc1e2800143ce6ffdc1e28ffdc1e2800143ce6ff1fc951ffdc1e28ffdc1e2800143ce6ff1fc951ffdc1e28ff"
+  },
+  {
+    "id": "palm10-w9-duplicates-transparent2",
+    "width": 9,
+    "height": 3,
+    "input": "00090003000a60000802000002ff0000000400dc1e2801dc1e2802143ce6031fc951000102030001020300000203000102030001020000010203000102030000",
+    "rgba": "dc1e28ffdc1e28ff143ce6001fc951ffdc1e28ffdc1e28ff143ce6001fc951ffdc1e28ff143ce6001fc951ffdc1e28ffdc1e28ff143ce6001fc951ffdc1e28ffdc1e28ff143ce600dc1e28ffdc1e28ff143ce6001fc951ffdc1e28ffdc1e28ff143ce6001fc951ffdc1e28ff"
+  },
+  {
+    "id": "sparse-w4-duplicates-transparent0",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000002ff0000000402dc1e2813dc1e2849143ce6fe1fc951021349fe49fe0213021349fe",
+    "rgba": "dc1e2800dc1e28ff143ce6ff1fc951ff143ce6ff1fc951ffdc1e2800dc1e28ffdc1e2800dc1e28ff143ce6ff1fc951ff"
+  },
+  {
+    "id": "sparse-w4-duplicates-transparent1",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000013ff0000000402dc1e2813dc1e2849143ce6fe1fc951021349fe49fe0213021349fe",
+    "rgba": "dc1e28ffdc1e2800143ce6ff1fc951ff143ce6ff1fc951ffdc1e28ffdc1e2800dc1e28ffdc1e2800143ce6ff1fc951ff"
+  },
+  {
+    "id": "sparse-w4-duplicates-transparent2",
+    "width": 4,
+    "height": 3,
+    "input": "00040003000460000802000049ff0000000402dc1e2813dc1e2849143ce6fe1fc951021349fe49fe0213021349fe",
+    "rgba": "dc1e28ffdc1e28ff143ce6001fc951ff143ce6001fc951ffdc1e28ffdc1e28ffdc1e28ffdc1e28ff143ce6001fc951ff"
+  },
+  {
+    "id": "direct-rgb-key",
+    "width": 4,
+    "height": 1,
+    "input": "00040001000824001002000001ff000005060500001f0000f800f800001f07e0",
+    "rgba": "ff000000ff0000000000ffff00ff00ff"
+  }
+]

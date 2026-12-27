@@ -1,0 +1,44 @@
+--- a/coders/palm.c
++++ b/coders/palm.c
+@@ -438,6 +438,17 @@
+       {
+         image->storage_class=PseudoClass;
+         image->depth=8;
++        if (flags & PALM_HAS_TRANSPARENCY_FLAG)
++          {
++            ssize_t
++              idx;
++
++            idx=ConstrainColormapIndex(image,(ssize_t)
++              (((size_t) 1U << bits_per_pixel)-1-transparentIndex),exception);
++            image->alpha_trait=BlendPixelTrait;
++            image->colormap[idx].alpha_trait=BlendPixelTrait;
++            image->colormap[idx].alpha=(Quantum) TransparentAlpha;
++          }
+       }
+     if (image_info->ping != MagickFalse)
+       {
+@@ -567,20 +578,9 @@
+       if (EOFBlob(image) != MagickFalse)
+         break;
+     }
+-    if (flags & PALM_HAS_TRANSPARENCY_FLAG)
+-      {
+-        if (bits_per_pixel != 16)
+-          {
+-            ssize_t
+-              idx;
+-
+-            idx=ConstrainColormapIndex(image,(ssize_t) (mask-
+-              transparentIndex),exception);
+-            transpix=image->colormap[idx];
+-          }
+-        (void) TransparentPaintImage(image,&transpix,(Quantum) TransparentAlpha,
+-          MagickFalse,exception);
+-      }
++    if ((bits_per_pixel == 16) && (flags & PALM_HAS_TRANSPARENCY_FLAG))
++      (void) TransparentPaintImage(image,&transpix,(Quantum) TransparentAlpha,
++        MagickFalse,exception);
+     one_row=(unsigned char *) RelinquishMagickMemory(one_row);
+     if (compressionType == PALM_COMPRESSION_SCANLINE)
+       last_row=(unsigned char *) RelinquishMagickMemory(last_row);

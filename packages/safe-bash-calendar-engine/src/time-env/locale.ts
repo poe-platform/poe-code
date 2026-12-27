@@ -7,6 +7,8 @@ interface DateLocale {
   day: string[];
   abmon: string[];
   mon: string[];
+  alt_mon?: string[];
+  ab_alt_mon?: string[];
   am_pm: string[];
   d_t_fmt: string;
   d_fmt: string;

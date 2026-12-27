@@ -40,7 +40,7 @@ for (const format of ["é🙂", "%Y%m%d", "é%Y"]) {
   });
 }
 
-for (const [format, locale] of [["%Y%:Y%:8z", "C"], ["é🙂%Y", "C"], ["%c %EY %Od", "ja_JP"], ["%64F %64N %64Y", "C"]]) {
+for (const [format, locale] of [["%Y%:Y%:8z", "C"], ["é🙂%Y", "C"], ["%c %EY %Od", "ja_JP"], ["%OB %Ob %Oh", "pl_PL"], ["%64F %64N %64Y", "C"]]) {
   test(`formatter retains only the returned UTF-16 value: ${format}`, t => {
     const budget = recordingBudget();
     const expected = formatDate(format, 0n, zone, limits, locale);

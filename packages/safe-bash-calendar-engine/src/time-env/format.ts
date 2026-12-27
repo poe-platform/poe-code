@@ -81,7 +81,7 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
     // Numeric directives fit in 32 code units; locale names and TZ labels can be longer.
     let tokenUnits = Math.max(32, fields.zone.length);
     if (temporary && locale) {
-      for (const values of [locale.abday, locale.day, locale.abmon, locale.mon, locale.am_pm, locale.alt_digits]) {
+      for (const values of [locale.abday, locale.day, locale.abmon, locale.mon, locale.alt_mon, locale.ab_alt_mon, locale.am_pm, locale.alt_digits]) {
         for (const value of values ?? []) tokenUnits = Math.max(tokenUnits, value.length);
       }
       tokenUnits = Math.max(tokenUnits, era?.name.length ?? 0);
@@ -161,7 +161,7 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
       const code = at(offset++);
       if (!code) { literal(next, format.length); break; }
       if (colons > 3 || (colons && code !== "z")) { literal(next, offset); continue; }
-      if (code !== "%" && modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
+      if (code !== "%" && modifier && !(modifier === "E" ? "cCxXyY" : "bBhCdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
       using token = temporary ? new DateFormatMemory(memory?.budget) : undefined;
       // Raw value, case mapping (up to three code units per unit), sign and padding
       // temporaries. Width-dependent storage is admitted separately after output checks.
@@ -172,8 +172,10 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
           : new TextDecoder().decode(format.subarray(next, offset)); break;
         case "a": value = (locale?.abday[getWeekday()] ?? weekdayNames[getWeekday()]!.slice(0, 3)); break;
         case "A": value = locale?.day[getWeekday()] ?? weekdayNames[getWeekday()]!; break;
-        case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
-        case "B": value = locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
+        case "b": case "h": value = (modifier === "O" ? locale?.ab_alt_mon?.[fields.month - 1] : undefined)
+          ?? locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
+        case "B": value = (modifier === "O" ? locale?.alt_mon?.[fields.month - 1] : undefined)
+          ?? locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
         case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${number(fields.year, yearFormat === "strftime" ? 1 : 4)}`; break;
         case "C":
           value = yearFormat === "strftime" ? String(Math.floor(fields.year / 100))
@@ -247,7 +249,7 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
         else if (code === "y") value = String(era.year);
         else if (code === "Y") { value = expand(era.format, token); defaultWidth = 0; }
       }
-      if (modifier === "O" && locale?.alt_digits?.[Number(value)]) {
+      if (modifier === "O" && !"bBh".includes(code) && locale?.alt_digits?.[Number(value)]) {
         value = locale.alt_digits[Number(value)]!;
         defaultWidth = 0;
       }

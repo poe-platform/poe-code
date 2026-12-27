@@ -67,7 +67,7 @@ export function createReflectionFrame(operation:ReflectionOperation):ReflectionF
   const frame:ReflectionFrame={operation,phase:"key",key:undefined,property:{phase:"init"},state:undefined};
   reflectionFrames.add(frame);return frame;
 }
-export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T)=>U):ReflectionFrame<U>{
+export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T, field?: "construction")=>U):ReflectionFrame<U>{
   return {operation:frame.operation,phase:frame.phase,key:map(frame.key),property:map(frame.property),state:map(frame.state),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),
     ...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};

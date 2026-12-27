@@ -8,7 +8,7 @@ import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcq
 export type BinaryConversionState<T = SandboxValue> = {
   right?: T; phase?: "left" | "right"; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>;
 };
-export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, map: (value: T) => U): BinaryConversionState<U> {
+export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, map: (value: T, field?: "construction") => U): BinaryConversionState<U> {
   return state.phase === undefined ? {} : {phase: state.phase, right: map(state.right!),
     ...(state.phase === "right" ? {value: map(state.value!)} : {}),
     ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
@@ -54,7 +54,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "array"; values: T; index: number };
 
 export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "update"}>,
-  map: (value: T) => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "update"}> {
+  map: (value: T, field?: "construction") => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "update"}> {
   return {kind: "update", referenceKind: state.referenceKind, current: map(state.current),
     ...(state.referenceScope === undefined ? {} : {referenceScope: scope(state.referenceScope)}),
     ...(state.referenceKind === "binding" ? {} : {object: map(state.object!)}),
@@ -67,7 +67,7 @@ export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressi
 }
 
 export function mapBindingExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "binding"}>,
-  map: (value: T) => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "binding"}> {
+  map: (value: T, field?: "construction") => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "binding"}> {
   return {kind: "binding", phase: state.phase, lookupPhase: state.lookupPhase, scope: scope(state.scope),
     ...(state.globalEnvironment === undefined ? {} : {globalEnvironment: scope(state.globalEnvironment)}),
     ...(Object.hasOwn(state, "unscopables") ? {unscopables: map(state.unscopables!)} : {}),

@@ -791,7 +791,7 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
     const source = deserializeValue(serialized.source, state) as SandboxValue;
     const owner = deserializeValue(serialized.owner, state);
     if (serialized.call !== undefined) {
-      bridge.state.invocation={phase:"checkpoint",call:mapSavedCall(serialized.call,value=>deserializeValue(value,state) as SandboxValue),order:serialized.order!,
+      bridge.state.invocation={phase:"checkpoint",call:mapSavedCall(serialized.call,(value, field)=>restoreContinuationValue(value,state,field)),order:serialized.order!,
         importGroup:serialized.importGroup===undefined?undefined:deserializeValue(serialized.importGroup,state) as SandboxObject};
       bridge.state.invocationPending=true;
     }
@@ -817,6 +817,11 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
     }
   });
   return bridge;
+}
+
+function restoreContinuationValue(value: SerializedSnapshotValue, state: RestoreState, field?: "construction"): SandboxValue {
+  return field === "construction" ? restoreConstructionEnvironment(value, state) as unknown as SandboxValue
+    : deserializeValue(value, state) as SandboxValue;
 }
 
 function restoreConstructionEnvironment(value: SerializedSnapshotValue, state: RestoreState): NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]> {
@@ -1407,7 +1412,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized.kind === "reflection-frame") {
     const frame={} as ReflectionFrame;reflectionFrames.add(frame);
     state.heapValueById.set(id,frame as unknown as SandboxValue);
-    state.initializeIterators.push(()=>Object.assign(frame,mapReflectionFrame(serialized,value=>deserializeValue(value,state) as SandboxValue)));
+    state.initializeIterators.push(()=>Object.assign(frame,mapReflectionFrame(serialized,(value, field)=>restoreContinuationValue(value,state,field))));
     return frame as unknown as SandboxValue;
   }
 
@@ -1415,7 +1420,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const frame={} as IteratorHelperFrame;iteratorHelperFrames.add(frame);
     state.heapValueById.set(id,frame as unknown as SandboxValue);
     state.initializeIterators.push(()=>{
-      Object.assign(frame,mapIteratorHelperFrame(serialized,value=>deserializeValue(value,state) as SandboxValue));
+      Object.assign(frame,mapIteratorHelperFrame(serialized,(value, field)=>restoreContinuationValue(value,state,field)));
       if(frame.operation==="next" || frame.operation==="return")iteratorHelperExecutions.set(frame.receiver as object,frame);
     });
     return frame as unknown as SandboxValue;
@@ -1424,7 +1429,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized.kind === "promise-then-frame") {
     const frame={} as PromiseThenFrame;promiseThenFrames.add(frame);
     state.heapValueById.set(id,frame as unknown as SandboxValue);
-    state.initializeIterators.push(()=>Object.assign(frame,mapPromiseThenFrame(serialized,value=>deserializeValue(value,state) as SandboxValue)));
+    state.initializeIterators.push(()=>Object.assign(frame,mapPromiseThenFrame(serialized,(value, field)=>restoreContinuationValue(value,state,field))));
     return frame as unknown as SandboxValue;
   }
 
@@ -1432,7 +1437,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const frame = {} as NativeStringFrame;
     nativeStringFrames.add(frame);
     state.heapValueById.set(id, frame as unknown as SandboxValue);
-    state.initializeIterators.push(() => Object.assign(frame, mapNativeStringFrame(serialized, entry => deserializeValue(entry, state) as SandboxValue)));
+    state.initializeIterators.push(() => Object.assign(frame, mapNativeStringFrame(serialized, (entry, field) => restoreContinuationValue(entry, state, field))));
     return frame as unknown as SandboxValue;
   }
 
@@ -1440,7 +1445,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const consumer = {} as IteratorConsumerState;
     iteratorConsumerStates.add(consumer);
     state.heapValueById.set(id, consumer as unknown as SandboxValue);
-    state.initializeIterators.push(() => Object.assign(consumer, mapIteratorConsumerState(serialized, entry => deserializeValue(entry, state) as SandboxValue)));
+    state.initializeIterators.push(() => Object.assign(consumer, mapIteratorConsumerState(serialized, (entry, field) => restoreContinuationValue(entry, state, field))));
     return consumer as unknown as SandboxValue;
   }
 
@@ -2371,18 +2376,18 @@ function restoreGuestGenerator(
         continue;
       }
       expressions.set(Number(id), expression.kind === "binding"
-        ? mapBindingExpression(expression, value => deserializeValue(value, state) as SandboxValue,
+        ? mapBindingExpression(expression, (value, field) => restoreContinuationValue(value, state, field),
           value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
         : expression.kind === "update"
-        ? mapUpdateExpression(expression, value => deserializeValue(value, state) as SandboxValue,
+        ? mapUpdateExpression(expression, (value, field) => restoreContinuationValue(value, state, field),
           value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
         : expression.kind === "binary"
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
-          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue) }
+          ...mapBinaryConversionState(expression, (value, field) => restoreContinuationValue(value, state, field)) }
         : expression.kind === "unary" ? {kind: "unary", value: deserializeValue(expression.value, state) as SandboxValue,
           conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue},
-          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)})}
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
@@ -2467,13 +2472,13 @@ function restoreGuestGenerator(
           loopScope: state.guestScopes.get((expression.loopScope as SerializedReferenceValue).id)!,
           activeScope: state.guestScopes.get((expression.activeScope as SerializedReferenceValue).id)! }
         : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: deserializeValue(expression.current, state) as SandboxValue,
-          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue),
+          ...mapBinaryConversionState(expression, (value, field) => restoreContinuationValue(value, state, field)),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, value: deserializeValue(expression.value!, state) as SandboxValue}),
           ...(expression.referenceKind === undefined ? {} : {referenceKind: expression.referenceKind}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceKind !== "object" ? {} : {referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue}) }
         : expression.kind === "member-assignment" ? { kind: "member-assignment", object: deserializeValue(expression.object, state) as SandboxValue,
-          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue),
+          ...mapBinaryConversionState(expression, (value, field) => restoreContinuationValue(value, state, field)),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, value: deserializeValue(expression.value!, state) as SandboxValue}),
           ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
           property: deserializeValue(expression.property, state) as SandboxValue, current: deserializeValue(expression.current, state) as SandboxValue,

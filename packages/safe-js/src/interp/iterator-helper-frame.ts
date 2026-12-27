@@ -28,7 +28,7 @@ export function createIteratorHelperFrame(operation: IteratorHelperOperation, re
   iteratorHelperFrames.add(frame);
   return frame;
 }
-export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(value:T)=>U):IteratorHelperFrame<U> {
+export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(value:T, field?: "construction")=>U):IteratorHelperFrame<U> {
   return {operation:frame.operation,phase:frame.phase,receiver:map(frame.receiver),result:map(frame.result),
     closeMethod:map(frame.closeMethod),error:map(frame.error),
     ...(frame.position===undefined?{}:{position:frame.position}),...(frame.checking?{checking:true as const}:{}),

@@ -1,0 +1,107 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -583,8 +583,9 @@
+           if ((total_size > (ssize_t) MAX_ABSOLUTE_SIZE) ||
+               (total_size > (ssize_t) (compressed_total*MAX_EXPANSION_RATIO)))
+             {
+-              zip_status=Z_DATA_ERROR;
+-              break;
++              /* Stop at the same limit, preserving successful completion if
++                 this was the final chunk rather than returning partial data. */
++              goto DblBreak;
+             }
+         }
+       if (zip_status == Z_STREAM_END)
+@@ -597,14 +598,24 @@
+ DblBreak:
+
+   inflateEnd(&zip_info);
+-  if (fseek(mat_file,0,SEEK_SET) != 0)
+-    (void) ThrowMagickException(exception,GetMagickModule(),CorruptImageError,
+-      "UnableToCreateTemporaryFile","`%s'",clone_info->filename);
+   RelinquishMagickMemory(cache_block);
+   RelinquishMagickMemory(decompress_block);
++  clone_info->file=mat_file;
++  /* Never expose partial output after a limit, corrupt stream or short read. */
++  if (zip_status != Z_STREAM_END)
++    {
++      (void) ThrowMagickException(exception,GetMagickModule(),CorruptImageError,
++        "UnableToUncompressImage","`%s'",orig->filename);
++      goto EraseFile;
++    }
++  if (fseek(mat_file,0,SEEK_SET) != 0)
++    {
++      (void) ThrowMagickException(exception,GetMagickModule(),CorruptImageError,
++        "UnableToCreateTemporaryFile","`%s'",clone_info->filename);
++      goto EraseFile;
++    }
+   *Size = (unsigned int) total_size;
+
+-  clone_info->file=mat_file;
+   if( (image2 = AcquireImage(clone_info,exception))==NULL ) goto EraseFile;
+   image2->columns=0;
+   image2->rows=0;
+@@ -1044,7 +1055,7 @@
+     if(MATLAB_HDR.DataType == miCOMPRESSED)
+     {
+       image2 = decompress_block(image,&MATLAB_HDR.ObjectSize,clone_info,exception);
+-      if(image2==NULL) continue;
++      if(image2==NULL) goto MATLAB_KO;
+       image2->endian = image->endian;  /* honor the header's byte order */
+       MATLAB_HDR.DataType = ReadBlobXXXLong(image2); /* replace compressed object type. */
+       /* Consume the complete inner tag before reading the array flags. */
+@@ -1361,10 +1372,19 @@
+           {
+             if (logging) (void)LogMagickEvent(CoderEvent,GetMagickModule(),
+               "  MAT cannot read scanrow %u from a file.", (unsigned)(MATLAB_HDR.SizeY-i-1));
+-           if ((image != image2) && (image2 != (Image *) NULL))
++UnexpectedEndOfSamples:
++            if ((image != image2) && (image2 != (Image *) NULL))
+               image2=DestroyImage(image2);
+             if (clone_info != (ImageInfo *) NULL)
+-              clone_info=DestroyImageInfo(clone_info);
++              {
++                if (clone_info->file != (FILE *) NULL)
++                  {
++                    (void) fclose(clone_info->file);
++                    clone_info->file=(FILE *) NULL;
++                    RelinquishUniqueFileResource(clone_info->filename);
++                  }
++                clone_info=DestroyImageInfo(clone_info);
++              }
+             if (quantum_info != (QuantumInfo *) NULL)
+               quantum_info=DestroyQuantumInfo(quantum_info);
+             BImgBuff=(unsigned char *) RelinquishMagickMemory(BImgBuff);
+@@ -1424,7 +1444,13 @@
+       (void) SeekBlob(image2,(MagickOffsetType) (small_data_size != 0 ?
+         4-small_data_size : (8-size % 8) % 8),SEEK_CUR);
+       CellType = ReadBlobXXXLong(image2);    /* Additional object type */
+-      i = ReadBlobXXXLong(image2);           /* size of a complex part - toss away*/
++      i = ReadBlobXXXLong(image2);           /* declared imaginary sample bytes */
++      if ((EOFBlob(image2) != MagickFalse) ||
++          !((CellType == miSINGLE && sample_size == 32) ||
++            (CellType == miDOUBLE && sample_size == 64)) ||
++          ((MagickSizeType) i != (MagickSizeType) ldblk*MATLAB_HDR.SizeY) ||
++          (TellBlob(image2)+i > (MagickOffsetType) GetBlobSize(image2)))
++        goto UnexpectedEndOfSamples;
+
+       if (CellType==miDOUBLE || CellType==miSINGLE)
+       {
+@@ -1437,7 +1463,7 @@
+         {
+           ReadBlobDoublesXXX(image2, (size_t) ldblk, (double *)BImgBuff);
+           if (EOFBlob(image2) != MagickFalse)
+-            break;
++            goto UnexpectedEndOfSamples;
+           InsertComplexDoubleRow(image,(double *)BImgBuff,
+             (int) (MATLAB_HDR.SizeY-i-1),MinVal,MaxVal,exception);
+         }
+@@ -1447,7 +1473,7 @@
+         {
+           ReadBlobFloatsXXX(image2, (size_t) ldblk, (float *)BImgBuff);
+           if (EOFBlob(image2) != MagickFalse)
+-            break;
++            goto UnexpectedEndOfSamples;
+           InsertComplexFloatRow(image,(float *)BImgBuff,
+             (int) (MATLAB_HDR.SizeY-i-1),MinVal,MaxVal,exception);
+         }

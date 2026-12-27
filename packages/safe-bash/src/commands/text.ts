@@ -536,6 +536,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                   start = offset + 1;
                 }
                 pending.append(chunk, start);
+                await writer.flush();
               }
               if (pending.size) {
                 const finalBytes = pending.finish();
@@ -1203,7 +1204,6 @@ async function executeCutFastAsync(
             const length = outUsed;
             outUsed = 0;
             const p = outputRange(context, outBuf, length);
-            context.signal.throwIfAborted();
             return isSyncResolved(p) ? undefined : p;
           };
           const writeFieldSlow = async (chunk: Uint8Array, start: number, end: number): Promise<void> => {
@@ -1294,6 +1294,9 @@ async function executeCutFastAsync(
                 }
                 partial.append(chunk, start);
               }
+              // Offer completed records before requesting more upstream input.
+              const pending = flush();
+              if (pending) await pending;
             }
             if (partial.size) {
               context.signal.throwIfAborted();

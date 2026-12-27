@@ -135,3 +135,55 @@ test("disabled global discovery does not read an oversized virtual config", asyn
     stdout: "global.txt\nkeep.txt\n", stderr: "", exitCode: 0,
   });
 });
+
+const bomFiles = {
+  "/repo/.git/config": "",
+  "/repo/main.rs": "needle\n",
+  "/repo/keep.txt": "needle\n",
+  "/repo/src/child.rs": "needle\n",
+  "/repo/src/keep.txt": "needle\n",
+};
+const allBomFiles = "./keep.txt\n./main.rs\n./src/child.rs\n./src/keep.txt\n";
+
+// Recorded ripgrep 15.1.0 behavior: only the start of each ignore file
+// accepts a BOM run, before interpreting comments and patterns.
+for (const path of [
+  "/repo/.gitignore", "/repo/.ignore", "/repo/.rgignore", "/repo/.explicit",
+  "/repo/.git/info/exclude", "/config/git/ignore", "/repo/src/.gitignore",
+]) {
+  const args = ["--sort", "path", ...(path.endsWith(".explicit") ? ["--ignore-file", ".explicit"] : []), "."];
+  const env = { XDG_CONFIG_HOME: "/config" };
+  const stdout = path === "/repo/src/.gitignore"
+    ? "./keep.txt\n./main.rs\n./src/keep.txt\n" : "./keep.txt\n./src/keep.txt\n";
+  for (const [label, contents] of [
+    ["ordinary rule", "*.rs\n"],
+    ["one BOM", "\uFEFF*.rs\n"],
+    ["two BOMs", "\uFEFF\uFEFF*.rs\n"],
+    ["BOM before comment", "\uFEFF# ignored sources\n*.rs\n"],
+  ] as const) {
+    test(`ignore-file ${label}: ${path}`, async () => {
+      assert.deepEqual(await run({ ...bomFiles, [path]: contents }, args, env), { stdout, stderr: "", exitCode: 0 });
+    });
+  }
+  for (const flag of ["--no-ignore", "-u"]) {
+    test(`BOM ignore-file ${flag}: ${path}`, async () => {
+      assert.deepEqual(await run({ ...bomFiles, [path]: "\uFEFF*.rs\n" }, [flag, ...args], env), {
+        stdout: path.endsWith(".explicit") ? stdout : allBomFiles, stderr: "", exitCode: 0,
+      });
+    });
+  }
+}
+
+for (const contents of ["# comment\n\uFEFF*.rs\n", "*\uFEFF.rs\n"]) {
+  test(`ignore-file preserves non-leading BOM: ${JSON.stringify(contents)}`, async () => {
+    const result = await run({ ...bomFiles, "/repo/.explicit": contents }, ["--ignore-file", ".explicit"]);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /only non-NUL ASCII/);
+  });
+}
+
+test("file discovery preserves a BOM in a pathname", async () => {
+  assert.deepEqual(await run({ "/repo/\uFEFFkeep.txt": "needle\n" }, ["."]), {
+    stdout: "./\uFEFFkeep.txt\n", stderr: "", exitCode: 0,
+  });
+});

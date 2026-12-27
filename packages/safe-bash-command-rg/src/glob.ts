@@ -110,7 +110,8 @@ export async function matchGlobs(globs: readonly Glob[], candidates: readonly { 
 export interface IgnoreRule { readonly base: string; readonly priority: number; readonly include: boolean; readonly glob: Glob }
 
 export async function ignoreRules(contents: string, base: string, priority: number, session: RegexSession): Promise<IgnoreRule[]> {
-  const rules = parseIgnorePatterns(contents).map(({pattern, include}) => ({base, priority, include, glob: new Glob(pattern, false, true)}));
+  // Like GitignoreBuilder, discard BOMs only at the start of an ignore file.
+  const rules = parseIgnorePatterns(contents.replace(/^\uFEFF+/, "")).map(({pattern, include}) => ({base, priority, include, glob: new Glob(pattern, false, true)}));
   await matchGlobs(rules.map(rule => rule.glob), [], session);
   return rules;
 }

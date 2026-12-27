@@ -1,0 +1,31 @@
+--- a/coders/miff.c
++++ b/coders/miff.c
+@@ -1176,6 +1176,28 @@
+           CorruptImageError,"ImproperImageHeader","`%s'",image->filename);
+         break;
+       }
++    /* Reject unavailable codecs before compressed data can reach the raw reader. */
++    switch (image->compression)
++    {
++      case NoCompression:
++      case RLECompression:
++#if defined(MAGICKCORE_BZLIB_DELEGATE)
++      case BZipCompression:
++#endif
++#if defined(MAGICKCORE_LZMA_DELEGATE)
++      case LZMACompression:
++#endif
++#if defined(MAGICKCORE_ZLIB_DELEGATE)
++      case LZWCompression:
++      case ZipCompression:
++#endif
++        break;
++      default:
++        if (profiles != (LinkedListInfo *) NULL)
++          profiles=DestroyLinkedList(profiles,RelinquishMagickMemory);
++        ThrowMIFFException(MissingDelegateError,
++          "NoDecodeDelegateForThisImageFormat");
++    }
+     *id='\0';
+     if (image->montage != (char *) NULL)
+       {

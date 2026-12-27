@@ -77,13 +77,20 @@ export async function orderedGroups(old: IndexedDocument, next: IndexedDocument,
     }
     // No groups are emitted until every candidate has passed the ordering check.
     let row = 0, column = 0;
+    // Reuse a bounded sequential window; explicit memory budgets retain the
+    // original four-byte admission path.
+    const window = budget.context.memoryBudget ? 1 : 1024;
+    let records: DataView | undefined;
     for (let at = 0; at <= newCount; at++) {
       budget.step();
       const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
       let match = oldCount;
       if (at < newCount) {
-        const record = await storage.read(matches + at * 4, 4);
-        match = new DataView(record.buffer, record.byteOffset, 4).getUint32(0, true) - 1;
+        if (at % window === 0) {
+          const bytes = await storage.read(matches + at * 4, Math.min(window, newCount - at) * 4);
+          records = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        }
+        match = records!.getUint32(at % window * 4, true) - 1;
         if (match < 0) continue;
       }
       if (row < match || column < at) await emit({ oldStart: prefix + row, newStart: prefix + column,

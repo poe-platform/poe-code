@@ -76,6 +76,18 @@ async function fixture(argv: readonly string[], input = "<p>X</p>") {
     text: () => output.map((b) => new TextDecoder().decode(b)).join("")
   };
 }
+test("general sibling output preserves the partial text at the newline quota", async () => {
+  const input = "<p>Earlier</p>".repeat(32) + "<h2>Authentication</h2><p>Use a token.</p>";
+  for (const outputBytes of [12, 13]) {
+    const sample = await fixture(["-t", "h2 ~ p", "-f", "in"], input);
+    const result = await createHtmlqCommand({ limits: { outputBytes } }).execute(sample.context);
+    assert.equal(result.exitCode, outputBytes === 12 ? 1 : 0);
+    assert.equal(sample.text(), outputBytes === 12 ? "Use a token." : "Use a token.\n");
+    assert.deepEqual(sample.errors, []);
+    for (const cleanup of sample.cleanups.reverse()) await cleanup();
+  }
+});
+
 test("htmlq permits depth beyond its former default and accepts explicit Infinity", async () => {
   const input = "<div>".repeat(257) + "<p>value</p>" + "</div>".repeat(257);
   for (const limits of [undefined, { depth: Infinity }, { depth: 256 }]) {

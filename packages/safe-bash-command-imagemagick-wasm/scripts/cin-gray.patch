@@ -1,0 +1,47 @@
+--- a/coders/cin.c
++++ b/coders/cin.c
+@@ -750,6 +750,9 @@
+   }
+   if (offset < (MagickOffsetType) cin.file.image_offset)
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++  if (cin.image.number_channels == 1)
++    if (SetImageColorspace(image,GRAYColorspace,exception) == MagickFalse)
++      return(DestroyImageList(image));
+   status=SetImageExtent(image,image->columns,image->rows,exception);
+   if (status == MagickFalse)
+     return(DestroyImageList(image));
+@@ -781,8 +784,32 @@
+     stream=ReadBlobStream(image,length,pixels,&count);
+     if ((size_t) count != length)
+       break;
+-    (void) ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
+-      quantum_type,(unsigned char *) stream,exception);
++    if ((quantum_type == GrayQuantum) && (image->depth == 10))
++      {
++        const unsigned char
++          *p;
++
++        ssize_t
++          x;
++
++        unsigned int
++          pixel;
++
++        /* Cineon stores gray triplets high-first, unlike filled gray DPX. */
++        p=(const unsigned char *) stream;
++        pixel=0;
++        for (x=0; x < (ssize_t) image->columns; x++)
++        {
++          if ((x % 3) == 0)
++            p=PushLongPixel(image->endian,p,&pixel);
++          SetPixelGray(image,ScaleAnyToQuantum((pixel >>
++            (22-10*(x % 3))) & 0x3ff,1023),q);
++          q+=(ptrdiff_t) GetPixelChannels(image);
++        }
++      }
++    else
++      (void) ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
++        quantum_type,(unsigned char *) stream,exception);
+     if (SyncAuthenticPixels(image,exception) == MagickFalse)
+       break;
+     if (image->previous == (Image *) NULL)

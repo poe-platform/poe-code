@@ -564,6 +564,16 @@ export class AwkRuntime {
   private async split(value: string, separator: string | Pattern, paragraph = false, sepsOut?: Map<number, Scalar>): Promise<Scalar[]> {
     // Admit the byte scan/copy before building fields; regex matching charges its own work.
     this.budget.step(value.length);
+    if (typeof separator !== "string") {
+      const literal = separator.getLiteralMatchInfo();
+      // ASCII literals have identical byte and Unicode boundaries. Space has
+      // special string-separator semantics, so keep it on the regex path.
+      if (literal && !literal.anchoredStart && !literal.anchoredEnd
+        && literal.value.length === 1 && literal.value !== " " && literal.value.charCodeAt(0) < 128) {
+        await separator.prepare(this.budget);
+        separator = literal.value;
+      }
+    }
     const parts: Scalar[] = [];
     const append = (start: number, end: number): void => {
       if (parts.length >= (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("field count limit exceeded");

@@ -1105,7 +1105,8 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const arithmetic = state.frames.some((frame, index) => index > signalScope && frame.kind === 'arithmetic-command');
+        const arithmetic = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'arithmetic-command' ||
+          frame.kind === 'arithmetic-for' && (frame.phase === 'header' || frame.phase === 'expand' || frame.phase === 'evaluate' || frame.phase === 'iterate' || frame.phase === 'finish')));
         const deferHandler = publishingCoprocess || state.frames.some(entry => entry.kind === 'conditional' && entry.predicate) || state.frames.some(entry => entry.kind === 'directory-change') || state.frames.some(entry => (entry.kind === 'source' || entry.kind === 'redirect') && entry.descriptorResolution) || state.frames.some(entry => entry.kind === 'glob' && entry.stat) || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
@@ -3793,7 +3794,7 @@ export class DurableExecution {
             if (frame.phase === 'error') {
               const error = frame.evaluation!.error!, pending = frame.evaluation!.frames.at(-1);
               const writeError = pending?.kind === 'node' && pending.phase === 'write';
-              await this.#diagnostic(joinValues([parent.kind === 'arithmetic-command' && error.name === null && !writeError ? '((: ' : '', error.message, '\n']));
+              await this.#diagnostic(joinValues([(parent.kind === 'arithmetic-command' || parent.kind === 'arithmetic-for') && error.name === null && !writeError ? '((: ' : '', error.message, '\n']));
               if ((parent.kind === 'arithmetic-command' || parent.kind === 'arithmetic-for') && frame.evaluation!.error!.name === null) {
                 parent.status = 1;
                 if (parent.kind === 'arithmetic-for') parent.phase = 'finish';

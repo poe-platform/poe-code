@@ -13418,3 +13418,27 @@ Publisher **52110152788** passed. Downloaded **0.0.365** matches source
 **b07563f4cd1c651dde731f8c7d5634dd8f53f2e6**, SHA-512 and **103 archive files**.
 **236 installed Node / 236 installed Bun** checks and both four-process return
 recovery cases pass. Its installed consumer has been removed.
+
+
+Nested-handler commit **9c9a05c85b52** is verified on remote main as
+**b9c5adb7bf7c5c4aaf8d1ec29d0566e10c3eee71**. All **511 tracked package files**
+matched the tested workspace. Publisher **52111394167** and root **52111394120**
+are running.
+
+## Pending trap mutation timing — 2026-12-27
+
+A recorded case showed that resetting a pending signal's action inside another
+handler terminated execution before that handler finished. Existing pending
+batches now retain their boundary when actions are reset or ignored. A new
+trapped arrival reopens the batch; a new default/ignored arrival releases its
+own pending signal without waking unrelated entries. The checkpoint schema
+remains **275**.
+
+**12 new tests** cover reset, ignore and replacement with and without repeated
+arrival, including restoration at every boundary. Native trap-table warnings
+containing internal pointer diagnostics are deliberately omitted; termination
+is normalized to the shell status 128 + signal. **1,383 focused Node checks**
+pass. The final implementation passes **23,514 full package tests**, **1,383
+focused Bun tests**, lint, both typechecks, build and four-process recovery.
+The handler runs its final effect once after resetting the queued trap, then
+terminates with status **140** before the following command.

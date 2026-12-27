@@ -1161,6 +1161,7 @@ export class DurableExecution {
           !childTemporary &&
           !(redirect?.kind === 'redirect' && redirect.phase === 'body' && (active?.kind === 'simple' && active.phase === 'complete' || active?.kind === 'foreground-wait'));
         const signalIndex = kill >= 0 ? kill : state.signals.findIndex(signal => (handlerScope === signalScope || state.shellSignals.includes(signal)) &&
+          !(handler?.kind === 'trap' && handler.deferredSignals?.includes(signal) && state.shellSignals.includes(signal)) &&
           (!state.traps[signal]?.source || !(deferHandler || closingScope || (arithmetic || assignment || exiting || commandSignals.has(signal)) && state.shellSignals.includes(signal))));
         if (childSignal && signalIndex >= 0 && state.shellSignals.includes(state.signals[signalIndex]!) && signalNumbers[state.signals[signalIndex]!] < signalNumbers.CHLD) childSignal = false;
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(handlerScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
@@ -2353,12 +2354,16 @@ export class DurableExecution {
                   const pending = [...environment.shellSignals].sort((left, right) => signalNumbers[left] - signalNumbers[right]);
                   let next = 0;
                   environment.signals = environment.signals.map(signal => environment.shellSignals.includes(signal) ? pending[next++]! : signal);
-                  if (environment.traps[options.signal]?.source) {
-                    let active: Environment = target.task;
-                    for (let index = target.task.frames.length - 1; index > (target.taskId === '0' ? -1 : this.#state.tasks[target.taskId]!.scope); index--) {
-                      const owner = target.task.frames[index]!;
-                      if ((owner.kind === 'subshell' || owner.kind === 'substitution') && (owner.phase === 'body' || owner.phase === 'finish')) active = owner.saved!;
-                      else if (owner.kind === 'trap' && active === environment) delete owner.deferredSignals;
+                  let active: Environment = target.task;
+                  for (let index = target.task.frames.length - 1; index > (target.taskId === '0' ? -1 : this.#state.tasks[target.taskId]!.scope); index--) {
+                    const owner = target.task.frames[index]!;
+                    if ((owner.kind === 'subshell' || owner.kind === 'substitution') && (owner.phase === 'body' || owner.phase === 'finish')) active = owner.saved!;
+                    else if (owner.kind === 'trap' && active === environment && owner.deferredSignals) {
+                      if (environment.traps[options.signal]?.source) delete owner.deferredSignals;
+                      else {
+                        owner.deferredSignals = owner.deferredSignals.filter(signal => signal !== options.signal);
+                        if (!owner.deferredSignals.length) delete owner.deferredSignals;
+                      }
                     }
                   }
                 }

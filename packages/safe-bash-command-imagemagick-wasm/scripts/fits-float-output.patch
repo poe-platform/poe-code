@@ -1,0 +1,17 @@
+--- a/coders/fits.c
++++ b/coders/fits.c
+@@ -881,10 +881,12 @@
+     (void) FormatLocaleString(header,FITSBlocksize,"BSCALE  =         %E",1.0);
+     offset+=CopyFITSRecord(fits_info,header,offset);
+     (void) FormatLocaleString(header,FITSBlocksize,"BZERO   =         %E",
+-      image->depth > 8 ? (GetFITSPixelRange(image->depth)+1)/2.0 : 0.0);
++      (quantum_info->format != FloatingPointQuantumFormat) &&
++      (image->depth > 8) ? (GetFITSPixelRange(image->depth)+1)/2.0 : 0.0);
+     offset+=CopyFITSRecord(fits_info,header,offset);
+     (void) FormatLocaleString(header,FITSBlocksize,"DATAMAX =         %E",
+-      1.0*((MagickOffsetType) GetQuantumRange(image->depth)));
++      quantum_info->format == FloatingPointQuantumFormat ? 1.0 :
++      1.0*((MagickOffsetType) GetQuantumRange(image->depth)));
+     offset+=CopyFITSRecord(fits_info,header,offset);
+     (void) FormatLocaleString(header,FITSBlocksize,"DATAMIN =         %E",0.0);
+     offset+=CopyFITSRecord(fits_info,header,offset);

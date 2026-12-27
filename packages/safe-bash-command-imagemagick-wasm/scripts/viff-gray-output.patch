@@ -1,0 +1,11 @@
+--- a/coders/viff.c
++++ b/coders/viff.c
+@@ -1289,7 +1289,7 @@
+                 break;
+               for (x=0; x < (ssize_t) image->columns; x++)
+               {
+-                *q++=CastDoubleToUChar(ClampToQuantum(GetPixelLuma(image,p)));
++                *q++=ScaleQuantumToChar(ClampToQuantum(GetPixelLuma(image,p)));
+                 p+=(ptrdiff_t) GetPixelChannels(image);
+               }
+               if (image->previous == (Image *) NULL)

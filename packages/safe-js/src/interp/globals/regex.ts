@@ -38,6 +38,11 @@ type RegexConstructionState = {
   sourceValue?: SandboxValue; flagsValue?: SandboxValue; prototype?: SandboxValue; source: string;
 };
 
+type RegexCompileState = {
+  phase: "init" | "source" | "flags"; pattern: SandboxValue; flags: SandboxValue; source: string;
+  conversion?: PrimitiveConversionState;
+};
+
 type RegexMatchAllState = {
   phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
@@ -189,16 +194,26 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         if (context?.compilation?.owner !== undefined && selected !== context.compilation.owner) throw new SandboxError("reentry");
         const operation = budget.acquireCompileOwner(false, selected);
         const compilation = context?.compilation?.owner === operation.owner ? context.compilation : new CompileScope(operation.owner);
-        let source = "";
-        const release = retainValues(budget, () => [receiver, pattern, flags, source]);
+        const frame = context?.reflectionFrame?.operation === "RegExp.compile" ? context.reflectionFrame : undefined;
+        const state: RegexCompileState = frame?.state as unknown as RegexCompileState | undefined
+          ?? {phase: "init", pattern, flags, source: ""};
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [receiver, state.pattern, state.flags, state.source, state.conversion?.hook]);
+        const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         try {
-          if (isSandboxRegex(pattern)) {
-            flags = pattern.flags;
-            pattern = pattern.source;
+          if (state.phase === "init") {
+            if (isSandboxRegex(state.pattern)) {
+              state.flags = state.pattern.flags; state.pattern = state.pattern.source;
+            }
+            state.phase = "source";
           }
-          source = pattern === undefined ? "" : await sandboxString(pattern, budget, context);
-          const flagText = flags === undefined ? "" : await sandboxString(flags, budget, context);
-          recompileSandboxRegex(receiver, source, flagText, compilation);
+          if (state.phase === "source") {
+            state.source = state.pattern === undefined ? "" : await string(state.pattern);
+            delete state.conversion; state.phase = "flags";
+          }
+          const flagText = state.flags === undefined ? "" : await string(state.flags);
+          recompileSandboxRegex(receiver, state.source, flagText, compilation);
           return receiver;
         } finally {
           release();
@@ -212,6 +227,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       }
     }), writable: true, configurable: true
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "compile")!.value, "RegExp.compile");
   Object.defineProperty(materializeFunctionProperties(constructor), Symbol.species, {
     get: accessorAdapter(createSandboxClosure({ sandbox: true, name: "get [Symbol.species]", length: 0,
       call: (_args, context) => context?.thisValue }), "get"), configurable: true

@@ -3,6 +3,7 @@ import {TailCallHandoff, tailCallPositions, type InvocationResult} from "./tail-
 import type {
   ArrowFunctionExpression,
   AwaitExpression,
+  ForOfStatement,
   ReturnStatement,
   BlockStatement,
   FunctionDeclaration,
@@ -587,6 +588,23 @@ export async function suspendAwaitedExpression(value: SandboxValue, node: AwaitE
   const release = retainValues(context.budget, () => [state.value, state.frame]);
   try {return await suspendAsyncFunctionValue(value, node, context, replayState, services, phase);}
   finally {release();}
+}
+
+export async function suspendIteratorValue(value: SandboxValue, node: ForOfStatement | YieldExpression,
+  context: AsyncEvaluationContext, state: Extract<GeneratorExpressionState, {kind: "for-of-iterator" | "yield-delegate"}>,
+  phase: "await" | "resume-return" = "await"): Promise<SandboxValue> {
+  const restored = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId && node.nodeId !== undefined
+    ? context.restoredGeneratorExpressionStates?.get(node.nodeId) : undefined;
+  const preparing = restored !== undefined && (restored.kind === "for-of-iterator" || restored.kind === "yield-delegate") &&
+    restored.kind === state.kind && restored.phase === state.phase && restored.frame !== undefined ? restored : undefined;
+  state.awaited = preparing === undefined ? value : preparing.awaited;
+  const frame = (preparing?.frame ?? createReflectionFrame("Promise.resolve")) as unknown as ReflectionFrame;
+  state.frame = frame as unknown as SandboxValue;
+  const services = {...createCoercionContext(context), reflectionFrame: frame,
+    ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
+  const release = retainValues(context.budget, () => [state.awaited, state.frame]);
+  try {return await suspendAsyncFunctionValue(state.awaited, node, context, undefined, services, phase);}
+  finally {delete state.frame; delete state.awaited; release();}
 }
 
 export type AsyncSuspensionContext = Pick<AsyncEvaluationContext, "scope" | "captureGeneratorScope" | "generatorBlockScopes" |

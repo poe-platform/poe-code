@@ -114,6 +114,7 @@ import {
   emitResumeBreakpoint,
   suspendAsyncFunctionValue,
   suspendAwaitedExpression,
+  suspendIteratorValue,
   createInterpretedClosure,
   normalizeClosureResult,
   type AsyncEvaluationContext,
@@ -2485,17 +2486,9 @@ async function evaluateForOfIterator(
       };
     }
     if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
-      iterator.awaitValue = async (awaited, awaitState) => {
+      iterator.awaitValue = (awaited, awaitState) => {
         step.awaitState = awaitState;
-        const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && saved?.phase === phase && saved.frame !== undefined;
-        step.awaited = restoring ? saved.awaited : awaited;
-        const frame = (restoring ? saved.frame : createReflectionFrame("Promise.resolve")) as unknown as ReflectionFrame;
-        step.frame = frame as unknown as SandboxValue;
-        const services = {...createCoercionContext(callContext), reflectionFrame: frame,
-          ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, callContext, context.callStack))};
-        const release = retainValues(context.budget, () => [step.awaited, step.frame]);
-        try {return await suspendAsyncFunctionValue(step.awaited, node, callContext, undefined, services);}
-        finally {release();}
+        return suspendIteratorValue(awaited, node, callContext, step);
       };
     }
     return step;
@@ -3215,10 +3208,17 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
   const origin = frame === undefined ? undefined : getGeneratorOrigin(frame);
   const resuming = context.generatorResume?.completed !== true && context.generatorResume?.yieldNodeId === node.nodeId;
   const preparing = resuming && node.nodeId !== undefined ? context.restoredGeneratorExpressionStates?.get(node.nodeId) : undefined;
-  if (frame !== undefined && resuming && (origin?.awaitPhase === "resume-return" || preparing?.kind === "await" && preparing.phase === "resume-return")) {
+  const expression = node.nodeId === undefined ? undefined : context.generatorExpressionStates?.get(node.nodeId);
+  const delegation = expression?.kind === "yield-delegate" ? expression : undefined;
+  if (frame !== undefined && node.delegate && delegation === undefined) throw new TypeError("Missing delegated yield state.");
+  if (frame !== undefined && resuming && (origin?.awaitPhase === "resume-return" || (preparing?.kind === "await" || preparing?.kind === "yield-delegate") && preparing.phase === "resume-return")) {
+    if (delegation !== undefined) {
+      delegation.phase = "resume-return";
+      delegation.completion ??= {type: "return", value: undefined};
+    }
     try {
       return {type: "return", value: node.delegate
-        ? await suspendAsyncFunctionValue(undefined, node, context, undefined, createCoercionContext(context), "resume-return")
+        ? await suspendIteratorValue(undefined, node, context, delegation!, "resume-return")
         : await suspendAwaitedExpression(undefined, node, context, undefined, "resume-return")};
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
@@ -3246,10 +3246,14 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
   });
   const completion = await (context.asyncGenerator && frame === undefined ? suspendJob(completionPromise) : completionPromise);
   if (context.asyncGenerator && completion.type === "return") {
+    if (delegation !== undefined) {
+      delegation.phase = "resume-return";
+      delegation.completion = {type: "return", value: completion.value as SandboxValue};
+    }
     try {
       return { type: "return", value: frame === undefined
         ? await suspendJob(awaitSandboxValue(completion.value as SandboxValue, context.signal, context.budget, createCoercionContext(context)))
-        : node.delegate ? await suspendAsyncFunctionValue(completion.value as SandboxValue, node, context, undefined, createCoercionContext(context), "resume-return")
+        : node.delegate ? await suspendIteratorValue(completion.value as SandboxValue, node, context, delegation!, "resume-return")
         : await suspendAwaitedExpression(completion.value as SandboxValue, node, context, undefined, "resume-return") };
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
@@ -3304,17 +3308,9 @@ async function evaluateYieldDelegate(
       } finally {delete state.call;}
     };
   if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined)
-    iterator.awaitValue = async (value, awaitState) => {
+    iterator.awaitValue = (value, awaitState) => {
       state.awaitState = awaitState;
-      const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && saved?.frame !== undefined;
-      state.awaited = restoring ? saved.awaited : value;
-      const frame = (restoring ? saved.frame : createReflectionFrame("Promise.resolve")) as unknown as ReflectionFrame;
-      state.frame = frame as unknown as SandboxValue;
-      const services = {...createCoercionContext(context), reflectionFrame: frame,
-        ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
-      const release = retainValues(context.budget, () => [state.awaited, state.frame]);
-      try {return await suspendAsyncFunctionValue(state.awaited, node, context, undefined, services);}
-      finally {release();}
+      return suspendIteratorValue(value, node, context, state);
     };
   const releaseIterator = retainValues(context.budget, () => [
     argument.value,
@@ -3323,7 +3319,7 @@ async function evaluateYieldDelegate(
   ]);
   try {
     if (saved?.phase === "return") {
-      const value = await suspendAsyncFunctionValue(undefined, node, context, undefined, createCoercionContext(context));
+      const value = await suspendIteratorValue(undefined, node, context, state);
       return generatorCompletionResult({ type: "return", value });
     }
     let completion: { type: "normal" | "return" | "throw"; value: SandboxValue } = saved?.completion ?? {
@@ -3332,7 +3328,7 @@ async function evaluateYieldDelegate(
     };
     const replay = saved === undefined ? context.generatorResume?.sent ?? [] : [];
     let replayIndex = 0;
-    let resumeOperation = saved?.phase !== undefined;
+    let resumeOperation = saved?.phase !== undefined && saved.phase !== "resume-return";
     if (saved !== undefined && !resumeOperation) {
       completion = (await yieldGeneratorValue(saved.current, node, context)) as typeof completion;
       if (context.generatorResume !== undefined) context.generatorResume.completed = true;
@@ -3368,7 +3364,7 @@ async function evaluateYieldDelegate(
             state.completion = completion;
             const value = context.asyncGeneratorFrame === undefined
               ? await suspendJob(awaitSandboxValue(completion.value, context.signal, context.budget, createCoercionContext(context)))
-              : await suspendAsyncFunctionValue(completion.value, node, context, undefined, createCoercionContext(context));
+              : await suspendIteratorValue(completion.value, node, context, state);
             return generatorCompletionResult({ type: "return", value });
           }
           return generatorCompletionResult(completion);

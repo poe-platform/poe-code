@@ -221,6 +221,7 @@ export async function callArrayMethod(
   if (methodName === "join") return arrayJoin(receiver, args[0], options.budget, options.context);
   if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
     return searchArray(receiver, methodName, args, options);
+  if (methodName === "slice") return sliceArray(receiver, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -376,32 +377,6 @@ async function callArrayMethodUnlocked(
         ),
         options.budget
       );
-    }
-    case "slice": {
-      const length = value.length;
-      const start = toIntegerOrInfinity(
-        await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const end =
-        args[1] === undefined
-          ? length
-          : toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context));
-      const first = start < 0 ? Math.max(length + start, 0) : Math.min(start, length);
-      const final = end < 0 ? Math.max(length + end, 0) : Math.min(end, length);
-      const count = Math.max(final - first, 0);
-      const result = await arraySpeciesCreate(value, count, options);
-      const release = retainValues(options.budget, () => [result]);
-      try {
-        for (let index = 0; index < count; index += 1) {
-          options.budget.visitNode();
-          if (await hasArrayElement(value, first + index, options))
-            await defineArrayResult(result, index, await readArrayElement(value, first + index, options), options);
-        }
-        await setSandboxProperty(result, "length", count, options.budget, true, options.context);
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        release();
-      }
     }
     case "concat": {
       const result = await arraySpeciesCreate(value, 0, options);
@@ -834,6 +809,81 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArraySliceState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "start" | "end" | "species" | "loop" | "has" | "get" | "define" | "next" | "result-length";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; species?: ArraySpeciesState;
+  raw?: SandboxValue; current?: SandboxValue; result?: SandboxValue & object;
+  length: number; first: number; count: number; index: number;
+};
+
+async function sliceArray(receiver: SandboxValue, args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.slice" ? options.context.reflectionFrame : undefined;
+  const state: ArraySliceState = frame?.state as unknown as ArraySliceState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, first: 0, count: 0, index: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.result,
+    state.conversion?.hook, state.species?.candidate]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion; state.phase = "start";
+    }
+    if (state.phase === "start") {
+      const start = toIntegerOrInfinity(await sandboxNumber(args[0], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      state.first = start < 0 ? Math.max(state.length + start, 0) : Math.min(start, state.length);
+      delete state.conversion; state.phase = "end";
+    }
+    if (state.phase === "end") {
+      const end = args[1] === undefined ? state.length : toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      const final = end < 0 ? Math.max(state.length + end, 0) : Math.min(end, state.length);
+      state.count = Math.max(final - state.first, 0);
+      delete state.conversion; state.phase = "species";
+    }
+    if (state.phase === "species") {
+      state.result = await arraySpeciesCreate(state.receiver as ArrayLikeValue, state.count, options,
+        state.species ??= {phase: "constructor", property: {phase: "init"}});
+      delete state.species; state.phase = "loop";
+    }
+    while (state.index < state.count) {
+      if (state.phase === "loop") { options.budget.visitNode(); state.phase = "has"; }
+      if (state.phase === "has") {
+        const present = await hasArrayElement(state.receiver as ArrayLikeValue, state.first + state.index, options, state.property);
+        state.property = {phase: "init"}; state.phase = present ? "get" : "next";
+      }
+      if (state.phase === "get") {
+        state.current = await read(state.first + state.index);
+        state.property = {phase: "init"}; state.phase = "define";
+      }
+      if (state.phase === "define") {
+        await defineArrayResult(state.result!, state.index, state.current, options, state.property);
+        state.property = {phase: "init"}; state.phase = "next";
+      }
+      if (state.phase === "next") { state.index++; delete state.current; state.phase = "loop"; }
+    }
+    state.phase = "result-length";
+    await setSandboxProperty(state.result!, "length", state.count, options.budget, true, options.context, true, state.property);
+    return budgetProducedValue(state.result, options.budget);
+  } finally { release(); }
 }
 
 type ArraySearchState = {

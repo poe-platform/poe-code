@@ -15,7 +15,7 @@ for (const fixture of fixtures) for (const padded of [false, true]) for (const s
   assert.ok(pixelData > 0);
   // Insert a private OB element before PixelData, leaving every sample unchanged.
   const metadata = Buffer.alloc(12 + (1 << fixture.stored));
-  metadata.set(Buffer.from('090010104f420000', 'hex'));
+  metadata.set(Buffer.from('290010104f420000', 'hex'));
   metadata.writeUInt32LE(metadata.length - 12, 8);
   const input = padded ? Buffer.concat([compact.subarray(0, pixelData), metadata, compact.subarray(pixelData)]) : compact;
 

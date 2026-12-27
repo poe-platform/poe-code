@@ -34,7 +34,7 @@ test("nounset distinguishes missing values from empty strings and lazy parameter
       for (let count = 0; count < 180; count++) {
         const event = await execution.step();
         if (event.kind === 'before-unbound-variable') { errors++; assert.equal(event.name, missing); }
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -69,7 +69,7 @@ test("nounset exits the current shell scope even in conditions and preserves par
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 180; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -115,7 +115,7 @@ test("nounset options retain positional arguments, child isolation and shared fu
   try {
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -147,7 +147,7 @@ test("a selected unbound error survives signals changing the variable and option
         execution.deliverSignal('USR1');
         await writeFuseFile(fs, '/body', new TextEncoder().encode('record wrong'));
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.ok(selected);
@@ -168,7 +168,7 @@ test("unbound errors stop EXIT handlers without replacing the status that entere
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -197,7 +197,7 @@ test("signals before child installation preserve nounset changes and child optio
       for (let count = 0; count < 120; count++) {
         const event = await execution.step();
         if (!signalled && event.kind === boundary) { execution.deliverSignal('USR1'); signalled = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.ok(signalled);
@@ -288,7 +288,7 @@ test("live unbound pauses precede diagnostics and retain quotas after fresh rest
     let restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxCommands: 100, maxOutputBytes: 100 } });
     for (let count = 0; count < 65; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { files: restored.files, invocations: restored.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');

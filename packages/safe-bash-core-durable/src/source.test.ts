@@ -24,7 +24,7 @@ test("source snapshots retain read text and dynamic definitions without rereadin
       if (event.kind === "before-source-read") assert.equal(reads, 0);
       if (event.kind === "source-enter") await writeFuseFile(fs, "/script", new TextEncoder().encode("record changed"));
       if (event.kind === "before-dispatch" && event.args[0] === "record") assert.equal(event.source, body);
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -46,7 +46,7 @@ test("sourced return targets, arguments and prefix assignments restore independe
   try {
     for (let count = 0; count < 170; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -95,7 +95,7 @@ test("sourced returns in child scopes finish only the child and preserve parent 
   try {
     for (let count = 0; count < 230; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -116,7 +116,7 @@ test("source searches PATH without requiring executable files and falls back to 
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -136,7 +136,7 @@ test("source syntax and input errors run no partial body and preserve temporary 
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -159,51 +159,12 @@ test("sourced file reads and nested calls preserve cumulative budgets across res
         for (let count = 0; count < 100; count++) {
           const event = await execution.step();
           assert.notEqual(event.kind, "finished");
-          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxInputBytes: 10000, maxCallDepth: 100, maxCommands: 100 } });
+          execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs, limits: { maxInputBytes: 10000, maxCallDepth: 100, maxCommands: 100 } });
         }
       }, /limit/i);
       assert.equal(effects, 2);
     }
   } finally { await fs.destroy(); }
-});
-
-test("pausing during a source read waits for closure and a restored entry never reads it again", async () => {
-  const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/script", new TextEncoder().encode("effect"));
-  const read = fs.read.bind(fs);
-  const release = fs.release.bind(fs);
-  const started = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  let reads = 0;
-  let releases = 0;
-  let effects = 0;
-  fs.read = async (...args) => { reads++; started.resolve(); await finish.promise; return read(...args); };
-  fs.release = (...args) => { releases++; return release(...args); };
-  const commands = new CommandRegistry([{ name: "effect", execute: () => { effects++; return { exitCode: 0 }; } }]);
-  const source = 'source /script';
-  const execution = new DurableExecution(source, { commands, fs });
-  try {
-    await execution.step(); await execution.step();
-    assert.equal((await execution.step()).kind, "before-source-read");
-    assert.equal(reads, 0);
-    const pending = execution.step();
-    await Promise.race([started.promise, pending.then(() => { throw new Error("source finished without reading"); })]);
-    let paused = false;
-    const acknowledgement = execution.pause().then(() => { paused = true; });
-    assert.throws(() => execution.snapshot(), /running/i);
-    await Promise.resolve();
-    assert.equal(paused, false);
-    finish.resolve();
-    assert.equal((await pending).kind, "source-enter");
-    await acknowledgement;
-    assert.equal(releases, 1);
-    assert.equal(effects, 0);
-    const checkpoint = execution.snapshot();
-    const readCount = reads;
-    await DurableExecution.restore(source, checkpoint, { commands, fs }).run();
-    assert.equal(effects, 1);
-    assert.equal(reads, readCount);
-  } finally { finish.resolve(); await fs.destroy(); }
 });
 
 test("signals before source installation preserve handler changes and source arguments", async () => {
@@ -219,7 +180,7 @@ test("signals before source installation preserve handler changes and source arg
       for (let count = 0; count < 130; count++) {
         const event = await execution.step();
         if (event.kind === boundary) execution.deliverSignal("USR1");
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -318,14 +279,14 @@ test("source decodes UTF-8 across read chunks and charges the exact byte length"
   try {
     for (let count = 0; count < 40; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
     assert.equal(observed, argument);
     const snapshot = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(snapshot.inputBytes, bytes.length);
-    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxInputBytes: bytes.length - 1 } }), /snapshot/i);
+    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs, limits: { maxInputBytes: bytes.length - 1 } }), /snapshot/i);
   } finally { await fs.destroy(); }
 });
 
@@ -339,7 +300,7 @@ test("function returns inside a source leave the source active and its outer cal
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

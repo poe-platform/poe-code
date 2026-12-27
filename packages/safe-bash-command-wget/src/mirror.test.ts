@@ -24,6 +24,7 @@ async function capture(args: string[], limits = {}, overrides: NetworkCommandsOp
   const command = createWgetCommand({ limits, authorize: request => { authorized.push(request.url); return overrides.authorize ? overrides.authorize(request) : true; }, transport: async (request) => {
     const { url } = request;
     requests.push(url);
+    if (url.endsWith("/robots.txt")) return { status: 404, statusText: "Not Found", headers: [], body: toByteSource(""), dispose: async () => {} };
     if (overrides.transport) return overrides.transport(request);
     const page = pages[url];
     return { status: page ? 200 : 404, statusText: page ? "OK" : "Not Found", headers: [["Content-Type", page?.[0] ?? "text/plain"]], body: toByteSource(page?.[1] ?? "missing"), dispose: async () => {} };
@@ -37,7 +38,7 @@ async function capture(args: string[], limits = {}, overrides: NetworkCommandsOp
 test("recursive wget saves a bounded same-host tree and converts saved links", async () => {
   const result = await capture(["-r", "-l", "1", "-k"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/next.html", "https://example.test/docs/icon.png"]);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html", "https://example.test/docs/icon.png"]);
   assert.deepEqual(result.authorized, result.requests);
   assert.equal(await result.read("/example.test/docs/icon.png"), "image");
   assert.ok((await result.read("/example.test/docs/next.html")).includes('href="index.html"'));
@@ -47,7 +48,7 @@ test("recursive wget saves a bounded same-host tree and converts saved links", a
 test("page requisites fetch images without following navigation", async () => {
   const result = await capture(["--page-requisites"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png"]);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/icon.png"]);
 });
 
 for (const width of [1, 7, 65536]) {
@@ -79,7 +80,7 @@ for (const width of [1, 7, 65536]) {
         async dispose() { assert.equal(disposed, false); disposed = true; closed++; } };
     } });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(result.requests, ["https://example.test/docs/", ...(follow ? ["https://example.test/docs/next.html", "https://example.test/docs/icon.png"] : [])]);
+    assert.deepEqual(result.requests, ["https://example.test/docs/", ...(follow ? ["https://example.test/robots.txt", "https://example.test/docs/next.html", "https://example.test/docs/icon.png"] : [])]);
     assert.deepEqual(result.authorized, result.requests);
     assert.equal(closed, opened);
     assert.equal(await result.read("/docs/index.html"), html);
@@ -123,7 +124,7 @@ for (const args of [["-p"], ["-r", "-l", "1"], ["-pk"]]) {
       body: toByteSource(url.endsWith("/docs/") ? html : url), dispose: async () => {},
     }) });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png", ...images.map(name => `https://example.test/docs/${name}`)]);
+    assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/icon.png", ...images.map(name => `https://example.test/docs/${name}`)]);
     assert.deepEqual(result.authorized, result.requests);
     for (const name of ["icon.png", ...images]) assert.equal(await result.read(`/example.test/docs/${name}`), `https://example.test/docs/${name}`);
     const page = await result.read("/example.test/docs/index.html");
@@ -144,7 +145,7 @@ test("srcset conversion resolves the base and only localizes saved candidates", 
     }),
   });
   assert.equal(result.exitCode, 4);
-  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/assets/a.png"]);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/assets/a.png"]);
   assert.deepEqual(result.authorized, [...result.requests, "https://example.test/assets/denied.png"]);
   const page = await result.read("/example.test/docs/index.html");
   assert.ok(page.includes('srcset="../assets/a.png 1x, denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x"'), page);
@@ -163,8 +164,8 @@ test("srcset discoveries obey the existing recursive URL limit", async () => {
 test("mirror traverses cycles once and supports explicit domain restrictions", async () => {
   const result = await capture(["-m", "-H", "--domains=example.test"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.requests.length, 4);
-  assert.equal(new Set(result.requests).size, 4);
+  assert.equal(result.requests.length, 5);
+  assert.equal(new Set(result.requests).size, 5);
 });
 
 test("recursive discoveries share the host URL quota", async () => {
@@ -220,7 +221,7 @@ for (const width of [1, 7, 65536]) {
           async dispose() { assert.equal(disposed, false); disposed = true; closed++; } };
       } });
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(result.requests, ["https://example.test/docs/", child]);
+      assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", child]);
       assert.deepEqual(result.authorized, result.requests);
       assert.equal(closed, opened);
       const saved = await result.bytes("/example.test/docs/index.html");
@@ -240,7 +241,7 @@ test("denied discovered resources are never transported", async () => {
   const result = await capture(["-r"], {}, { authorize: ({ url }) => url.endsWith("/docs/") });
   assert.equal(result.exitCode, 4);
   assert.deepEqual(result.requests, ["https://example.test/docs/"]);
-  assert.equal(result.authorized.length, 3);
+  assert.equal(result.authorized.length, 2);
 });
 
 test("CSS imports and relative assets resolve against the redirected page and base", async () => {
@@ -257,7 +258,7 @@ test("CSS imports and relative assets resolve against the redirected page and ba
     return { status: 200, statusText: "OK", headers: [["Content-Type", page[0]]], body: toByteSource(page[1]), dispose: async () => {} };
   } });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.requests.length, 5);
+  assert.equal(result.requests.length, 6);
   assert.deepEqual(result.authorized, result.requests);
   const page = await result.read("/example.test/docs/index.html");
   assert.ok(page.includes('href="../assets/main.css"'));
@@ -268,7 +269,7 @@ test("CSS imports and relative assets resolve against the redirected page and ba
 test("accept and reject filters restrict discovered filenames", async () => {
   const accepted = await capture(["-r", "-A", "*.html", "-R", "deep.html"]);
   assert.equal(accepted.exitCode, 0, accepted.stderr);
-  assert.deepEqual(accepted.requests, ["https://example.test/docs/", "https://example.test/docs/next.html"]);
+  assert.deepEqual(accepted.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html"]);
   const excluded = await capture(["-r", "--exclude-directories=/docs"]);
   assert.equal(excluded.exitCode, 0, excluded.stderr);
   assert.equal(excluded.requests.length, 1);
@@ -320,7 +321,7 @@ test("mirror retains server timestamps and traverses cached HTML after a 304", a
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(result.exitCode, 0);
   }
-  assert.deepEqual(requests, ["https://example.test/docs/", "https://example.test/docs/next.html", "https://example.test/docs/", "https://example.test/docs/next.html"]);
+  assert.deepEqual(requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html", "https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html"]);
   const { statFusePath } = await import("safe-bash-contracts/filesystem");
   assert.equal((await statFusePath(fs, "/example.test/docs/index.html")).mtimeNs, BigInt(Date.parse(modified)) * 1_000_000n);
 });
@@ -333,7 +334,7 @@ test("cross-host traversal strips credentials and no-parent limits discovery", a
   } };
   const crossed = await capture(["-rH", "--header=Authorization: test"], {}, options);
   assert.equal(crossed.exitCode, 0, crossed.stderr);
-  assert.equal(crossed.requests.length, 3);
+  assert.equal(crossed.requests.length, 5);
   const confined = await capture(["-rHnp"], {}, options);
   assert.equal(confined.exitCode, 0, confined.stderr);
   assert.equal(confined.requests.length, 1);
@@ -366,7 +367,7 @@ test("recursive pages share the scoped cookie session", async () => {
       body: toByteSource(first ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
   } });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.requests.length, 2);
+  assert.equal(result.requests.length, 3);
 });
 
 test("query path separators cannot escape the mirror directory", async () => {
@@ -398,7 +399,7 @@ for (const convert of [false, true]) test(`deep recursive HTML preserves bytes a
       body: toByteSource(url.endsWith("/docs/") ? original : "next"), dispose: async () => {} }),
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/next.html"]);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html"]);
   assert.deepEqual(result.authorized, result.requests);
   const expected = convert ? '<html><head><meta charset="utf-8"></head><body>' + original + "</div>".repeat(15000) + "</body></html>" : original;
   assert.deepEqual(await result.bytes("/example.test/docs/index.html"), new TextEncoder().encode(expected));

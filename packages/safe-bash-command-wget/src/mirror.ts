@@ -13,6 +13,7 @@ import { writeOutput, responseHeaders } from "safe-bash-network-engine/output";
 import { collectNetworkBytes, diagnostic, header, limitsFor, withSignal } from "safe-bash-network-engine/shared";
 import { CurlError, type NetworkCommandsOptions } from "safe-bash-network-engine/types";
 import type { CurlArguments } from "safe-bash-network-engine/args";
+import { robotsAllowed } from "./robots.js";
 
 export interface WgetArguments extends CurlArguments {
   recursive?: boolean;
@@ -215,6 +216,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
       inheritYieldCheckpoint(original.signal, signal);
       const cancel = scheduleNetworkDeadline(limits.maxTotalTimeMs - (performance.now() - started), () => deadline.abort(new CurlError(28, "Operation timed out")));
       const context = { ...original, signal, executionScope: scope };
+      const robotCleanups: (() => void)[] = [];
       try {
         const args = await withSignal(() => profile.parse(context, limits), signal);
         const recursive = args.recursive || args.requisites;
@@ -222,7 +224,8 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           return await createTransferCommand(options, { ...profile, parse: () => args }).execute(context);
         }
         const { decodeHtml } = await import("./html.js");
-        let finalUrl = "", contentType = "";
+        let finalUrl = "", contentType = "", responseStatus = 0;
+        let resetRobots: (() => void) | undefined;
         let modified: bigint | undefined;
         let archiveStarted = false;
         const archivePath = args.warcFile === undefined ? undefined : `${args.warcFile}.warc${args.warcCompression === false ? "" : ".gz"}`;
@@ -244,8 +247,10 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           archiveStarted = true;
         };
         const wrapped = Object.assign(async (...parameters: Parameters<typeof transport>) => {
+          resetRobots?.();
           const request = parameters[0];
           const response = await transport(archivePath ? { ...request, responseBodyMode: "read" } : request);
+          responseStatus = response.status;
           finalUrl = request.url;
           contentType = header(response.headers, "content-type") ?? contentType;
           const time = Date.parse(header(response.headers, "last-modified") ?? "");
@@ -267,11 +272,12 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
         const queue: { url: URL; root: URL; depth: number; requisite: boolean }[] = [];
         const seen = new Set<string>();
         const saved = new Map<string, SavedPage>();
+        const robots = new Map<string, { text: string; exitCode: number }>();
         let retainedBytes = 0;
         const enqueue = (url: URL, root: URL, depth: number, requisite: boolean): void => {
           url.hash = "";
           if (seen.has(url.href)) return;
-          if (seen.size >= limits.maxUrls) throw new CurlError(2, "Recursive URL count exceeds host limit");
+          if (seen.size + robots.size >= limits.maxUrls) throw new CurlError(2, "Recursive URL count exceeds host limit");
           retainedBytes += new TextEncoder().encode(url.href + filename(url, args)).length;
           if (retainedBytes > limits.maxBufferBytes) throw new CurlError(63, "Recursive URL queue exceeds host buffer limit");
           seen.add(url.href); queue.push({ url, root, depth, requisite });
@@ -293,6 +299,58 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
             delete current.user;
           }
           delete current.outputDirectory;
+          // Seeds are queued first, so discoveries cannot replace an explicit URL.
+          if (item.url.href !== item.root.href) {
+            let policy = robots.get(item.url.origin);
+            if (!policy) {
+              if (seen.size + robots.size >= limits.maxUrls) throw new CurlError(2, "Recursive URL count exceeds host limit");
+              policy = { text: "", exitCode: 0 };
+              robots.set(item.url.origin, policy);
+              const collecting = policy;
+              const download = current;
+              let bytes = 0;
+              let decoder = new TextDecoder();
+              const releases: (() => void)[] = [];
+              const reset = (): void => {
+                retainedBytes -= bytes;
+                bytes = 0;
+                collecting.text = "";
+                responseStatus = 0;
+                decoder = new TextDecoder();
+                for (const release of releases.splice(0)) release();
+              };
+              robotCleanups.push(reset);
+              resetRobots = reset;
+              // Use the same session and transfer engine, but GET the complete
+              // policy into bounded memory instead of a download destination.
+              current = { ...download, urls: [new URL("/robots.txt", item.url).href],
+                output: "-", remoteName: false, method: "GET", head: false,
+                data: [], include: false, silent: true, showError: false,
+                headers: download.headers.filter(([name]) => !["range", "if-modified-since", "if-none-match"].includes(name.toLowerCase())) };
+              delete current.download;
+              delete current.range;
+              delete current.continueAt;
+              try {
+                const result = await transfer.execute({ ...context, stdout: { async write(chunk) {
+                  signal.throwIfAborted();
+                  const size = chunk.length * 2; // UTF-16 cached text.
+                  if (retainedBytes + size > limits.maxBufferBytes) throw new CurlError(63, "Robots policy exceeds host buffer limit");
+                  const release = context.memoryBudget?.reserve(size);
+                  if (release) releases.push(release);
+                  bytes += size;
+                  retainedBytes += size;
+                  collecting.text += decoder.decode(chunk, { stream: true });
+                } } });
+                policy.text += decoder.decode();
+                policy.exitCode = result.exitCode;
+                if (result.exitCode === 8 && [404, 410].includes(responseStatus)) policy.exitCode = 0;
+                if (result.exitCode || responseStatus < 200 || responseStatus >= 300) reset();
+                if (args.logFile !== undefined) args.appendLog = true;
+              } finally { current = download; resetRobots = undefined; }
+            }
+            if (policy.exitCode) { exitCode = exitCode ? Math.min(exitCode, policy.exitCode) : policy.exitCode; continue; }
+            if (!await robotsAllowed(policy.text, item.url, signal)) continue;
+          }
           modified = undefined;
           if (args.timestamping) {
             try {
@@ -341,7 +399,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
         const code = profile.status(failure instanceof CurlError ? failure.exitCode : 23);
         await diagnostic(original, new CurlError(code, failure instanceof Error ? failure.message : "Download failed"));
         return { exitCode: code };
-      } finally { cancel(); }
+      } finally { for (const cleanup of robotCleanups) cleanup(); cancel(); }
     },
   };
   builtInDirectContextExecutors.add(command.execute);

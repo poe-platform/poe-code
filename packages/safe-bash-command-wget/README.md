@@ -51,7 +51,9 @@ Requests are denied until an `authorize` callback allows them, including every r
 
 `--warc-file` writes WARC 1.0 response records, including redirects and HTTP errors, to a gzip archive. Use `--no-warc-compression` for plain `.warc` output and `--warc-header` for capture metadata. Archives contain the supplied transport's HTTP representation, not a raw socket recording. Recursive mode requires GET and separate URL files; output-document, spider, request bodies, and content-disposition naming cannot be combined with it. WARC capture requires complete responses and cannot use resume, spider, or no-clobber.
 
-Host URL and buffer limits cover the whole traversal queue; response sizes, redirects, retries, and authorization remain enforced by the shared HTTP engine. The aggregate deadline includes discovery, archival, and link conversion. Downloads use virtual files and cancellation waits for response cleanup.
+Before fetching discovered URLs, recursive and page-requisite downloads load `/robots.txt` once per origin. Wget-specific rules take precedence over wildcard rules, and the first matching `Allow` or `Disallow` path prefix decides whether to follow a link. Explicit start URLs remain exempt; missing policies permit traversal. Policy requests and redirects require host authorization, and a denied policy request prevents child downloads from that origin.
+
+Host URL and buffer limits cover the whole traversal queue and cached robot policies; response sizes, redirects, retries, and authorization remain enforced by the shared HTTP engine. The aggregate deadline includes policy retrieval, discovery, archival, and link conversion. Downloads use virtual files and cancellation waits for response cleanup.
 
 Ordinary downloads retain the URL query in the filename and save numbered copies (`file.1`, `file.2`, …) when a name already exists. `-O FILE` truncates the file once and concatenates all URL responses in order. `-nc` preserves existing downloads; `-c` resumes them.
 

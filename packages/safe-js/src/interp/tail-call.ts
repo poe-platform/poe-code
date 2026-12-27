@@ -3,7 +3,7 @@ import type {SandboxValue} from "./values.js";
 import type {CallExpression, FunctionNode, ParseResult, Statement, TaggedTemplateExpression} from "../parse/parser.js";
 import {functionStrictness} from "../parse/function-source.js";
 import type {Budget} from "./budget.js";
-import {getFunctionRealm,intrinsicRealmContexts} from "./function-realm.js";
+import {activeFunctionRealmPrototypes,getFunctionRealm,intrinsicRealmContexts} from "./function-realm.js";
 
 const positions = new WeakMap<FunctionNode, ReadonlySet<CallExpression | TaggedTemplateExpression>>();
 
@@ -94,10 +94,10 @@ export function runCallTrampoline(
   // A public call without an explicit budget starts in its target's realm.
   let executionBudget = budget?.forExecution(budget);
   const invoke = () => {
-    if (executionBudget === undefined) {
+    if (executionBudget === undefined || !activeFunctionRealmPrototypes.has(executionBudget.realm)) {
       const realm = getFunctionRealm(target.callee);
       const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget;
-      executionBudget = owner?.forExecution(owner);
+      executionBudget = owner?.forExecution(executionBudget ?? owner) ?? executionBudget;
     }
     return step(target, hop, executionBudget);
   };

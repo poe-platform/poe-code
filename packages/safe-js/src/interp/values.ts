@@ -374,9 +374,11 @@ export function invokeRawClosure(closure: SandboxClosure, args: readonly Sandbox
       if (context !== undefined || intrinsic === undefined || executionBudget !== owner.budget) {
         const callerRealm = activeFunctionRealmPrototypes.get(budget.realm);
         const caller = callerRealm === undefined ? undefined : intrinsicRealmContexts.get(callerRealm);
-        const compilation = context?.compilation ?? caller?.compilation ?? (executionBudget === owner.budget ? owner.compilation : undefined);
+        const compilation = context?.compilation
+          ?? (caller?.budget.forExecution(budget) === caller?.budget ? caller?.compilation : undefined)
+          ?? (executionBudget === owner.budget ? owner.compilation : undefined);
         context = {stack: [], thisValue: undefined, ...context, compilation,
-          execution: {...owner, budget: executionBudget, compilation}};
+          execution: {...inheritExecution(owner, caller), budget: executionBudget, compilation}};
       }
     }
   }

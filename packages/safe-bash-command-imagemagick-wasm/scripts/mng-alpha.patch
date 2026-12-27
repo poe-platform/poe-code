@@ -1,0 +1,49 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6339,6 +6339,11 @@
+                 image->page.x=0;
+                 image->page.y=0;
+                 image->background_color=mng_background_color;
++                if (mandatory_back == 0)
++                  {
++                    image->background_color.alpha_trait=BlendPixelTrait;
++                    image->background_color.alpha=TransparentAlpha;
++                  }
+                 (void) SetImageBackgroundColor(image,exception);
+                 if (logging != MagickFalse)
+                   (void) LogMagickEvent(CoderEvent,GetMagickModule(),
+@@ -6638,6 +6643,7 @@
+
+                 large_image->columns=magnified_width;
+                 large_image->rows=magnified_height;
++                large_image->alpha_trait=image->alpha_trait;
+
+                 status=SetImageExtent(image,image->columns,image->rows,exception);
+                 if (status == MagickFalse)
+@@ -6837,7 +6843,7 @@
+                           if (magn_methy == 4)
+                             {
+                               /* Replicate nearest */
+-                              if (i <= ((m+1) << 1))
++                              if (i <= m/2)
+                                  SetPixelAlpha(large_image,GetPixelAlpha(image,
+                                     pixels),q);
+                               else
+@@ -7001,7 +7007,7 @@
+                           if (magn_methx == 4)
+                             {
+                               /* Replicate nearest */
+-                              if (i <= ((m+1) << 1))
++                              if (i <= m/2)
+                               {
+                                  SetPixelAlpha(image,
+                                    GetPixelAlpha(image,pixels)+0,q);
+@@ -7017,7 +7023,7 @@
+                       else /* if (magn_methx == 3 || magn_methx == 5) */
+                         {
+                           /* Replicate nearest */
+-                          if (i <= ((m+1) << 1))
++                          if (i <= m/2)
+                           {
+                              SetPixelRed(image,GetPixelRed(image,pixels),q);
+                              SetPixelGreen(image,GetPixelGreen(image,

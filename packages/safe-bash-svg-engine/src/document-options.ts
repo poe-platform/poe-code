@@ -126,21 +126,13 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
   const prepared = await prepare(root, {}, false);
   if (options.exportId === undefined) return prepared;
   if (!selected) throw new SyntaxError(`SVG export ID not found: ${options.exportId}`);
-  // Keep other objects as definitions, so references still resolve without painting them.
+  // Extract the styled subtree under an identity outer transform, as librsvg's
+  // render_element does. Keep siblings as definitions for local references.
+  const definitions: XmlElement[] = [];
   for (let child = selected, parent = parents.get(child); parent; child = parent, parent = parents.get(parent)) {
-    for (let index = 0; index < parent.children.length; index++) {
-      const sibling = parent.children[index]!;
-      if (sibling === child || sibling.localName === "defs") continue;
-      const definition: XmlElement = { ...sibling, name: "defs", localName: "defs", prefix: "", attributes: [], children: [sibling], content: [sibling] };
-      parent.children[index] = definition;
-      // content is owned by this preparation, not the parser's retained storage.
-      const content = parent.content as XmlElement["content"][number][];
-      content[content.indexOf(sibling)] = definition;
-    }
+    definitions.push(...parent.children.filter(sibling => sibling !== child));
   }
-  if (attributes(prepared).viewBox) {
-    // Measure the selected geometry after the document viewport transform.
-    return { ...prepared, attributes: prepared.attributes.filter(attribute => ["width", "height", "xmlns"].includes(attribute.name)), children: [prepared], content: [prepared] };
-  }
-  return prepared;
+  const defs: XmlElement = { ...prepared, name: "defs", localName: "defs", attributes: [], children: definitions, content: definitions };
+  const children = [defs, selected];
+  return { ...prepared, attributes: [], children, content: children };
 }

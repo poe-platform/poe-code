@@ -59,9 +59,9 @@ test("preserves embedded JPEG bytes by default and decodes with no-keep-image-da
   }
 });
 
-test("exports an object in a viewBox with its document viewport scaling", async () => {
+test("exports an object independently of its document viewport scaling", async () => {
   const image = decodePng(await renderSvgDocument('<svg width="100" height="100" viewBox="0 0 10 10"><rect id="chosen" x="2" y="3" width="4" height="2" fill="red"/></svg>', "png", { exportId: "chosen" }));
-  expect([image.width, image.height, ...image.data.slice(0, 4)]).toEqual([40, 20, 255, 0, 0, 255]);
+  expect([image.width, image.height, ...image.data.slice(0, 4)]).toEqual([4, 2, 255, 0, 0, 255]);
 });
 
 test.each(["", "-1", "1.5", "NaN", "999999999999999"])("rejects invalid SOURCE_DATE_EPOCH %j for PDF only", async sourceDateEpoch => {
@@ -73,4 +73,11 @@ test.each(["", "-1", "1.5", "NaN", "999999999999999"])("rejects invalid SOURCE_D
 test("user styles cannot load external resources or evade image limits", async () => {
   await expect(renderSvgDocument('<svg width="1" height="1"/>', "png", { stylesheet: '@import "https://example.com/theme.css";' })).rejects.toThrow("CSS rule");
   await expect(renderSvgDocument('<svg width="1" height="1"><image href="https://example.com/a.png"/></svg>', "pdf")).rejects.toThrow("External SVG resources");
+});
+
+test("retains subtree transforms, inherited paint and sibling references when extracting", async () => {
+  const source = '<svg width="100" height="100" viewBox="0 0 10 10"><style>g > g { fill: red }</style><rect id="shape" width="2" height="1" fill="blue"/><g transform="scale(5 3)" opacity="0.5"><g id="chosen" transform="translate(2 3) scale(2)"><g transform="scale(1 2)"><rect width="2" height="1"/><use x="2" href="#shape"/></g></g></g></svg>';
+  const image = decodePng(await renderSvgDocument(source, "png", { exportId: "chosen" }));
+  expect([image.width, image.height]).toEqual([8, 4]);
+  expect([...image.data]).toEqual(Array.from({ length: 32 }, (_, index) => index % 8 < 4 ? [255, 0, 0, 255] : [0, 0, 255, 255]).flat());
 });

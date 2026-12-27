@@ -187,7 +187,7 @@ const { pathToFileURL } = require('node:url');
   // WASI libc starts in /; use CPython itself to enter the invocation directory.
   // Keep native startup flags, then execute the original command/module/source.
   const native = [], args = [...start.args];
-  let mode = 'file', operand, informational = false;
+  let mode = 'file', operand, informational = false, skipFirstLine = false;
   scan: while (args.length) {
     const option = args.shift();
     if (option === '--') { operand = args.shift(); break; }
@@ -198,6 +198,7 @@ const { pathToFileURL } = require('node:url');
     for (let index = 1; index < option.length; index++) {
       const flag = option[index];
       if ('h?V'.includes(flag)) { informational = true; break scan; }
+      if (flag === 'x') skipFirstLine = true;
       if (!'cmWX'.includes(flag)) continue;
       if (flag === 'W' || flag === 'X') {
         native.push(option);
@@ -248,7 +249,15 @@ const { pathToFileURL } = require('node:url');
     '   namespace["__cached__"] = None',
     '   from importlib.machinery import SourceFileLoader',
     '   namespace["__loader__"] = SourceFileLoader("__main__", path)',
-    '   code, filename = runpy._get_code_from_file("__main__", path)',
+    ...(skipFirstLine ? [
+      // Keep physical line numbers and let compile decode the source cookie.
+      '   with open(path, "rb") as file:',
+      '    code = pkgutil.read_code(file)',
+      '    if code is None:',
+      '     file.seek(0)',
+      '     file.readline()',
+      '     code = compile(b"\\n" + file.read(), path, "exec")',
+    ] : ['   code, filename = runpy._get_code_from_file("__main__", path)']),
     '   exec(code, namespace)',
     ' else:',
     '  source = operand if mode == "c" else sys.stdin.buffer.read()',

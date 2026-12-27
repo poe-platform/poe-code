@@ -16,6 +16,8 @@ export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, 
 }
 
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
+  | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
+      referenceKind: "binding" | "object" | "member"; referenceScope?: S; object?: T; property?: T; superReceiver?: T; privateName?: string }
   | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
@@ -48,3 +50,16 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T }
   | { kind: "array-call"; target: T; method: string; args: T; index: number }
   | { kind: "array"; values: T; index: number };
+
+export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "update"}>,
+  map: (value: T) => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "update"}> {
+  return {kind: "update", referenceKind: state.referenceKind, current: map(state.current),
+    ...(state.referenceScope === undefined ? {} : {referenceScope: scope(state.referenceScope)}),
+    ...(state.referenceKind === "binding" ? {} : {object: map(state.object!)}),
+    ...(Object.hasOwn(state, "property") ? {property: map(state.property!)} : {}),
+    ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: map(state.superReceiver!)} : {}),
+    ...(state.privateName === undefined ? {} : {privateName: state.privateName}),
+    ...(state.frame === undefined ? {} : {frame: map(state.frame), value: map(state.value!)}),
+    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
+    ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
+}

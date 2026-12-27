@@ -3475,6 +3475,12 @@ async function evaluateUpdateExpression(
   node: UpdateExpression,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined) {
+    if (restored.kind !== "update") throw new TypeError("Invalid update continuation.");
+    return finishUpdateExpression(node, {...restored}, context);
+  }
   if (node.argument.type === "CallExpression") {
     const result = await evaluateNode(node.argument, context);
     if (result.kind !== "normal") return result;
@@ -3507,22 +3513,9 @@ async function evaluateIdentifierUpdateExpression(
     };
   }
 
-  const primitive = await toNumericPrimitive(await getReferenceValue(reference, context), context);
-  const current = typeof primitive === "bigint" ? primitive : toNumber(primitive);
-  const next = typeof current === "bigint"
-    ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget)
-    : node.operator === "++" ? current + 1 : current - 1;
-  if (reference.kind === "object") {
-    await setObjectReferenceValue(reference, next, context);
-  } else {
-    reference.scope.assignOwnBinding(reference.name, next, context.strict !== false);
-  }
-
-  return {
-    kind: "normal",
-    hasValue: true,
-    value: node.prefix ? next : current
-  };
+  return finishUpdateExpression(node, {kind: "update", current: await getReferenceValue(reference, context),
+    referenceKind: reference.kind, ...(reference.kind === "binding" ? {referenceScope: reference.scope}
+      : {object: reference.object, property: reference.name})}, context);
 }
 
 async function evaluateMemberUpdateExpression(
@@ -3537,22 +3530,58 @@ async function evaluateMemberUpdateExpression(
     if (member.kind === "nullish" || (member.superReceiver === undefined && (member.object === null || member.object === undefined))) {
       throw new TypeError("Cannot update properties of null or undefined.");
     }
-    const property = member.privateName === undefined ? await toPropertyKey(member.property, context.budget, createCoercionContext(context)) : undefined;
-    const primitive = await toNumericPrimitive(member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, context) : await getPropertyValue(member.object, property!, context, member.superReceiver === undefined ? member.object : member.superReceiver.value), context);
-    const current = typeof primitive === "bigint" ? primitive : toNumber(primitive);
-    const next = typeof current === "bigint"
-      ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget)
-      : node.operator === "++" ? current + 1 : current - 1;
-    if (member.privateName !== undefined) await writePrivateValue(member.object, member.privateName, next, context);
-    else if (member.superReceiver === undefined) await setSandboxProperty(member.object, property!, next, context.budget, true, createCoercionContext(context), context.strict !== false);
-    else await setSuperProperty(member.object, member.superReceiver.value, property!, next, context);
-
-    return {
-      kind: "normal",
-      hasValue: true,
-      value: node.prefix ? next : current
-    };
+    const read = createMemberOperationContinuation(node.argument as MemberExpression, member, context);
+    const property = member.privateName === undefined ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
+    const current = member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
+      : await getPropertyValue(member.object, property!, read.context, member.superReceiver === undefined ? member.object : member.superReceiver.value,
+        read.callContext, read.frame.property as PropertyOperationState);
+    return finishUpdateExpression(node, {kind: "update", current, referenceKind: "member", object: member.object,
+      ...(member.privateName === undefined ? {property} : {privateName: member.privateName.description}),
+      ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value})}, context);
   });
+}
+
+async function finishUpdateExpression(
+  node: UpdateExpression, state: Extract<GeneratorExpressionState, {kind: "update"}>, context: EvaluationContext
+): Promise<EvaluationResult> {
+  const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
+    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
+  };
+  const release = retainValues(context.budget, () => [state.current, state.value, state.object, state.property, state.superReceiver,
+    ...(state.referenceScope?.retainedDataRoots() ?? [])]);
+  try {
+    if (state.frame === undefined) {
+      const callContext = {...createCoercionContext(context),
+        ...(continuable ? createNativeCallContext(node, state, context, context.callStack) : {})};
+      const primitive = await toNumericPrimitive(state.current, context, "number", callContext,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      const current = typeof primitive === "bigint" ? primitive : toNumber(primitive);
+      state.current = current;
+      state.value = typeof current === "bigint"
+        ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget)
+        : node.operator === "++" ? current + 1 : current - 1;
+      delete state.conversion;
+      if (state.referenceKind === "object" && !await bindingOperations(context).has(state.object as SandboxObject, state.property as string) && context.strict !== false)
+        throw new ReferenceError(`Cannot assign to undeclared binding '${String(state.property)}'.`);
+      state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
+    }
+    const frame = state.frame as unknown as ReflectionFrame;
+    const callContext = {...createCoercionContext(context), reflectionFrame: frame,
+      ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
+    if (state.referenceKind === "binding") {
+      state.referenceScope!.assignOwnBinding((node.argument as Identifier).name, state.value, context.strict !== false);
+    } else if (state.privateName !== undefined) {
+      await writePrivateValue(state.object, context.scope.resolvePrivateName(state.privateName), state.value, context, callContext);
+    } else if (Object.hasOwn(state, "superReceiver")) {
+      await setSuperProperty(state.object, state.superReceiver, state.property as PropertyKey, state.value, context, callContext,
+        frame.property as PropertyOperationState);
+    } else {
+      await setSandboxProperty(state.object, state.property as PropertyKey, state.value, context.budget, true, callContext,
+        context.strict !== false, frame.property as PropertyOperationState);
+    }
+    return {kind: "normal", hasValue: true, value: node.prefix ? state.value : state.current};
+  } finally { release(); }
 }
 
 async function evaluateMemberExpression(
@@ -5222,7 +5251,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5342,7 +5371,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5404,7 +5433,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}

@@ -24,7 +24,8 @@ export function subshellTailScope(program: Script[], frames: Snapshot['frames'],
   if (owner?.kind !== 'subshell' || owner.phase !== 'body' || owner.externalRedirection || owner.redirectionOnly) return null;
   const outer = program[owner.script]?.lists[owner.list]?.commands[owner.command];
   const body = program[frame.script], commands = body?.lists[frame.list], command = commands?.commands[frame.command];
-  if (outer?.kind !== 'subshell' || outer.body !== frame.script || !body || !commands || command?.kind !== 'simple' && command?.kind !== 'subshell' || command.negate || command.kind === 'simple' && command.redirects.length ||
+  if (outer?.kind !== 'subshell' || outer.body !== frame.script || !body || !commands || command?.kind !== 'simple' && command?.kind !== 'subshell' || command.negate ||
+    command.kind === 'simple' && command.redirects.length && !(frame.kind === 'subshell' && frame.externalRedirection && body.lists.length === 1 && commands.commands.length === 1) ||
     script.list !== body.lists.length || frame.list !== body.lists.length - 1 || frame.command !== commands.commands.length - 1 || commands.background ||
     command.kind === 'subshell' && (body.lists.length !== 1 || commands.commands.length !== 1)) return null;
   return scope;

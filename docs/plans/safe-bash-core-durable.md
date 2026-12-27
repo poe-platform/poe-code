@@ -15013,3 +15013,30 @@ continues to compare pipeline status, handler output and invocation counts.
 A separate 34-case audit leaves eight validated follow-ups: six involve a
 redirection on the sole external command and two involve inner negation.
 Those follow-ups are not counted as passing or resolved by this change.
+
+
+Sole-subshell replacement is local commit **86f7cf82a650**, verified on remote
+main as **f3af7a2b9f2012cdf7f35bc280813dd52e08a576**. Root CI **52169175380**
+passed; publisher **52169175417** is queued. The delivery checkout was removed.
+Downloaded **0.0.401** now also passes every selected fresh-process recovery,
+verifies its SHA-512 and archive gitHead against
+**cc19fbde407305cd1c503d651bed76b917c5a891**, and contains 105 payload files.
+Its isolated consumer was removed after the **2,246 Node / 2,246 Bun tests**.
+
+## Sole redirected command replacement — 2026-12-27
+
+The initial recorded redirection matrix reproduced **12 failures / 20 tests**:
+ERR and DEBUG-installed EXIT handlers were retained after a sole redirected
+external command had replaced its subshell. The shared AST-scope traversal now
+recognizes that external redirection scope, including failed launch, missing
+input and expansion errors. Snapshot format **306** validates its replacement
+unwind. The change keeps the existing redirection receipts and cleanup paths.
+
+**1,677 Node / 1,677 Bun tests** pass across eight relevant suites, including
+**98 new regression cases**, and build, lint and source/test typechecks pass.
+Four four-process recoveries cover input duplication, nested scope, DEBUG and
+missing parameters. Earlier marker effects occur once; failed expansion never
+invokes the command. A wider audit also retained nine native cases exposing
+separate descriptor-diagnostic mismatches (bad descriptors and invalid expanded
+duplication targets). These are the next validated follow-up, alongside the
+previously recorded sole-negation cases, and are not claimed as resolved here.

@@ -25,6 +25,8 @@ export interface OcrOptions {
   dpi?: number;
   /** Source label for rendered page metadata; never read as a host path. */
   inputName?: string;
+  /** One source label per input image, shared by its TIFF pages. Empty uses inputName. */
+  inputNames?: readonly string[];
   limits?: OcrLimits;
   signal?: AbortSignal;
 }

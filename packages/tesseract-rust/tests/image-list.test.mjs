@@ -33,3 +33,12 @@ test('CLI stdin image lists resolve filenames from cwd and emit no successful pr
     else assert.equal(result.stdout, '');
   }
 });
+
+test('CLI hOCR uses the original list entries for every page', () => {
+  const names = ['tests/fixtures/english.png', './tests/fixtures/two-pages.tiff', 'tests/fixtures/english.png'];
+  const result = spawnSync(process.execPath, ['dist/tesseract-cli.js', 'stdin', 'stdout', '--psm', '6', 'hocr'], {
+    cwd: new URL('../', import.meta.url), input: names.join('\n') + '\n', encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual([...result.stdout.matchAll(/image "([^"]*)";/g)].map(match => match[1]), [names[0], names[1], names[1], names[2]]);
+});

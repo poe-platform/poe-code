@@ -16,7 +16,11 @@ try {
     const abort = () => controller.abort(new Error('OCR interrupted'));
     process.once('SIGINT', abort);
     try {
-      const image = await readTesseractImages(await read(request.input, 64 << 20, controller.signal), (path, maxBytes) => read(resolve(path), maxBytes, controller.signal));
+      const inputNames = [];
+      const image = await readTesseractImages(await read(request.input, 64 << 20, controller.signal), (path, maxBytes) => {
+        inputNames.push(path);
+        return read(resolve(path), maxBytes, controller.signal);
+      });
       const models = await readModels(request, controller.signal);
       const config = [];
       let remaining = 65536 - request.config.reduce((total, text) => total + Buffer.byteLength(text), 0);
@@ -35,7 +39,7 @@ try {
         remaining -= bytes.length;
         dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       }
-      const result = await recognize(image, { inputName: request.input, language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
+      const result = await recognize(image, { inputName: request.input, inputNames, language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
       if (result.diagnostics) process.stderr.write(result.diagnostics);
       for (const artifact of result.artifacts) {
         if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') await writeFile(`${request.outputBase}.${artifact.extension}`, artifact.data);

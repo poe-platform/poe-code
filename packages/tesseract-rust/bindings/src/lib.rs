@@ -42,6 +42,7 @@ pub struct OcrOptions {
     pub user_patterns: Option<String>,
     pub dpi: Option<u32>,
     pub input_name: Option<String>,
+    pub input_names: Option<Vec<String>>,
     pub limits: Option<OcrLimits>,
 }
 
@@ -76,6 +77,7 @@ pub struct RecognizeTask {
     user_patterns: Option<String>,
     dpi: Option<u32>,
     input_name: Option<String>,
+    input_names: Vec<String>,
     limits: poe_tesseract::Limits,
     cancellation: Arc<AtomicBool>,
 }
@@ -111,6 +113,7 @@ impl Task for RecognizeTask {
                 user_patterns: self.user_patterns.as_deref(),
                 dpi: self.dpi,
                 input_name: self.input_name.as_deref(),
+                input_names: &self.input_names,
                 limits: self.limits,
                 cancellation: Some(&self.cancellation),
                 cancellation_check: None,
@@ -226,6 +229,7 @@ impl RecognizeTask {
             user_patterns: options.user_patterns,
             dpi: options.dpi,
             input_name: options.input_name,
+            input_names: options.input_names.unwrap_or_default(),
             limits,
             cancellation: cancellation.0.clone(),
         })
@@ -268,6 +272,7 @@ impl Task for PdfTask {
                 user_patterns: input.user_patterns.as_deref(),
                 dpi: input.dpi,
                 input_name: input.input_name.as_deref(),
+                input_names: &[],
                 limits: input.limits,
                 cancellation: Some(&input.cancellation),
                 cancellation_check: None,

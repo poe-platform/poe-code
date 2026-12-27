@@ -71,6 +71,7 @@ pub struct Options<'a> {
     pub user_patterns: Option<&'a str>,
     pub dpi: Option<u32>,
     pub input_name: Option<&'a str>,
+    pub input_names: &'a [String],
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
     /// Live cancellation from a caller whose token is not an AtomicBool.
@@ -92,6 +93,7 @@ impl Default for Options<'_> {
             user_patterns: None,
             dpi: None,
             input_name: None,
+            input_names: &[],
             limits: Limits::default(),
             cancellation: None,
             cancellation_check: None,
@@ -333,10 +335,20 @@ fn resolved_sublanguages<'a>(options: &Options<'a>) -> Result<Vec<Model<'a>>, St
 }
 
 pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recognition, String> {
+    if !options.input_names.is_empty() && options.input_names.len() != images.len() {
+        return Err("OCR input names must match the image count".into());
+    }
+    for name in options.input_names {
+        if name.len() > options.limits.max_output_bytes {
+            return Err("OCR output byte limit exceeded".into());
+        }
+    }
+    let mut names = options.input_names.iter();
     let diagnostics = diagnostics::Diagnostics::new(options.limits.max_output_bytes)?;
     let sublanguages = resolved_sublanguages(options)?;
     let options = &Options {
         sublanguages: &sublanguages,
+        input_name: names.next().map(String::as_str).or(options.input_name),
         ..*options
     };
     let mut remaining = options.limits.max_input_bytes;
@@ -459,6 +471,9 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
         }
         let Some(pages) = pages.as_mut().filter(|pages| pages.more_images()) else {
             if let Some(next) = images.next() {
+                if let Some(name) = names.next() {
+                    engine.set_input_name(name).map_err(|e| e.to_string())?;
+                }
                 bytes = next;
                 page_bytes = Cow::Borrowed(bytes);
                 pages = if image_format(bytes).ok() == Some(ImageFormat::Tiff) {

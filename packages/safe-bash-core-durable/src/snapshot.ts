@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 287 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 288 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -758,8 +758,24 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     for (const part of word.parts) if (part.kind === "parameter" || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { parameters++; words.push(part.word); if (part.kind === 'parameter' && part.subscript) words.push(part.subscript); }
   }
   if (calls.length > value.commands || value.frames.length > (program.length * 7 + parameters) * (calls.length + value.frames.filter(frame => frame.kind === 'prompt').length + 1) + 1) return invalid();
-  const callFrames = value.frames.filter(frame => frame.stacked).toReversed();
-  const argumentFrames = value.frames.filter(frame => frame.argumentCount !== undefined).toReversed();
+  const identityFrames: Record<string, unknown>[] = [];
+  for (const frame of value.frames) {
+    if (frame.stacked || frame.argumentCount !== undefined) identityFrames.push(frame);
+    if (!record(frame.cleanup) || frame.cleanup.calls === undefined) continue;
+    const archived = frame.cleanup.calls;
+    if (frame.kind !== 'unwind' || !Array.isArray(archived) || archived.length > Number(value.commands)) return invalid();
+    for (const call of archived) {
+      if (!record(call) || call.kind !== 'call' || call.stacked !== true || !shellValue(call.name) || !values(call.args) ||
+        !integer(call.script) || !integer(call.list) || !integer(call.command) || !integer(call.body) ||
+        program[call.script]?.lists[call.list]?.commands[call.command]?.kind !== 'simple' ||
+        !functions.has(call.body) || !equalValues(functions.get(call.body)!, call.name) ||
+        call.argumentCount !== undefined && (!integer(call.argumentCount) || call.argumentCount !== call.args.length) ||
+        Object.keys(call).some(key => !['kind', 'stacked', 'name', 'script', 'list', 'command', 'body', 'args', 'argumentCount'].includes(key))) return invalid();
+    }
+    identityFrames.push(...(archived as Record<string, unknown>[]).toReversed());
+  }
+  const callFrames = identityFrames.filter(frame => frame.stacked).toReversed();
+  const argumentFrames = identityFrames.filter(frame => frame.argumentCount !== undefined).toReversed();
   const counts = (value.variables as Snapshot['variables']).BASH_ARGC as { elements: [Value, Value][]; argumentStack?: unknown };
   const arguments_ = (value.variables as Snapshot['variables']).BASH_ARGV as { elements: [Value, Value][] };
   if (counts.elements.length !== argumentFrames.length + Number(counts.argumentStack === undefined || record(counts.argumentStack) && counts.argumentStack.read === true)) return invalid();
@@ -774,7 +790,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   for (const name of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
     const stack = (value.variables as Record<string, unknown>)[name];
     if (!record(stack) || !stack.callStack) { if (name !== 'FUNCNAME') return invalid(); else continue; }
-    if (Boolean(stack.unassigned) !== (name === 'FUNCNAME' && !callFrames.some(frame => frame.kind === 'call')) ||
+    if (Boolean(stack.unassigned) !== (name === 'FUNCNAME' && !callFrames.some(frame => frame.kind === 'call')) &&
+      !(name === 'FUNCNAME' && stack.unassigned && !value.frames.some(frame => frame.kind === 'call' && frame.stacked)) ||
       (stack.elements as [Value, Value][]).some(([key, entry]) => {
         const frame = callFrames[Number(key)];
         if (!frame) return true;

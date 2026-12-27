@@ -562,6 +562,9 @@ inside functions or eval invoked in those contexts. Groups, loops and branches d
 not re-trigger exit solely because their last status came from an ignored failure;
 function calls, eval, source, subshells and pipelines check their returned status.
 The saved AST stack carries these contexts, so restoring cannot lose suppression.
+After a direct failure in a function, EXIT can inspect the retained function
+names, source locations and debug argument stacks even though local bindings
+have been restored. Checkpoints preserve these values through handler calls.
 
 Subshells and pipeline stages inherit the option; their changes stay in that child.
 Command substitutions clear it on entry by default. `shopt -s inherit_errexit`

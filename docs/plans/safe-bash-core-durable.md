@@ -13838,3 +13838,38 @@ A further 24-case Bash comparison found two remaining mismatches: effective
 The same mismatch occurs for an ordinary failing command: investigate fatal
 cleanup's call-stack lifetime next. Incremental stream NUL handling also remains
 separate work; do not replace streaming source execution with EOF buffering.
+
+
+Regular-NUL commit **416ede83845** is verified on remote main as
+**bf6758a890e2b68dffb12f34192f99a76aff46c9**, with identical package/plan trees.
+Root **52132052163** passed. Publisher **52132052153** and Pages **52132052124**
+are still running.
+
+## Errexit call-stack retention through EXIT — 2026-12-27
+
+Recorded Bash comparisons produced **36 failures in 48 initial checks** for
+ordinary command/arithmetic failures and binary-source rejection inside
+functions. Format **288** retains call identity and debug argument metadata
+while local bindings and descriptor scopes unwind. EXIT and its helper calls
+can read those stacks. Completed cleanup releases retained entries, preserving
+ordinary finished snapshots and KILL handling. Removed FUNCNAME elements remain
+removed; functions redefined or unset during execution keep their original
+identity. Validation checks retained call ownership, function body/name,
+argument counts, array contents and supported fields.
+
+**84 new tests** now pass. Coverage includes nested functions, helper calls,
+raw byte names/arguments, debug mode, function-table mutation, restore at every
+step, STOP/CONT, KILL, host abort and malformed snapshots. The full run passed
+**24,779 Node tests** before the final four raw-name/redefinition checks were
+added; those four pass in the final **84-test Node/Bun file**. The related
+seven-file Bun run passed **685 checks**. Two four-process recoveries preserve
+the initial failure exactly once and execute EXIT/helper effects only in their
+assigned processes. Build, final lint and both typechecks pass.
+
+A separate dynamic-input audit confirms that failures while an eval/source body
+is active have different native context teardown. Bash 5.2.21 also emits its
+internal `pop_var_context` diagnostic for these cases. This correction preserves
+the existing dynamic-input cleanup path; remaining identity, positional and
+argument-stack differences from that audit need a separate investigation.
+Evidence: `out/durable-errexit-stack-context-audit.json`. Streaming NUL handling
+and missing here-document EOF delimiters also remain outstanding.

@@ -582,7 +582,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "resolution", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "resolution", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call", "settlement"]);
     if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
     if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
@@ -663,6 +663,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (reference(bridge.owner, ["pending-promise"]) !== node) throw new TypeError("Invalid promise adoption owner.");
     }
     if (node.kind === "promise-reaction") {
+      if (node.settlement !== undefined) {
+        const settlement = record(node.settlement);
+        fields(settlement, ["status", "value"]);
+        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.capability === undefined || node.call === undefined || node.iterator !== undefined)
+          throw new TypeError("Invalid promise reaction settlement.");
+      }
       if (node.call !== undefined) {
         const call = record(node.call);
         fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "constructThis", "construction"]);
@@ -712,6 +718,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise iterator cleanup invocation.");
           if (call.tail !== true && (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
             throw new TypeError("Invalid promise iterator cleanup arguments.");
+        } else if (node.settlement !== undefined) {
+          const settlement = record(node.settlement);
+          const capability = record(node.capability);
+          if (call.getter !== undefined || call.tail !== true && (!absent(call.thisValue) || args.length !== 1 ||
+              reference(call.callee) !== reference(capability[settlement.status === "fulfilled" ? "resolve" : "reject"])))
+            throw new TypeError("Invalid promise reaction settlement invocation.");
+          if (call.tail !== true && !Object.is(args[0], settlement.value)) {
+            const actual = record(args[0]);
+            const expected = record(settlement.value);
+            const entries = Object.entries(expected);
+            if (entries.length !== Object.keys(actual).length || entries.some(([key, value]) => !Object.is(actual[key], value)))
+              throw new TypeError("Invalid promise reaction settlement argument.");
+          }
         } else {
           if (call.getter !== undefined) throw new TypeError("Unexpected promise callback getter.");
           const handler = reference(source.status === "fulfilled" ? node.onFulfilled : node.onRejected);

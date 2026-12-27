@@ -1221,6 +1221,16 @@ class RealmState {
       const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (this.sourceType === "module" || !record.completed || savedGraph.entryGroup !== undefined));
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
+      if (this.options.sourceResolver !== undefined) {
+        const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
+        const moduleEnvironment = this.scope.lookupModuleEnvironment() ?? (
+          Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
+            ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
+        this.scope.moduleEnvironment = moduleEnvironment;
+        attachSourceLoader(moduleEnvironment,
+          (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
+          {preserveImmutableNamespaces: true});
+      }
       if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
       const savedExecution = restored.currentScope.lookup("execution");
       if (savedExecution.found) {
@@ -1229,16 +1239,6 @@ class RealmState {
         const driver = asyncFunctionResultOwners.get(execution);
         const origin = driver?.generator === undefined ? undefined : getGeneratorOrigin(driver.generator);
         if (origin?.executionRoot === undefined) throw new TypeError("Missing saved realm execution root.");
-        if (this.options.sourceResolver !== undefined) {
-          const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
-          const moduleEnvironment = origin.scope.lookupModuleEnvironment() ?? (
-            Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
-              ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
-          origin.scope.moduleEnvironment = moduleEnvironment;
-          attachSourceLoader(moduleEnvironment,
-            (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
-            {preserveImmutableNamespaces: true});
-        }
         const reportUnhandledThrows = origin.executionRoot.script === true && this.options.classicScriptErrors === "report";
         this.execution = execution;
         this.restoration = restored.activateAtomicWaits().then(async () => {

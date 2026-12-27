@@ -495,16 +495,16 @@ export class DurableExecution {
       commands: 0, iterations: 0, sequence: 0, limits,
       tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
+    this.#task = this.#state;
+    if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
+    if (this.#program[0]!.translation) this.#state.rootTranslation = this.#translationLocale();
+    this.#state.variables.OPTIND = '1'; this.#state.variables.OPTERR = '1';
     if (inputFile) {
       const id = crypto.randomUUID();
       this.files.set(id, inputFile); DurableExecution.#owners.set(inputFile, this.#owner); DurableExecution.#fileHosts.set(inputFile, this);
       this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 };
       this.#state.fds['0'] = id; this.#state.retained.push(id);
     }
-    this.#task = this.#state;
-    if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
-    if (this.#program[0]!.translation) this.#state.rootTranslation = this.#translationLocale();
-    this.#state.variables.OPTIND = '1'; this.#state.variables.OPTERR = '1';
   }
 
   static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {

@@ -11978,3 +11978,28 @@ Both fresh-process comparisons match source exactly: input **2 cases / 17
 restarts / zero iterator observations**; append **2 cases / 46 restarts / 4
 invocations / 4 writes / 4 position observations / 12 recoveries**. This containing
 release qualifies append despite its superseded individual publisher.
+
+### Constructor stdin ownership after initialization — 2026-12-27
+
+Signal-identity local commit **13d14e34f67** is verified on remote main as
+**fc32a3cbd6032fcec60e70100c7dc7a8611c89ac**. Root CI **52058588300** passed;
+publisher **52058588344** and Pages **52058588233** are monitored.
+
+A failed constructor imported `SECONDS=1` with `maxPatternSteps=0` after claiming
+its borrowed stdin. It threw the budget error but retained the binding in the
+provided map and ownership table, so a new execution could not retry with that
+handle. Two regressions reproduce this with implicit and supplied binding maps.
+Initial additional translation cases did not trigger a constructor error and
+were removed rather than treating their incorrect expectations as product bugs.
+
+Initialization now finishes before stdin ownership transfers. Both regressions
+pass, retry reads the original data across every boundary, and the successful
+execution releases the handle once. All **138 focused checks** and **two Bun
+checks** pass; full tests, lint/typechecks and the isolated build are running.
+No checkpoint shape changed. The fully qualified **0.0.326** consumer and its
+completed source builds/logs were purged after recording their results.
+
+Constructor ownership passed all **21,212 package tests**, lint, both typechecks
+and its isolated build. The focused regression checks include restoration after
+every successful retry boundary and verify one final release, so no additional
+checkpoint representation or recovery protocol was needed.

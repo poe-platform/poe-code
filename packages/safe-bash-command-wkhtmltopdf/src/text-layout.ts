@@ -65,7 +65,9 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
       continue;
     }
     if (run.anchors?.length) word.push({ ...run, text: "", width: 0 });
-    for (const token of run.text.matchAll(/\n|[^\S\n]+|[^\s]+/g)) {
+    // Only CSS document whitespace collapses; NBSP remains part of the word,
+    // including when that word spans multiple styled inline runs.
+    for (const token of run.text.matchAll(/\n|[\t\f\r ]+|[^\t\n\f\r ]+/g)) {
       signal.throwIfAborted();
       yield;
       const text = token[0];
@@ -76,7 +78,7 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
         flushLine();
         line.size = size;
         space = undefined;
-      } else if (text.trim() === "") {
+      } else if (/^[\t\f\r ]/.test(text)) {
         flushWord();
         space ??= { text: " ", style: run.style, href: run.href, width: font.widthOfTextAtSize(" ", size) };
       } else {

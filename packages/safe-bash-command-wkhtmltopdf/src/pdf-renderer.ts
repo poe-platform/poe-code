@@ -278,7 +278,7 @@ function flowText(nodes: HtmlNode[]): string {
     if (hiddenTags.has(node.nodeName)) return;
     if (node.nodeName === "br") { lines.push(""); return; }
     if (node.nodeName === "#text") {
-      lines[lines.length - 1] += (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " ");
+      lines[lines.length - 1] += (node as DefaultTreeAdapterMap["textNode"]).value.replace(/[\t\n\f\r ]+/g, " ");
       return;
     }
     if (blockTags.has(node.nodeName)) lines[lines.length - 1] += " ";
@@ -286,7 +286,7 @@ function flowText(nodes: HtmlNode[]): string {
     if (blockTags.has(node.nodeName)) lines[lines.length - 1] += " ";
   };
   nodes.forEach(append);
-  return lines.map(line => line.trim()).join("\n");
+  return lines.map(line => line.replace(/^ +| +$/g, "")).join("\n");
 }
 
 function anchorNames(node: HtmlElement): string[] {
@@ -416,7 +416,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
         const anchors = anchorNames(node);
         if (anchors.length) runs.push({ text: "", style, anchors });
       }
-      if (node.nodeName === "#text") runs.push({ text: (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " "), style, href });
+      if (node.nodeName === "#text") runs.push({ text: (node as DefaultTreeAdapterMap["textNode"]).value.replace(/[\t\n\f\r ]+/g, " "), style, href });
       else if (node.nodeName === "br") runs.push({ text: "\n", style, href });
       else {
         if ("tagName" in node && styles.get(node)?.box) {
@@ -432,7 +432,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     let inline: HtmlNode[] = [];
     const flush = function* (): Generator<void> {
       const runs = yield* inlineRuns(inline, inherited);
-      if (runs.some(run => run.control || run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs });
+      if (runs.some(run => run.control || /[^ ]/.test(run.text))) blocks.push({ kind: "paragraph", runs });
       else {
         const anchors = runs.flatMap(run => run.anchors ?? []);
         if (anchors.length) blocks.push({ kind: "anchor", anchors });

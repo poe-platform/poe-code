@@ -1,0 +1,67 @@
+--- a/coders/wpg.c
++++ b/coders/wpg.c
+@@ -1342,8 +1342,8 @@
+               if ((bpp != 1) && (bpp != 2) && (bpp != 4) && (bpp != 8) &&
+                   (bpp != 24))
+                 ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+-              if ((image->columns > GetBlobSize(image)) ||
+-                  (image->rows > GetBlobSize(image)))
++              /* Pixel dimensions do not bound the packed/compressed size. */
++              if (TellBlob(image) >= Header.DataOffset)
+                 ThrowReaderException(CorruptImageError,
+                   "InsufficientImageDataInFile");
+               status=SetImageExtent(image,image->columns,image->rows,exception);
+@@ -1391,7 +1391,9 @@
+                   image->colormap[1].alpha=OpaqueAlpha;
+                 }
+               if(!image_info->ping)
+-                if(UnpackWPGRaster(image,bpp,exception) < 0)
++                if ((UnpackWPGRaster(image,bpp,exception) < 0) ||
++                    (EOFBlob(image) != MagickFalse) ||
++                    (TellBlob(image) > Header.DataOffset))
+                   /* The raster cannot be unpacked */
+                   {
+                   DecompressionFailed:
+@@ -1491,6 +1493,9 @@
+ 
+           Header.DataOffset=(MagickOffsetType) (TellBlob(image)+(ssize_t)
+             Rec2.RecordLength);
++          if (Header.DataOffset > (MagickOffsetType) GetBlobSize(image))
++            ThrowReaderException(CorruptImageError,
++              "InsufficientImageDataInFile");
+ 
+           switch(Rec2.RecType)
+             {
+@@ -1560,8 +1565,8 @@
+               image->rows=Bitmap2Header1.Height;
+               if (image_info->ping != MagickFalse)
+                 goto Finish;
+-              if ((image->columns > GetBlobSize(image)) ||
+-                  (image->rows > GetBlobSize(image)))
++              /* Pixel dimensions do not bound the packed/compressed size. */
++              if (TellBlob(image) >= Header.DataOffset)
+                 ThrowReaderException(CorruptImageError,
+                   "InsufficientImageDataInFile");
+               status=SetImageExtent(image,image->columns,image->rows,exception);
+@@ -1592,6 +1597,10 @@
+                 case 0:    /*Uncompressed raster*/
+                   {
+                     ldblk=(ssize_t) ((bpp*(ssize_t) image->columns+7)/8);
++                    if ((MagickSizeType) image->rows >
++                        (MagickSizeType) (Header.DataOffset-TellBlob(image))/
++                        (MagickSizeType) ldblk)
++                      goto DecompressionFailed;
+                     BImgBuff=(unsigned char *) AcquireQuantumMemory((size_t)
+                       ldblk+1,sizeof(*BImgBuff));
+                     if (BImgBuff == (unsigned char *) NULL)
+@@ -1614,7 +1623,9 @@
+                   }
+                 case 1:    /*RLE for WPG2 */
+                   {
+-                    if( UnpackWPG2Raster(image,bpp,exception) < 0)
++                    if ((UnpackWPG2Raster(image,bpp,exception) < 0) ||
++                        (EOFBlob(image) != MagickFalse) ||
++                        (TellBlob(image) > Header.DataOffset))
+                       goto DecompressionFailed;
+                     break;
+                   }

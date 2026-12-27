@@ -123,7 +123,7 @@ async function links(text: string, type: string, source: string, context: Comman
   for (const node of queue) {
     if (!("tagName" in node)) continue;
     await yieldTurn(context.signal);
-    if (convert && node.tagName === "head" && /[^\x00-\x7f]/.test(text)) {
+    if (convert && node.tagName === "head") {
       const meta = defaultTreeAdapter.createElement("meta", node.namespaceURI, [{ name: "charset", value: "utf-8" }]);
       if (node.childNodes[0]) defaultTreeAdapter.insertBefore(node, meta, node.childNodes[0]);
       else defaultTreeAdapter.appendChild(node, meta);

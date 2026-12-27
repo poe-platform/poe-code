@@ -141,6 +141,7 @@ for (const width of [1, 7, 65536]) {
   for (const fixture of [
     { name: "HTTP Latin1", header: 'text/html; charset="iso-8859-1"', meta: '<meta charset="utf-8">', text: "café", bytes: [99, 97, 102, 233] },
     { name: "HTTP Windows1252", header: "text/html; charset=windows-1252", meta: "", text: "€", bytes: [128] },
+    { name: "HTTP Latin1 character references", header: "text/html; charset=iso-8859-1", meta: "", text: "café", bytes: [99, 97, 102, 38, 35, 50, 51, 51, 59] },
     { name: "HTML http-equiv", header: "text/html", meta: '<meta content="text/html; charset=iso-8859-1" http-equiv="Content-Type">', text: "café", bytes: [99, 97, 102, 233] },
     { name: "HTML charset", header: "text/html", meta: '<!-- <meta charset="utf-8"> --><meta charset="windows-1252">', text: "€", bytes: [128] },
     { name: "UTF8", header: "text/html; charset=utf-8", meta: '<meta charset="utf-8">', text: "café", bytes: [99, 97, 102, 195, 169] },
@@ -171,7 +172,7 @@ for (const width of [1, 7, 65536]) {
       if (convert) {
         const html = new TextDecoder("utf-8", { fatal: true }).decode(saved);
         assert.ok(html.includes(fixture.text), html);
-        if (fixture.name !== "ASCII") assert.match(html, /charset="?utf-8/);
+        assert.match(html, /charset="?utf-8/);
         assert.ok(!html.includes("iso-8859-1") && !html.includes("windows-1252"), html);
         assert.ok(html.includes(`href="${encodeURIComponent(encodeURIComponent(fixture.text))}.html"`), html);
       } else assert.deepEqual(saved, body);
@@ -344,9 +345,9 @@ for (const convert of [false, true]) test(`deep recursive HTML preserves bytes a
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/next.html"]);
   assert.deepEqual(result.authorized, result.requests);
-  const expected = convert ? "<html><head></head><body>" + original + "</div>".repeat(15000) + "</body></html>" : original;
+  const expected = convert ? '<html><head><meta charset="utf-8"></head><body>' + original + "</div>".repeat(15000) + "</body></html>" : original;
   assert.deepEqual(await result.bytes("/example.test/docs/index.html"), new TextEncoder().encode(expected));
-  assert.equal(await result.read("/example.test/docs/next.html"), convert ? "<html><head></head><body>next</body></html>" : "next");
+  assert.equal(await result.read("/example.test/docs/next.html"), convert ? '<html><head><meta charset="utf-8"></head><body>next</body></html>' : "next");
 });
 
 test("converted HTML obeys the byte limit including implicit closing tags", async () => {

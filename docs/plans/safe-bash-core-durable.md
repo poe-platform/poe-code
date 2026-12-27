@@ -13629,8 +13629,10 @@ explicit follow-up work; they are not counted as passing compatibility cases.
 
 Parsing-admission commit **74af7bc043fd** is verified on remote main as
 **1a2f40407b97a7d34d0f95a1ac9c5420b2ff5498**. The tested package and plan match
-the delivered revision. Root **52122959887** and Pages **52122959786** passed;
-publisher **52122959871** is running.
+the delivered revision. Root **52122959887**, Pages **52122959786** and publisher
+**52122959871** passed. Downloaded **0.0.373** matches that revision, SHA-512 and
+**103 archive files**; **325 installed Node / 325 installed Bun** checks and both
+four-process recovery cases passed. The verified consumer directory is removed.
 
 ## Source finish context — 2026-12-27
 
@@ -13655,3 +13657,31 @@ A separate recorded comparison shows that nonempty source RETURN handlers also
 omit the completed source from FUNCNAME. The present fix preserves empty-file
 stack identity; nonempty RETURN-stack cleanup, source NUL handling and the native
 syntax-failure status **257** remain validated follow-up work.
+
+Source-finish commit **1d93538442c1** is verified on remote main as
+**3f37d72f6a4653a2a9af41e855f105cbea959d8d**. The tested package and plan match
+the delivered revision. Root **52124154107** and Pages **52124154097** passed;
+publisher **52124154098** is running.
+
+## Source RETURN identity and argument stacks — 2026-12-27
+
+Forty recorded comparisons reproduced different cleanup timing for the source
+identity and argument stacks; **68 checks failed** with and without recovery.
+Format **283** removes the source's FUNCNAME/BASH_SOURCE/BASH_LINENO entries before
+RETURN handlers run. Explicit source arguments remain in BASH_ARGC/BASH_ARGV
+until source cleanup, including an empty source under extdebug. Implicit filename
+argument entries leave with the source identity. Function identity and argument
+cleanup retain their existing timing. Snapshot validation counts argument frames
+independently and validates source argument ownership after identity removal.
+
+**90 new tests** cover normal returns, explicit return status, empty/whitespace/
+comment sources, top-level and function callers, extdebug, supplied/implicit
+arguments, restoration at every step, forged stack ownership, host signals,
+KILL, STOP/CONT and cancellation. **639 focused Node checks** passed before the
+supplemental recovery cases; all **90 final new checks** pass. Focused Bun runs
+pass **978 source/trap checks** and **396 argument/function/extdebug checks**.
+The final package passes **24,206 full Node tests**, build, lint and both
+typechecks. Two four-process recovery cases preserve independent source identity
+and argument lifetimes for empty and nonempty files. Completed body and handler
+effects run only in their designated processes; source arguments are removed
+before execution continues in the caller.

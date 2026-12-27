@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 282;
+  version: 283;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -579,7 +579,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 282, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 283, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -5194,9 +5194,9 @@ export class DurableExecution {
               frame.positional = state.positional;
               state.positional = [...frame.args];
             }
-            if (frame.kind === 'source' && (frame.stream || frame.source!.length > 0)) {
+            if (frame.kind === 'source') {
               this.#enterCallStack(frame, 'source');
-              if (!state.functrace) { frame.debugTrap = state.traps.DEBUG ?? null; delete state.traps.DEBUG; }
+              if (frame.stacked && !state.functrace) { frame.debugTrap = state.traps.DEBUG ?? null; delete state.traps.DEBUG; }
             }
             if (frame.kind === 'source' && frame.stream) {
               frame.emptyStatus = state.status;
@@ -7297,6 +7297,10 @@ export class DurableExecution {
   }
 
   #startReturnTrap(frame: Extract<Frame, { kind: 'call' | 'source' }>): FrameBoundary | undefined {
+    if (frame.kind === 'source') {
+      this.#leaveCallStack(frame);
+      if (frame.args.length === 0) this.#leaveArgumentStack(frame);
+    }
     if (frame.returning?.handled) return;
     const state = this.#task;
     frame.returning ??= { status: state.status, prior: frame.kind === "source" ? frame.emptyStatus ?? state.status : state.status, handled: false };
@@ -9382,7 +9386,8 @@ export class DurableExecution {
 
   #enterCallStack(frame: Extract<Frame, { kind: 'call' | 'source' }>, name: Value): void {
     if (frame.kind === 'call') this.#task.diagnosticName = name;
-    for (const variable of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
+    const stacked = frame.kind === 'call' || Boolean(frame.stream || frame.source!.length);
+    if (stacked) for (const variable of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
       const value = this.#task.variables[variable];
       if (!isArrayVariable(value) || !value.callStack) continue;
       const entry = variable === 'FUNCNAME' ? name : variable === 'BASH_LINENO' ? String(this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.endLine) : frame.kind === 'source' ? frame.name
@@ -9392,7 +9397,7 @@ export class DurableExecution {
       this.#patternWork(entry.length + 1);
       this.#task.variables[variable] = { kind: 'indexed', elements, callStack: true };
     }
-    if (this.#task.extdebug || frame.kind === 'source' && frame.args.length === 0) {
+    if ((this.#task.extdebug || frame.kind === 'source' && frame.args.length === 0) && (stacked || frame.args.length > 0)) {
       const args = frame.kind === 'source' && frame.args.length === 0 ? [frame.name] : frame.args;
       this.#patternWork(args.reduce((size, value) => size + value.length + 1, 1));
       for (const name of ['BASH_ARGC', 'BASH_ARGV']) {
@@ -9404,7 +9409,31 @@ export class DurableExecution {
       this.#argumentStack();
       frame.argumentCount = args.length;
     }
-    frame.stacked = true;
+    if (stacked) frame.stacked = true;
+  }
+
+  #leaveCallStack(frame: Extract<Frame, { kind: 'call' | 'source' }>): void {
+    if (!frame.stacked) return;
+    delete frame.stacked;
+    const state = this.#task;
+    for (const name of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
+      const value = state.variables[name];
+      if (!isArrayVariable(value) || !value.callStack) continue;
+      const elements = orderedElements(value, amount => this.#patternWork(amount), this.#task).slice(1).map(([key, value]) => [String(BigInt(key as string) - 1n), value] as [Value, Value]);
+      const active = state.frames.some(entry => { this.#patternWork(1); return (entry.kind === 'call' || entry.kind === 'source') && entry.stacked; });
+      state.variables[name] = { kind: 'indexed', elements, callStack: true, ...(!active && name === 'FUNCNAME' ? { unassigned: true } as const : {}) };
+    }
+  }
+
+  #leaveArgumentStack(frame: Extract<Frame, { kind: 'call' | 'source' }>): void {
+    if (frame.argumentCount === undefined) return;
+    for (const name of ['BASH_ARGC', 'BASH_ARGV']) {
+      const variable = this.#task.variables[name];
+      if (!isArrayVariable(variable) || !variable.callStack) continue;
+      variable.elements = orderedElements(variable, amount => this.#patternWork(amount), this.#task).slice(name === 'BASH_ARGC' ? 1 : frame.argumentCount).map(([, value], index) => [String(index), value]);
+    }
+    delete frame.argumentCount;
+    if (frame.kind === 'source') delete frame.argumentRebased;
   }
 
   #leaveCall(frame: Extract<Frame, { kind: "call" | "eval" | "source" | "mapfile" }>): void {
@@ -9412,24 +9441,9 @@ export class DurableExecution {
     if (frame.kind === 'call' && frame.errorTrap && !state.traps.ERR) state.traps.ERR = frame.errorTrap;
     if ((frame.kind === 'call' || frame.kind === 'source') && frame.debugTrap && !state.traps.DEBUG) state.traps.DEBUG = frame.debugTrap;
     if (frame.kind === 'call' && frame.returnTrap && !state.traps.RETURN) state.traps.RETURN = frame.returnTrap;
-    if ((frame.kind === 'call' || frame.kind === 'source') && frame.stacked) {
-      delete frame.stacked;
-      if (frame.argumentCount !== undefined) {
-        for (const name of ['BASH_ARGC', 'BASH_ARGV']) {
-          const variable = state.variables[name];
-          if (!isArrayVariable(variable) || !variable.callStack) continue;
-          variable.elements = orderedElements(variable, amount => this.#patternWork(amount), this.#task).slice(name === 'BASH_ARGC' ? 1 : frame.argumentCount).map(([, value], index) => [String(index), value]);
-        }
-        delete frame.argumentCount;
-        if (frame.kind === 'source') delete frame.argumentRebased;
-      }
-      for (const name of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
-        const value = state.variables[name];
-        if (!isArrayVariable(value) || !value.callStack) continue;
-        const elements = orderedElements(value, amount => this.#patternWork(amount), this.#task).slice(1).map(([key, value]) => [String(BigInt(key as string) - 1n), value] as [Value, Value]);
-        const active = state.frames.some(entry => { this.#patternWork(1); return (entry.kind === 'call' || entry.kind === 'source') && entry.stacked; });
-        state.variables[name] = { kind: 'indexed', elements, callStack: true, ...(!active && name === 'FUNCNAME' ? { unassigned: true } as const : {}) };
-      }
+    if (frame.kind === 'call' || frame.kind === 'source') {
+      this.#leaveArgumentStack(frame);
+      this.#leaveCallStack(frame);
     }
 
     if ((frame.kind === "call" || frame.kind === "source") && frame.positional !== null) state.positional = frame.positional;

@@ -7,3 +7,4 @@ export type { FileReadRequest, FileReadRecovery } from './file-read.js';
 export { CommandRegistry } from "safe-bash-contracts";
 export type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 export type { DirectoryBinding, DirectoryReadRequest, DirectoryReadRecovery } from './directory-read.js';
+export type { FileWriteRequest, FileWriteResult, FileWriteRecovery } from './file-write.js';

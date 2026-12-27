@@ -166,7 +166,7 @@ test("concurrent writes through duplicated descriptors share one serialized curs
   } finally { await fs.destroy(); }
 });
 
-test("pause drains admitted writes before acknowledging or releasing their file", async () => {
+test("pause retains admitted writes until resumed without releasing their file", async () => {
   const fs = createMemoryFuseFileSystem();
   const files = new Map<string, FileBinding>();
   const started = Promise.withResolvers<void>();
@@ -184,17 +184,14 @@ test("pause drains admitted writes before acknowledging or releasing their file"
     await started.promise;
     let paused = false;
     const pause = execution.pause().then(() => { paused = true; });
-    await Promise.resolve();
-    await Promise.resolve();
-    assert.equal(paused, false);
-    assert.throws(() => execution.snapshot(), /running/i);
+    await pause; assert.equal(paused, true);
+    const snapshot = execution.snapshot();
     finish.resolve();
-    await pause;
-    await output;
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "kept");
-    assert.equal(files.size, 1);
+    for (let count = 0; count < 100; count++) await Promise.resolve();
+    assert.equal(execution.snapshot(), snapshot); assert.equal(files.size, 1);
     execution.resume();
-    await completed;
+    await output; await completed;
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "kept");
     assert.equal(files.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
 });

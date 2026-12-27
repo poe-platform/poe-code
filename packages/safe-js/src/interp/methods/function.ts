@@ -1,3 +1,5 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
 import {runCallTrampoline, type InvocationResult} from "../tail-call.js";
 import {
   createSandboxClosure,
@@ -12,7 +14,7 @@ import {
   getSandboxPrototype,
   hasExplicitSandboxPrototype,
   isGuestClosure,
-  setSandboxPrototype
+  storePrototype
 } from "../object-model.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
 import { Budget } from "../budget.js";
@@ -86,6 +88,12 @@ function isFunctionMethodName(property: string | number): property is FunctionMe
   return typeof property === "string" && functionMethodNames.has(property as FunctionMethodName);
 }
 
+type FunctionMethodState = {
+  phase: "prototype" | "descriptor" | "length" | "name" | "name-read" | "create" | "length-number" | "items" | "call";
+  property: PropertyOperationState; prototype?: object | null; raw?: SandboxValue; length?: number; name?: string;
+  values?: SandboxValue[]; index?: number; conversion?: PrimitiveConversionState;
+};
+
 export function callFunctionMethod(
   target: SandboxValue,
   methodName: FunctionMethodName,
@@ -106,42 +114,49 @@ export function callFunctionMethod(
   if (methodName === "bind") {
     const boundArgs = args.slice(1);
     const proxy = guestProxyStates.has(target);
-    let prototype = proxy ? null : getSandboxPrototype(target, options.budget);
-    const preservePrototype = proxy || prototype !== null || hasExplicitSandboxPrototype(target);
+    const state: FunctionMethodState = context?.reflectionFrame?.state as unknown as FunctionMethodState | undefined
+      ?? {phase: "prototype", property: {phase: "init"}};
+    if (context?.reflectionFrame !== undefined) context.reflectionFrame.state = state as unknown as SandboxValue;
     const bind = (length: number | undefined, name: string) => {
       const bound = createBoundFunction({ target, thisValue, args: boundArgs }, `bound ${name}`, length, options.callClosure);
-      if (preservePrototype) setSandboxPrototype(bound, prototype, options.budget);
+      if (proxy || state.prototype !== null || hasExplicitSandboxPrototype(target)) storePrototype(bound, state.prototype!);
       return bound;
     };
-    if (context?.getProperty === undefined && !proxy)
-      return bind(
-        target.length === undefined ? undefined : Math.max(0, target.length - boundArgs.length),
-        target.name ?? ""
-      );
+    if (context?.getProperty === undefined && !proxy) {
+      state.prototype = getSandboxPrototype(target, options.budget);
+      return bind(target.length === undefined ? undefined : Math.max(0, target.length - boundArgs.length), target.name ?? "");
+    }
     return (async () => {
       const budget = options.budget ?? new Budget();
-      const release = retainValues(budget, () => [target, prototype, ...boundArgs]);
+      const release = retainValues(budget, () => [target, state as unknown as SandboxValue, ...boundArgs]);
       try {
-        if (proxy) prototype = await sandboxGetPrototypeOf(target, budget, context) as object | null;
-        const properties = target.properties;
-        const defaultName = target.name;
-        const hasLength = proxy
-          ? await sandboxGetOwnPropertyDescriptor(target, "length", budget, context) !== undefined
-          : !isGuestClosure(target) ||
-          target.properties === undefined ||
-          Object.hasOwn(target.properties, "length");
-        const length = hasLength ? await context!.getProperty!(target, "length") : undefined;
-        const name =
-          !isGuestClosure(target) && !Object.hasOwn(properties ?? {}, "name")
-            ? defaultName
-            : await context!.getProperty!(target, "name");
-        return bind(
-          typeof length === "number" && !Number.isNaN(length)
-            ? Math.max(0, Math.trunc(length) - boundArgs.length)
-            : 0,
-          typeof name === "string" ? name : ""
-        );
-      } finally { release?.(); }
+        if (state.phase === "prototype") {
+          state.prototype = proxy ? await sandboxGetPrototypeOf(target, budget, context, state.property) as object | null : getSandboxPrototype(target, budget);
+          state.property = {phase: "init"}; state.phase = "descriptor";
+        }
+        if (state.phase === "descriptor") {
+          const hasLength = proxy ? await sandboxGetOwnPropertyDescriptor(target, "length", budget, context, state.property) !== undefined
+            : !isGuestClosure(target) || target.properties === undefined || Object.hasOwn(target.properties, "length");
+          state.property = {phase: "init"}; state.length = 0; state.phase = hasLength ? "length" : "name";
+        }
+        if (state.phase === "length") {
+          const length = await context!.getProperty!(target, "length", context!.sourceReference, state.property);
+          state.length = typeof length === "number" && !Number.isNaN(length) ? Math.max(0, Math.trunc(length) - boundArgs.length) : 0;
+          state.property = {phase: "init"}; state.phase = "name";
+        }
+        if (state.phase === "name") {
+          const properties = target.properties;
+          const defaultName = target.name;
+          if (!isGuestClosure(target) && !Object.hasOwn(properties ?? {}, "name")) {
+            state.name = defaultName ?? ""; state.phase = "create";
+          } else state.phase = "name-read";
+        }
+        if (state.phase === "name-read") {
+          const name = await context!.getProperty!(target, "name", context!.sourceReference, state.property);
+          state.name = typeof name === "string" ? name : ""; state.phase = "create";
+        }
+        return bind(state.length, state.name!);
+      } finally { release(); }
     })();
   }
 
@@ -177,6 +192,9 @@ export function callFunctionMethod(
 
   return (async () => {
     const budget = options.budget ?? new Budget();
+    const state: FunctionMethodState = context?.reflectionFrame?.state as unknown as FunctionMethodState | undefined
+      ?? {phase: "length", property: {phase: "init"}, values: [], index: 0};
+    if (context?.reflectionFrame !== undefined) context.reflectionFrame.state = state as unknown as SandboxValue;
     const invocationContext: SandboxCallContext = {
       ...context,
       stack,
@@ -185,21 +203,30 @@ export function callFunctionMethod(
         Promise.resolve(runCallTrampoline({callee, args: values, thisValue: receiver}, target => options.callClosure(target.callee, target.args, stack, target.thisValue), budget)))
     };
     const read = (value: SandboxValue, key: PropertyKey) => {
-      if (context?.getProperty !== undefined) return context.getProperty(value, key);
+      if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference, state.property);
       const descriptor = getSandboxPropertyDescriptor(value, key, budget);
       return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, invocationContext);
     };
-    const values: SandboxValue[] = [];
-    const release = retainValues(budget, () => [applyArgs, ...values]);
+    const release = retainValues(budget, () => [applyArgs, state as unknown as SandboxValue]);
     try {
-      const number = await sandboxNumber(await read(applyArgs, "length"), budget, invocationContext);
-      const length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
-      budget.allocateArrayLength(length);
-      for (let index = 0; index < length; index++) {
-        budget.visitNode();
-        values.push(await read(applyArgs, String(index)));
+      if (state.phase === "length") {
+        state.raw = await read(applyArgs, "length"); state.property = {phase: "init"}; state.phase = "length-number";
       }
-      return await options.callClosure(target, values, stack, thisValue);
+      if (state.phase === "length-number") {
+        const number = await sandboxNumber(state.raw, budget, invocationContext, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+        budget.allocateArrayLength(state.length); delete state.raw; delete state.conversion; state.phase = "items";
+      }
+      if (state.phase === "items") {
+        while (state.index! < state.length!) {
+          budget.visitNode();
+          state.values!.push(await read(applyArgs, String(state.index)));
+          state.property = {phase: "init"}; state.index!++;
+        }
+        state.phase = "call";
+      }
+      return await options.callClosure(target, state.values!, stack, thisValue);
     } finally {
       release();
     }

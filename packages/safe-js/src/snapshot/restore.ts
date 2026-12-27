@@ -89,7 +89,7 @@ import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
 import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
-import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
+import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype, storePrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
 import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.js";
@@ -1950,6 +1950,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       value = createBoundFunction(boundState, serialized.name, length,
         (callee, args, stack, thisValue, construct, newTarget, context) =>
           invokeBuiltinClosure(callee, args, state.budget, { ...context, stack, thisValue, newTarget }, thisValue, construct, newTarget));
+      // An explicit restored prototype is initialized without consulting the bound target's realm.
+      if (serialized.state?.prototype !== undefined) storePrototype(value as object, null);
       // Allocate every bound identity before decoding arguments and receivers:
       // either may point back to this function, including through another bind.
       state.initializeIterators.push(() => {

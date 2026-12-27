@@ -6,6 +6,10 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Function.apply": ["%FunctionPrototype%", "apply"],
+  "Function.bind": ["%FunctionPrototype%", "bind"],
+  "Reflect.apply": ["Reflect", "apply"],
+  "Reflect.construct": ["Reflect", "construct"],
   "Array.sort": ["Array", "prototype", "sort"],
   "Array.toSorted": ["Array", "prototype", "toSorted"],
   "Array.map": ["Array", "prototype", "map"],

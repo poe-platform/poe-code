@@ -30,8 +30,7 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
     get: accessorAdapter(restricted, "get"), set: accessorAdapter(restricted, "set"), configurable: true
   });
   for (const [name, length] of [["call", 1], ["apply", 2], ["bind", 1], ["toString", 0]] as const) {
-    Object.defineProperty(properties, name, { writable: true, configurable: true,
-      value: createSandboxClosure({ guest: true, sandbox: true, name, length,
+    const method = createSandboxClosure({ guest: true, sandbox: true, name, length,
         call: (args, context) => callFunctionMethod(context?.thisValue, name, args, {
           budget: realmBudget.forExecution(context?.execution?.budget ?? realmBudget),
           callClosure: (target, values, stack, thisValue, construct, newTarget, invocation = context) =>
@@ -40,8 +39,9 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
               : invokeBuiltinClosure(target, values, invocation?.execution === undefined ? realmBudget : realmBudget.forExecution(invocation.execution.budget),
                 { ...invocation, stack, thisValue, newTarget }, thisValue, construct, newTarget)
         }, context?.stack ?? [], context)
-      })
-    });
+      });
+    if (name === "apply" || name === "bind") reflectionMethods.set(method, name === "apply" ? "Function.apply" : "Function.bind");
+    Object.defineProperty(properties, name, {value: method, writable: true, configurable: true});
   }
   const hasInstance = installHasInstance ? createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.hasInstance]", length: 1,
     call: ([value], context) => {

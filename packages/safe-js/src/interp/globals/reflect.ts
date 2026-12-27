@@ -100,7 +100,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       if (!isSandboxClosure(target) || target.construct === undefined || !isSandboxClosure(newTarget) || newTarget.construct === undefined)
         throw new TypeError("Reflect.construct requires constructor targets.");
       objectProperties(values);
-      const constructionContext = context.execution === undefined ? context
+      const constructionContext = context.execution === undefined || context.reflectionFrame !== undefined ? context
         : createCoercionContext({...context.execution, budget, callStack: [...context.stack]});
       return callFunctionMethod(target,"apply",[undefined,values],{budget,
         callClosure:(callee,items)=>constructionContext.invokeClosure!(callee,items,undefined,true,newTarget)

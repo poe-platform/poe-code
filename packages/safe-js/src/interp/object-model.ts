@@ -105,7 +105,7 @@ const trackedPrototypes = new WeakMap<object, { current: object | null }>();
 // Identity tokens cannot overflow or retain subscribers and their owning budgets.
 let intrinsicMutationToken = {};
 
-function storePrototype(value: object, prototype: object | null): void {
+export function storePrototype(value: object, prototype: object | null): void {
   prototypes.set(value, prototype);
   const tracked = trackedPrototypes.get(value);
   if (tracked !== undefined && tracked.current !== prototype) {

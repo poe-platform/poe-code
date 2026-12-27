@@ -19,7 +19,7 @@ export function sandboxGetProperty(
   if (typeof key === "number") key = String(key);
   if (progress.phase === "accessor")
     return invokeBuiltinClosure(progress.result as import("./values.js").SandboxClosure, [], budget, context, receiver);
-  if (!isGuestHostObject(value)) objectProperties(value);
+  if (!isGuestHostObject(value) && !guestProxyStates.has(value as object)) objectProperties(value);
   let current = value as object, depth = 0;
   for (;;) {
     if (progress.proxy !== undefined || guestProxyStates.has(current)) {

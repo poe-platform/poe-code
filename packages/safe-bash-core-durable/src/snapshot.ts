@@ -355,7 +355,46 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     try { validatePipe(pipe, Math.min(Number(value.limits.maxPipelineBytes), limits.maxPipelineBytes ?? Infinity)); } catch { return invalid(); }
   }
   descriptions = value.descriptions;
+  if (!record(value.directories) || value.closingDirectory !== null && (typeof value.closingDirectory !== 'string' || !Object.hasOwn(value.directories, value.closingDirectory))) return invalid();
+  const directoryOwners = new Set<string>();
+  const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
+  const directoryError = (candidate: unknown): boolean => record(candidate) && Object.keys(candidate).every(key => ['code', 'message'].includes(key)) &&
+    ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(candidate.code)) && typeof candidate.message === 'string';
   const fileReads = new Set<string>();
+  for (const [id, directory] of Object.entries(value.directories)) {
+    if (!id || !record(directory) || Object.keys(directory).some(key => !['offset', 'anchor', 'distance', 'power', 'pageSize', 'phase', 'read', 'error'].includes(key)) ||
+      !cookie(directory.offset) || !cookie(directory.anchor) || !cookie(directory.distance) || !cookie(directory.power) || BigInt(directory.power) === 0n ||
+      (BigInt(directory.power) & (BigInt(directory.power) - 1n)) !== 0n || BigInt(directory.distance) >= BigInt(directory.power) ||
+      (!integer(value.globEntries) || BigInt(directory.power) > BigInt(value.globEntries) + 1n) ||
+      !integer(directory.pageSize) || ![128, 256, 512, 1000].includes(directory.pageSize) || directory.phase !== 'read' && directory.phase !== 'close' ||
+      directory.error !== undefined && (directory.phase !== 'close' || !directoryError(directory.error)) ||
+      directory.phase === 'close' && directory.read !== undefined) return invalid();
+    if (directory.read !== undefined) {
+      const read = directory.read;
+      if (!record(read) || Object.keys(read).some(key => !['id', 'offset', 'maximum', 'bytes', 'phase', 'page', 'error'].includes(key)) ||
+        typeof read.id !== 'string' || !read.id.length || fileReads.has(read.id) || read.offset !== directory.offset ||
+        !integer(read.maximum) || read.maximum === 0 || read.maximum > Number(directory.pageSize) || read.maximum > Number(value.limits.maxGlobEntries) + 1 ||
+        !integer(read.bytes) || read.bytes === 0 || read.bytes > Number(value.limits.maxGlobBytes) + 1 ||
+        !['prepared', 'started', 'done'].includes(String(read.phase))) return invalid();
+      fileReads.add(read.id);
+      if (read.phase === 'done') {
+        if (read.page === null) { if (!directoryError(read.error)) return invalid(); }
+        else {
+          const page = read.page;
+          if (read.error !== undefined || !record(page) || Object.keys(page).some(key => !['entries', 'eof'].includes(key)) ||
+            !Array.isArray(page.entries) || page.entries.length > read.maximum || typeof page.eof !== 'boolean' || !page.entries.length && !page.eof) return invalid();
+          let size = 0, offset = read.offset;
+          for (const entry of page.entries) {
+            if (!record(entry) || Object.keys(entry).some(key => !['name', 'nextOffset'].includes(key)) || !bytes(entry.name) || !entry.name.length ||
+              entry.name.includes(0) || entry.name.includes(47) || entry.name[0] === 46 && (entry.name.length === 1 || entry.name.length === 2 && entry.name[1] === 46) ||
+              !cookie(entry.nextOffset) || entry.nextOffset === '0' || entry.nextOffset === offset) return invalid();
+            size += entry.name.length; offset = entry.nextOffset;
+          }
+          if (size > read.bytes) return invalid();
+        }
+      } else if (read.page !== undefined || read.error !== undefined) return invalid();
+    }
+  }
   for (const [id, description] of Object.entries(descriptions)) {
     if (!id || !record(description)) return invalid();
     if (description.kind !== 'file' && (!record(description.stat) || !integer(description.stat.created) ||
@@ -394,7 +433,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 243 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 244 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -466,6 +505,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     endpoints.set(entry.descriptor, (endpoints.get(entry.descriptor) ?? 0) + 1);
   }
   let pendingBytes = 0, pendingOperations = 0;
+  for (const directory of Object.values(value.directories)) if (record(directory) && record(directory.read)) {
+    pendingBytes += Number(directory.read.bytes); pendingOperations++;
+  }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.read)) {
     pendingBytes += Number(description.read.size); pendingOperations++;
   }
@@ -956,13 +998,24 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !['field', 'walk', 'read', 'match', 'stat', 'descend', 'error', 'finish'].includes(String(frame.phase)) || typeof frame.cwd !== 'string' || !frame.cwd.startsWith('/') || frame.cwd.includes('\0') ||
         !integer(frame.index) || !values(parent.fields) || !values(parent.patterns) || frame.index > parent.fields.length ||
         !values(frame.components) || !Array.isArray(frame.pending) || !values(frame.entries) || !values(frame.matches) || !values(frame.result) || value.patternSteps === 0) return invalid();
+      if (frame.directory !== undefined) {
+        if (index < scope || typeof frame.directory !== 'string' || frame.phase !== 'read' || !Object.hasOwn(root.directories as object, frame.directory) || directoryOwners.has(frame.directory) || root.closingDirectory === frame.directory) return invalid();
+        directoryOwners.add(frame.directory);
+        const directory = (root.directories as Record<string, Record<string, unknown>>)[frame.directory]!;
+        if (BigInt(String(directory.power)) + BigInt(String(directory.distance)) - 1n !== BigInt(frame.entries.length) ||
+          (directory.distance === '0' ? directory.anchor !== directory.offset : directory.anchor === directory.offset)) return invalid();
+        if (directory.offset === '0' ? frame.readPage || frame.entries.length !== 0 : !frame.readPage || frame.entries.length === 0) {
+          // A successful empty EOF page has no entries but still records readPage.
+          if (!(directory.phase === 'close' && directory.offset === '0' && frame.readPage && frame.entries.length === 0)) return invalid();
+        }
+      }
       const savedComponents = frame.components;
       const count = savedComponents.length;
       const path = (candidate: unknown): candidate is { path: Value; index: number; recursive?: 'inspect' | 'read' } => record(candidate) && shellValue(candidate.path) && indexValue(candidate.path, '\0') < 0 && integer(candidate.index) && candidate.index <= count &&
         (candidate.recursive === undefined || frame.globstar === true && savedComponents[candidate.index] === '**' && candidate.path.length > 0 &&
           (candidate.recursive === 'inspect' ? sliceValue(candidate.path, -1) !== '/' : candidate.recursive === 'read' && sliceValue(candidate.path, -1) === '/'));
       if (!frame.pending.every(path) || frame.current !== null && !path(frame.current) || frame.entries.some(name => !name.length || name === '.' || name === '..' || indexValue(name, '/') >= 0 || indexValue(name, '\0') >= 0) ||
-        frame.entries.length > value.globEntries || frame.phase !== 'match' && (frame.entries.length !== 0 || frame.readPage) || !frame.readPage && frame.entries.length !== 0) return invalid();
+        frame.entries.length > value.globEntries || frame.phase !== 'match' && !(frame.phase === 'read' && (frame.directory !== undefined || index < scope)) && (frame.entries.length !== 0 || frame.readPage) || !frame.readPage && frame.entries.length !== 0) return invalid();
       if (frame.phase === 'finish') {
         if (frame.index !== parent.fields.length || frame.components.length !== 0 || frame.pending.length !== 0 || frame.current !== null || frame.matches.length !== 0) return invalid();
       } else if (frame.phase === 'field') {

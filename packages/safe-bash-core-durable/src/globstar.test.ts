@@ -99,7 +99,7 @@ for (const fixture of fixtures) test('globstar restores recorded recursive expan
   let execution = new DurableExecution(fixture.source, { fs, commands, cwd: '/work' });
   try {
     for (let count = 0; count < 3000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout);
@@ -148,7 +148,7 @@ for (const fixture of repeated) test('globstar preserves distinct recursive rout
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout); assert.equal(execution.result.stderr.length, 0);
@@ -166,7 +166,7 @@ test('recursive inspection and selected options survive signal changes between d
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-glob-stat' && event.path === '//dir' && !changed) { changed = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(changed, true);
     assert.deepEqual(rows, [['dir/a.txt', 'dir/sub/b.txt', 'root.txt'], ['dir/a.txt']]);
@@ -186,7 +186,7 @@ record **/*.txt`;
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(rows, [['dir/a.txt'], ['dir/a.txt'], ['dir/a.txt', 'dir/sub/b.txt', 'root.txt']]);
@@ -209,7 +209,7 @@ test('recursive listings retain raw directory and leaf bytes across lstat and re
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[...['dev', 'dev/fd', 'dev/fd/0', 'dev/fd/1', 'dev/fd/2', 'dev/stderr', 'dev/stdin', 'dev/stdout'].map(name => [...new TextEncoder().encode(name)]), [255], [255, 47, 255]]]);
   } finally { await fs.destroy(); }
@@ -232,11 +232,11 @@ test('recursive checkpoint validation rejects invented traversal modes and retai
       (state: Snapshot) => { const frame = state.frames.at(-1)!; if (frame.kind === 'glob') frame.current!.index = frame.components.length; },
     ]) {
       const state = JSON.parse(snapshot) as Snapshot; mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories }), /snapshot/i);
     }
     const state = JSON.parse(snapshot) as Snapshot;
-    let restored = DurableExecution.restore(source, snapshot, { fs, commands, limits: { maxGlobEntries: state.globEntries } });
-    restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, limits: { maxGlobEntries: 1000 } });
+    let restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, limits: { maxGlobEntries: state.globEntries } });
+    restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, directories: execution.directories, limits: { maxGlobEntries: 1000 } });
     await assert.rejects(restored.run(), /glob|EFBIG/i);
   } finally { await fs.destroy(); }
 });
@@ -259,7 +259,7 @@ test('live recursive pauses save the directory queue and resume without re-readi
     const checkpoint = execution.snapshot();
     await writeFuseFile(fs, '/dir/new', new Uint8Array());
     execution.resume(); await running;
-    const restored = DurableExecution.restore(source, checkpoint, { fs, commands }); await restored.run();
+    const restored = DurableExecution.restore(source, checkpoint, { fs, commands, directories: execution.directories }); await restored.run();
     assert.equal(reads, 2); assert.deepEqual(rows, Array.from({ length: 2 }, () => ['dev', 'dev/fd', 'dev/fd/0', 'dev/fd/1', 'dev/fd/2', 'dev/stderr', 'dev/stdin', 'dev/stdout', 'dir', 'dir/old']));
   } finally { await fs.destroy(); }
 });

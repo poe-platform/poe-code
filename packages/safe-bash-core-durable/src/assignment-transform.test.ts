@@ -52,7 +52,7 @@ for (const fixture of fixtures) test('assignment transform checkpoint recovery: 
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 900 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.deepEqual(rows, fixture.rows);
@@ -86,7 +86,7 @@ test('assignment transforms retain selected keys, values and attributes across s
         assert.deepEqual(rows, []);
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(rows, [['declare', '-ax', 'x=([3]="three" [9]="nine")'], ["x='changed'"]]);
@@ -126,7 +126,7 @@ test('assignment transforms preserve positional IFS joins and multibyte field bo
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.splice(0), fixture.rows, fixture.source);
@@ -146,7 +146,7 @@ test('assignment transforms round-trip byte values and associative keys through 
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 800 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
     const value = raw.slice(0, -1);
@@ -161,7 +161,7 @@ test('assignment transforms preserve command-prefix flags and scoped binding nam
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 650 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [["declare -x x='temporary'"], ["x='temporary'"], ["declare -ax x='first'", 'declare', '-ax', 'x=([0]="first" [1]="second")'], ["declare -x x='temporary'"]]);

@@ -19,7 +19,7 @@ test('raw substitution bytes survive variables, concatenation, positionals, loca
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1);
       const raw = [255, 195, 169, 128];
@@ -42,7 +42,7 @@ test('owned byte environments retain exact identity through prefix assignments, 
     let execution = new DurableExecution(source, { fs, commands, env });
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[254, 120], [254, 120], [254, 120]], [[254, 120], [254, 120], []], [[116, 101, 120, 116], [254, 120], []]]);
@@ -59,7 +59,7 @@ test('escape decoding and shell quoting round-trip arbitrary bytes through eval 
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 230 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[255, 195, 169, 128]], [[255, 195, 169, 128]], [[255, 195, 169, 128], [255, 195, 137, 128]]]);
@@ -77,7 +77,7 @@ test('read retains raw byte fields and malformed multibyte input through checkpo
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 240 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[255], [195, 169], [48]], [[225, 128, 120], [48]]]);
@@ -95,7 +95,7 @@ LC_ALL=C.UTF-8; record "\${#v}" "\${v:1:1}" "\${v#?}" "\${v/%?/X}"`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 230 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[51], [169], [169, 255], [195, 169, 88], [195, 169, 255]], [[50], [255], [169, 255], [195, 169, 88]]]);
@@ -120,7 +120,7 @@ test('read counts partial multibyte input at EOF and omits embedded NULs without
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 230 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, expected);
     }
@@ -138,7 +138,7 @@ LC_ALL=C; record "\${@@E}"; record "$*"; LC_ALL=C.UTF-8; record "$*"`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[195, 169], [120]], [[195], [], [120]], [[112, 114, 101, 195], [], [120, 112, 111, 115, 116]],
@@ -199,7 +199,7 @@ test('raw filenames, glob matches, case patterns and redirection targets survive
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 190 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, new TextDecoder().decode(execution.result.stderr));
     assert.deepEqual(rows, [[[100, 101, 118], [255]], [[104, 105, 116]]]); assert.deepEqual([...execution.result.stdout], [98]);
@@ -217,7 +217,7 @@ test('read accepts raw delimiter bytes in separate and attached options across r
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[97], [48]], [[99], [48]]]);
@@ -234,7 +234,7 @@ test('selected substring and read locales remain fixed through signal changes an
     for (let count = 0; count < 210 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-parameter-slice' || event.kind === 'before-read' && signals === 1) { signals++; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signals, 2);
     assert.deepEqual(rows, [[[169]], [[195]]]);
@@ -248,7 +248,7 @@ test('raw invalid names and control operands retain diagnostic bytes and shell s
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
     const bytes = execution.result.stderr;
@@ -293,7 +293,7 @@ test('parameter error messages and invalid indirect names retain raw bytes throu
     for (const source of [`v=$'\\xff'; : "\${missing?$v}"`, `v=$'\\xff'; : "\${!v}"`]) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
       assert.equal([...execution.result.stderr].filter(byte => byte === 255).length, 1);
@@ -315,7 +315,7 @@ done`;
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[50], [169, 255], [88, 88, 88]], [[169], [88, 88]],
@@ -334,7 +334,7 @@ done`;
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 430 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [
@@ -358,7 +358,7 @@ v=$'\\xf4\\x90\\x80\\x80'; p=$'[\\xf4\\x91\\x80\\x80]'; record "\${v#$p}"; p=$'[
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [...values.map(value => [value, [48]]), [values[0]], [[]]]);
@@ -375,7 +375,7 @@ IFS=é; v=$'\\xc3'; record $v; v=$'\\xff\\xc3'; record $v; v=$'\\xa9'; record $v
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[[88,88,88]], [[]], [[255]], [[]]]);

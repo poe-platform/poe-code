@@ -20,6 +20,7 @@ export interface GlobState {
   current: GlobPath | null;
   entries: Value[];
   readPage: boolean;
+  directory?: string;
   matches: Value[];
   result: Value[];
 }

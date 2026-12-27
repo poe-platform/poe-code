@@ -56,7 +56,7 @@ for (const fixture of cases) for (const restore of [false, true]) test(`bracket 
   try {
     for (let count = 0; count < 10000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -79,7 +79,7 @@ test('collating pathname symbols retain directory progress and selected operands
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-parameter-match') { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(sent);
     assert.deepEqual(rows, [['-', 'a', 'b', 'c'], ['[[.period.]]hidden'], ['.hidden'], ['-', '.hidden', 'b', 'c'], ['X'], ['a']]);
@@ -94,7 +94,7 @@ test('collating symbol parsing spends the retained pattern budget before command
   try {
     for (let count = 0; count < 40; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: 100000 } });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, limits: { maxPatternSteps: 100000 } });
       if (event.kind === 'before-conditional-test') break;
     }
     assert.equal(JSON.parse(execution.snapshot()).limits.maxPatternSteps, 500);

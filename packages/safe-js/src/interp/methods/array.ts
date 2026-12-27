@@ -222,6 +222,7 @@ export async function callArrayMethod(
   if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf" || methodName === "at")
     return lookupArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
+  if (methodName === "splice") return spliceArray(receiver, args, options);
   if (methodName === "concat") return concatArray(receiver, args, options);
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
     return copyArray(receiver, methodName, args, options);
@@ -385,59 +386,7 @@ async function callArrayMethodUnlocked(
         options.budget
       );
     }
-    case "splice": {
-      const length = value.length;
-      const start = toIntegerOrInfinity(
-        await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const first = start < 0 ? Math.max(length + start, 0) : Math.min(start, length);
-      const inserted = Math.max(args.length - 2, 0);
-      const deleted =
-        args.length === 0
-          ? 0
-          : args.length === 1
-            ? length - first
-            : Math.min(
-                Math.max(
-                  toIntegerOrInfinity(
-                    await sandboxNumber(args[1], options.budget, options.context)
-                  ),
-                  0
-                ),
-                length - first
-              );
-      const nextLength = length - deleted + inserted;
-      if (nextLength > Number.MAX_SAFE_INTEGER)
-        throw new TypeError("Array-like length exceeds the safe integer limit.");
-      const removed = await arraySpeciesCreate(value, deleted, options);
-      const retained = {};
-      options.budget.setRetainedValues(retained, () => [removed]);
-      try {
-        for (let index = 0; index < deleted; index++) {
-          options.budget.visitNode();
-          if (await hasArrayElement(value, first + index, options))
-            await defineArrayResult(removed, index, await readArrayElement(value, first + index, options), options);
-        }
-        await setSandboxProperty(removed, "length", deleted, options.budget, true, options.context);
-        if (inserted < deleted) {
-          for (let index = first; index < length - deleted; index++)
-            await moveArrayElement(value, index + deleted, index + inserted, options);
-          for (let index = length; index > nextLength; index--)
-            await deleteArrayElement(value, index - 1, options);
-        } else if (inserted > deleted) {
-          for (let index = length - deleted; index > first; index--)
-            await moveArrayElement(value, index + deleted - 1, index + inserted - 1, options);
-        }
-        for (let index = 0; index < inserted; index++)
-          await writeArrayProperty(value, first + index, args[index + 2], options);
-        await writeArrayProperty(value, "length", nextLength, options);
-      } finally {
-        options.budget.setRetainedValues(retained, undefined);
-      }
-      budgetProducedValue(removed, options.budget);
-      budgetProducedValue(value, options.budget);
-      return removed;
-    }
+
   }
 }
 
@@ -530,16 +479,128 @@ async function deleteArrayElement(
   if (!deleted) throw new TypeError(`Cannot delete property '${index}'.`);
 }
 
-async function moveArrayElement(
-  value: ArrayLikeValue,
-  from: number,
-  to: number,
-  options: ArrayMethodOptions
-): Promise<void> {
-  options.budget.visitNode();
-  if (await hasArrayElement(value, from, options))
-    await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
-  else await deleteArrayElement(value, to, options);
+type ArraySpliceState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "start" | "delete-count" | "species" | "copy-loop" | "copy-has" | "copy-get" | "copy-define" | "copy-next" | "result-length" | "move" | "has" | "get" | "set" | "delete" | "tail" | "insert" | "final-length";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; species?: ArraySpeciesState;
+  raw?: SandboxValue; current?: SandboxValue; result?: SandboxValue & object;
+  length: number; first: number; deleted: number; nextLength: number;
+  index: number; from: number; to: number; count: number; argument: number;
+};
+
+async function spliceArray(receiver: SandboxValue, args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.splice" ? options.context.reflectionFrame : undefined;
+  const state: ArraySpliceState = frame?.state as unknown as ArraySpliceState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, first: 0, deleted: 0, nextLength: 0, index: 0, from: 0, to: 0, count: 0, argument: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const inserted = Math.max(args.length - 2, 0);
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.result,
+    state.conversion?.hook, state.species?.candidate, ...args]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      assertCollectionMutable(state.receiver as object);
+      delete state.raw; delete state.conversion; state.phase = "start";
+    }
+    if (state.phase === "start") {
+      const start = toIntegerOrInfinity(await sandboxNumber(args[0], options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      state.first = start < 0 ? Math.max(state.length + start, 0) : Math.min(start, state.length);
+      delete state.conversion; state.phase = "delete-count";
+    }
+    if (state.phase === "delete-count") {
+      state.deleted = args.length === 0 ? 0 : args.length === 1 ? state.length - state.first
+        : Math.min(Math.max(toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined})), 0), state.length - state.first);
+      state.nextLength = state.length - state.deleted + inserted;
+      if (state.nextLength > Number.MAX_SAFE_INTEGER) throw new TypeError("Array-like length exceeds the safe integer limit.");
+      delete state.conversion; state.phase = "species";
+    }
+    if (state.phase === "species") {
+      state.result = await arraySpeciesCreate(state.receiver as ArrayLikeValue, state.deleted, options,
+        state.species ??= {phase: "constructor", property: {phase: "init"}});
+      delete state.species; state.phase = "copy-loop";
+    }
+    while (state.phase === "copy-loop" || state.phase === "copy-has" || state.phase === "copy-get" || state.phase === "copy-define" || state.phase === "copy-next") {
+      if (state.phase === "copy-loop") {
+        if (state.index >= state.deleted) {state.phase = "result-length"; break;}
+        options.budget.visitNode(); state.phase = "copy-has";
+      }
+      if (state.phase === "copy-has") {
+        const exists = await hasArrayElement(state.receiver as ArrayLikeValue, state.first + state.index, options, state.property);
+        state.property = {phase: "init"}; state.phase = exists ? "copy-get" : "copy-next";
+      }
+      if (state.phase === "copy-get") {
+        state.current = await read(state.first + state.index); state.property = {phase: "init"}; state.phase = "copy-define";
+      }
+      if (state.phase === "copy-define") {
+        await defineArrayResult(state.result!, state.index, state.current, options, state.property);
+        state.property = {phase: "init"}; state.phase = "copy-next";
+      }
+      delete state.current; state.index++; state.phase = "copy-loop";
+    }
+    if (state.phase === "result-length") {
+      await setSandboxProperty(state.result!, "length", state.deleted, options.budget, true, options.context, true, state.property);
+      state.property = {phase: "init"};
+      state.from = inserted < state.deleted ? state.first + state.deleted : state.length - 1;
+      state.to = state.from - state.deleted + inserted;
+      state.count = inserted === state.deleted ? 0 : state.length - state.first - state.deleted;
+      state.index = state.length - 1; state.phase = "move";
+    }
+    while (state.phase === "move" || state.phase === "has" || state.phase === "get" || state.phase === "set" || state.phase === "delete") {
+      if (state.phase === "move") {
+        if (state.count === 0) {state.phase = "tail"; break;}
+        options.budget.visitNode(); state.phase = "has";
+      }
+      if (state.phase === "has") {
+        const exists = await hasArrayElement(state.receiver as ArrayLikeValue, state.from, options, state.property);
+        state.property = {phase: "init"}; state.phase = exists ? "get" : "delete";
+      }
+      if (state.phase === "get") {
+        state.current = await read(state.from); state.property = {phase: "init"}; state.phase = "set";
+      }
+      if (state.phase === "set")
+        await writeArrayProperty(state.receiver as ArrayLikeValue, state.to, state.current, options, state.property);
+      else if (state.phase === "delete")
+        await deleteArrayElement(state.receiver as ArrayLikeValue, state.to, options, state.property);
+      state.property = {phase: "init"}; delete state.current;
+      state.from += inserted < state.deleted ? 1 : -1; state.to += inserted < state.deleted ? 1 : -1;
+      state.count--; state.phase = "move";
+    }
+    if (state.phase === "tail") {
+      while (state.index >= state.nextLength) {
+        await deleteArrayElement(state.receiver as ArrayLikeValue, state.index, options, state.property);
+        state.property = {phase: "init"}; state.index--;
+      }
+      state.phase = "insert";
+    }
+    if (state.phase === "insert") {
+      while (state.argument < inserted) {
+        await writeArrayProperty(state.receiver as ArrayLikeValue, state.first + state.argument, args[state.argument + 2], options, state.property);
+        state.property = {phase: "init"}; state.argument++;
+      }
+      state.phase = "final-length";
+    }
+    await writeArrayProperty(state.receiver as ArrayLikeValue, "length", state.nextLength, options, state.property);
+    budgetProducedValue(state.result, options.budget);
+    budgetProducedValue(state.receiver, options.budget);
+    return state.result;
+  } finally { release(); }
 }
 
 type ArrayEndState = {

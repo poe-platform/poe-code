@@ -32,6 +32,7 @@ export const reflectionPaths = {
   "Array.indexOf": ["Array", "prototype", "indexOf"],
   "Array.lastIndexOf": ["Array", "prototype", "lastIndexOf"],
   "Array.at": ["Array", "prototype", "at"],
+  "Array.splice": ["Array", "prototype", "splice"],
   "Array.slice": ["Array", "prototype", "slice"],
   "Array.concat": ["Array", "prototype", "concat"],
   "Array.toReversed": ["Array", "prototype", "toReversed"],

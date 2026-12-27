@@ -2389,7 +2389,7 @@
           "portable": true
         },
         "safe-bash-command-unalias": {
-          "version": "0.0.47",
+          "version": "0.0.48",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },

@@ -24,6 +24,11 @@ for (const [name, flags] of [
     ...(name.startsWith('zlib') ? [] : ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static'])], directory);
   run('make', ['-j4'], directory); run('make', ['install'], directory);
 }
+const bzip2 = join(root, 'bzip2-1.0.8');
+console.log('Building bzip2 1.0.8');
+run('make', ['-j4', 'libbz2.a', 'CC=' + env.CC, 'AR=' + env.AR, 'RANLIB=' + env.RANLIB, 'CFLAGS=' + env.CFLAGS], bzip2);
+await copyFile(join(bzip2, 'libbz2.a'), join(prefix, 'lib/libbz2.a'));
+await copyFile(join(bzip2, 'bzlib.h'), join(prefix, 'include/bzlib.h'));
 run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
   fileURLToPath(new URL('../../image-ast/scripts/heif/c-api-only.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
@@ -96,11 +101,11 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./apng-encode.patch', import.meta.url))]);
 console.log('Building ImageMagick 7.1.2-38 Q16 HDRI');
-env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -lz';
+env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -lbz2 -lz';
 env.CXXFLAGS = '-O2 -fexceptions';
 run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-openmp', '--without-threads', '--without-modules', '--without-perl', '--without-x', '--without-magick-plus-plus',
-  '--with-quantum-depth=16', '--enable-hdri', '--with-png=yes', '--with-jpeg=yes', '--with-webp=yes', '--with-freetype=yes',
+  '--with-quantum-depth=16', '--enable-hdri', '--with-bzlib=yes', '--with-png=yes', '--with-jpeg=yes', '--with-webp=yes', '--with-freetype=yes',
   '--with-lcms=yes', '--with-tiff=yes', '--with-heic=yes', '--with-gslib=yes', '--with-xml=yes', '--with-openexr=yes', '--with-fftw=yes', '--without-fontconfig'], directory);
 run('make', ['-j4', 'MagickCore/libMagickCore-7.Q16HDRI.la', 'MagickWand/libMagickWand-7.Q16HDRI.la', 'utilities/magick.o'], directory);
 const assets = join(root, 'assets');
@@ -121,7 +126,7 @@ await mkdir(destination, { recursive: true });
 run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities/magick.o'),
   join(directory, 'MagickWand/.libs/libMagickWand-7.Q16HDRI.a'), join(directory, 'MagickCore/.libs/libMagickCore-7.Q16HDRI.a'),
   ...['fftw3', 'gs', 'xml2', 'OpenEXR-3_5', 'OpenEXRCore-3_5', 'Iex-3_5', 'IlmThread-3_5', 'Imath-3_2', 'deflate',
-    'heif', 'de265', 'kvazaar', 'aom', 'tiff', 'lcms2', 'freetype', 'jpeg', 'png16', 'webpmux', 'webpdemux', 'webp', 'sharpyuv', 'z'].map(name => join(prefix, 'lib', 'lib' + name + '.a')),
+    'heif', 'de265', 'kvazaar', 'aom', 'tiff', 'lcms2', 'freetype', 'jpeg', 'png16', 'webpmux', 'webpdemux', 'webp', 'sharpyuv', 'bz2', 'z'].map(name => join(prefix, 'lib', 'lib' + name + '.a')),
   '-lm', '--embed-file', assets + '@/', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=web,worker,node',
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sALLOW_MEMORY_GROWTH=1', '-sIMPORTED_MEMORY=1', '-sINITIAL_MEMORY=33554432',
   '-sMAXIMUM_MEMORY=536870912', '-sSTACK_SIZE=2097152', '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
@@ -133,7 +138,7 @@ await writeFile(wasm, interruptImageMagickLoops(await readFile(wasm)));
 const licenses = ['ImageMagick-7.1.2-38/LICENSE', 'ghostscript-10.08.1/LICENSE', 'ghostscript-10.08.1/DroidSansFallback.NOTICE',
   'ghostscript-10.08.1/brotli/LICENSE', 'ghostscript-10.08.1/openjpeg/LICENSE', 'ghostscript-10.08.1/jbig2dec/LICENSE',
   'libxml2-2.15.4/Copyright', 'openexr-3.5.5/LICENSE.md', 'Imath-3.2.3/LICENSE.md', 'libdeflate-1.25/COPYING',
-  'fftw-3.3.10/COPYING', 'zlib-1.3.1/README', 'libpng-1.6.53/LICENSE', 'jpeg-9f/README',
+  'fftw-3.3.10/COPYING', 'zlib-1.3.1/README', 'bzip2-1.0.8/LICENSE', 'libpng-1.6.53/LICENSE', 'jpeg-9f/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'lcms2-2.17/LICENSE', 'libwebp-1.6.0/COPYING',
   'tiff-4.7.1/LICENSE.md', 'libheif-1.23.7/COPYING', 'libde265-1.0.16/COPYING', 'kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73/LICENSE', 'libaom-3.12.1/LICENSE', 'libaom-3.12.1/PATENTS'];
 const notices = await Promise.all(licenses.map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));

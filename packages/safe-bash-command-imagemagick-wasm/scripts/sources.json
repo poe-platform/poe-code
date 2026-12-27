@@ -12,6 +12,11 @@
     "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
   },
   {
+    "directory": "bzip2-1.0.8",
+    "url": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+    "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"
+  },
+  {
     "directory": "libpng-1.6.53",
     "url": "https://download.sourceforge.net/libpng/libpng-1.6.53.tar.xz",
     "archive": "libpng-1.6.53.tar.xz",

@@ -1838,6 +1838,7 @@ function measureSandboxDataWithSeen(
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
+                if ("conversion" in expression && expression.conversion !== undefined) visit(expression.conversion.hook, depth + 1);
                 if ("left" in expression) visit(expression.left, depth + 1);
                 if ("right" in expression) visit(expression.right, depth + 1);
                 if ("parent" in expression) visit(expression.parent, depth + 1);
@@ -1865,12 +1866,16 @@ function measureSandboxDataWithSeen(
                 if ("consumer" in expression) visit(expression.consumer, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
-                if ((expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
+                if ((expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);
                   visit(expression.call.frame, depth + 1);
                   visit(expression.call.consumer, depth + 1);
+                  if ("property" in expression.call) visit(expression.call.property, depth + 1);
+                  if ("newTarget" in expression.call) visit(expression.call.newTarget, depth + 1);
+                  if ("constructThis" in expression.call) visit(expression.call.constructThis, depth + 1);
+                  if ("construction" in expression.call) visit(expression.call.construction, depth + 1);
                   if ("proxyTarget" in expression.call) visit(expression.call.proxyTarget, depth + 1);
                 }
                 if ("target" in expression) visit(expression.target, depth + 1);

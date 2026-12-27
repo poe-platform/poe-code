@@ -1,0 +1,74 @@
+[
+  {
+    "input": "[null,true,false,10,2,\"10\",\"2\",{},[],\"\",2.5,-1]",
+    "expression": "sort",
+    "expected": [
+      0,
+      "[null,false,true,{},[],\"\",-1,2.5,10,\"10\",2,\"2\"]\n",
+      ""
+    ]
+  },
+  {
+    "input": "[\"\ud83d\ude00\",\"\\ue000\",\"\u00e9\",\"a\",\"\\ud800\",\"\ufffd\",\"\\udfff\"]",
+    "expression": "sort",
+    "expected": [
+      0,
+      "[\"a\",\"\u00e9\",\"\ue000\",\"\\ud800\",\"\ufffd\",\"\\udfff\",\"\ud83d\ude00\"]\n",
+      ""
+    ]
+  },
+  {
+    "input": "- &a {id: a, key: \"\u00e9\"}\n- {id: b, key: \"a\"}\n- *a\n",
+    "expression": "sort_by(.key)",
+    "expected": [
+      0,
+      "[{\"id\":\"b\",\"key\":\"a\"},{\"id\":\"a\",\"key\":\"\u00e9\"},{\"id\":\"a\",\"key\":\"\u00e9\"}]\n",
+      ""
+    ]
+  },
+  {
+    "input": "[{id: a, key: 01}, {id: b, key: \"02\"}, {id: c, key: 0x10}, {id: d, key: !foo 3}]",
+    "expression": "sort_by(.key) | .[].id",
+    "expected": [
+      0,
+      "\"a\"\n\"b\"\n\"d\"\n\"c\"\n",
+      ""
+    ]
+  },
+  {
+    "input": "[{id: a, key: [1,2]}, {id: b, key: [1]}, {id: c, key: [1,2]}, {id: d, key: []}]",
+    "expression": "sort_by(.key[]) | .[].id",
+    "expected": [
+      0,
+      "\"d\"\n\"b\"\n\"a\"\n\"c\"\n",
+      ""
+    ]
+  },
+  {
+    "input": "{a: {key: z}, b: {key: a}, c: {key: a}}",
+    "expression": "sort_by(.key)",
+    "expected": [
+      0,
+      "{\"b\":{\"key\":\"a\"},\"c\":{\"key\":\"a\"},\"a\":{\"key\":\"z\"}}\n",
+      ""
+    ]
+  },
+  {
+    "input": "[\"x\"]",
+    "expression": "sort",
+    "expected": [
+      0,
+      "[\"x\"]\n",
+      ""
+    ]
+  },
+  {
+    "input": "[]",
+    "expression": "sort",
+    "expected": [
+      0,
+      "[]\n",
+      ""
+    ]
+  }
+]

@@ -1,3 +1,4 @@
+import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
 import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
 import {tailCallPositions} from "../interp/tail-call.js";
@@ -466,7 +467,7 @@ export function restore(
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
         const callerFrames = new Set<SandboxGenerator>();
         for (const value of state.heapValueById.values()) {
-          if (value !== null && typeof value === "object" && iteratorConsumerStates.has(value)) {
+          if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value))) {
             const frame = (value as unknown as IteratorConsumerState).call?.frame;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
@@ -1387,6 +1388,14 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       set.values.add(deserializeValue(entry, state) as SandboxValue);
     }
     return set;
+  }
+
+  if (serialized.kind === "native-string-frame") {
+    const frame = {} as NativeStringFrame;
+    nativeStringFrames.add(frame);
+    state.heapValueById.set(id, frame as unknown as SandboxValue);
+    state.initializeIterators.push(() => Object.assign(frame, mapNativeStringFrame(serialized, entry => deserializeValue(entry, state) as SandboxValue)));
+    return frame as unknown as SandboxValue;
   }
 
   if (serialized.kind === "iterator-consumer") {

@@ -1,3 +1,4 @@
+import {createNativeStringFrame, nativeStringMethods, type NativeStringFrame} from "./native-string-frame.js";
 import {createIteratorConsumerState, iteratorConsumerMethods, type IteratorConsumerState} from "./iterator-consumer-state.js";
 import {classConstructorNode, implicitConstructorCalls} from "../parse/class-constructor.js";
 import {invokeRawClosure} from "./values.js";
@@ -5156,15 +5157,18 @@ async function invokeSandboxClosure(
             ? constructGuestProxy(callee, args, context.budget, callContext, newTarget ?? callee)
             : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
         }
+        const nativeMethod = nativeStringMethods.get(callee);
+        const nativeFrame = nativeMethod === undefined || callState === undefined || callNode === undefined ? undefined
+          : (callState.frame ??= createNativeStringFrame(nativeMethod, thisValue) as unknown as SandboxValue);
         const consumerMethod = iteratorConsumerMethods.get(callee);
         const consumer = consumerMethod === undefined || callState === undefined || callNode === undefined ? undefined
           : (callState.consumer ??= createIteratorConsumerState(consumerMethod, thisValue, args) as unknown as SandboxValue);
-        if (consumer !== undefined && callNode !== undefined && callState !== undefined &&
+        if ((consumer !== undefined || nativeFrame !== undefined) && callNode !== undefined && callState !== undefined &&
             (callNode.type === "CallExpression" || callNode.type === "NewExpression" || callNode.type === "TaggedTemplateExpression"))
           callState.index = callNode.type === "TaggedTemplateExpression" ? callNode.quasi.expressions.length : callNode.arguments.length;
-        const consumerContext = consumer === undefined ? undefined
-          : createIteratorConsumerContext(callNode!, consumer as unknown as IteratorConsumerState, context, stack);
-        let result = frame === undefined ? invokeRawClosure(callee, args,
+        const nativeContext = nativeFrame === undefined && consumer === undefined ? undefined
+          : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">, context, stack);
+        let result = frame === undefined || nativeFrame !== undefined ? invokeRawClosure(callee, args,
           {
             execution: context,
             sourceReference: context.sourceReference,
@@ -5190,7 +5194,7 @@ async function invokeSandboxClosure(
             ) => {
               return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
             },
-            ...(consumerContext === undefined ? {} : {...consumerContext, iteratorConsumer: consumer}),
+            ...(nativeContext === undefined ? {} : {...nativeContext, iteratorConsumer: consumer, nativeStringFrame: nativeFrame as unknown as NativeStringFrame}),
             ...(span === undefined ? {} : { span })
           }, constructing) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
           ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
@@ -5244,9 +5248,9 @@ async function invokeSandboxClosure(
 }
 
 
-function createIteratorConsumerContext(
+function createNativeCallContext(
   node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
-  state: IteratorConsumerState, context: EvaluationContext, stack: readonly string[]
+  state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[]
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue) => {

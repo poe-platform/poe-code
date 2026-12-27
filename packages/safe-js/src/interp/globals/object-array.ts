@@ -1,3 +1,4 @@
+import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { guestProxyStates } from "../guest-proxy.js";
@@ -651,21 +652,31 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
         }, context?.stack ?? []);
       }
     });
+    if (name === "join") nativeStringMethods.set(method, "array-join");
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
   }
   Object.defineProperty(prototype, "toString", {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "toString", length: 0,
       call: async (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const receiver = context?.thisValue;
-        if (receiver === null || receiver === undefined) throw new TypeError("Array toString requires a receiver.");
-        const object = typeof receiver === "object" ? receiver : createSandboxBox(receiver);
-        const method = context?.getProperty === undefined ? getSandboxDataProperty(object, "join", budget)
-          : await context.getProperty(object, "join");
-        return invokeBuiltinClosure(isSandboxClosure(method) ? method : objectToString, [], budget, context, object);
+        const state = context?.nativeStringFrame ?? createNativeStringFrame("array-to-string", context?.thisValue);
+        if (state.phase === "init") {
+          const receiver = state.receiver;
+          if (receiver === null || receiver === undefined) throw new TypeError("Array toString requires a receiver.");
+          state.receiver = typeof receiver === "object" ? receiver : createSandboxBox(receiver);
+          state.phase = "method";
+        }
+        if (state.phase === "method") {
+          state.value = context?.getProperty === undefined ? getSandboxDataProperty(state.receiver, "join", budget)
+            : await context.getProperty(state.receiver, "join");
+          if (!isSandboxClosure(state.value)) state.value = objectToString;
+          state.phase = "invoke";
+        }
+        return invokeBuiltinClosure(state.value as SandboxClosure, [], budget, context, state.receiver);
       }
     }), writable: true, configurable: true
   });
+  nativeStringMethods.set(Object.getOwnPropertyDescriptor(prototype, "toString")!.value, "array-to-string");
   const unscopables = createIntrinsicObject();
   for (const name of ["at", "copyWithin", "entries", "fill", "find", "findIndex",
     "findLast", "findLastIndex", "flat", "flatMap", "includes", "keys",

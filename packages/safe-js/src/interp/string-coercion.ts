@@ -1,3 +1,4 @@
+import {createNativeStringFrame, type NativeStringFrame} from "./native-string-frame.js";
 import { sandboxErrorTypes } from "../error/shape.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { readPropertyDescriptor } from "./accessors.js";
@@ -20,8 +21,9 @@ import {
 import { regexToString } from "./methods/regex.js";
 import { retainValues } from "./resources.js";
 import { functionString } from "./function-string.js";
-import { boxedValue, isSandboxBox } from "./boxed.js";
+import { boxedValue, createSandboxBox, isSandboxBox } from "./boxed.js";
 import {
+  measureSandboxData,
   isSandboxClosure,
   isSandboxPromise,
   getPromiseProperties,
@@ -47,7 +49,7 @@ const defaultStringHook = Symbol("defaultStringHook");
 const defaultValueHook = Symbol("defaultValueHook");
 const joiningArrays = new WeakSet<object>();
 
-export function sandboxNumber(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowBigInt = false): number | Promise<number> {
+export function sandboxNumber(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowBigInt = false, progress?: PrimitiveConversionState): number | Promise<number> {
   const convert = (primitive: SandboxPrimitive): number => {
     if (typeof primitive === "bigint" && !allowBigInt) throw new TypeError("Cannot convert a BigInt value to a number");
     return Number(primitive);
@@ -56,7 +58,7 @@ export function sandboxNumber(value: SandboxValue, budget: Budget, context?: San
     if (typeof value === "function") throw new TypeError("Expected a sandbox value.");
     return convert(value);
   }
-  return objectToPrimitive(value, budget, context, new Set(), "number").then(convert);
+  return objectToPrimitive(value, budget, context, new Set(), "number", false, progress).then(convert);
 }
 
 export function sandboxString(
@@ -78,29 +80,70 @@ export function sandboxString(
     });
 }
 
+export async function arrayJoin(receiver: SandboxValue, separator: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string> {
+  const state = context?.nativeStringFrame ?? createNativeStringFrame("array-join", receiver);
+  const release = retainValues(budget, () => [state as unknown as SandboxValue, separator]);
+  try {
+    if (state.phase === "init") {
+      if (receiver === null || receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof receiver !== "object") {
+        state.receiver = createSandboxBox(receiver);
+        budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.value = await readCoercionProperty(state.receiver as SandboxValue & object, "length", context);
+      state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.value, budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      state.value = undefined;
+      state.phase = "separator";
+    }
+    if (state.phase === "separator") {
+      state.separator = separator === undefined ? "," : await sandboxString(separator, budget, context, new Set(),
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.phase = "read";
+    }
+    return await joinSandboxArray(state.receiver as SandboxValue & object, state.length, state.separator, budget, context, new Set(), state);
+  } finally {release();}
+}
+
 export async function joinSandboxArray(
   value: SandboxValue & object,
   length: number,
   separator: string,
   budget: Budget,
   context?: SandboxCallContext,
-  joining = new Set<object>()
+  joining = new Set<object>(),
+  progress?: NativeStringFrame
 ): Promise<string> {
   if (joiningArrays.has(value)) return "";
   joiningArrays.add(value);
-  let text = "";
-  const release = retainValues(budget, () => [value, text, separator]);
+  const state = progress ?? {...createNativeStringFrame("array-join", value), phase: "read" as const, length, separator};
+  const release = retainValues(budget, () => [value, state as unknown as SandboxValue]);
   try {
-    for (let index = 0; index < length; index++) {
+    while (state.index < length) {
       budget.visitNode();
-      const element = await readCoercionProperty(value, String(index), context);
-      const part =
-        element === null || element === undefined
-          ? ""
-          : await sandboxString(element, budget, context, joining);
-      text = budget.allocateString(text + (index === 0 ? "" : separator) + part);
+      if (state.phase === "read") {
+        state.value = await readCoercionProperty(value, String(state.index), context);
+        state.phase = "value";
+      }
+      const part = state.value === null || state.value === undefined ? ""
+        : await sandboxString(state.value, budget, context, joining,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.text = budget.allocateString(state.text + (state.index === 0 ? "" : separator) + part);
+      state.value = undefined;
+      state.index++;
+      state.phase = "read";
     }
-    return text;
+    return state.text;
   } finally {
     release();
     joiningArrays.delete(value);

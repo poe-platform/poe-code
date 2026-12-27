@@ -1,3 +1,4 @@
+import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
 import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
@@ -96,6 +97,7 @@ export type PrivateElementData<T> = { name: T } & (
 );
 
 export type GuestHeapNode<T> =
+  | ({kind: "native-string-frame"} & NativeStringFrame<T>)
   | ({kind: "iterator-consumer"} & IteratorConsumerState<T>)
   | ({kind: "source-module-graph"} & SourceModuleGraphSnapshot<T>)
   | {kind: "guest-proxy"; target: T; handler: T; callable: boolean; constructible: boolean; privateElements?: PrivateElementData<T>[]}
@@ -369,6 +371,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
       state: captureObjectState(value, encode)!};
   }
+  if (nativeStringFrames.has(value)) return {kind: "native-string-frame", ...mapNativeStringFrame(value as NativeStringFrame, encode)};
   if (iteratorConsumerStates.has(value)) return {kind: "iterator-consumer", ...mapIteratorConsumerState(value as IteratorConsumerState, encode)};
   const construction = constructionStates.get(value);
   if (construction !== undefined) {

@@ -1,3 +1,4 @@
+import {nativeStringMethods} from "../native-string-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
   createSandboxClosure,
@@ -275,6 +276,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       writable: true, configurable: true
     });
   }
+  nativeStringMethods.set(Object.getOwnPropertyDescriptor(prototype, "toString")!.value, "regexp-to-string");
   for (const name of ["source", "flags", ...Object.keys(regexFlagProperties)]) {
     const getter = createSandboxClosure({ sandbox: true, name: `get ${name}`, length: 0,
       call: (_args, context) => {
@@ -289,6 +291,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         return getRegexMember(receiver, name, budget, context);
       }
     });
+    if (name === "flags") nativeStringMethods.set(getter, "regexp-flags");
     Object.defineProperty(prototype, name, { get: accessorAdapter(getter, "get"), configurable: true });
   }
   installRegexPrototype(options.budget, prototype, constructor);

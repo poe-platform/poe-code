@@ -13223,3 +13223,33 @@ typechecks and build. Three fresh processes retain the pending shell signal and
 its origin, invoke the subscript once, and let the handler observe completed
 value `7`. Publisher **52100809215** passed; downloaded **0.0.359** checks are
 running. Empty-root publisher **52101540066** is now active.
+
+
+Signal-origin commit **b0d60eb4ffd** is verified on remote main as
+**9c0f74f63131ab18340573c518f98b7e50b2e8ba**. Root **52102520687** passed;
+publisher **52102520713** is queued. Downloaded **0.0.359** matches
+**dbf5f60a3100726162732892ac477acf67cfded5**, SHA-512 and **103 archive files**.
+**373 installed Node / 373 installed Bun** checks and three-process circular
+warning recovery passed. Verified release consumers have been removed.
+
+## Global circular-root creation — 2026-12-27
+
+Recorded cases reproduced **32 failures**. A local reference to a global circular
+root now retains its global-creation intent through subscript evaluation. Valid
+indices convert that global target to a new indexed array, clearing its old
+attributes; rejected indices preserve the original binding. Local circular roots
+keep their original no-op behavior. Named negative-index writes retain the
+original subscript diagnostic rather than substituting the computed index.
+Snapshots validate the creation flag and its owning arithmetic write. TERM/KILL
+cancel before the subscript and target creation.
+
+All **24 scope-audit cases now match Bash**, covering the previously distinct
+warning, empty-root and global-mutation failures. **363 focused Node** and
+**546 focused Bun** checks pass. Format **271** full tests, lint/typechecks, build
+and fresh-process verification are running.
+
+
+Format **271** passes **23,180 full tests**, **546 focused Bun tests**, lint, both
+typechecks and build. Three fresh processes retain the global-creation intent,
+invoke the index command once and produce global array `[7]` with the original
+warning order. This increment is ready for scoped delivery.

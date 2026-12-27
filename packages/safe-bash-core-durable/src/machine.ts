@@ -505,7 +505,6 @@ export class DurableExecution {
     if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
     if (this.#program[0]!.translation) this.#state.rootTranslation = this.#translationLocale();
     this.#state.variables.OPTIND = '1'; this.#state.variables.OPTERR = '1';
-    options.signal?.addEventListener('abort', this.#abortWake, { once: true });
   }
 
   static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {
@@ -690,6 +689,7 @@ export class DurableExecution {
     if (this.#failure) throw this.#failure.reason;
     if (this.#transferred) throw new Error('Execution was transferred');
     this.#running = true; this.#owner.busy = true;
+    this.#options.signal?.addEventListener('abort', this.#abortWake, { once: true });
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
@@ -732,7 +732,7 @@ export class DurableExecution {
     finally {
       this.#task = this.#state; this.#taskId = '0';
       this.#running = false; this.#owner.busy = false;
-      if (!this.#state.frames.length && !this.#state.retained.length && !this.#state.retainedEndpoints.length && !Object.keys(this.#state.tasks).length) this.#options.signal?.removeEventListener('abort', this.#abortWake);
+      this.#options.signal?.removeEventListener('abort', this.#abortWake);
       if (this.#pauseRequest && !this.#failure) { this.#pauseRequest.acknowledged = true; this.#pauseRequest.acknowledge(); }
     }
   }

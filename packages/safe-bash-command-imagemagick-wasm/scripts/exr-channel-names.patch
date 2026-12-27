@@ -1,0 +1,26 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -257,18 +257,18 @@
+         break;
+       }
+     *pixel_size+=(size_t) channel->bytes_per_element;
+-    if (LocaleNCompare(channel->channel_name+prefix_length,"R",1) == 0)
++    if (LocaleCompare(channel->channel_name+prefix_length,"R") == 0)
+       pixel_channels[c]=RedPixelChannel;
+-    else if (LocaleNCompare(channel->channel_name+prefix_length,"G",1) == 0)
++    else if (LocaleCompare(channel->channel_name+prefix_length,"G") == 0)
+       pixel_channels[c]=GreenPixelChannel;
+-    else if (LocaleNCompare(channel->channel_name+prefix_length,"B",1) == 0)
++    else if (LocaleCompare(channel->channel_name+prefix_length,"B") == 0)
+       pixel_channels[c]=BluePixelChannel;
+-    else if (LocaleNCompare(channel->channel_name+prefix_length,"A",1) == 0)
++    else if (LocaleCompare(channel->channel_name+prefix_length,"A") == 0)
+       {
+         pixel_channels[c]=AlphaPixelChannel;
+         image->alpha_trait=BlendPixelTrait;
+       }
+-    else if (LocaleNCompare(channel->channel_name+prefix_length,"Y",1) == 0)
++    else if (LocaleCompare(channel->channel_name+prefix_length,"Y") == 0)
+       pixel_channels[c]=IndexPixelChannel; /* Gray channel */
+     else
+       {

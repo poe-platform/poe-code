@@ -14295,3 +14295,33 @@ tests**. Its completed build passes two four-process recoveries: a successful
 negated command restores status 1 / PIPESTATUS 0, while a failed redirection
 restores status 0 / PIPESTATUS 1 without dispatching the command. Both restore
 the caller's unset variable and execute the earlier marker once.
+
+The monitored-status correction is local commit **df39c909df2**, verified on
+remote main as **ef1a1442050b8d2a9a128350e269a9f898a68dca**. Root CI
+**52145569977** passed. Its publisher **52145569875** is pending behind
+child-scope publisher **52144959138**. Both releases still need downloaded
+artifact verification. The delivery checkout was removed.
+
+A further native comparison of **81 external-redirection cases** across monitor,
+pipeline and background contexts found no mismatches. Nine prefix-assignment
+scope/order comparisons also match Bash; no prefix implementation change is
+needed. Evidence from these completed comparisons was temporary.
+
+## Failed external redirection admission — 2026-12-27
+
+A one-command ceiling exposed a second charge when an admitted external command
+failed during redirection expansion. The discard continuation called admission
+again while the unwind frame obscured the redirect owner. It now consults and
+retains the redirect's existing admission before charging. Snapshot shape and
+format 296 remain unchanged.
+
+The corrected regression fixtures cover arithmetic errors, required parameters,
+and an invalid transform of a populated variable, directly and after every
+restore. An initially unset transform operand was corrected after native Bash
+confirmed it is empty rather than an error. Checks pass **3,414 focused Node /
+250 Bun tests**, build, lint and both typechecks. Three two-process recoveries
+retain one earlier effect and two total admissions under a saved ceiling of two;
+restoring with a larger requested limit does not raise it.
+
+Child-scope publisher **52144959138** passed and published **0.0.387**. Downloaded
+artifact validation is running. The monitored-status publisher remains pending.

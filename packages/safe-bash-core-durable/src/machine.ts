@@ -1424,7 +1424,8 @@ export class DurableExecution {
           if (target && frame.action === 'discard' && pending.kind === 'simple') {
             const redirect = state.frames.at(-3);
             if (redirect?.kind !== 'redirect' || redirect.phase !== 'targets') throw new Error('Invalid failed redirection owner');
-            this.#admitCommand(); state.frames.splice(-2, 2); redirect.phase = 'body';
+            if (!redirect.admitted) { this.#admitCommand(); redirect.admitted = true; }
+            state.frames.splice(-2, 2); redirect.phase = 'body';
             const list = this.#program[pending.script]!.lists[pending.list]!;
             state.status = list.commands[pending.command]!.negate && !(list.background && list.commands.length === 1) && !this.#redirectedChildCommand(pending) ? 0 : frame.status;
             this.#childChanged(state, state.frames.length - 1);

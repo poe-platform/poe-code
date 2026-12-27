@@ -197,6 +197,23 @@ for (const [command, stdout] of [
   } finally { await fs.destroy(); }
 });
 
+for (const expression of ['$((1/0))', '${missing:?required}', '${x@z}']) for (const restore of [false, true])
+  test(`failed external redirection consumes one command admission: ${expression}, restore=${restore}`, async () => {
+    const fs = createMemoryFuseFileSystem(); let calls = 0;
+    const commands = new CommandRegistry([{ name: 'cat', execute() { calls++; return { exitCode: 0 }; } }]);
+    const source = `cat <<< "${expression}"`;
+    try {
+      let execution = new DurableExecution(source, { fs, commands, env: { x: 'abc' }, limits: { maxCommands: 1 } });
+      for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
+        await execution.step();
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 100 } });
+      }
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+      assert.equal(calls, 0); assert.ok(execution.result.stderr.length);
+      const state = JSON.parse(execution.snapshot()); assert.equal(state.commands, 1); assert.equal(state.limits.maxCommands, 1);
+    } finally { await fs.destroy(); }
+  });
+
 test('external redirection snapshots reject contradictory scope ownership', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const source = 'cat <<< value';

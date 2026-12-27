@@ -1,0 +1,31 @@
+--- a/coders/sun.c
++++ b/coders/sun.c
+@@ -271,8 +271,7 @@
+     bytes_per_line,
+     extent,
+     height,
+-    pixels_length,
+-    quantum;
++    pixels_length;
+ 
+   ssize_t
+     count,
+@@ -478,15 +477,9 @@
+         sun_data=(unsigned char *) RelinquishMagickMemory(sun_data);
+         ThrowReaderException(ResourceLimitError,"ImproperImageHeader");
+       }
+-    quantum=sun_info.depth == 1 ? 15 : 7;
+-    bytes_per_line+=quantum;
+-    bytes_per_line<<=1;
+-    if ((bytes_per_line >> 1) != ((size_t) sun_info.width*sun_info.depth+quantum))
+-      {
+-        sun_data=(unsigned char *) RelinquishMagickMemory(sun_data);
+-        ThrowReaderException(ResourceLimitError,"ImproperImageHeader");
+-      }
+-    bytes_per_line>>=4;
++    /* Round the row's bit count up to 16-bit words before converting to bytes.
++       Divide first so rounding cannot overflow the checked bit count. */
++    bytes_per_line=2*(bytes_per_line/16+(bytes_per_line % 16 != 0));
+     if (HeapOverflowSanityCheckGetSize(height,bytes_per_line,&pixels_length) != MagickFalse)
+       {
+         sun_data=(unsigned char *) RelinquishMagickMemory(sun_data);

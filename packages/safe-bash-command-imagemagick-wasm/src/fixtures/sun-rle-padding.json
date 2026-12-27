@@ -1,0 +1,132 @@
+[
+  {
+    "name": "gray8-width1-raw",
+    "input": "WaZqlQAAAAEAAAADAAAACAAAAAYAAAABAAAAAAAAAACAgAOABoA=",
+    "rgba": "808080ff030303ff060606ff"
+  },
+  {
+    "name": "gray8-width1-rle",
+    "input": "WaZqlQAAAAEAAAADAAAACAAAAAkAAAACAAAAAAAAAACAAYADgAAGgAA=",
+    "rgba": "808080ff030303ff060606ff"
+  },
+  {
+    "name": "gray8-width2-raw",
+    "input": "WaZqlQAAAAIAAAADAAAACAAAAAYAAAABAAAAAAAAAACAAwYJDA8=",
+    "rgba": "808080ff030303ff060606ff090909ff0c0c0cff0f0f0fff"
+  },
+  {
+    "name": "gray8-width2-rle",
+    "input": "WaZqlQAAAAIAAAADAAAACAAAAAcAAAACAAAAAAAAAACAAAMGCQwP",
+    "rgba": "808080ff030303ff060606ff090909ff0c0c0cff0f0f0fff"
+  },
+  {
+    "name": "palette8-width3-raw",
+    "input": "WaZqlQAAAAMAAAADAAAACAAAAAwAAAABAAAAAQAAAAn/AAsA/xYAACEAAQKAAgABgAECAIA=",
+    "rgba": "ff0000ff00ff00ff0b1621ff0b1621ffff0000ff00ff00ff00ff00ff0b1621ffff0000ff"
+  },
+  {
+    "name": "palette8-width3-rle",
+    "input": "WaZqlQAAAAMAAAADAAAACAAAAA8AAAACAAAAAQAAAAn/AAsA/xYAACEAAQKAAAIAAYAAAQIAgAA=",
+    "rgba": "ff0000ff00ff00ff0b1621ff0b1621ffff0000ff00ff00ff00ff00ff0b1621ffff0000ff"
+  },
+  {
+    "name": "rgb24-width1-raw",
+    "input": "WaZqlQAAAAEAAAADAAAAGAAAAAwAAAABAAAAAAAAAAAGA4CAMBgMgFxbWoA=",
+    "rgba": "800306ff0c1830ff5a5b5cff"
+  },
+  {
+    "name": "rgb24-width1-rle",
+    "input": "WaZqlQAAAAEAAAADAAAAGAAAAA8AAAACAAAAAAAAAAAGA4ABgDAYDIAAXFtagAA=",
+    "rgba": "800306ff0c1830ff5a5b5cff"
+  },
+  {
+    "name": "rgb24-width2-raw",
+    "input": "WaZqlQAAAAIAAAADAAAAGAAAABIAAAABAAAAAAAAAAAGA4AwGAwwGAxcW1pcW1oGA4A=",
+    "rgba": "800306ff0c1830ff0c1830ff5a5b5cff5a5b5cff800306ff"
+  },
+  {
+    "name": "rgb24-width2-rle",
+    "input": "WaZqlQAAAAIAAAADAAAAGAAAABQAAAACAAAAAAAAAAAGA4AAMBgMMBgMXFtaXFtaBgOAAA==",
+    "rgba": "800306ff0c1830ff0c1830ff5a5b5cff5a5b5cff800306ff"
+  },
+  {
+    "name": "rgb24-width3-raw",
+    "input": "WaZqlQAAAAMAAAADAAAAGAAAAB4AAAABAAAAAAAAAAAGA4AwGAxcW1qAMBgMXFtaBgOAgFxbWgYDgDAYDIA=",
+    "rgba": "800306ff0c1830ff5a5b5cff0c1830ff5a5b5cff800306ff5a5b5cff800306ff0c1830ff"
+  },
+  {
+    "name": "rgb24-width3-rle",
+    "input": "WaZqlQAAAAMAAAADAAAAGAAAACMAAAACAAAAAAAAAAAGA4AAMBgMXFtagAAwGAxcW1oGA4ABgFxbWgYDgAAwGAyAAA==",
+    "rgba": "800306ff0c1830ff5a5b5cff0c1830ff5a5b5cff800306ff5a5b5cff800306ff0c1830ff"
+  },
+  {
+    "name": "mono1-width7-raw",
+    "input": "WaZqlQAAAAcAAAADAAAAAQAAAAYAAAABAAAAAAAAAABUgKqAVIA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width7-rle",
+    "input": "WaZqlQAAAAcAAAADAAAAAQAAAAkAAAACAAAAAAAAAABUgACqgABUgAA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width8-raw",
+    "input": "WaZqlQAAAAgAAAADAAAAAQAAAAYAAAABAAAAAAAAAABVgKqAVYA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff"
+  },
+  {
+    "name": "mono1-width8-rle",
+    "input": "WaZqlQAAAAgAAAADAAAAAQAAAAkAAAACAAAAAAAAAABVgACqgABVgAA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff"
+  },
+  {
+    "name": "mono1-width9-raw",
+    "input": "WaZqlQAAAAkAAAADAAAAAQAAAAYAAAABAAAAAAAAAABVAKqAVQA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width9-rle",
+    "input": "WaZqlQAAAAkAAAADAAAAAQAAAAcAAAACAAAAAAAAAABVAKqAAFUA",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width15-raw",
+    "input": "WaZqlQAAAA8AAAADAAAAAQAAAAYAAAABAAAAAAAAAABVVKqqVVQ=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width15-rle",
+    "input": "WaZqlQAAAA8AAAADAAAAAQAAAAcAAAACAAAAAAAAAABVVIABqlVU",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width16-raw",
+    "input": "WaZqlQAAABAAAAADAAAAAQAAAAYAAAABAAAAAAAAAABVVaqqVVU=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff"
+  },
+  {
+    "name": "mono1-width16-rle",
+    "input": "WaZqlQAAABAAAAADAAAAAQAAAAkAAAACAAAAAAAAAACAAVWAAaqAAVU=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ff"
+  },
+  {
+    "name": "mono1-width17-raw",
+    "input": "WaZqlQAAABEAAAADAAAAAQAAAAwAAAABAAAAAAAAAABVVQCAqqqAgFVVAIA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "mono1-width17-rle",
+    "input": "WaZqlQAAABEAAAADAAAAAQAAABIAAAACAAAAAAAAAACAAVUAgACAAaqAAYCAAVUAgAA=",
+    "rgba": "ffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff000000ffffffffff"
+  },
+  {
+    "name": "rgba32-width1-raw",
+    "input": "WaZqlQAAAAEAAAADAAAAIAAAAAwAAAABAAAAAAAAAAAABgOAgDAYDP9cW1o=",
+    "rgba": "800306000c1830805a5b5cff"
+  },
+  {
+    "name": "rgba32-width1-rle",
+    "input": "WaZqlQAAAAEAAAADAAAAIAAAAA0AAAACAAAAAAAAAAAABgOAAYAwGAz/XFta",
+    "rgba": "800306000c1830805a5b5cff"
+  }
+]

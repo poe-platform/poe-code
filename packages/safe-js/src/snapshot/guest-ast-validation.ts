@@ -81,7 +81,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
 
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = { kind: "dynamic-import" } | { kind: "binary" } | { kind: "pattern-source" } | { kind: "identifier-assignment" } | { kind: "member"; superReceiver: boolean }
+  type ExpressionPosition = { kind: "dynamic-import" } | { kind: "binary" } | { kind: "pattern-source" } | { kind: "identifier-assignment" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "class"; phase: "heritage" | "keys"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
     | { kind: "for"; phase: string }
@@ -97,7 +97,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
-  const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
+  const pending: Array<{ value: unknown; deleteMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
@@ -156,7 +156,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
           {kind: "array-pattern", index: progress.index, ...assignmentReference(elements[progress.index])}]]);
       }
-      if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super"}]]);
+      if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
@@ -253,7 +253,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         });
         continue;
       }
-      pending.push({ value, blocks: ((node.type === "CatchClause" && key === "param") ||
+      pending.push({ value, deleteMember: node.type === "UnaryExpression" && node.operator === "delete" && key === "argument", blocks: ((node.type === "CatchClause" && key === "param") ||
         (node.type === "WithStatement" && key === "body")) && typeof node.nodeId === "number"
         ? new Set([...blocks, node.nodeId]) : blocks,
         expressions: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
@@ -282,7 +282,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
                 ? String(((node.left as Record<string, unknown>).property as Record<string, unknown>).name) : undefined,
               superReceiver: ((node.left as Record<string, unknown>).object as Record<string, unknown>).type === "Super" }]])
           : node.type === "MemberExpression" && node.computed === true && key === "property" && typeof node.nodeId === "number"
-            ? new Map([...frame.expressions, [node.nodeId, { kind: "member", superReceiver: (node.object as Record<string, unknown>).type === "Super" }]])
+            ? new Map([...frame.expressions, [node.nodeId, { kind: "member", superReceiver: (node.object as Record<string, unknown>).type === "Super", operation: frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get" }]])
             : frame.expressions,
         finalizers: node.type === "TryStatement" && key === "finalizer" && typeof node.nodeId === "number"
           ? new Set([...frame.finalizers, node.nodeId]) : frame.finalizers });
@@ -368,7 +368,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const frameId = (invocation.frame as {id: number}).id;
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
-        if (!(invocation === rootInvocation && expected?.kind === "member" && child.kind === "reflection-frame" && child.operation === "Reflect.get") &&
+        if (!(invocation === rootInvocation && expected?.kind === "member" && child.kind === "reflection-frame" && child.operation === expected.operation) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as ReflectionOperation] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||
             Number(id) !== record.yieldNodeId || (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true))
           throw new TypeError("Invalid native conversion frame owner.");

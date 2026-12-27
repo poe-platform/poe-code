@@ -11,6 +11,7 @@ export const reflectionPaths = {
   "String.matchAll": ["String", "prototype", "matchAll"],
   "String.split": ["String", "prototype", "split"],
   "RegExp.match": ["RegExp", "prototype", {symbol: "match"}],
+  "RegExpIterator.next": ["%RegExpStringIteratorPrototype%", "next"],
   "RegExp.matchAll": ["RegExp", "prototype", {symbol: "matchAll"}],
   "RegExp.search": ["RegExp", "prototype", {symbol: "search"}],
   "RegExp.replace": ["RegExp", "prototype", {symbol: "replace"}],

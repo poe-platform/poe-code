@@ -72,6 +72,7 @@ export function parseOptions(args: string[], budget: Budget): Options {
     "form-feed": "f", header: "h", "output-tabs": "i", "join-lines": "J", length: "l", merge: "m",
     "number-lines": "n", "first-line-number": "N", indent: "o", "no-file-warnings": "r", separator: "s",
     "sep-string": "S", "omit-header": "t", "omit-pagination": "T", "show-nonprinting": "v", width: "w", "page-width": "W",
+    help: "help", version: "version",
   };
   let oldWidth = false, oldSeparator = false, oldOptions = false, stop = false;
   let columnDigits: string | undefined;
@@ -81,10 +82,6 @@ export function parseOptions(args: string[], budget: Budget): Options {
     budget.charge(argument.length);
     if (stop) { options.files.push(argument); continue; }
     if (argument === "--") { stop = true; continue; }
-    if (argument === "--help" || argument === "--version") {
-      options.information = argument === "--help" ? "help" : "version";
-      return options;
-    }
     if (argument.startsWith("+") && digit(argument[1] ?? "")) {
       accumulating = false;
       pages(argument.slice(1), options);
@@ -101,6 +98,11 @@ export function parseOptions(args: string[], budget: Budget): Options {
       switches = long[name] ?? (candidates.length === 1 ? long[candidates[0]!] : undefined) ?? "";
       if (!switches) throw new PrError(`unrecognized option ${quote(argument)}`, true);
       if (equal >= 0) attached = argument.slice(equal + 1);
+      if (switches === "help" || switches === "version") {
+        if (attached !== undefined) throw new PrError(`option ${quote(argument.slice(0, equal))} doesn't allow an argument`, true);
+        options.information = switches;
+        return options;
+      }
     }
     for (let offset = 0; offset < switches.length; offset++) {
       const option = switches[offset]!;

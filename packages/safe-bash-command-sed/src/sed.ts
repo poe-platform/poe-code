@@ -1281,15 +1281,23 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
       if (stdinRes !== undefined) return stdinRes;
     }
     const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
-    const cleanups: (() => Promise<void>)[] = [];
+    const cleanups = new Set<() => Promise<void>>();
+    const parentRegisterScopeCleanup = (context as CommandContext & {
+      registerScopeCleanup?: (cleanup: () => void | Promise<void>) => () => void;
+    }).registerScopeCleanup;
+    const registerCleanup = (cleanup: () => void | Promise<void>): (() => void) => {
+      let pending: Promise<void> | undefined;
+      const close = (): Promise<void> => pending ??= Promise.resolve().then(cleanup);
+      cleanups.add(close);
+      const unregister = parentRegisterScopeCleanup?.call(context, close);
+      if (!parentRegisterScopeCleanup) context.registerCleanup?.(close);
+      return () => { cleanups.delete(close); unregister?.(); };
+    };
     const work = Object.create(context, {
       fs: { value: fs },
-      registerCleanup: { value(cleanup: () => void | Promise<void>) {
-        let pending: Promise<void> | undefined;
-        const close = (): Promise<void> => pending ??= Promise.resolve().then(cleanup);
-        cleanups.push(close);
-        context.registerCleanup?.(close);
-      } },
+      registerCleanup: { value: registerCleanup },
+      // The fast shell's optional hook must keep ownership in this child scope.
+      registerScopeCleanup: { value: registerCleanup },
     }) as CommandContext;
     const outputBudget = context.registerCleanup && filesystemOutputBudgets.get(context.registerCleanup);
     if (outputBudget) filesystemOutputBudgets.set(work.registerCleanup!, outputBudget);
@@ -1298,7 +1306,7 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
       for (const release of programReleases) release();
       // Cancelled byte readers can return before their resource cleanup settles.
       // Drain the same callbacks as the invocation before destroying their scope.
-      const results = await Promise.allSettled(cleanups.map(cleanup => cleanup()));
+      const results = await Promise.allSettled([...cleanups].map(cleanup => cleanup()));
       try {
         for (const result of results) if (result.status === "rejected") throw result.reason;
       } finally { await fs.destroy(); }

@@ -53,7 +53,7 @@ for (const fixture of cases) for (const restore of [false, true]) {
   });
 }
 
-for (const source of ['set +B; record "${-:=value}"', 'set +B; record "${-:?required}"']) {
+for (const [source, status] of [['set +B; record "${-:=value}"', 1], ['set +B; record "${-:?required}"', 127]] as const) {
   test(`option flags preserve failure unwinding for ${source}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const calls: string[][] = [];
@@ -68,7 +68,7 @@ for (const source of ['set +B; record "${-:=value}"', 'set +B; record "${-:?requ
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
-      assert.equal(execution.result.exitCode, 1);
+      assert.equal(execution.result.exitCode, status);
       assert.deepEqual(calls, []);
       assert.ok(execution.result.stderr.length > 0);
     } finally { await fs.destroy(); }

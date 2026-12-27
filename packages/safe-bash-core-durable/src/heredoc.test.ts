@@ -287,7 +287,7 @@ test("document resources unwind with return, expansion errors and default termin
   ]);
   const fixtures: [string, string[][], number, string][] = [
     ['f() { return 7; }\nf <<EOF\ninput\nEOF\nrecord "$?"', [["7"]], 0, ""],
-    ['trap copy EXIT; { : ${missing:?required}; } <<EOF >/log\ncleanup\nEOF', [["copy"]], 1, "cleanup\n"],
+    ['trap copy EXIT; { : ${missing:?required}; } <<EOF >/log\ncleanup\nEOF', [["copy"]], 127, "cleanup\n"],
     ['trap copy EXIT; : <<EOF >/log\ncleanup\nEOF', [["copy"]], 143, "cleanup\n"],
   ];
   try {

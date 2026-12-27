@@ -92,10 +92,10 @@ test("parameter errors resume diagnostics and EXIT cleanup from every expansion 
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", body);
-      assert.equal(execution.result.exitCode, 1, body);
+      assert.equal(execution.result.exitCode, 127, body);
       assert.equal(new TextDecoder().decode(execution.result.stderr), "missing: required\n", body);
-      assert.deepEqual(calls, [["cleanup", "1", "held"]], body);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "cleanup|1|held\n", body);
+      assert.deepEqual(calls, [["cleanup", "127", "held"]], body);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "cleanup|127|held\n", body);
       assert.equal(files.size, 0);
     }
   } finally { await fs.destroy(); }
@@ -123,7 +123,7 @@ test("error messages keep explicit quoting, normalize expanded fields and skip u
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
-      assert.equal(execution.result.exitCode, 1, source);
+      assert.equal(execution.result.exitCode, 127, source);
       assert.equal(new TextDecoder().decode(execution.result.stderr), diagnostic, source);
     }
     const source = 'x=; : "${x?$(value skipped)}"; x=ready; : "${x:?$(value skipped)}"';
@@ -251,12 +251,12 @@ test("nested assignments and errors retain dynamic source and EXIT override beha
   const commands = new CommandRegistry([{ name: "record", execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures: [string, string[][], number, string][] = [
     ['record "${x:=${x:=inner}outer}" "$x"', [["innerouter", "innerouter"]], 0, ""],
-    ['trap \'record cleanup "$?"; exit 9\' EXIT; eval \': ${missing:?dynamic}\'; record bad', [["cleanup", "1"]], 9, "missing: dynamic\n"],
+    ['trap \'record cleanup "$?"; exit 9\' EXIT; eval \': ${missing:?dynamic}\'; record bad', [["cleanup", "127"]], 9, "missing: dynamic\n"],
     ['trap \': ${missing:?handler}; record wrong\' EXIT; exit 7', [], 7, "missing: handler\n"],
     ['trap \': ${missing:?handler}; record wrong\' EXIT; exit 0', [], 0, "missing: handler\n"],
     ['trap \': ${1:=value}; record wrong\' EXIT; exit 7', [], 7, "$1: cannot assign in this way\n"],
     ['trap \'x=$(: ${missing:?child}); record "$?"\' EXIT; exit 7', [["1"]], 7, "missing: child\n"],
-    ['trap \'record cleanup "$?"\' EXIT; : ${x:=${missing:?nested}}; record bad', [["cleanup", "1"]], 1, "missing: nested\n"],
+    ['trap \'record cleanup "$?"\' EXIT; : ${x:=${missing:?nested}}; record bad', [["cleanup", "127"]], 127, "missing: nested\n"],
     ['trap \'record cleanup "$?"\' EXIT; ( : ${missing:?quiet}; ) 2>&-; record "$?"', [["1"], ["cleanup", "0"]], 0, ""],
   ];
   try {
@@ -321,8 +321,8 @@ test("a paused parameter error remains selected before diagnostics and signal cl
       if (event.kind === "finished") break;
     }
     assert.equal(restored.executionState, "finished");
-    assert.equal(restored.result.exitCode, 1);
+    assert.equal(restored.result.exitCode, 127);
     assert.equal(new TextDecoder().decode(restored.result.stderr), "x: required\n");
-    assert.deepEqual(rows, [["1", "late"]]);
+    assert.deepEqual(rows, [["127", "late"]]);
   } finally { controller.abort(); await stopped; await fs.destroy(); }
 });

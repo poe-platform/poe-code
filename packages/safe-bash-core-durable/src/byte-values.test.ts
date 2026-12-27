@@ -290,12 +290,12 @@ test('nested pipeline snapshots reject forged byte arguments and environments be
 test('parameter error messages and invalid indirect names retain raw bytes through unwind', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   try {
-    for (const source of [`v=$'\\xff'; : "\${missing?$v}"`, `v=$'\\xff'; : "\${!v}"`]) {
+    for (const [source, status] of [[`v=$'\\xff'; : "\${missing?$v}"`, 127], [`v=$'\\xff'; : "\${!v}"`, 1]] as const) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status);
       assert.equal([...execution.result.stderr].filter(byte => byte === 255).length, 1);
       assert.equal(new TextDecoder().decode(execution.result.stderr).includes('255'), false);
     }

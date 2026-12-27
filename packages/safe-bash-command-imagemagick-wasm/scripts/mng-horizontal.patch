@@ -1,0 +1,37 @@
+Advance the horizontal source cursor once per source column. Save the current
+pixel before in-place writes so interpolation retains its original endpoint.
+
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6916,17 +6916,20 @@
+                 for (y=0; y < (ssize_t) image->rows; y++)
+                 {
+                   Quantum
+-                    *pixels;
++                    pixels[MaxPixelChannels];
+ 
+                   q=GetAuthenticPixels(image,0,y,image->columns,1,exception);
+                   if (q == (Quantum *) NULL)
+                     break;
+-                  pixels=q+(image->columns-length)*GetPixelChannels(image);
+-                  n=pixels+GetPixelChannels(image);
++                  n=q+(image->columns-length)*GetPixelChannels(image);
+ 
+                   for (x=(ssize_t) (image->columns-length);
+                     x < (ssize_t) image->columns; x++)
+                   {
++                    /* Preserve this source pixel before expanding in place. */
++                    (void) memcpy(pixels,n,GetPixelChannels(image)*sizeof(*pixels));
++                    n+=(ptrdiff_t) GetPixelChannels(image);
++
+                     /* To do: Rewrite using Get/Set***PixelChannel() */
+ 
+                     if (x == (ssize_t) (image->columns-length))
+@@ -7044,7 +7047,6 @@
+                         }
+                       q+=(ptrdiff_t) GetPixelChannels(image);
+                     }
+-                    n+=(ptrdiff_t) GetPixelChannels(image);
+                   }
+ 
+                   if (SyncAuthenticPixels(image,exception) == MagickFalse)

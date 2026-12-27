@@ -1,0 +1,12 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6830,7 +6830,7 @@
+                       else /* if (magn_methy == 3 || magn_methy == 5) */
+                         {
+-                          /* Replicate nearest */
+-                          if (i <= ((m+1) << 1))
++                          /* Replicate nearest; midpoint ties use the earlier row. */
++                          if (i <= m/2)
+                           {
+                              SetPixelRed(large_image,GetPixelRed(image,
+                                     pixels),q);

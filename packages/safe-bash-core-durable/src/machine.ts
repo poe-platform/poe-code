@@ -36,7 +36,7 @@ import { readSnapshot } from "./snapshot.js";
 import { killOptions, killNumber, killListing } from './kill.js';
 import { signalName, signalNumbers, signalNames, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
-import { expandedElement, formatDeclaration, formatAssignmentTransform, formatArrayTransform } from './declaration.js';
+import { caseAttributes, expandedElement, formatDeclaration, formatAssignmentTransform, formatArrayTransform, type CaseAttribute } from './declaration.js';
 import { formatShell } from './display.js';
 import { transformParameter } from './transform.js';
 import { advanceGlob, finishGlobDescent, globIgnorePatterns, type GlobState } from "./glob.js";
@@ -147,7 +147,7 @@ export type Frame = (
   | { kind: 'coproc-cleanup'; script: number; list: number; command: number; child: string; phase: 'fds' | 'array' | 'pid' | 'finish' }
   | { kind: 'process-start'; script: number; list: number; command: number; body: number; mode: 'r' | 'w' }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -187,14 +187,14 @@ export type Frame = (
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "change" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables; change?: { stack: string[] | null } }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; probe?: { descriptor: string; id: string; readiness?: FileProbeResult }; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
-      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; status: number })
+      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; opening?: { id: string }; script: number; list: number; origin?: number; reading?: true; translating?: number; catalogue?: CatalogueLoad }
   | { kind: "and-or"; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
-  | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; callback?: true }
-  | { kind: "source"; descriptorResolution?: string; opening?: { id: string }; search?: { value: Value | null; index: number }; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> }
+  | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; callback?: true }
+  | { kind: "source"; descriptorResolution?: string; opening?: { id: string }; search?: { value: Value | null; index: number }; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -207,11 +207,11 @@ export type Frame = (
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: 'bad-substitution'; script: number; list: number; command: number; reference?: number; source: Value; diagnostic?: Value }
   | { kind: "redirect"; descriptorResolution?: string; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; opening?: { id: string; fd: number; occupied?: number }; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
-  | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
-  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
-  | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "select"; script: number; list: number; command: number; phase: "expand" | "words" | "prompt-value" | "columns" | "next" | "menu" | "menu-write" | "prompt" | "input-start" | "input" | "reply" | "choose" | "assign" | "body" | "eof" | "finish"; values: Value[]; word: number; index: number; menu: number; rows: Value[]; showMenu: boolean; status: number; reply: Value; prompt: Value; selected: Value | null }
@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 258;
+  version: 259;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -241,7 +241,7 @@ export interface Snapshot {
   integers: string[];
   readonlyVariables: string[];
   tracedVariables: string[];
-  caseAttributes: Record<string, "l" | "u" | "c">;
+  caseAttributes: Record<string, CaseAttribute>;
   namerefs: string[];
   random: { seed: number; last: number };
   seconds: { origin: number; initial: string };
@@ -295,9 +295,9 @@ export interface Snapshot {
   closing: string | null;
   frames: Frame[];
   variables: Variables;
-  globalWrites: Record<string, { value: Variable; exported: boolean; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>;
+  globalWrites: Record<string, { value: Variable; exported: boolean; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>;
   exported: string[];
-  functions: { name: Value; body: number; exported: boolean; readonly: boolean; traced: boolean; caseAttribute?: "l" | "u" | "c" }[];
+  functions: { name: Value; body: number; exported: boolean; readonly: boolean; traced: boolean; caseAttribute?: CaseAttribute }[];
   positional: Value[];
   cwd: string;
   directoryStack: string[];
@@ -578,7 +578,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 258, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 259, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2403,6 +2403,12 @@ export class DurableExecution {
               if (binding === null) break exportOperand;
               if ('sequence' in binding) return binding;
               name = binding.name;
+              if (binding.reference === null && Object.hasOwn(frame.assignments, name)) {
+                if (equals !== -1) this.#writeVariable(frame.assignments, name, joinValues([
+                  append ? readVariable(frame.assignments, name, amount => this.#patternWork(amount), [], state) ?? '' : '', sliceValue(argument, equals + 1),
+                ]), amount => this.#patternWork(amount));
+                break exportOperand;
+              }
               if (state.namerefs.includes(name) && binding.local === undefined && equals === -1 && !frame.remove) name = '';
             }
             if (typeof name !== 'string' || !identifier(name)) {
@@ -2558,12 +2564,12 @@ export class DurableExecution {
                   if (bare && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.kind === 'random' && value.value === '' || (value.kind === 'srandom' || value.kind === 'epoch-seconds' || value.kind === 'epoch-realtime') && value.value === undefined || isArrayVariable(value) && value.unassigned)) return false;
                   return builtin === 'local' ? !Object.hasOwn(frame.assignments, name) && Object.hasOwn(locals, name) && locals[name]!.declared
                     : (!indexed || isArrayVariable(value) && value.kind === 'indexed') && (!associative || isArrayVariable(value) && value.kind === 'associative') &&
-                      (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet && !frame.traceSet && !frame.caseSet || frame.traceSet && state.tracedVariables.includes(name) || frame.caseSet && (frame.caseSet & (this.#caseAttribute(name) === 'l' ? 1 : this.#caseAttribute(name) === 'u' ? 2 : this.#caseAttribute(name) === 'c' ? 4 : 0)) !== 0 || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && this.#integerAttribute(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
+                      (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet && !frame.traceSet && !frame.caseSet || frame.traceSet && state.tracedVariables.includes(name) || frame.caseSet && (frame.caseSet & caseAttributes.indexOf(this.#caseAttribute(name) ?? null)) !== 0 || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && this.#integerAttribute(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
                 }).sort(sort).map(name => ({ name, format: bare ? 'assignment' : 'declaration' }));
                 if (optionBinding && !bare && !frame.functionMode && (builtin === 'local' || !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.integerUnset && !frame.readonlySet && !frame.namerefSet && !frame.traceSet && !frame.caseSet)) frame.names.unshift({ name: '-', format: 'declaration' });
                 if (builtin !== 'local' && (bare || frame.functionMode && ((!frame.integerSet && !frame.arrayKind && !frame.namerefSet) || frame.exportSet || frame.readonlySet))) for (const { name, exported, readonly, traced, caseAttribute } of [...state.functions].sort((a, b) => sort(a.name, b.name))) {
                   this.#patternWork(name.length + 1);
-                  if (frame.functionMode && (frame.caseSet || frame.traceSet || frame.exportSet || frame.readonlySet) && !(frame.caseSet && (frame.caseSet & (caseAttribute === 'l' ? 1 : caseAttribute === 'u' ? 2 : caseAttribute === 'c' ? 4 : 0)) !== 0 || frame.traceSet && traced || frame.exportSet && exported || frame.readonlySet && readonly)) continue;
+                  if (frame.functionMode && (frame.caseSet || frame.traceSet || frame.exportSet || frame.readonlySet) && !(frame.caseSet && (frame.caseSet & caseAttributes.indexOf(caseAttribute ?? null)) !== 0 || frame.traceSet && traced || frame.exportSet && exported || frame.readonlySet && readonly)) continue;
                   frame.names.push({ name, format: bare ? 'function' : format });
                 }
               }
@@ -2595,7 +2601,7 @@ export class DurableExecution {
               await this.#diagnostic(joinValues([builtin, ': ', name, ': readonly function\n'])); frame.status = 1;
             } else {
               if (frame.caseSet || frame.caseUnset) {
-                const selected = ((definition.caseAttribute === 'l' ? 1 : definition.caseAttribute === 'u' ? 2 : definition.caseAttribute === 'c' ? 4 : 0) | frame.caseSet) & ~frame.caseUnset & ~(frame.caseSet & 1 ? 6 : 0) & ~(frame.caseSet & 2 ? 5 : 0) & ~(frame.caseSet & 4 ? 3 : 0);
+                const selected = (caseAttributes.indexOf(definition.caseAttribute ?? null) | frame.caseSet) & ~frame.caseUnset & ~(frame.caseSet & 1 ? 6 : 0) & ~(frame.caseSet & 2 ? 5 : 0) & ~(frame.caseSet & 4 ? 3 : 0);
                 if (selected === 1 || selected === 2 || selected === 4) definition.caseAttribute = selected === 1 ? 'l' : selected === 2 ? 'u' : 'c'; else delete definition.caseAttribute;
               }
               if (frame.traceUnset) definition.traced = false; else if (frame.traceSet) definition.traced = true;
@@ -2687,7 +2693,7 @@ export class DurableExecution {
           } else if (typeof name !== 'string' || !identifier(name)) {
             await this.#diagnostic(joinValues([builtin, ': `', name, "': not a valid identifier\n"])); frame.status = 1;
           } else {
-            const temporary = !frame.global && Object.hasOwn(frame.assignments, name);
+            let temporary = !frame.global && Object.hasOwn(frame.assignments, name);
             if (builtin === 'readonly' && temporary && state.namerefs.includes(name)) { frame.index++; frame.phase = 'next'; continue; }
             const localReference = frame.local && Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name);
             if (!bareReference && !frame.namerefSet && (!frame.namerefUnset || equals !== -1) && !temporary && (!frame.local || localReference) && (this.#namerefAttribute(name, frame.global) || frame.binding)) {
@@ -2695,6 +2701,13 @@ export class DurableExecution {
               if (binding === null) { frame.index++; frame.phase = 'next'; continue; }
               if ('sequence' in binding) return binding;
               name = binding.name;
+              temporary = !frame.global && Object.hasOwn(frame.assignments, name);
+              if (builtin === 'readonly' && temporary && binding.reference === null) {
+                if (equals !== -1) this.#writeVariable(frame.assignments, name, joinValues([
+                  append ? readVariable(frame.assignments, name, amount => this.#patternWork(amount), [], state) ?? '' : '', sliceValue(argument, equals + 1),
+                ]), amount => this.#patternWork(amount));
+                frame.index++; frame.phase = 'next'; continue;
+              }
               if (builtin === 'readonly' && binding.reference !== null) {
                 if (binding.unreadable) frame.status = 1;
                 else if (this.#readonlyAttribute(name, frame.global)) await this.#diagnostic(`${name}: readonly variable\n`);
@@ -2828,6 +2841,8 @@ export class DurableExecution {
               if (this.#readonlyAttribute(name)) {
                 await this.#diagnostic(`${name}: readonly variable\n`); frame.index++; frame.phase = 'next'; continue;
               }
+              if (!frame.retaining && frame.integerSet && !frame.integerUnset) this.#setInteger(name, true);
+              if (!frame.retaining && frame.caseSet) this.#setCase(name, caseAttributes[caseAttributes.indexOf(this.#caseAttribute(name)) | frame.caseSet]!);
               frame.retaining ??= { value: readVariable(variables, name, amount => this.#patternWork(amount), [], state) ?? '', remaining: builtin === 'readonly' && (equals === -1 || frame.arrayKind !== null) ? 1 : 2 };
               const value = this.#integerValue(frame, name, frame.retaining.value);
               if (value === null) continue;
@@ -4366,7 +4381,7 @@ export class DurableExecution {
             } else if ((parent.kind === "for" || parent.kind === "select")) parent.values.push(...frame.fields);
             else if (parent.kind === "simple" && frame.prefix) {
               const append = word.assignment!.endsWith('+');
-              let name = append ? word.assignment!.slice(0, -1) : word.assignment!;
+              let name = frame.binding?.name ?? (append ? word.assignment!.slice(0, -1) : word.assignment!);
               if (parent.args.length === 0 && (state.namerefs.includes(name) || frame.binding)) {
                 const binding = await this.#binding(frame, name, { ...state.variables, ...parent.assignments });
                 if (binding === null) { await this.#invalidName(frame); continue; }
@@ -6369,7 +6384,14 @@ export class DurableExecution {
           if (frame.word < command.words.length && (!prefix || command.words[frame.word]!.assignment !== null)) {
             const word = command.words[frame.word]!;
             const assigned = word.assignment?.endsWith('+') ? word.assignment.slice(0, -1) : word.assignment;
-            if (prefix && assigned && state.readonlyVariables.includes(assigned) && (frame.args.length > 0 || word.array?.compound)) {
+            let temporary: Frame['binding'];
+            if (prefix && assigned && frame.args.length > 0 && !word.array && state.namerefs.includes(assigned)) {
+              const resolved = await this.#resolveNameref(assigned, state.variables, false, false, true);
+              const name = typeof resolved === 'string' && identifier(resolved) ? resolved : assigned;
+              const local = resolved === name && state.namerefs.includes(name) ? state.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, name) && !entry.locals[name]!.nameref) : -1;
+              temporary = { name, target: name, reference: null, key: null, arrayKind: null, ready: true, unreadable: false, ...(local >= 0 ? { local } : {}) };
+            }
+            if (prefix && assigned && this.#readonlyAttribute(temporary?.name ?? assigned, false, temporary?.local) && (frame.args.length > 0 || word.array?.compound)) {
               if (frame.args.length === 0) { await this.#readonlyExit(frame, assigned); continue; }
               await this.#diagnostic(`${assigned}: readonly variable\n`); frame.word++; continue;
             }
@@ -6401,10 +6423,11 @@ export class DurableExecution {
                 phase: 'values', arrayKind: null, values: [], keys: [], index: 0, field: 0, next: '0', key: null, expression: '', evaluation: null });
               continue;
             }
-            const appendName = prefix && word.assignment!.endsWith('+') ? word.assignment!.slice(0, -1) : null;
+            const appendName = prefix && word.assignment!.endsWith('+') ? temporary?.name ?? word.assignment!.slice(0, -1) : null;
             state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, mode: prefix || this.#builtin(frame.args[0] ?? '') && (frame.args[0] === "local" || frame.args[0] === "export" || frame.args[0] === "readonly" || frame.args[0] === "declare" || frame.args[0] === "typeset") && word.assignment !== null ? "assignment" : "fields",
               ...(appendName !== null && frame.args.length > 0 && !Object.hasOwn(frame.assignments, appendName) && !Object.hasOwn(state.variables, appendName) ? { appendUnset: true } : {}),
+              ...(temporary ? { binding: temporary } : {}),
               redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             continue;
           }
@@ -6416,7 +6439,7 @@ export class DurableExecution {
         if (frame.phase === 'dispatch' || frame.phase === 'resolve') {
           let failed: string | undefined;
           for (const name of Object.keys(frame.assignments)) {
-            const local = frame.args.length === 0 ? frame.assignmentTargets?.findLast(target => target.name === name)?.local : undefined;
+            const local = frame.assignmentTargets?.findLast(target => target.name === name)?.local;
             if (!this.#readonlyAttribute(name, false, local)) continue;
             if (frame.args.length === 0) { failed = name; break; }
             await this.#diagnostic(`${name}: readonly variable\n`); delete frame.assignments[name];
@@ -7289,12 +7312,12 @@ export class DurableExecution {
     }
   }
 
-  #caseAttribute(name: string, global = false): 'l' | 'u' | 'c' | null {
+  #caseAttribute(name: string, global = false): CaseAttribute | null {
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     return owner && 'locals' in owner ? Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]!.caseAttribute : owner.locals[name]!.caseAttribute : Object.hasOwn(this.#task.caseAttributes, name) ? this.#task.caseAttributes[name]! : null;
   }
 
-  #setCase(name: string, caseAttribute: 'l' | 'u' | 'c' | null, global = false): void {
+  #setCase(name: string, caseAttribute: CaseAttribute | null, global = false): void {
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     if (owner && 'locals' in owner) {
       const previous = Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]! : owner.locals[name]!;
@@ -7308,8 +7331,8 @@ export class DurableExecution {
 
   #declarationCase(name: string, set: number, unset: number, global: boolean): void {
     const previous = this.#caseAttribute(name, global);
-    const selected = ((previous === 'l' ? 1 : previous === 'u' ? 2 : previous === 'c' ? 4 : 0) | set) & ~unset & ~(set & 1 ? 6 : 0) & ~(set & 2 ? 5 : 0) & ~(set & 4 ? 3 : 0);
-    this.#setCase(name, selected === 1 ? 'l' : selected === 2 ? 'u' : selected === 4 ? 'c' : null, global);
+    const selected = (caseAttributes.indexOf(previous ?? null) | set) & ~unset & ~(set & 1 ? 6 : 0) & ~(set & 2 ? 5 : 0) & ~(set & 4 ? 3 : 0);
+    this.#setCase(name, caseAttributes[selected]!, global);
   }
 
   #setTraced(name: string, traced: boolean, global = false): void {
@@ -7520,8 +7543,8 @@ export class DurableExecution {
     const attribute = temporary ? null : declaration ? selectedCase === 1 ? 'l' : selectedCase === 2 ? 'u' : selectedCase === 4 ? 'c' : null : this.#caseAttribute(name, local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && active.scope === 'global');
     if (attribute && (typeof value === 'string' || Array.isArray(value))) {
       const locale = readVariable(this.#task.variables, 'LC_ALL', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LC_CTYPE', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LANG', work, this.#task.namerefs, this.#task);
-      if (attribute === 'c') value = transformParameter(value, '@L', locale !== 'C' && locale !== 'POSIX', work);
-      value = transformParameter(value, attribute === 'l' ? '@L' : attribute === 'c' ? '@u' : '@U', locale !== 'C' && locale !== 'POSIX', work);
+      if (attribute.includes('c')) value = transformParameter(value, '@L', locale !== 'C' && locale !== 'POSIX', work);
+      value = transformParameter(value, attribute.includes('c') ? '@u' : attribute.includes('u') ? '@U' : '@L', locale !== 'C' && locale !== 'POSIX', work);
     }
     const previous = variables[name];
     if (isArrayVariable(value) && previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'seconds')) {
@@ -7555,8 +7578,8 @@ export class DurableExecution {
     const attribute = temporary ? null : declaration ? selectedCase === 1 ? 'l' : selectedCase === 2 ? 'u' : selectedCase === 4 ? 'c' : null : this.#caseAttribute(name, local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && active.scope === 'global');
     if (attribute) {
       const locale = readVariable(this.#task.variables, 'LC_ALL', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LC_CTYPE', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LANG', work, this.#task.namerefs, this.#task);
-      if (attribute === 'c') value = transformParameter(value, '@L', locale !== 'C' && locale !== 'POSIX', work);
-      value = transformParameter(value, attribute === 'l' ? '@L' : attribute === 'c' ? '@u' : '@U', locale !== 'C' && locale !== 'POSIX', work);
+      if (attribute.includes('c')) value = transformParameter(value, '@L', locale !== 'C' && locale !== 'POSIX', work);
+      value = transformParameter(value, attribute.includes('c') ? '@u' : attribute.includes('u') ? '@U' : '@L', locale !== 'C' && locale !== 'POSIX', work);
     }
     if (variables === this.#task.variables && local !== undefined) {
       const owner = this.#task.frames[local];
@@ -7591,8 +7614,8 @@ export class DurableExecution {
     }
   }
 
-  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> {
-    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }> = {};
+  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }> {
+    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }> = {};
     for (let index = end; index >= 0; index--) {
       const frame = this.#task.frames[index]!;
       if (frame.kind === "eval" || frame.kind === "source" || frame.kind === "mapfile") locals = { ...frame.locals, ...locals };

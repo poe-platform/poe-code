@@ -12774,3 +12774,56 @@ Fixture-correction publisher **52087551604**, root **52087551726** and Pages
 payload files**, and passes **82 installed Node / 82 installed Bun** tests,
 seven background recovery checks and four fresh-process predicate cases matching
 the local results.
+
+
+## Directory-binding delivery and temporary namerefs — 2026-12-27
+
+Directory-binding local commit **2c82d12064d** is verified on remote main as
+**ca8a3c162b3f5c61d85de27b71d24a5be89307fb**. Root **52089625071** and Pages
+**52089625101** passed. Publisher **52089625076** remains under observation;
+its downloaded-artifact verification remains outstanding.
+
+An independent environment comparison reproduced scalar nameref prefix errors:
+`ref=value command` passed `ref` rather than its resolved target to the command,
+rejected a readonly reference whose target was writable, and admitted a writable
+reference whose target was readonly. **18 of 28 initial regression executions**
+failed. Format **259** retains the selected destination in the word frame before
+value expansion and uses it for temporary values, appends and readonly checking.
+
+The first full run caught two existing export/readonly regressions. Bash confirms
+that operations through a reference into a temporary binding must leave the outer
+binding intact; directly naming the temporary target can retain it. Expanded
+recorded fixtures cover that distinction, multiple declaration operands, requested
+integer/case attributes, shell functions, eval and outer local bindings. **221
+focused Node tests** currently pass; final expanded/full checks are outstanding.
+The separate generic self-referencing array-root follow-up remains pending.
+
+
+## Directory-binding release verified — 2026-12-27
+
+Publisher **52089625076**, root **52089625071** and Pages **52089625101** passed.
+Downloaded release **0.0.349** matches remote source
+**ca8a3c162b3f5c61d85de27b71d24a5be89307fb** and SHA-512, contains **103 runtime
+payload files**, and passes **136 installed Node / 136 installed Bun** tests plus
+seven background recovery checks. Both installed three-launch assignment checks
+match the local build.
+
+The temporary-nameref full run found one remaining regression: `+i` on a temporary
+declaration must preserve the outer integer attribute when retaining the result.
+Bash confirms the existing test's expectation; the implementation now preserves
+that attribute. A targeted audit then reproduced combined case attributes during
+retention (for example `lu`, `cl` and `cu`). Sixteen additional executions failed.
+The snapshot and attribute operations now retain canonical combinations, conversion
+precedence, individual removal, and local/global/subshell scope. Final full checks,
+lint, build and expanded Bun checks are running. The prefix-substitution
+fresh-process check used four launches, one effect, one command invocation and the
+correct target environment without modifying the outer variable; repeat it against
+the final build after the attribute changes.
+
+
+Temporary-nameref final checks passed: **21,808 full-suite tests**, **493 focused
+Bun tests**, lint, both typechecks and build. Ordered recorded fixtures pass
+**102 focused tests**. The final build's fresh-process check uses four launches,
+one substitution effect and one command invocation, passes `{target:"value"}`
+to the command and leaves the outer target unset. Format **259** is ready for
+scoped delivery; the generic array-root follow-up remains pending.

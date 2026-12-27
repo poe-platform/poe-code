@@ -843,6 +843,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}),
               ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: encode(expression.superReceiver) } : {}) }
             : expression.kind === "member" ? { kind: "member", object: encode(expression.object),
+              ...(expression.frame === undefined ? {} : {frame:encode(expression.frame),property:encode(expression.property)}),
               ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: encode(expression.superReceiver) } : {}) }
             : expression.kind === "template" ? { ...expression }
             : expression.kind === "object" ? { kind: "object", value: encode(expression.value), index: expression.index,

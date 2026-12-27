@@ -1,5 +1,5 @@
 import type {PropertyOperationState} from "./property-operation-state.js";
-import {createReflectionFrame, reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
+import {createReflectionFrame, reflectionKey, reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
@@ -3556,25 +3556,27 @@ async function evaluateMemberExpression(
       if (member.kind === "nullish") return { kind: "normal", hasValue: true, value: undefined, optionalChainShortCircuited: true };
       throw new TypeError("Cannot read properties of null or undefined.");
     }
-    return {
-      kind: "normal",
-      hasValue: true,
-      value: member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, context) : await getPropertyValue(
-        member.object,
-        await toPropertyKey(member.property, context.budget, createCoercionContext(context)),
-        context,
-        member.superReceiver === undefined ? member.object : member.superReceiver.value
-      )
-    };
+    const restored = context.generatorResume === undefined || node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+    const frame = (restored?.kind === "member" ? restored.frame : undefined) as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Reflect.get");
+    const state: Extract<GeneratorExpressionState, {kind:"member"}> = {kind:"member",object:member.object,property:member.property,
+      frame:frame as unknown as SandboxValue,...(member.superReceiver === undefined ? {} : {superReceiver:member.superReceiver.value})};
+    const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+    if (continuable) context = {...context,generatorExpressionStates:new Map([...(context.generatorExpressionStates ?? []),[node.nodeId!,state]])};
+    const callContext = {...createCoercionContext(context),...(continuable ? createNativeCallContext(node,frame,context,context.callStack) : {}),reflectionFrame:frame};
+    const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
+    const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,context,callContext)
+      : await getPropertyValue(member.object,await reflectionKey(member.property,context.budget,callContext),context,
+        receiver,callContext,frame.property as PropertyOperationState);
+    return {kind:"normal",hasValue:true,value};
   });
 }
 
-async function readPrivateValue(receiver: SandboxValue, name: PrivateName, context: EvaluationContext): Promise<SandboxValue> {
+async function readPrivateValue(receiver: SandboxValue, name: PrivateName, context: EvaluationContext, callContext = createCoercionContext(context)): Promise<SandboxValue> {
   const element = findPrivateElement(receiver, name);
   if (element === undefined) throw new TypeError(`Receiver does not declare #${name.description}.`);
   if (element.kind !== "accessor") return element.value;
   if (element.get === undefined) throw new TypeError(`Private accessor #${name.description} has no getter.`);
-  return invokeBuiltinClosure(element.get, [], context.budget, createCoercionContext(context), receiver);
+  return invokeBuiltinClosure(element.get, [], context.budget, callContext, receiver);
 }
 
 async function writePrivateValue(receiver: SandboxValue, name: PrivateName, value: SandboxValue, context: EvaluationContext): Promise<void> {
@@ -3589,27 +3591,35 @@ function getPropertyValue(
   target: InterpreterValue,
   property: PropertyKey,
   context: EvaluationContext,
-  receiver: SandboxValue = target
+  receiver: SandboxValue = target,
+  callContext?: SandboxCallContext,
+  progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> {
   if (target === null || target === undefined) throw new TypeError("Cannot read properties of null or undefined.");
+  const services = callContext ?? createCoercionContext(context);
+  if (progress !== undefined && (progress.phase !== "init" || progress.proxy !== undefined))
+    return sandboxGetProperty(typeof target === "object" ? target : createSandboxBox(target),property,receiver,context.budget,services,undefined,progress);
   if (isGuestHostObject(target)) {
     const key = typeof property === "symbol" ? property : String(property);
     const own = getHostObjectOwnMember(target, key);
     if (own !== noHostObjectMember) return own;
     if (hostObjectPrototypeRoot(target) === undefined) return undefined;
     const prototype = getSandboxPrototype(target, context.budget);
-    return prototype === null ? undefined : getPropertyValue(prototype as SandboxValue, property, context, receiver);
+    return prototype === null ? undefined : getPropertyValue(prototype as SandboxValue, property, context, receiver,callContext,progress);
   }
   let proxyBoundary: object | undefined;
   const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; });
   if (proxyBoundary !== undefined)
-    return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, createCoercionContext(context));
-  if (descriptor !== undefined)
-    return readPropertyDescriptor(descriptor, receiver, createCoercionContext(context), true);
+    return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, services,undefined,progress);
+  if (descriptor !== undefined) {
+    if (progress !== undefined && descriptor.get !== undefined)
+      return sandboxGetProperty(typeof target === "object" ? target : createSandboxBox(target),property,receiver,context.budget,services,undefined,progress);
+    return readPropertyDescriptor(descriptor, receiver, services, true);
+  }
   if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
   if (typeof target === "symbol" || typeof target === "bigint") {
     const prototype = getBoxedPrototype(target, context.budget);
-    return prototype === undefined ? undefined : getPropertyValue(prototype, property, context, receiver);
+    return prototype === undefined ? undefined : getPropertyValue(prototype, property, context, receiver,callContext,progress);
   }
   if (typeof target === "string" || typeof target === "number" || typeof target === "boolean") {
     const prototype = getBoxedPrototype(target, context.budget);
@@ -3620,7 +3630,7 @@ function getPropertyValue(
         (property === "length" || getStringIndex(property) !== undefined)
       )
         return getStringMember(target, property, context.budget);
-      return getPropertyValue(prototype, property, context, receiver);
+      return getPropertyValue(prototype, property, context, receiver,callContext,progress);
     }
   }
   if (typeof property === "symbol") return undefined;
@@ -3954,7 +3964,7 @@ async function evaluateMemberAccess(
     ? { value: restored.superReceiver }
     : node.object.type === "Super" ? { value: context.scope.lookupThis() } : undefined;
   // Computed super references capture this before the key, and the base afterward.
-  const deferredSuperBase = node.object.type === "Super" && node.computed;
+  const deferredSuperBase = node.object.type === "Super" && node.computed && restored?.frame === undefined;
   const object = deferredSuperBase ? {kind: "normal" as const, value: undefined}
     : restored?.kind === "member" ? { kind: "normal" as const, value: restored.object }
     : await evaluateNode(node.object, context);
@@ -3972,14 +3982,14 @@ async function evaluateMemberAccess(
   let base = object.value;
   let property: SandboxValue;
   if (node.computed && context.generatorYield !== undefined && node.nodeId !== undefined) {
-    const state = { kind: "member" as const, object: object.value,
+    const state: Extract<GeneratorExpressionState,{kind:"member"}> = { kind: "member", object: object.value,
       ...(superReceiver === undefined ? {} : { superReceiver: superReceiver.value }) };
     context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
   }
   const release = retainValues(context.budget, () => [base, property]);
   try {
-    const result = node.computed
-      ? await evaluateNode(node.property, context)
+    const result = restored?.frame !== undefined ? {kind:"normal" as const,value:restored.property}
+      : node.computed ? await evaluateNode(node.property, context)
       : { kind: "normal" as const, value: getStaticPropertyName(node.property) };
     if (result.kind !== "normal") return result;
     property = result.value;
@@ -5172,7 +5182,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5292,7 +5302,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5354,7 +5364,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}
@@ -5378,7 +5388,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

@@ -2016,7 +2016,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || Object.hasOwn(expression, "key") || Object.hasOwn(expression, "superReceiver"))) throw new TypeError("Invalid private assignment reference.");
           if (Object.hasOwn(expression, "key") && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
         } else if (expression.kind === "member") {
-          fields(expression, ["kind", "object"], ["superReceiver"]);
+          fields(expression, ["kind", "object"], ["superReceiver", "frame", "property"]);
+          if ((expression.frame !== undefined) !== Object.hasOwn(expression,"property")) throw new TypeError("Invalid member read progress.");
+          if (expression.frame !== undefined && reference(expression.frame,["reflection-frame"]).operation !== "Reflect.get")
+            throw new TypeError("Invalid member read frame.");
         } else if (expression.kind === "template") {
           fields(expression, ["kind", "prefix", "index"]);
           integer(expression.index);

@@ -1,0 +1,20 @@
+--- a/coders/dpx.c
++++ b/coders/dpx.c
+@@ -2036,6 +2036,17 @@
+   quantum_info=AcquireQuantumInfo(image_info,image);
+   if (quantum_info == (QuantumInfo *) NULL)
+     ThrowWriterException(ResourceLimitError,"MemoryAllocationFailed");
++  /* DPX 32-bit components are IEEE floating-point samples. */
++  if ((image->depth == 32) &&
++      (GetImageOption(image_info,"quantum:format") == (const char *) NULL))
++    {
++      status=SetQuantumFormat(image,quantum_info,FloatingPointQuantumFormat);
++      if (status == MagickFalse)
++        {
++          quantum_info=DestroyQuantumInfo(quantum_info);
++          ThrowWriterException(ResourceLimitError,"MemoryAllocationFailed");
++        }
++    }
+   SetQuantumQuantum(quantum_info,32);
+   SetQuantumPack(quantum_info,dpx.image.image_element[0].packing == 0 ?
+     MagickTrue : MagickFalse);

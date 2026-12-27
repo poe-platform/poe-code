@@ -478,7 +478,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
         const text = flowText(children(node));
         if (text) blocks.push({ kind: "heading", textStyle, level: Number(tag[1]), text, runs: yield* inlineRuns(children(node), textStyle) });
       } else if (tag === "pre" || tag === "blockquote") {
-        const text = tag === "pre" ? nodeText(node).trim() : flowText(children(node));
+        const text = tag === "pre" ? children(node).map(nodeText).join("") : flowText(children(node));
         if (text) blocks.push({ textStyle, kind: tag === "pre" ? "code" : "blockquote", text });
       } else if (tag === "ul" || tag === "ol") {
         const ordered = tag === "ol";
@@ -879,6 +879,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const fontSize = textSize(block.textStyle?.fontSize ?? 9.5);
             const lineHeight = fontSize * 13 / 9.5;
             const rawLines = (block.text ?? "").split("\n");
+            // A terminal newline ends the last line without creating another one.
+            // Parse5 already consumes the single opening newline of a pre element.
+            if (rawLines.at(-1) === "") rawLines.pop();
             const totalHeight = rawLines.length * lineHeight + 12;
             ensureHeight(totalHeight);
             const boxTop = cursorY;

@@ -109,7 +109,7 @@ test("IFS modes remain distinct in loops, patterns, redirections, documents and 
     assert.equal(execution.result.exitCode, 127);
     assert.deepEqual(rows, [['a'], ['b'], ['case'], ['1']]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/a:b')), 'a:b\n');
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'ambiguous redirect\nmissing: literal:message a b\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), '$x: ambiguous redirect\nmissing: literal:message a b\n');
     assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });

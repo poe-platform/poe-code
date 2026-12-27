@@ -15076,3 +15076,36 @@ text, with exact invocation counts. Ambiguous-redirect native probes show that
 arithmetic and nested parameter expansions repeat, while direct command
 substitutions become literal text. That diagnostic expansion is the next AST-state
 follow-up, together with the previously recorded sole-negation cases.
+
+
+Descriptor operands are local commit **a7736a7fcd8f**, verified on remote main as
+**4690b7b494040e4be5dca199896530aa787bb0ef**. Root CI **52170641810** passed;
+publisher **52170641746** is running. The delivery checkout was removed.
+Sole redirected replacement publisher **52169612791** passed with **0.0.403**.
+Its downloaded 105-file artifact verifies SHA-512 and gitHead against
+**d23571281edfac52e79e389c85e1bff3f3279dfb**, passes
+**2,425 Node / 2,425 Bun tests** and all selected fresh-process recoveries.
+The isolated consumer was removed.
+
+## Ambiguous-redirection diagnostic expansion — 2026-12-27
+
+The initial recorded Bash matrix reproduced **42 failures / 42 cases**. Bash
+expands an ambiguous operand again for its diagnostic: arithmetic and nested
+parameter/arithmetic substitutions repeat, while direct command substitutions
+remain literal. Named descriptors instead report the variable name without
+repeating expansion. Six additional named-descriptor cases initially failed and
+now pass. Multiple fields retain the original operand spelling.
+
+Diagnostic expansion now uses retained word AST frames. The new
+`before-redirection-error` event follows expansion and precedes diagnostic output.
+Backtick nodes retain their original spelling, including raw bytes. Snapshot
+format **307** validates the diagnostic frame, owner, mode and completed fields.
+Reporting reuses the original command admission. No consumer is connected.
+
+The full **30,395 Node tests** pass, followed by six additional passing tests for
+TERM/KILL at the new boundary and raw-byte/backtick operands. The final regression
+file has **63 passing Node / 63 passing Bun tests**; distinct focused Bun coverage
+is **481 tests**. Build, lint and source/test typechecks pass. Four four-process
+recoveries preserve direct, nested, arithmetic and named-operand behavior and
+exact command invocation counts. Forged diagnostic frames reject before effects.
+The sole-negation ERR-selection mismatch remains the next validated follow-up.

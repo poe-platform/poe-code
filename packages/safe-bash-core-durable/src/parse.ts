@@ -6,7 +6,7 @@ import { sampleDynamic, readVariable, type Variables, type VariableState } from 
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
-  | { kind: "substitution"; script: number; quoted: boolean; warning?: Value }
+  | { kind: "substitution"; script: number; quoted: boolean; warning?: Value; spelling?: Value }
   | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
   | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value; errexitStatus?: 2 }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
@@ -717,7 +717,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const substitution = scripts.length;
         if (maxSyntaxDepth !== undefined && depth + 1 > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
         scripts.push({ lists: [], backtick: { lineOffset: (inputUnit?.backtick?.lineOffset ?? 0) + (here ? enclosingLine - beginLine : enclosingLine - enclosingPhysicalLine), callOffset: (here ? documentLine : enclosingCallLine) - enclosingLine, units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: bodyOffsets.filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]) } });
-        parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
+        parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true, spelling: joinValues(source.slice(begin, position)) });
         if (quote === '"') quotedContent = true;
         continue;
       }

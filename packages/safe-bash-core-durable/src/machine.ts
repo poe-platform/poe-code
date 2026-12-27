@@ -198,7 +198,7 @@ export type Frame = (
   | { kind: "source"; descriptorResolution?: string; opening?: { id: string }; search?: { value: Value | null; index: number }; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; argumentCount?: number; argumentRebased?: true; script: number; list: number; command: number; phase: "read" | "load" | "close" | "release" | "enter" | "start" | "input" | "parse" | "body" | "finish"; loading?: { descriptor: string; bytes: number[]; error?: string }; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number; catalogue?: CatalogueLoad } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; deferredSignals?: Signal[]; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; shell: boolean; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
-  | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
+  | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish' | 'error'; diagnostic?: true; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
   | ({ kind: "parameter"; path: number[]; phase: "subscript" | "index" | "index-warning" | "index-error" | "enter" | "reference" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "transform" | "prompt" | "slice" | "removed" | "unbound"; destination?: { value: Value; selected: boolean }; key?: Value; arrayMode?: 'scalar' | '@' | '*'; arrayIndices?: string[]; indexEvaluation?: ArithmeticState | null; target?: Value | null; nameref?: Value | null; namerefInvalid?: true; namerefLocal?: Variable; indirect?: { reference: number; key: Value | null; unreadable: boolean; pass: 1 | 2; kind: 'indexed' | 'associative' | null }; unicode?: boolean; operands?: Value[]; arrayTransform?: { kind: 'indexed' | 'associative'; keys: Value[] }; declaration?: { attributes: string; vector: boolean; keys?: Value[] }; start?: number; search?: Value } & WordFrame)
   | ({ kind: "arithmetic-subscript"; path: number[]; phase: "expand" } & WordFrame)
@@ -228,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 306;
+  version: 307;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -452,6 +452,7 @@ type FrameBoundary = (
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: Value }
   | { kind: "before-here-string"; sequence: number; offset: number; fd: number }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: Value; variable?: Value }
+  | { kind: 'before-redirection-error'; sequence: number; offset: number; fd: number }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return" | "discard"; frame: Exclude<Frame["kind"], "unwind"> }
@@ -582,7 +583,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 306, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 307, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -4588,6 +4589,17 @@ export class DurableExecution {
           } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "prompt" && parent.kind !== "coproc" && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'indirect-reference' && parent.kind !== 'binding-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target' && parent.kind !== 'wait-target') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
+            if (frame.phase === 'error') {
+              if (wrapper?.kind !== 'redirect' || !frame.diagnostic) throw new Error('Invalid redirection diagnostic');
+              const redirect = command.redirects[wrapper.index]!;
+              const label = redirect.variable ?? (frame.fields.length === 1 ? frame.fields[0]! : formatShell({ word: redirect.word, observation: true }, this.#program, amount => this.#patternWork(amount)));
+              state.frames.pop();
+              this.#admitCommand();
+              await this.#diagnostic(joinValues([label, ': ambiguous redirect\n']));
+              state.frames.pop(); state.status = negate ? 0 : 1; wrapper.phase = 'body';
+              if (parent.kind === 'simple' && this.#externalCommand(parent)) this.#childChanged(state, state.frames.length - 1);
+              return this.#completed(frame, true);
+            }
             if (frame.phase === 'expand') {
               if (frame.present) { frame.fields.push(frame.value); frame.patterns.push(frame.pattern); }
               frame.value = ''; frame.pattern = ''; frame.present = false; frame.whitespace = false;
@@ -4626,16 +4638,17 @@ export class DurableExecution {
             }
             if (frame.redirect) {
               if (wrapper?.kind !== "redirect") throw new Error("Invalid redirection owner");
-              state.frames.pop();
               const redirect = command.redirects[wrapper.index]!;
+              if (frame.diagnostic) {
+                frame.phase = 'error'; frame.patterns = [];
+                return { kind: 'before-redirection-error', sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd };
+              }
+              state.frames.pop();
               if (frame.fields.length !== 1 && !redirect.move) {
-                this.#admitCommand();
-                await this.#diagnostic("ambiguous redirect\n");
-                state.frames.pop();
-                state.status = negate ? 0 : 1;
-                wrapper.phase = "body";
-                if (parent.kind === 'simple' && this.#externalCommand(parent)) this.#childChanged(state, state.frames.length - 1);
-                return this.#completed(frame, true);
+                state.frames.push({ kind: 'word', diagnostic: true, phase: redirect.variable === undefined ? 'expand' : 'error', script: frame.script, list: frame.list, command: frame.command,
+                  word: wrapper.index, part: redirect.variable === undefined ? 0 : redirect.word.parts.length, prefix: false, redirect: true, mode: 'fields', fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+                if (redirect.variable !== undefined) return { kind: 'before-redirection-error', sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd };
+                continue;
               }
               wrapper.target = frame.fields.length === 1 ? frame.fields[0]! : '-';
               wrapper.phase = "apply";
@@ -4740,6 +4753,11 @@ export class DurableExecution {
             return { kind: 'before-process-substitution', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (part.kind === "substitution") {
+            if (frame.kind === 'word' && frame.diagnostic) {
+              const literal = part.spelling ?? joinValues(['$(', formatShell({ name: null, body: part.script, substitution: true }, this.#program, amount => this.#patternWork(amount)), ')']);
+              expand(typeof literal === 'string' ? { kind: 'text', value: literal, quoted: part.quoted } : { kind: 'bytes', value: literal, quoted: part.quoted }, variables, state.status, state.positional, frame.mode, frame, this.#task.argv0, amount => this.#patternWork(amount), [], state.namerefs, this.#task);
+              frame.part++; continue;
+            }
             const capture = crypto.randomUUID();
             this.#state.descriptions[capture] = { kind: "capture", stat: this.#streamStat(), bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
@@ -4974,6 +4992,13 @@ export class DurableExecution {
                 this.#bindDescriptor(fd, undefined);
               }
               else {
+                if (!descriptorTarget && target.length) {
+                  wrapper.phase = 'targets'; wrapper.target = null;
+                  state.frames.push({ kind: 'word', diagnostic: true, phase: redirect.variable === undefined ? 'expand' : 'error', script: frame.script, list: frame.list, command: frame.command,
+                    word: wrapper.index, part: redirect.variable === undefined ? 0 : redirect.word.parts.length, prefix: false, redirect: true, mode: 'fields', fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+                  if (redirect.variable !== undefined) return { kind: 'before-redirection-error', sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd };
+                  continue;
+                }
                 if (!descriptorTarget || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
                 const descriptor = Number(target);
                 if (descriptor !== fd) {

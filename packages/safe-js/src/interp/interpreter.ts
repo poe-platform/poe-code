@@ -5467,7 +5467,8 @@ function createNativeCallContext(
       if (progress !== undefined) {
         const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};
         const services = lookup === context ? native : createNativeCallContext(node, state, lookup, stack, property);
-        return sandboxGetProperty(target, key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, progress);
+        return sandboxGetProperty(target !== null && target !== undefined && typeof target !== "object" ? createSandboxBox(target) : target,
+          key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, progress);
       }
       const saved = state.call;
       if (saved !== undefined && saved.property === undefined) {

@@ -146,8 +146,8 @@ export type Frame = (
       phase: 'target-error' | 'nameref-error' | 'values' | 'value' | 'expand-key' | 'retype' | 'reset' | 'key' | 'subscript' | 'evaluate' | 'write' | 'warning' | 'conversion' | 'error' | 'invalid' | 'finish';
       arrayKind: 'indexed' | 'associative' | null; scope?: 'local' | 'visible' | 'global'; conversion?: 'indexed' | 'associative'; braceexpand?: boolean;
       values: Value[][]; keys: (Value | null)[]; index: number; field: number; next: string; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
-  | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'captures' | 'error' | 'result';
-      regex?: { value: Value; quoted: boolean }[]; captures?: Value[];
+  | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'reference' | 'numeric' | 'captures' | 'error' | 'result';
+      variable?: Value; regex?: { value: Value; quoted: boolean }[]; captures?: Value[];
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
   | { kind: 'set'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; actions: SetAction[]; index: number; status: number }
   | { kind: 'shopt'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: ShoptOptions; index: number; status: number }
@@ -194,7 +194,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 236;
+  version: 237;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -484,7 +484,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 236, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 237, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1405,11 +1405,11 @@ export class DurableExecution {
             (['export', 'declaration', 'read', 'getopts', 'coproc', 'descriptor-binding'].includes(referenceParent.kind) || referenceParent.kind === 'select' && referenceParent.phase === 'assign' || referenceParent.kind === 'printf' && referenceParent.target && !equalValues(referenceParent.target.name, referenceParent.binding.target));
           const referenceName = namedBinding ? referenceParent.binding!.target : frame.name;
           if (frame.phase === 'expand') {
-            if (frame.kind === 'binding-reference' && referenceParent.kind === 'descriptor-binding') {
-              const variable = state.variables[frame.name];
+            if (frame.kind === 'binding-reference' && (referenceParent.kind === 'descriptor-binding' || referenceParent.kind === 'conditional')) {
+              const variable = referenceParent.kind === 'conditional' ? typeof referenceParent.variable === 'string' ? state.variables[referenceParent.variable] : undefined : state.variables[frame.name];
               frame.arrayKind = isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
               if (frame.arrayKind === 'indexed') {
-                const selected = this.#compileReference(referenceName, false, true);
+                const selected = this.#compileReference(referenceParent.binding!.target, false, true);
                 if (!selected) throw new Error('Invalid indexed descriptor source');
                 frame.reference = selected.reference; referenceParent.binding!.reference = selected.reference;
               }
@@ -1470,7 +1470,8 @@ export class DurableExecution {
           const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read' || owner.kind === 'printf' || owner.kind === 'let')
             ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
           const local = frame.local === undefined ? undefined : state.frames[frame.local];
-          const variable = local && 'locals' in local ? Object.hasOwn(state.globalWrites, frame.name) ? state.globalWrites[frame.name]!.value : local.locals[frame.name]!.value ?? undefined : Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
+          const variable = frame.kind === 'binding-reference' && referenceParent.kind === 'conditional' ? typeof referenceParent.variable === 'string' ? variables[referenceParent.variable] : undefined
+            : local && 'locals' in local ? Object.hasOwn(state.globalWrites, frame.name) ? state.globalWrites[frame.name]!.value : local.locals[frame.name]!.value ?? undefined : Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
           frame.arrayKind ??= isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
           const associative = frame.arrayKind === 'associative';
           let key: Value = frame.expression;
@@ -2899,7 +2900,7 @@ export class DurableExecution {
         const pendingRedirect = state.frames.at(-2);
         if (frame.kind === 'conditional' && command.kind === 'conditional' && !(pendingRedirect?.kind === 'redirect' && pendingRedirect.phase !== 'body')) {
           if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'walk'; }
-          if (frame.phase === 'result') { delete frame.regex; delete frame.captures; frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
+          if (frame.phase === 'result') { delete frame.variable; delete frame.binding; delete frame.regex; delete frame.captures; frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
           if (frame.phase === 'walk') {
             while (frame.stack.length) {
               const current = frame.stack.at(-1)!, node = command.nodes[current.node]!;
@@ -2969,10 +2970,35 @@ export class DurableExecution {
               if (node.operator === '-v' && typeof operands[0] === 'string' && state.namerefs.includes(operands[0])) {
                 const target = await this.#resolveNameref(operands[0], state.variables);
                 operands = [target ?? ''];
+              } else if (node.operator === '-v') {
+                const target = operands[0]!, reference = this.#compileReference(target);
+                if (reference) {
+                  frame.variable = state.namerefs.includes(reference.name) ? await this.#resolveNameref(reference.name, state.variables) ?? '' : reference.name;
+                  const subscript = sliceValue(target, reference.name.length + 1, -1), variable = typeof frame.variable === 'string' ? state.variables[frame.variable] : undefined;
+                  if ((subscript === '@' || subscript === '*') && !(isArrayVariable(variable) && variable.kind === 'associative')) {
+                    frame.status = Number(isArrayVariable(variable) ? !orderedElements(variable, amount => this.#patternWork(amount), state).some(([key]) => readElement(variable, key, amount => this.#patternWork(amount)) !== undefined)
+                      : typeof frame.variable !== 'string' || readVariable(state.variables, frame.variable, amount => this.#patternWork(amount), [], state) === undefined);
+                    delete frame.variable;
+                    frame.phase = 'result';
+                    return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+                  }
+                  frame.binding = { ...reference, target, key: null, arrayKind: null, ready: false, unreadable: false };
+                  frame.phase = 'reference';
+                  state.frames.push({ kind: 'binding-reference', script: frame.script, list: frame.list, command: frame.command, phase: 'expand',
+                    ...reference, subscript, prefix: false, expression: '', key: null, arrayKind: null, unreadable: false, evaluation: null });
+                  return { kind: 'before-arithmetic-reference', sequence: ++this.#state.sequence, offset: command.offset, name: reference.name, subscript };
+                }
               }
               frame.status = await this.#conditionalTest(node.operator, operands); frame.phase = 'result';
               return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
             }
+          }
+          if (frame.phase === 'reference') {
+            const binding = frame.binding!, variable = typeof frame.variable === 'string' ? state.variables[frame.variable] : undefined;
+            frame.status = Number(binding.unreadable || (isArrayVariable(variable) ? readElement(variable, binding.key!, amount => this.#patternWork(amount))
+              : binding.key === '0' && typeof frame.variable === 'string' ? readVariable(state.variables, frame.variable, amount => this.#patternWork(amount), [], state) : undefined) === undefined);
+            frame.phase = 'result';
+            return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
           }
           if (frame.phase === 'numeric') {
             if (!frame.evaluation) {

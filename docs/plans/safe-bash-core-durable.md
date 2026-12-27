@@ -11300,3 +11300,64 @@ invocation per required evaluation, and three signal cases retain the computed
 value while changing the array between read and write. Combined recovery/array/
 nameref checks passed **38 tests**. Checkpoint format is **236**. Final full
 package checks passed **18,843 tests**, build, lint and both typechecks. The **87-case source fresh-process sweep** is running.
+
+
+Default write selection local `b3e054077b21` is verified on remote main as
+`4ad947b4d06e3a2c5d30c28c18e07678ac93bf9a`. Publisher **52043950959**, root CI
+**52043950941** and Pages **52043950898** are active. Source fresh-process checks
+continue against immutable format-236 dist; do not rebuild while they run.
+
+The uncommitted `assoc_expand_once` work adds the shell option to saved/copyable
+environments, listings and snapshot validation (provisional format **237**).
+The pending 256-script fixture file is back in package `src/`; the option-only
+implementation passes **432 / 512** checks and fails **80**. This is explicitly
+unfinished and must not be released as complete. Production `dist` is still
+format 236 for the active source sweep.
+
+Further native evidence: literal associative keys suppress quote/backslash/
+substitution parsing. `read` and `printf -v` reject a closing bracket before the
+end of the operand, accept an otherwise unclosed quote as literal key data, and
+reject an empty key. `unset` has different invalid-target diagnostics. A durable
+literal reference source mode may reuse the existing compiled-reference/source
+inventory, but it has not been implemented yet. Preserve its selection across
+signals and validate mode/owner consistency. Full `let` behavior also needs the
+`already_expanded` transition described above; an eager parse of the whole
+expression with one fixed mode is insufficient.
+
+The option matrix also exposes an existing default `[[ -v 'a[$(key)]' ]]` gap:
+it must expand that subscript and run `key` once for both option settings.
+Investigate/fix this as part of the same complete expansion work; do not treat
+these six default/on failures as unrelated or count them as passes.
+
+### Conditional array-presence continuation — 2026-12-27
+
+Associative-write release **0.0.315** is verified at remote revision
+`4ad947b4d06e3a2c5d30c28c18e07678ac93bf9a`. Publisher **52043950959**, root CI
+**52043950941**, and Pages **52043950898** passed. The downloaded artifact's
+source revision, SHA-512 and 77-file runtime payload passed qualification;
+**178 installed Node tests**, **178 Bun tests**, and seven background recovery
+checks passed. Both source and installed sweeps passed **87 cases / 5,382
+fresh-process restarts**, with **21 host invocations / 63 recovery handoffs**;
+every source/installed result record matches.
+
+The `assoc_expand_once` investigation exposed an independent default `[[ -v
+'a[$(key)]' ]]` defect: the subscript was never evaluated. A recorded 112-script
+matrix reproduced **88 failing checks / 224**. Expanded coverage now includes
+**165 recorded scripts / 330 checks**, plus six recovery, signal and forged
+snapshot checks; all **336 pass**. Indexed arithmetic and associative key
+expansion use the existing binding-reference frames. Conditional frames retain
+the selected root independently of a later name-reference change. Negative
+indices, absent elements, wildcard operands, nested arithmetic, short-circuit
+logic and fatal arithmetic unwind are covered. Format **237** represents this
+conditional continuation. Build, lint and both typechecks passed; full package
+checks and a **170-case fresh-process sweep** are running.
+
+The unfinished option work is preserved in `out/durable-assoc-option-state.patch`
+and `out/durable-assoc-once-pending.test.ts`, with its reference evidence still
+under `out/`. It is temporarily removed from package source so this prerequisite
+can be delivered independently. Reapply it after delivery and advance its
+provisional format; do not publish the option until all semantics pass.
+
+Final conditional package checks passed **19,179 tests**, lint, both typechecks
+and build. The matching source fresh-process sweep remains active against
+immutable format-237 dist.

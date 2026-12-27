@@ -378,7 +378,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 236 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 237 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -640,7 +640,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
     if (frame.binding !== undefined) {
-      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding', 'descriptor-target'].includes(String(frame.kind))) return invalid();
+      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding', 'descriptor-target', 'conditional'].includes(String(frame.kind))) return invalid();
       if (frame.kind === 'descriptor-target' && (frame.phase === 'expand' || !record(frame.binding) || frame.binding.reference !== null)) return invalid();
       if (frame.kind === 'coproc' && !['pid', 'finish'].includes(String(frame.phase))) return invalid();
       if (frame.kind === 'select' && !['assign', 'reply', 'next', 'prompt-value', 'columns'].includes(String(frame.phase))) return invalid();
@@ -720,11 +720,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !integer(frame.local) || frame.local >= index || !record(value.frames[frame.local]?.locals) || typeof frame.name !== 'string' || !Object.hasOwn(value.frames[frame.local]!.locals as object, frame.name))) return invalid();
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
         !['expand', 'subscript', 'evaluate', 'warning', 'error'].includes(String(frame.phase)) || typeof frame.unreadable !== 'boolean' ||
-        (frame.phase === 'warning' ? !(arithmeticReference(frame) || frame.kind === 'binding-reference' && (parent.kind === 'printf' || parent.kind === 'read' || parent.kind === 'getopts' || parent.kind === 'coproc' || parent.kind === 'descriptor-binding' || parent.kind === 'select' && parent.phase === 'assign' || (parent.kind === 'export' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && (parent.args as Value[])[0] === 'readonly' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && frame.arrayKind === 'indexed') && frame.subscript === frame.key) && (frame.key === '@' || frame.key === '*') && frame.expression === frame.key && frame.arrayKind === 'indexed' && frame.evaluation === null) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind === 'arithmetic-reference' || frame.phase === 'evaluate' || frame.phase === 'error' || frame.phase === 'subscript' && parent.kind === 'descriptor-binding' ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
+        (frame.phase === 'warning' ? !(arithmeticReference(frame) || frame.kind === 'binding-reference' && (parent.kind === 'printf' || parent.kind === 'read' || parent.kind === 'getopts' || parent.kind === 'coproc' || parent.kind === 'descriptor-binding' || parent.kind === 'select' && parent.phase === 'assign' || (parent.kind === 'export' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && (parent.args as Value[])[0] === 'readonly' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && frame.arrayKind === 'indexed') && frame.subscript === frame.key) && (frame.key === '@' || frame.key === '*') && frame.expression === frame.key && frame.arrayKind === 'indexed' && frame.evaluation === null) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind === 'arithmetic-reference' || frame.phase === 'evaluate' || frame.phase === 'error' || frame.phase === 'subscript' && (parent.kind === 'descriptor-binding' || parent.kind === 'conditional') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
         frame.prefix !== (parent.kind === 'array-assignment' || parent.prefix === true) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.subscript) || !shellValue(frame.expression) || !integer(frame.reference) ||
         !references.get(JSON.stringify(joinValues([frame.name, '[', frame.subscript, ']='])))?.has(frame.reference)) return invalid();
-      if (frame.kind === 'arithmetic-reference' || parent.kind === 'descriptor-binding' && frame.phase !== 'expand' ? indexedSources.has(frame.reference) !== (frame.arrayKind === 'indexed') : indexedSources.has(frame.reference)) return invalid();
+      if (frame.kind === 'arithmetic-reference' || (parent.kind === 'descriptor-binding' || parent.kind === 'conditional') && frame.phase !== 'expand' ? indexedSources.has(frame.reference) !== (frame.arrayKind === 'indexed') : indexedSources.has(frame.reference)) return invalid();
       if (frame.kind === 'indirect-reference') {
         if (parent.kind !== 'parameter' || parent.phase !== 'reference' || !record(parent.indirect) || parent.indirect.reference !== frame.reference || parent.indirect.key !== null ||
           !shellValue(parent.target) || !references.get(JSON.stringify(joinValues([parent.target, '='])))?.has(frame.reference)) return invalid();
@@ -1794,7 +1794,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if ((frame.phase === 'array' || frame.phase === 'error') && (!array || frame.reference === undefined && (!Array.isArray(frame.arrays) || !frame.arrays.some(entry => record(entry) && entry.word === frame.word && entry.argument === frame.index)))) return invalid();
           if (!record(frame.pending) || Object.keys(frame.pending).some(name => frame.phase !== 'array' || assignment !== name && assignment !== name + '+')) return invalid();
         } else if (frame.kind === 'conditional') {
-          if (command.kind !== 'conditional' || !['enter', 'expand', 'test', 'numeric', 'captures', 'error', 'result'].includes(String(frame.phase)) ||
+          if (command.kind !== 'conditional' || !['enter', 'expand', 'test', 'reference', 'numeric', 'captures', 'error', 'result'].includes(String(frame.phase)) ||
             !Array.isArray(frame.stack) || frame.stack.length === 0 || frame.stack.length > command.nodes.length ||
             !integer(frame.word) || frame.word >= command.words.length || !values(frame.operands) || !strings(frame.numbers) || frame.numbers.length > 2 ||
             !frame.numbers.every(number) || !integer(frame.status) || frame.status > 2) return invalid();
@@ -1810,6 +1810,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
           const top = frame.stack.at(-1) as { node: number; phase: string }, node = command.nodes[top.node]!;
+          if (frame.binding !== undefined && (node.kind !== 'test' || node.operator !== '-v' || !['reference', 'result'].includes(String(frame.phase)) || !record(frame.binding) || frame.binding.reference === null || frame.phase === 'result' && !frame.binding.ready)) return invalid();
+          if (frame.variable !== undefined && (!shellValue(frame.variable) || node.kind !== 'test' || node.operator !== '-v' || !['reference', 'result'].includes(String(frame.phase)))) return invalid();
+          if (record(frame.binding) && (!shellValue(frame.variable) || !shellValue(frame.binding.target) || !equalValues(frame.binding.target, frame.operands[0]!))) return invalid();
+          if (frame.phase === 'reference' && !record(frame.binding) && !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.interrupt === 'arithmetic' && integer(value.frames[index + 1]?.reference))) return invalid();
           if (frame.regex !== undefined && (node.kind !== 'test' || node.operator !== '=~' || frame.operands.length !== 2 || !regex(frame.regex) || !equalValues(joinValues(frame.regex.map(part => part.value)), frame.operands[1]!))) return invalid();
           if (node.kind === 'test' && node.operator === '=~' && frame.operands.length === 2 && frame.regex === undefined) return invalid();
           if (frame.captures !== undefined && (node.kind !== 'test' || node.operator !== '=~' || !['captures', 'result'].includes(String(frame.phase)) || !values(frame.captures) ||

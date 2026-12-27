@@ -81,7 +81,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
 
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
+  type ExpressionPosition = {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
     | { kind: "class"; phase: "heritage" | "keys"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
@@ -114,7 +114,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
-    const binaryBoundary = node.type === "BinaryExpression" && node.operator === "in" &&
+    const binaryBoundary = node.type === "BinaryExpression" && (node.operator === "in" || node.operator === "instanceof") &&
       (node.left as Record<string, unknown>).type !== "PrivateIdentifier" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const conversionBoundary = (node.type === "UnaryExpression" && ["+", "-", "~"].includes(String(node.operator)) ||
@@ -201,7 +201,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             superReceiver: (left.object as Record<string, unknown>).type === "Super"};
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, position]]);
       }
-      if (binaryBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binary", operation: "Reflect.has"}]]);
+      if (binaryBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binary", operation: node.operator === "in" ? "Reflect.has" : "instanceof"}]]);
       if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
@@ -518,7 +518,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "binding" && expected?.kind !== "update" && expected?.kind !== "unary" && expected?.kind !== "identifier-assignment" && expected?.kind !== "member-assignment" && expected?.kind !== "binary" && expected?.kind !== "member" && expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "array-pattern" && expected?.kind !== "iterator-acquire") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
-            (invocation.tail !== true && !("conversion" in expected && expected.conversion === true) && expected.kind !== "binding" && !(expected.kind === "identifier-assignment" && expected.operation === "Reflect.set") && expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "array-pattern" && expected.kind !== "iterator-acquire") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
+            (invocation.tail !== true && !("conversion" in expected && expected.conversion === true) && !(expected.kind === "binary" && expected.operation === "instanceof") && expected.kind !== "binding" && !(expected.kind === "identifier-assignment" && expected.operation === "Reflect.set") && expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "array-pattern" && expected.kind !== "iterator-acquire") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
           evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || (invocation.tail !== true && expected.kind !== "call") :
             (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||

@@ -1767,7 +1767,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "binary") {
           fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
-          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.has")
+          if (expression.frame !== undefined && !["Reflect.has", "instanceof"].includes(String(reference(expression.frame, ["reflection-frame"]).operation)))
             throw new TypeError("Invalid binary operation frame.");
           if (expression.phase === undefined && (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined))
             throw new TypeError("Unexpected binary conversion progress.");

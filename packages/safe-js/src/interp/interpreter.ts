@@ -1299,6 +1299,15 @@ async function evaluateBinaryExpression(
       return {kind: "normal", hasValue: true, value: await sandboxHasProperty(rightValue, key, context.budget,
         callContext, frame.property as PropertyOperationState)};
     }
+    if (node.operator === "instanceof") {
+      const frame = state.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("instanceof");
+      state.right = rightValue;
+      state.frame = frame as unknown as SandboxValue;
+      const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+      const callContext = {...createCoercionContext(context), reflectionFrame: frame,
+        ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
+      return {kind: "normal", hasValue: true, value: await evaluateInstanceof(leftValue, rightValue, context.budget, callContext)};
+    }
     const value = await evaluateBinaryOperation(node, leftValue, rightValue, context, state);
 
     return {
@@ -4613,8 +4622,6 @@ function applyBinaryOperator(
       return toNumber(left) >> toNumber(right);
     case ">>>":
       return toNumber(left) >>> toNumber(right);
-    case "instanceof":
-      return evaluateInstanceof(left, right, context.budget, createCoercionContext(context));
   }
 }
 

@@ -1,3 +1,4 @@
+import {reflectionMethods} from "../reflection-frame.js";
 import {TailCallHandoff} from "../tail-call.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -48,7 +49,10 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
       return ordinaryHasInstance(value, context?.thisValue, budget, context);
     }
   }) : undefined;
-  if (hasInstance !== undefined) Object.defineProperty(properties, Symbol.hasInstance, { value: hasInstance });
+  if (hasInstance !== undefined) {
+    Object.defineProperty(properties, Symbol.hasInstance, { value: hasInstance });
+    reflectionMethods.set(hasInstance, "Function.hasInstance");
+  }
   setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
   installFunctionPrototype(realmBudget, prototype);
   registerBuiltinIdentities(realmBudget, { "%ThrowTypeError%": restricted });

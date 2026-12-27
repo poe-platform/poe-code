@@ -12,7 +12,7 @@ test('raw function names survive stack expansion and every restored boundary', a
   try {
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -49,7 +49,7 @@ test('a signal at function-leave observes the active call before its stack entry
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'function-leave') { sent = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(sent);
@@ -107,7 +107,7 @@ test('function stack maintenance consumes the restored work budget', async () =>
     }
     const snapshot = execution.snapshot(), used = JSON.parse(snapshot).patternSteps;
     const restricted = DurableExecution.restore(source, snapshot, { fs, commands, limits: { maxPatternSteps: used + 1 } });
-    const restored = DurableExecution.restore(source, restricted.snapshot(), { fs, commands, limits: { maxPatternSteps: used + 1000 }, fileOpenings: restricted.fileOpenings });
+    const restored = DurableExecution.restore(source, restricted.snapshot(), { fs, commands, limits: { maxPatternSteps: used + 1000 }, fileOpenings: restricted.fileOpenings, directoryOpenings: restricted.directoryOpenings });
     assert.equal(JSON.parse(restored.snapshot()).limits.maxPatternSteps, used + 1);
     await assert.rejects(restored.run(), /[Pp]attern work limit/);
   } finally { await fs.destroy(); }

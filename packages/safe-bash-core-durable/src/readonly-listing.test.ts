@@ -179,7 +179,7 @@ for (const entry of cases) test('declaration attribute filters survive restorati
   let execution = new DurableExecution(entry.source, { fs, commands });
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     const output = new TextDecoder().decode(execution.result.stdout).split('\n').filter(line => line.startsWith('zz_') || line.startsWith('declare ') && line.split(' ', 3)[2]?.startsWith('zz_')).join('\n');

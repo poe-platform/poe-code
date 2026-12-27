@@ -54,7 +54,7 @@ for (const body of ['(stop)', 'value=$(stop)', '(stop) & wait', '(stop) | :']) f
         const event = await execution.step();
         if (event.kind === 'before-kill-delivery') target = event.target;
         const snapshot = execution.snapshot();
-        execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'signal' && event.action === 'stop') {
           stopped = true;
           const saved = JSON.parse(snapshot) as Snapshot, task = event.task ? saved.tasks[event.task]! : saved;

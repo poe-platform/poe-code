@@ -22,7 +22,7 @@ test('a live pause retains prepared move operands and transfers the same file af
     assert.equal(selections, 1); assert.equal(effects, 0); assert.equal(execution.files.size, 1);
     const checkpoint = execution.snapshot();
     await renameFusePath(fs, '/file', '/moved'); await writeFuseFile(fs, '/file', new TextEncoder().encode('replacement'));
-    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     controller.abort(stopped); await assert.rejects(running, error => error === stopped);
     assert.equal((await resumed.run()).exitCode, 0); assert.equal(selections, 1); assert.equal(effects, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/moved')), 'X');
@@ -61,7 +61,7 @@ test('pipeline moves preserve streaming endpoints, early reader closure and invo
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
     assert.deepEqual([...execution.result.stdout], [120, 10]); assert.equal(producers, 1); assert.equal(consumers, 1);
@@ -80,7 +80,7 @@ test('signals can close the selected move source without replaying the operand s
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-redirection' && event.fd === 4) { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.ok(delivered); assert.equal(selections, 1); assert.equal(effects, 0); assert.equal(execution.files.size, 0);
@@ -97,7 +97,7 @@ test('EXIT unwinding retains a moved file until its handler completes exactly on
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
     assert.equal(effects, 1); assert.equal(execution.files.size, 0); assert.deepEqual([...await readFuseFile(fs, '/file')], [116]);

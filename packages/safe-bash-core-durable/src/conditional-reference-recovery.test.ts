@@ -14,7 +14,7 @@ for (const associative of [false, true]) for (const indirect of [false, true]) t
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '0'); assert.equal(execution.result.stderr.length, 0); assert.equal(calls, 1);
@@ -29,7 +29,7 @@ test('conditional reference retains its selected root when a signal redirects th
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-reference' && event.name === 'ref') { execution.deliverSignal('USR1'); signals++; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '0:'); assert.equal(execution.result.stderr.length, 0); assert.equal(signals, 1);

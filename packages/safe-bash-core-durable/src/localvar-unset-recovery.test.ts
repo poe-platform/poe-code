@@ -13,7 +13,7 @@ for (const enabled of [false, true]) test(`outer-local unset uses the option aft
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command' && event.offset === source.indexOf('unset x;') && !sent) { sent = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(sent); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[enabled ? 'global' : 'unset'], [enabled ? 'global' : 'unset'], ['global']]); assert.equal(execution.result.stderr.length, 0);

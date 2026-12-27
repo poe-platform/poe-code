@@ -12,7 +12,7 @@ test('stdin accepts an owned filesystem handle and retains shared input across c
   let execution = new DurableExecution(source, { fs, commands, stdin });
   try {
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(releases, 1); assert.equal(execution.files.size, 0);
     const saved = JSON.parse(execution.snapshot()); assert.equal(saved.variables.first, 'first'); assert.equal(saved.variables.second, 'second');
@@ -29,7 +29,7 @@ test('restoration ignores replacement stdin handles without acquiring or releasi
   const source = 'read value', execution = new DurableExecution(source, { fs, commands, stdin });
   try {
     await execution.step();
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, stdin: replacement });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, stdin: replacement });
     assert.equal(execution.files.size, 1); await restored.run(); assert.equal(JSON.parse(restored.snapshot()).variables.value, 'saved');
     const separate = new DurableExecution('read value', { fs: otherFs, commands, stdin: replacement });
     await separate.run(); assert.equal(JSON.parse(separate.snapshot()).variables.value, 'unused');
@@ -62,7 +62,7 @@ test('live stdin feeds bounded streaming pipelines with a shared byte budget', a
   const source = 'copy | copy'; let execution = new DurableExecution(source, { fs, commands, stdin, limits: { maxPipelineBytes: 1, maxInputBytes: 4 } });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.equal(execution.files.size, 0);
     assert.deepEqual(execution.result.stdout, Uint8Array.of(255, 0)); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 4);
@@ -77,7 +77,7 @@ for (const monitor of [false, true]) test('live stdin inheritance follows the sa
   let execution = new DurableExecution(source, { fs, commands, stdin });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.files.size, 0);
     assert.deepEqual(rows, monitor ? [['child', 'value', '0'], ['parent', '', '1']] : [['child', '', '1'], ['parent', 'value', '0']]);
@@ -102,7 +102,7 @@ test('live stdin uses device readiness without reading and retains a completed r
   let execution = new DurableExecution(source, { fs, commands, stdin });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(releases, 1); assert.equal(reads, 1); assert.equal(probes, 1);
     assert.deepEqual(rows, [['1'], ['0', 'first'], ['second']]);

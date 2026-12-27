@@ -173,7 +173,7 @@ for (const entry of cases) for (const restore of [false, true]) test(`alias pars
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.deepEqual([...execution.result.stdout], entry.stdout); assert.deepEqual([...execution.result.stderr], entry.stderr);

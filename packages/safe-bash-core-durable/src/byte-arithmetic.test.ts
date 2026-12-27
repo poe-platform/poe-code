@@ -21,7 +21,7 @@ test('raw arithmetic operands retain earlier assignments, shell failure status a
         const event = await execution.step();
         if (event.kind === 'before-arithmetic-assignment') assignments++;
         if (event.kind === 'before-arithmetic-error') { errors++; assert.ok(Array.isArray(event.message)); assert.ok(event.message.includes(255)); }
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', source); assert.equal(execution.result.exitCode, status, source);
       assert.deepEqual(rows, expected, source); assert.equal(errors, 1); assert.equal(assignments, 1);
@@ -52,10 +52,10 @@ test('raw arithmetic source and error events are detached and forged arithmetic 
             assert.equal(frame.kind, 'arithmetic');
             if (mutation === 'message') frame.evaluation!.error!.message = [65];
             else frame.evaluation!.sources[0] = mutation === 'invalid' ? [256] : mutation === 'noncanonical' ? [65] : [254];
-            assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /snapshot/i);
+            assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
           }
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(errors, 1); assert.equal(expressions, 1);
       assert.deepEqual(rows, [[pipeline ? '' : '3', '1']]); assert.ok(execution.result.stderr.includes(255));
@@ -70,7 +70,7 @@ test('short-circuited arithmetic variable reads do not evaluate their raw source
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 130 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'],['1'],['5']]);
     assert.equal(execution.result.stderr.length, 0);

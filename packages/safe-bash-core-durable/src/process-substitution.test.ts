@@ -50,7 +50,7 @@ for (const restore of [false, true]) for (const [source, expected] of fixtures) 
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1, maxCommands: 100 } });
     for (let steps = 0; steps < 500 && execution.executionState !== 'finished'; steps++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), expected); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -89,7 +89,7 @@ for (const source of [
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1, maxOutputBytes: 100 } });
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(producers, 1); assert.equal(consumers, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'xdeclare -- status="141"\n');
@@ -112,7 +112,7 @@ test('a process-substitution consumer exiting early releases a blocked descripto
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(new TextDecoder().decode(execution.result.stdout), 'adeclare -- status="141"\n');
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).pipes, {});
@@ -138,7 +138,7 @@ test('host signals terminate only the selected process-substitution task across 
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'command-started' && event.task && !delivered) { delivered = true; execution.deliverSignal('TERM', event.task); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.equal(started, 1); assert.equal(stopped, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- status="143"\n');
@@ -156,7 +156,7 @@ test('process substitutions reject forged AST bodies, endpoint counts and releas
       const event = await execution.step(), saved = execution.snapshot();
       const reject = (mutate: (state: Snapshot) => void): void => {
         const state = JSON.parse(saved) as Snapshot; mutate(state);
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid durable shell snapshot/);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
       };
       if (event.kind === 'before-process-substitution') {
         before = true; assert.equal(calls, 0); assert.deepEqual((JSON.parse(saved) as Snapshot).tasks, {});
@@ -175,7 +175,7 @@ test('process substitutions reject forged AST bodies, endpoint counts and releas
         reject(state => { state.retainedEndpoints.push({ ...state.retainedEndpoints[0]! }); });
         reject(state => { state.retainedEndpoints[0]!.owner = String(state.nextTask); });
       }
-      execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(before && started && closing); assert.equal(calls, 1);
   } finally { await fs.destroy(); }
@@ -215,7 +215,7 @@ for (const [source, expected, effects] of [
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 200 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, effects); assert.deepEqual(rows, [expected]);
   } finally { await fs.destroy(); }
@@ -250,7 +250,7 @@ for (const [source, expected, environment] of [
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(values, [expected]); assert.deepEqual(environments, [environment]);
   } finally { await fs.destroy(); }
@@ -265,7 +265,7 @@ for (const source of [
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1, maxOutputBytes: 100 } });
     for (let steps = 0; steps < 200 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 9); assert.equal(calls, 1);
     const state = JSON.parse(execution.snapshot()) as Snapshot; assert.deepEqual(state.pipes, {}); assert.deepEqual(state.retainedEndpoints, []);
@@ -284,7 +284,7 @@ test('a process child runs its own EXIT handler once while preserving its caller
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 300 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- child="yes"\ndeclare -- parent="yes"\n');

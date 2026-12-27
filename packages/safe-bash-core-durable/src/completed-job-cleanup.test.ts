@@ -334,7 +334,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
       if (event.kind === 'before-wait') released.resolve();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
@@ -357,7 +357,7 @@ for (const signal of ['USR1', 'EXIT'] as const) for (const handler of ['jobs %1'
         if (event.kind === 'before-wait') released.resolve();
         if (signal === 'USR1' && !delivered && event.kind === 'before-command' && state.traps.USR1) { execution.deliverSignal('USR1'); delivered = true; }
         if (event.kind === 'trap-enter') { assert.equal(state.jobs[0].listed, true); entered = true; }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.ok(entered);

@@ -12,7 +12,7 @@ test('local option capture reads handler changes at its pending declaration boun
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-declaration' && event.argument === '-') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set -o allexport\n');
@@ -28,7 +28,7 @@ test('function return restores its saved options after a signal without repeatin
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'function-leave') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set -o allexport\nset +o noglob\n');
@@ -44,7 +44,7 @@ test('source and eval update the enclosing function option save without restorin
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!replaced && event.kind === 'source-enter') { replaced = true; await writeFuseFile(fs, '/scope', new TextEncoder().encode('set -a; return 7')); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(replaced);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set -o noglob\nset -o noglob\nset +o allexport\n');
@@ -57,7 +57,7 @@ test('streaming child scopes can replace inherited option saves without changing
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -x line="local -"\nset +o allexport\nset +o noglob\nset +o allexport\nset +o noglob\n');
@@ -77,7 +77,7 @@ test('errexit cleanup retains active options for EXIT after function frames have
         assert.ok(state.allexport); assert.ok(state.noglob);
         assert.equal(state.frames.some((frame: { kind: string }) => frame.kind === 'call'), false); unwound = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(unwound); assert.equal(failures, 1); assert.equal(execution.result.exitCode, 7);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set -o allexport\nset -o noglob\n');

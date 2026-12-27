@@ -41,7 +41,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, argv0: 'bash' });
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout, fixture.source);
@@ -60,7 +60,7 @@ for (const restore of [false, true]) test(`epoch variables read the host clock a
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '1790000000|1790000000.123456');
@@ -77,7 +77,7 @@ for (const [elapsed, expected] of [[0.000999, '1790000000.000000'], [0.001, '179
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), expected);
@@ -99,7 +99,7 @@ for (const expression of ['${EPOCHSECONDS@Q}', '${EPOCHREALTIME@Q}', '${EPOCHSEC
       if ((event?.kind === 'before-parameter-transform' || event?.kind === 'before-parameter-slice') && !interrupted) {
         interrupted = true; elapsed = 2123.456; execution.deliverSignal('USR1');
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted);
     assert.equal(execution.executionState, 'finished');
@@ -129,7 +129,7 @@ for (const restore of [false, true]) test(`epoch reads in child shells leave cac
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step(); await new Promise(resolve => setImmediate(resolve));
         if (event?.kind === 'before-command' && event.offset === source.indexOf(': tick')) { elapsed = 2123.456; ticked = true; }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.ok(ticked, source);
       assert.equal(execution.executionState, 'finished', source);

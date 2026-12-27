@@ -33,7 +33,7 @@ for (const fixture of fixtures) test('pathname options restore recorded expansio
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.deepEqual(rows, fixture.rows);
@@ -54,7 +54,7 @@ test('a glob retains its selected options across signal changes while later word
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!changed && event.kind === 'after-glob-directory') { changed = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 3);
     assert.deepEqual(rows, [['A.TXT', 'b.txt', 'dev'], ['A.TXT', 'b.txt'], []]);
@@ -79,7 +79,7 @@ test('pathname options retain raw filenames, substitution effects and empty comm
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
     assert.deepEqual(rows, [[[65, 255]], [], [[46, 65, 255], [65, 255], [100, 101, 118]]]);
@@ -99,7 +99,7 @@ test('pathname option snapshots validate both shell and selected traversal setti
         const state = JSON.parse(snapshot) as Snapshot;
         if (scope === 'shell') state[name] = null as unknown as boolean;
         else { const frame = state.frames.at(-1)!; if (frame.kind === 'glob') delete (frame as Partial<typeof frame>)[name]; }
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories }), /Invalid durable shell snapshot/);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
       }
     }
   } finally { await fs.destroy(); }
@@ -116,7 +116,7 @@ test('pathname options follow shell scopes and noglob bypasses all three setting
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['*.txt', 'no*'], ['A.TXT', 'dev'], ['.hidden', 'A.TXT', 'dev'], ['A.TXT'], ['*', 'no*']]);
@@ -132,7 +132,7 @@ test('implicit dot entries stay bound to successful directory reads across recov
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!created && event.kind === 'after-glob-directory') { created = true; await mkdirFusePath(fs, '/missing'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(created);
     assert.deepEqual(rows, [['missing/.*'], ['missing/.', 'missing/..']]);
@@ -149,7 +149,7 @@ test('globskipdots is captured before a signal changes the shell option', async 
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signaled && event.kind === 'after-glob-directory') { signaled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['.', '..', '.hidden'], ['.hidden']]);

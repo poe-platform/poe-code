@@ -137,7 +137,7 @@ for (const fixture of fixtures) test('read/write redirects restore native behavi
   try {
     execution = new DurableExecution(fixture.source, { fs, commands });
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout); assert.equal(Boolean(execution.result.stderr.length), fixture.errors);
@@ -169,9 +169,9 @@ test('read/write descriptors retain read-ahead, shared offsets and inode identit
     assert.equal(description.kind, 'file');
     if (description.kind === 'file') { assert.equal(description.position, '1'); assert.equal(description.cursor, 1); assert.equal(description.bytes.length, 6); }
     await renameFusePath(fs, '/file', '/moved'); await writeFuseFile(fs, '/file', new TextEncoder().encode('replacement'));
-    execution = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['a', 'de']]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/moved')), 'aXYdef');
@@ -194,9 +194,9 @@ test('read/write checkpoints reject corrupt read-ahead before taking file owners
       const state = JSON.parse(checkpoint) as Snapshot;
       const description = Object.values(state.descriptions).find(entry => entry.kind === 'file');
       assert.ok(description); Object.assign(description, change);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
     }
-    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     assert.equal((await resumed.run()).exitCode, 0); assert.equal(resumed.files.size, 0);
   } finally { await fs.destroy(); }
 });
@@ -218,7 +218,7 @@ test('read/write creation preserves the file installed by a competing creator', 
     const source = ': <>fresh';
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(raced, true);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/fresh')), 'winner'); assert.equal(execution.files.size, 0);
@@ -254,7 +254,7 @@ test('read/write offsets survive partial writes and bounded streaming pipeline r
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'a:de'); assert.equal(effects, 3); assert.equal(writes, 2);

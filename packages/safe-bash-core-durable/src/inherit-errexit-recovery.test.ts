@@ -15,7 +15,7 @@ test('a handler selects inherited errexit before a pending substitution enters',
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'substitution-enter') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.equal(execution.result.exitCode, 7);
     assert.equal(failures, 1); assert.equal(effects, 0); assert.equal(JSON.parse(execution.snapshot()).inherit_errexit, true);
@@ -34,7 +34,7 @@ test('disabling inheritance after entering a substitution preserves its active e
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-dispatch' && event.args[0] === 'fail') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.equal(execution.result.exitCode, 7);
     assert.equal(failures, 1); assert.equal(effects, 0); assert.equal(JSON.parse(execution.snapshot()).inherit_errexit, true);
@@ -54,7 +54,7 @@ test('pipeline stage inheritance stays isolated while its substitution exits ear
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 450 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(failures, 2); assert.equal(effects, 0); assert.deepEqual(rows, [['after']]);
@@ -97,7 +97,7 @@ test('child and root EXIT traps retain their failing statuses and captured outpu
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7); assert.equal(failures, 1);
     assert.deepEqual(notices, [['child', '7'], ['root', '7']]); assert.equal(JSON.parse(execution.snapshot()).variables.value, 'child:7');

@@ -17,7 +17,7 @@ for (const command of ['left', '! left', '(left)', '! (left)']) test('stopped fo
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!stopped && event.kind === 'before-invocation') { stopped = true; execution.deliverSignal('STOP', event.task); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
   })();
   try {
@@ -42,7 +42,7 @@ test('stopped commands retain prefix values and open output after their function
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!stopped && event.kind === 'before-invocation') { stopped = true; execution.deliverSignal('STOP', event.task); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.deepEqual(rows, [['after', '147', 'inner'], ['final', 'outer']]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/moved')), 'inner');
@@ -62,7 +62,7 @@ for (const signal of ['TERM', 'KILL'] as const) test('foreground command cancell
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step(); if (!sent && calls === 1) { sent = true; execution.deliverSignal(signal, '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(aborted, 1);
     assert.deepEqual(rows, signal === 'TERM' ? [['cleanup', '143']] : []);
@@ -84,7 +84,7 @@ test('stopping a running foreground invocation retains it through fg and restore
       const event = await execution.step();
       if (!stopped && event.kind === 'command-started') { stopped = true; execution.deliverSignal('STOP', event.task); }
       if (event.kind === 'foreground-enter') release.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.deepEqual(rows, [['ready', '147'], ['done', '7']]);
   } finally { release.resolve(); await fs.destroy(); }
@@ -105,7 +105,7 @@ test('KILL interrupts a foreground command started by root TERM cleanup', async 
       await execution.step();
       if (!terminated && calls === 1) { terminated = true; execution.deliverSignal('TERM', '0'); }
       if (!killed && calls === 2) { killed = true; execution.deliverSignal('KILL', '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(killed, true); assert.equal(calls, 2); assert.equal(aborted, 2); assert.equal(execution.result.exitCode, 137);
   } finally { for (const release of releases) release(); await fs.destroy(); }

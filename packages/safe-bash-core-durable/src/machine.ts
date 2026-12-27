@@ -41,6 +41,7 @@ import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, ty
 import { advanceArithmetic, createArithmetic, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
+import { DirectoryOpen, type DirectoryOpenBinding, type DirectoryOpenCheckpoint, type DirectoryOpenRecovery } from './directory-open.js';
 import { DirectoryRead, type DirectoryBinding, type DirectoryState, type DirectoryReadRecovery } from './directory-read.js';
 import { sourcePaths } from './source-paths.js';
 import { FileOpen, type FileOpenBinding, type FileOpenCheckpoint, type FileOpenRecovery } from './file-open.js';
@@ -101,6 +102,8 @@ export interface ExecutionOptions {
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
   fileWriteRecoveries?: ReadonlyMap<string, FileWriteRecovery>;
   fileProbeRecoveries?: ReadonlyMap<string, FileProbeRecovery>;
+  directoryOpenings?: Map<string, DirectoryOpenBinding>;
+  directoryOpenRecoveries?: ReadonlyMap<string, DirectoryOpenRecovery>;
   fileOpenings?: Map<string, FileOpenBinding>;
   fileOpenRecoveries?: ReadonlyMap<string, FileOpenRecovery>;
 }
@@ -206,7 +209,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 250;
+  version: 251;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -292,6 +295,7 @@ export interface Snapshot {
   fds: Record<string, string>;
   descriptions: Record<string, Description>;
   directories: Record<string, DirectoryState>;
+  directoryOpenings: Record<string, DirectoryOpenCheckpoint>;
   openings: Record<string, FileOpenCheckpoint>;
   closingDirectory: string | null;
   commands: number;
@@ -362,6 +366,7 @@ type FrameBoundary = (
   | { kind: 'before-directory-read' | 'directory-read-started' | 'after-directory-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-directory-close'; sequence: number; binding: string }
   | { kind: 'before-file-open' | 'file-open-started' | 'after-file-open' | 'file-open-cancelled'; sequence: number; operation: string }
+  | { kind: 'before-directory-open' | 'directory-open-started' | 'after-directory-open' | 'directory-open-cancelled'; sequence: number; operation: string }
   | { kind: 'before-file-probe' | 'file-probe-started' | 'after-file-probe'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-write' | 'file-write-started' | 'after-file-write'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-read' | 'file-read-started' | 'after-file-read'; sequence: number; binding: string; operation: string }
@@ -426,9 +431,9 @@ export interface RunOptions {
 
 export class DurableExecution {
   static readonly #invocationFileSystems = new WeakMap<Invocation, CommandContext['fs']>();
-  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding, { busy: boolean }>();
+  static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding | FileOpenBinding | DirectoryOpenBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
-  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding>();
+  static readonly #released = new WeakSet<FileBinding | DirectoryBinding | FileOpenBinding | DirectoryOpenBinding>();
   static readonly #fileProbes = new WeakMap<FileBinding, FileProbe>();
   static readonly #fileWrites = new WeakMap<FileBinding, FileWrite>();
   static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
@@ -442,6 +447,9 @@ export class DurableExecution {
   readonly #owner = { busy: false };
   readonly #io = new Map<string, Promise<void>>();
   readonly files: Map<string, FileBinding>;
+  readonly directoryOpenings: Map<string, DirectoryOpenBinding>;
+  static readonly #directoryOpenHosts = new WeakMap<DirectoryOpenBinding, DurableExecution>();
+  readonly #directoryOpenRecoveries = new Map<string, DirectoryOpenRecovery>();
   readonly fileOpenings: Map<string, FileOpenBinding>;
   static readonly #fileOpenHosts = new WeakMap<FileOpenBinding, DurableExecution>();
   readonly invocations: Map<string, InvocationBinding>;
@@ -491,6 +499,7 @@ export class DurableExecution {
     this.#eventSource = source;
     this.files = options.files ?? new Map();
     this.fileOpenings = options.fileOpenings ?? new Map();
+    this.directoryOpenings = options.directoryOpenings ?? new Map();
     this.directories = options.directories ?? new Map();
     this.invocations = options.invocations ?? new Map();
     const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576, maxArithmeticSteps: options.limits?.maxArithmeticSteps ?? 1000000, maxArithmeticDepth: options.limits?.maxArithmeticDepth ?? 128, maxGlobEntries: options.limits?.maxGlobEntries ?? 10000, maxGlobBytes: options.limits?.maxGlobBytes ?? 1048576,
@@ -520,7 +529,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 250, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 251, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -528,7 +537,7 @@ export class DurableExecution {
       descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
         ...(stdin !== undefined && inputFile === undefined ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(Uint8Array.prototype.values.call(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin as Uint8Array)), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
-      directories: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      directories: {}, directoryOpenings: {}, openings: {}, closingDirectory: null, tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     this.#task = this.#state;
     if (typeof seconds === 'string' || Array.isArray(seconds)) writeVariable(variables, 'SECONDS', seconds, amount => this.#patternWork(amount), this.#task);
@@ -593,6 +602,19 @@ export class DurableExecution {
         execution.#fileOpenRecoveries.set(id, recovery);
       } else if (pending.phase === 'started') throw new Error(`Missing file open recovery: ${id}`);
     }
+    const directoryOpenings: DirectoryOpenBinding[] = [];
+    for (const [id, pending] of Object.entries(execution.#state.directoryOpenings)) {
+      const binding = execution.directoryOpenings.get(id), recovery = options.directoryOpenRecoveries?.get(id);
+      if (binding) {
+        if (binding.fs !== options.fs || DurableExecution.#released.has(binding) || DurableExecution.#owners.get(binding)?.busy ||
+          pending.phase !== 'started' || !binding.opening.matches(id, pending)) throw new Error(`Missing or incompatible directory opening: ${id}`);
+        if (recovery !== undefined) throw new Error(`Incompatible directory open recovery: ${id}`);
+        directoryOpenings.push(binding);
+      } else if (recovery !== undefined) {
+        if (pending.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible directory open recovery: ${id}`);
+        execution.#directoryOpenRecoveries.set(id, recovery);
+      } else if (pending.phase === 'started') throw new Error(`Missing directory open recovery: ${id}`);
+    }
     const directories = Object.entries(execution.#state.directories).map(([id, directory]) => {
       const binding = execution.directories.get(id);
       if (!binding || (DurableExecution.#directoryAuthorities.get(binding) ?? binding.fs) !== options.fs || typeof binding.directory?.release !== 'function') throw new Error(`Missing or incompatible directory binding: ${id}`);
@@ -648,6 +670,11 @@ export class DurableExecution {
       const previous = DurableExecution.#fileOpenHosts.get(binding);
       if (previous) previous.#transferred = true;
       DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#fileOpenHosts.set(binding, execution);
+    }
+    for (const binding of directoryOpenings) {
+      const previous = DurableExecution.#directoryOpenHosts.get(binding);
+      if (previous) previous.#transferred = true;
+      DurableExecution.#owners.set(binding, execution.#owner); DurableExecution.#directoryOpenHosts.set(binding, execution);
     }
     for (const binding of directories) {
       const previous = DurableExecution.#directoryHosts.get(binding);
@@ -787,6 +814,8 @@ export class DurableExecution {
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
+        const directoryOpenEvent = this.#finishDirectoryOpen();
+        if (directoryOpenEvent) return directoryOpenEvent;
         const openEvent = this.#finishFileOpen();
         if (openEvent) return openEvent;
         const directoryEvent = this.#finishDirectoryRead();
@@ -919,7 +948,7 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const deferHandler = publishingCoprocess || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const deferHandler = publishingCoprocess || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt' || entry.kind === 'script' || entry.kind === 'source' || entry.kind === 'glob') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
@@ -1050,6 +1079,9 @@ export class DurableExecution {
           if (pending.kind === 'read' && pending.probe?.readiness !== undefined) { delete pending.probe; this.#state.pendingOperations--; }
           if (pending.kind === 'and-or') {
             const event = this.#releaseProcesses(pending); if (event) return event;
+          }
+          if (pending.kind === 'glob' && pending.opening) {
+            const event = this.#cancelDirectoryOpen(pending); if (event === false) return; if (event) return event;
           }
           if ((pending.kind === 'source' || pending.kind === 'prompt' || pending.kind === 'script') && pending.opening) {
             const event = this.#cancelFileOpen(pending); if (event === false) return; if (event) return event;
@@ -3301,38 +3333,35 @@ export class DurableExecution {
             const reading = frame.phase === 'read';
             const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
             const controls = this.#options.signal ? { signal: this.#options.signal } : {};
-            if (reading && frame.directory) return this.#advanceGlobDirectory(frame, command.offset, path);
-            const directoryOwner: { task: string; binding?: DirectoryBinding } = { task: this.#taskId };
-            const fs = this.#descriptorFileSystem(state.fds, undefined, directoryOwner);
+            if (reading) {
+              if (frame.directory) return this.#advanceGlobDirectory(frame, command.offset, path);
+              const opened = this.#advanceDirectoryOpen(frame, path);
+              if (typeof opened !== 'boolean') return opened;
+              if (opened) return this.#advanceGlobDirectory(frame, command.offset, path);
+              frame.phase = 'walk'; frame.current = null;
+              return { kind: 'after-glob-directory', sequence: ++this.#state.sequence, offset: command.offset, path };
+            }
+            const fs = this.#descriptorFileSystem(state.fds);
             try {
               let resolved;
-              try {
-                resolved = await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...controls, followFinal: reading || sliceValue(path, -1) === '/' });
-              } catch (reason) {
+              try { resolved = await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...controls, followFinal: sliceValue(path, -1) === '/' }); }
+              catch (reason) {
                 this.#options.signal?.throwIfAborted();
                 if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
               }
-              let opened = false;
-              if (resolved && reading) opened = await this.#openGlobDirectory(frame, resolved, fs);
-              else if (resolved) {
+              if (resolved) {
                 let failed = false;
                 try {
                   if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
                   else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
-                } catch (reason) {
-                  failed = true; throw reason;
-                } finally {
-                  try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; }
-                }
+                } catch (reason) { failed = true; throw reason; }
+                finally { try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; } }
               }
-              if (opened) { directoryOwner.binding = this.directories.get(frame.directory!)!; return this.#advanceGlobDirectory(frame, command.offset, path); }
-              frame.phase = 'walk';
-              if (!reading || !opened) frame.current = null;
-              return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
-            } finally {
-              if (!frame.directory) try { await fs.destroy(); } catch (reason) { this.#failure = { reason }; throw reason; }
-            }
+              frame.phase = 'walk'; frame.current = null;
+              return { kind: 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
+            } finally { try { await fs.destroy(); } catch (reason) { this.#failure = { reason }; throw reason; } }
           }
+
           const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
           if (next === 'error') return { kind: 'before-glob-error', sequence: ++this.#state.sequence, offset: command.offset, pattern: parent.fields[frame.index]! };
           if (next === 'finish') return { kind: 'glob-leave', sequence: ++this.#state.sequence, offset: command.offset };
@@ -7575,28 +7604,98 @@ export class DurableExecution {
     }
   }
 
-  async #openGlobDirectory(frame: GlobState, resolved: Awaited<ReturnType<typeof resolveFusePath>>, fs: CommandContext['fs']): Promise<boolean> {
-    let handle: Awaited<ReturnType<typeof fs.opendir>>;
-    try { handle = await fs.opendir(resolved.ino, this.#options.signal ? { signal: this.#options.signal } : {}); }
-    catch (reason) {
-      try { await resolved.forget(); } catch { throw reason; }
-      this.#options.signal?.throwIfAborted();
-      if (reason instanceof FsError && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) return false;
-      throw reason;
+  #advanceDirectoryOpen(frame: GlobState, path: Value): boolean | FrameBoundary | undefined {
+    if (!frame.opening) {
+      this.#admitPending(valueBytes(path).length);
+      const id = crypto.randomUUID(); this.#state.directoryOpenings[id] = { path, cancelled: false, phase: 'prepared' }; frame.opening = id;
+      return { kind: 'before-directory-open', sequence: ++this.#state.sequence, operation: id };
     }
-    const binding: DirectoryBinding = { fs, directory: { ino: resolved.ino, dh: handle, release: async () => {
-      let failure: { reason: unknown } | undefined;
-      try { await fs.releasedir(resolved.ino, handle); } catch (reason) { failure = { reason }; }
-      try { await resolved.forget(); } catch (reason) { failure ??= { reason }; }
-      try { await fs.destroy(); } catch (reason) { failure ??= { reason }; }
-      if (failure) throw failure.reason;
-    } } };
-    const id = crypto.randomUUID();
-    this.directories.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
-    DurableExecution.#directoryHosts.set(binding, this); DurableExecution.#directoryAuthorities.set(binding, this.#options.fs);
-    this.#state.directories[id] = { offset: '0', anchor: '0', distance: '0', power: '1', pageSize: 128, phase: 'read' };
-    frame.directory = id;
-    return true;
+    const id = frame.opening, pending = this.#state.directoryOpenings[id]!;
+    if (pending.phase === 'done') {
+      delete frame.opening; delete this.#state.directoryOpenings[id]; this.#state.pendingOperations--; this.#state.pendingBytes -= valueBytes(pending.path).length;
+      if (pending.error) return false;
+      frame.directory = id; return true;
+    }
+    const binding = this.directoryOpenings.get(id);
+    if (binding) {
+      if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Directory opening was transferred: ${id}`);
+      return;
+    }
+    return this.#startDirectoryOpen(id);
+  }
+
+  #startDirectoryOpen(id: string): FrameBoundary {
+    const pending = this.#state.directoryOpenings[id]!, recovery = this.#directoryOpenRecoveries.get(id), fs = this.#options.fs;
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing directory open recovery: ${id}`);
+    const tasks: [string, Snapshot | Snapshot['tasks'][string]][] = [['0', this.#state], ...Object.entries(this.#state.tasks)];
+    const owner = tasks.find(([, task]) => task.frames.slice(('scope' in task ? task.scope : -1) + 1).some(frame => frame.kind === 'glob' && frame.opening === id));
+    if (!owner) throw new Error(`Missing directory opening owner: ${id}`);
+    const directoryOwner: { task: string; opening?: DirectoryOpenBinding } = { task: owner[0] };
+    const opening = new DirectoryOpen(id, pending, async (signal, cleanupFailures) => {
+      if (recovery) return recovery({ fs, signal }, { id, path: typeof pending.path === 'string' ? pending.path : valueBytes(pending.path) });
+      signal.throwIfAborted();
+      const scoped = this.#descriptorFileSystem(owner[1].fds, undefined, directoryOwner);
+      let resolved: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+      let handle: Awaited<ReturnType<typeof scoped.opendir>> | undefined;
+      try {
+        resolved = await resolveFusePath(scoped, typeof pending.path === 'string' ? pending.path : new BytePath(valueBytes(pending.path)), { signal, followFinal: true });
+        signal.throwIfAborted(); handle = await scoped.opendir(resolved.ino, { signal });
+        const retained = resolved, dh = handle;
+        let released: Promise<void> | undefined;
+        return { fs: scoped, directory: { ino: retained.ino, dh, release: () => released ??= (async () => {
+          let failure: { reason: unknown } | undefined;
+          try { await scoped.releasedir(retained.ino, dh); } catch (reason) { failure = { reason }; }
+          try { await retained.forget(); } catch (reason) { failure ??= { reason }; }
+          try { await scoped.destroy(); } catch (reason) { failure ??= { reason }; }
+          if (failure) throw failure.reason;
+        })() } };
+      } catch (reason) {
+        if (handle !== undefined && resolved) try { await scoped.releasedir(resolved.ino, handle); } catch (cleanup) { cleanupFailures.push(cleanup); }
+        if (resolved) try { await resolved.forget(); } catch (cleanup) { cleanupFailures.push(cleanup); }
+        try { await scoped.destroy(); } catch (cleanup) { cleanupFailures.push(cleanup); }
+        throw reason;
+      }
+    }, () => { const host = DurableExecution.#directoryOpenHosts.get(binding); if (host) host.#notify(); });
+    const binding: DirectoryOpenBinding = { fs, opening }; directoryOwner.opening = binding;
+    this.directoryOpenings.set(id, binding); DurableExecution.#owners.set(binding, this.#owner); DurableExecution.#directoryOpenHosts.set(binding, this);
+    pending.phase = 'started'; this.#directoryOpenRecoveries.delete(id);
+    return { kind: 'directory-open-started', sequence: ++this.#state.sequence, operation: id };
+  }
+
+  #finishDirectoryOpen(): FrameBoundary | undefined {
+    for (const [id, pending] of Object.entries(this.#state.directoryOpenings)) {
+      if (pending.phase !== 'started') continue;
+      const binding = this.directoryOpenings.get(id);
+      if (!binding) return this.#startDirectoryOpen(id);
+      if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Directory opening was transferred: ${id}`);
+      const opening = binding.opening, reason = opening.failure?.reason;
+      if (opening.failure && (opening.failure.fatal || !(pending.cancelled && reason === opening.controller.signal.reason) &&
+        (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)))) throw reason;
+      if (!opening.failure && !opening.result) continue;
+      if (opening.result) {
+        const acquired = opening.result;
+        this.directories.set(id, acquired); DurableExecution.#owners.set(acquired, this.#owner);
+        DurableExecution.#directoryHosts.set(acquired, this); DurableExecution.#directoryAuthorities.set(acquired, binding.fs);
+        this.#state.directories[id] = { offset: '0', anchor: '0', distance: '0', power: '1', pageSize: 128, phase: 'read' };
+      }
+      this.#state.directoryOpenings[id] = { ...pending, phase: 'done', error: opening.failure ? { message: reason instanceof Error ? reason.message : String(reason), ...(reason instanceof FsError ? { code: reason.code } : {}) } : null };
+      this.directoryOpenings.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#directoryOpenHosts.delete(binding); DurableExecution.#released.add(binding);
+      this.#eventSource = this.#state.source;
+      return { kind: 'after-directory-open', sequence: ++this.#state.sequence, operation: id };
+    }
+  }
+
+  #cancelDirectoryOpen(frame: GlobState): FrameBoundary | false | undefined {
+    const id = frame.opening!, pending = this.#state.directoryOpenings[id]!;
+    if (pending.phase === 'started') {
+      if (!pending.cancelled) {
+        pending.cancelled = true; this.directoryOpenings.get(id)?.opening.controller.abort(new Error('Directory acquisition cancelled'));
+        return { kind: 'directory-open-cancelled', sequence: ++this.#state.sequence, operation: id };
+      }
+      return false;
+    }
+    delete frame.opening; delete this.#state.directoryOpenings[id]; this.#directoryOpenRecoveries.delete(id);
+    this.#state.pendingOperations--; this.#state.pendingBytes -= valueBytes(pending.path).length;
   }
 
   async #advanceGlobDirectory(frame: GlobState, offset: number, path: Value): Promise<FrameBoundary | undefined> {
@@ -8103,7 +8202,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8166,7 +8265,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8228,7 +8327,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -8287,7 +8386,7 @@ export class DurableExecution {
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
       if (inherited.kind === 'prompt') delete inherited.loading;
-      if (inherited.kind === 'glob') delete inherited.directory;
+      if (inherited.kind === 'glob') { delete inherited.directory; delete inherited.opening; }
       if (inherited.kind === 'read') delete inherited.probe;
       if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt' || inherited.kind === 'script') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
@@ -9198,18 +9297,20 @@ export class DurableExecution {
     delete frame.invocation; delete frame.exec; delete frame.external; delete frame.close; frame.phase = 'complete';
   }
 
-  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding }): CommandContext['fs'] {
+  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined, directoryOwner?: { task: string; binding?: DirectoryBinding; opening?: DirectoryOpenBinding }): CommandContext['fs'] {
     const descriptorSources = new Map<string, FuseDescriptorSource>();
     return createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => {
-        const host = directoryOwner?.binding && DurableExecution.#directoryHosts.get(directoryOwner.binding);
+        const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
+        const host = acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening);
         const current = host ? (directoryOwner!.task === '0' ? host.#state : host.#state.tasks[directoryOwner!.task])?.fds ?? {} : fds;
         return Object.keys(current).map(Number);
       },
       get: fd => {
         const invocation = getInvocation?.();
-        const host = invocation === undefined ? directoryOwner?.binding ? DurableExecution.#directoryHosts.get(directoryOwner.binding)! : this : DurableExecution.#invocationHosts.get(invocation)!;
-        const current = directoryOwner?.binding ? (directoryOwner.task === '0' ? host.#state : host.#state.tasks[directoryOwner.task])?.fds ?? {} : fds;
+        const acquired = directoryOwner?.binding ?? directoryOwner?.opening?.opening.result;
+        const host = invocation === undefined ? acquired && DurableExecution.#directoryHosts.get(acquired) || directoryOwner?.opening && DurableExecution.#directoryOpenHosts.get(directoryOwner.opening) || this : DurableExecution.#invocationHosts.get(invocation)!;
+        const current = directoryOwner ? (directoryOwner.task === '0' ? host.#state : host.#state.tasks[directoryOwner.task])?.fds ?? {} : fds;
         const id = current[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
         if (!description) return getInvocation ? null : undefined;
@@ -9562,7 +9663,7 @@ export class DurableExecution {
     }
     const retainedDirectories = Object.keys(state.directories);
     if (retainedDirectories.length) {
-      const directories = new Set([state, ...Object.values(state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1)).flatMap(frame => frame.kind === 'glob' && frame.directory ? [frame.directory] : []));
+      const directories = new Set([state, ...Object.values(state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1)).flatMap(frame => frame.kind === 'glob' ? [frame.directory, frame.opening].filter((id): id is string => id !== undefined) : []));
       const directory = retainedDirectories.find(id => !directories.has(id));
       if (directory !== undefined) {
         state.closingDirectory = directory;
@@ -9638,6 +9739,13 @@ export class DurableExecution {
     this.#failure = { reason };
     this.#owner.busy = true;
     const errors = [reason];
+    for (const binding of this.directoryOpenings.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.opening.controller.abort(reason);
+    for (const [id, binding] of this.directoryOpenings) if (DurableExecution.#owners.get(binding) === this.#owner) {
+      await binding.opening.finished;
+      this.directoryOpenings.delete(id); DurableExecution.#owners.delete(binding); DurableExecution.#directoryOpenHosts.delete(binding); DurableExecution.#released.add(binding);
+      if (binding.opening.failure?.fatal && binding.opening.failure.reason !== reason) errors.push(binding.opening.failure.reason);
+      if (binding.opening.result) try { await binding.opening.result.directory.release(); } catch (cleanup) { errors.push(cleanup); }
+    }
     for (const binding of this.fileOpenings.values()) if (DurableExecution.#owners.get(binding) === this.#owner) binding.opening.controller.abort(reason);
     for (const [id, binding] of this.fileOpenings) if (DurableExecution.#owners.get(binding) === this.#owner) {
       await binding.opening.finished;

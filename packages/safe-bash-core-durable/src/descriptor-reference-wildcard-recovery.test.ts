@@ -17,7 +17,7 @@ for (const context of ['root', 'pipeline', 'background', 'subshell']) test(`inva
         assert.equal((await readFuseFile(fs, '/out')).length, 0);
         await writeFuseFile(fs, '/out', new TextEncoder().encode('retained')); opened = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(opened); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -A arr=([slot]="old" )\n');

@@ -10,3 +10,4 @@ export type { DirectoryBinding, DirectoryReadRequest, DirectoryReadRecovery } fr
 export type { FileWriteRequest, FileWriteResult, FileWriteRecovery } from './file-write.js';
 export type { FileProbeRequest, FileProbeResult, FileProbeRecovery } from './file-probe.js';
 export type { FileOpenRequest, FileOpenResult, FileOpenRecovery, FileOpenBinding } from './file-open.js';
+export type { DirectoryOpenRequest, DirectoryOpenRecovery, DirectoryOpenBinding } from './directory-open.js';

@@ -9,7 +9,7 @@ for (const restore of [false, true]) test(`idle execution does not remain attach
   try {
     const initial = new DurableExecution(':', { fs, commands });
     const execution = restore
-      ? DurableExecution.restore(':', initial.snapshot(), { fs, commands, signal: controller.signal, fileOpenings: initial.fileOpenings })
+      ? DurableExecution.restore(':', initial.snapshot(), { fs, commands, signal: controller.signal, fileOpenings: initial.fileOpenings, directoryOpenings: initial.directoryOpenings })
       : new DurableExecution(':', { fs, commands, signal: controller.signal });
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
     await execution.step();

@@ -28,7 +28,7 @@ for (const [handler, destination, child] of [
         if (!delivered && frame?.kind === 'wait' && frame.phase === 'publish') {
           delivered = true; result = frame.result!.id; execution.deliverSignal('USR1', event.task ?? '0');
         }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(delivered, true); assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1);
       assert.deepEqual(rows, [['7', result]]); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -52,7 +52,7 @@ for (const phase of ['select', 'wait'] as const) test('a signal can consume jobs
       if (!delivered && frame?.kind === 'wait' && frame.phase === phase && frame.selected.length) {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[phase === 'select' ? '127' : '138', 'unset']]);

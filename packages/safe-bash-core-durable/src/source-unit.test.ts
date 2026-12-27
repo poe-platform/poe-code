@@ -20,7 +20,7 @@ for (const [source, stdout, status] of [
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), stdout);
@@ -44,7 +44,7 @@ test('a signal at the parsing boundary changes the next unit locale without repl
     let execution = DurableExecution.restore(source, checkpoint, { fs, commands });
     execution.deliverSignal('USR1');
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '\\u0080');
@@ -61,7 +61,7 @@ test('source input units retain file contents and locals through syntax failure 
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'source-enter') await writeFuseFile(fs, '/body', new TextEncoder().encode('exit 88'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '\\u0080:2:C:C.UTF-8');
@@ -80,7 +80,7 @@ for (const bytes of [false, true]) test('deferred backtick units retain original
       const event = await execution.step();
       if (event.kind === 'before-command' && event.offset === expected) { inner++; assert.deepEqual(event.source, bytes ? [...source] : source); }
       if (event.kind === 'before-source-unit') { boundary++; assert.equal(event.offset, expected); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(inner, 1); assert.equal(boundary, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '\\u0080');
@@ -123,7 +123,7 @@ test('restore validates only parsed units and retains locale when tightening syn
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxSyntaxDepth: 2 }, env: { LC_ALL: 'C.UTF-8' } });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, limits: { maxSyntaxDepth: 1 }, fileOpenings: execution.fileOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, limits: { maxSyntaxDepth: 1 }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '\\u0080');
@@ -138,7 +138,7 @@ test('command limits accumulate through source units and cannot rise on restore'
     let execution = new DurableExecution(source, { fs, commands, limits: { maxCommands: 2 } });
     await assert.rejects(async () => {
       for (let count = 0; count < 100; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, limits: { maxCommands: 99 }, fileOpenings: execution.fileOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, limits: { maxCommands: 99 }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
     }, /Command limit exceeded/);
     assert.equal(calls, 2);

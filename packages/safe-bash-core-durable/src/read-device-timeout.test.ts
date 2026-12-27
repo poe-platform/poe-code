@@ -12,7 +12,7 @@ test('character devices keep their read deadline across a pause and restoration'
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'before-read') now += 2000;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 142);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
@@ -43,13 +43,13 @@ test('a blocked device read aborts at its saved deadline and leaves later input 
   let execution = new DurableExecution(source, { fs, commands, signal: t.signal });
   try {
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read') break;
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, signal: t.signal });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, signal: t.signal });
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'file-read-started') break;
     for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.equal(reads, 1); t.mock.timers.tick(1001);
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break;
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations, signal: t.signal });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, signal: t.signal });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 2); assert.equal(cancelled, 1);
     assert.deepEqual(rows, [['142', ''], ['0', 'later']]); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 6);
@@ -83,9 +83,9 @@ test('bytes returned after timeout stay in shared read-ahead while earlier parti
     for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.equal(reads, 2); t.mock.timers.tick(1001);
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break;
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, signal: t.signal, limits: { maxInputBytes: 999 } });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, signal: t.signal, limits: { maxInputBytes: 999 } });
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations, signal: t.signal });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, signal: t.signal });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 2); assert.deepEqual(rows, [['142', 'one'], ['0', 'tail']]);
     const saved = JSON.parse(execution.snapshot()); assert.equal(saved.inputBytes, 9); assert.equal(saved.limits.maxInputBytes, 9);
@@ -111,7 +111,7 @@ test('successful device reads clear their wake timer before assignment pauses', 
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break;
     assert.ok(signal); assert.equal(signal.aborted, false);
     const checkpoint = execution.snapshot(); t.mock.timers.tick(2000); assert.equal(signal.aborted, false);
-    execution = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
+    execution = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     await execution.run(); assert.equal(execution.result.exitCode, 0); assert.equal(JSON.parse(execution.snapshot()).variables.x, 'ok');
   } finally { await fs.destroy(); }
 });

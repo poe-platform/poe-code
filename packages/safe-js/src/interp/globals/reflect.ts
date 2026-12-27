@@ -56,8 +56,8 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     deleteProperty: { length: 2, call: async ([target, key], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target, true);
-      const property = await toPropertyKey(key, budget, context);
-      return sandboxDeleteProperty(target, property, budget, context);
+      const property = await reflectionKey(key, budget, context);
+      return sandboxDeleteProperty(target, property, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     get: { length: 2, call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

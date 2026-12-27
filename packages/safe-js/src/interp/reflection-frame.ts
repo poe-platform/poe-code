@@ -15,7 +15,7 @@ export const reflectionPaths = {
   "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
   "Reflect.get":["Reflect","get"],"Reflect.has":["Reflect","has"],"Reflect.isExtensible":["Reflect","isExtensible"],
   "Reflect.getPrototypeOf":["Reflect","getPrototypeOf"],"Reflect.setPrototypeOf":["Reflect","setPrototypeOf"],
-  "Reflect.preventExtensions":["Reflect","preventExtensions"]
+  "Reflect.preventExtensions":["Reflect","preventExtensions"],"Reflect.deleteProperty":["Reflect","deleteProperty"]
 } as const;
 export type ReflectionOperation=keyof typeof reflectionPaths;
 export type ReflectionFrame<T=SandboxValue>={

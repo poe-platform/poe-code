@@ -39,7 +39,8 @@ export function finalizeBundledRuntime(directory) {
   for (const filename of [
     "pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock",
     "pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
-    "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js"
+    "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js",
+    "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js"
   ]) {
     fs.rmSync(path.join(modules, filename), { force: true });
   }

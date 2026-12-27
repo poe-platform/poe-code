@@ -89,7 +89,10 @@ it.for(["sdk", "command", "cancel", "rtf-sdk", "rtf-command", "rtf-cancel", "odt
   // cases and exercise command output wiring with a small input.
   const paddingBytes = mode.endsWith("command") ? 0 : inputBytes;
   const payloadBytes = mode.endsWith("command") ? 32 : mode.includes("-") ? 65536 : inputBytes;
-  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 {\\*\\comment " + "a".repeat(paddingBytes) + "}" + "a".repeat(payloadBytes) + "\\par }") : new Uint8Array(payloadBytes).fill(97);
+  // Each binary span occupies one 16 KiB input page, including its 10-byte
+  // control. Parsing still revisits every spilled page without walking 8 MiB of
+  // ignored text byte by byte; plain-comment parsing has its own unit coverage.
+  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 {\\*\\comment " + ("\\bin16374 " + "a".repeat(16374)).repeat(paddingBytes / 16384) + "}" + "a".repeat(payloadBytes) + "\\par }") : new Uint8Array(payloadBytes).fill(97);
   await bucket.put("input", mode.startsWith("docx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p><w:r><w:t>" + "a".repeat(payloadBytes) + "</w:t></w:r></w:p>" + docxDocumentSuffix), "padding.bin": new Uint8Array(paddingBytes) }) : mode.startsWith("odt-") ? createStoredZipArchive({
     "padding.bin": new Uint8Array(paddingBytes),
     "content.xml": new TextEncoder().encode("<office><text:p>" + "a".repeat(payloadBytes) + "</text:p></office>")
@@ -114,6 +117,7 @@ it.for(["sdk", "command", "cancel", "rtf-sdk", "rtf-command", "rtf-cancel", "odt
     expect(result.inputReads).toBeGreaterThan(defaultStorageCacheBytes / 16384);
     expect(result.events.opened).toBeGreaterThan(0);
     expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
+    if (mode.startsWith("rtf-")) expect(result.events.reads).toBeGreaterThanOrEqual(defaultStorageCacheBytes / 16384);
   }
   expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);
   expect(result.remaining).toBe(0); expect(result.namespace).toEqual([]); expect(result.hostGlobals).toEqual(["undefined", "undefined", "undefined"]);

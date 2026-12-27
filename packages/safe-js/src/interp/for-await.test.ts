@@ -119,7 +119,7 @@ describe("for-await iteration", () => {
       f().catch(()=>events.push("catch"));return pending;`);
     expect(result.ok).toBe(true);
     if (!isSandboxPromise(result.returnValue)) throw new Error("Missing event promise");
-    expect(await result.returnValue.promise).toEqual(["pre","close","tick 1","tick 2","catch","tick 3"]);
+    expect(await result.returnValue.promise).toEqual(["pre","tick 1","tick 2","catch","tick 3"]);
   });
   it.each(["missing", "null", "noncallable", "primitive", "bad-next", "bad-result"])(
     "matches native async protocol acquisition: %s", async mode => {

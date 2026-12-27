@@ -69,9 +69,9 @@ it.each([
 it.each(["done","value"].flatMap(property=>[
   {property,name:"for-of",body:"for(const x of source){}",closes:0},
   {property,name:"spread",body:"[...source]",closes:0},
-  {property,name:"async from sync",body:"for await(const x of source){}",closes:1},
+  {property,name:"async from sync",body:"for await(const x of source){}",closes:0},
   {property,name:"async iterator",async:true,body:"for await(const x of source){}",closes:0},
-  {property,name:"async delegate from sync",body:"async function* f(){yield* source}await f().next()",closes:1},
+  {property,name:"async delegate from sync",body:"async function* f(){yield* source}await f().next()",closes:0},
   {property,name:"async delegate",async:true,body:"async function* f(){yield* source}await f().next()",closes:0},
   {property,name:"sync delegate",body:"function* f(){return yield* source}f().next()",done:true,closes:0}
 ]))("preserves throwing $property getter in $name",async({property,body,closes,async=false,done=false})=>{

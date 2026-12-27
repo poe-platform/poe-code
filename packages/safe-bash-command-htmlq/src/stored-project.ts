@@ -48,18 +48,6 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
     if (!removal) { yield* selected; return; }
     for (let i = 0; i < snapshot.length; i++) yield (await snapshot.get(i))!;
   }
-  async function* descendants(root: number): AsyncGenerator<number> {
-    let id = root, depth = 0;
-    while (id) {
-      const node = await tree.read(id);
-      budget.charge("work", 1); budget.bound("depth", depth);
-      yield id;
-      if (node.first) { id = node.first; depth++; continue; }
-      while (id !== root && !(await tree.read(id)).next) { id = (await tree.read(id)).parent; depth--; }
-      if (id === root) return;
-      id = (await tree.read(id)).next;
-    }
-  }
   const encoder = new TextEncoder();
   async function* output(value: string): AsyncGenerator<Uint8Array> {
     let pending = "";
@@ -130,12 +118,20 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
         }
       }
     } else if (args.text) {
-      for await (const descendant of descendants(id)) {
-        const n = await tree.read(descendant); if (n.kind !== "text") continue;
-        budget.charge("work", (await text.info(n.data)).length);
-        if (args.ignoreWhitespace && await storedWhitespace(text, n.data)) continue;
-        for await (const chunk of text.chunks(n.data)) yield* output(chunk);
-        if (args.ignoreWhitespace) yield* output("\n");
+      let current = node, depth = 0;
+      for (;;) {
+        budget.charge("work", 1); budget.bound("depth", depth);
+        if (current.kind === "text") {
+          budget.charge("work", (await text.info(current.data)).length);
+          if (!args.ignoreWhitespace || !await storedWhitespace(text, current.data)) {
+            for await (const chunk of text.chunks(current.data)) yield* output(chunk);
+            if (args.ignoreWhitespace) yield* output("\n");
+          }
+        }
+        if (current.first) { current = await tree.read(current.first); depth++; continue; }
+        while (current.id !== id && !current.next) { current = await tree.read(current.parent); depth--; }
+        if (current.id === id) break;
+        current = await tree.read(current.next);
       }
       yield* output("\n");
     } else {

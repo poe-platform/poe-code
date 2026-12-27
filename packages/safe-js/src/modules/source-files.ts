@@ -154,7 +154,7 @@ async function readFuseSource(
         position += BigInt(chunk.byteLength);
       }
       chunks.push(decoder.decode());
-      return {id, source: chunks.join("")};
+      return {id, source: chunks.join(""), ...(id.endsWith(".json") ? {type: "json" as const} : {})};
     } catch (error) {
       failed = true;
       throw error;

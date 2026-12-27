@@ -300,19 +300,22 @@ function createBindingRecord<TValue extends SandboxValue>(
 
 export type SourceImportCapability = {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure};
 
-const sourceLoaders = new WeakMap<ModuleEnvironment, (specifier: string, referrer: string, capability?: SourceImportCapability) => Promise<Record<string, SandboxValue>>>();
+const sourceLoaders = new WeakMap<ModuleEnvironment, (specifier: string, referrer: string, capability?: SourceImportCapability, attributes?: Array<[string, string]>) => Promise<Record<string, SandboxValue>>>();
 
 export function attachSourceLoader(environment: ModuleEnvironment,
-  loader: (specifier: string, referrer: string, capability?: SourceImportCapability) => Promise<Record<string, SandboxValue>>,
+  loader: (specifier: string, referrer: string, capability?: SourceImportCapability, attributes?: Array<[string, string]>) => Promise<Record<string, SandboxValue>>,
   options?: { preserveImmutableNamespaces?: true }): void {
   if (options?.preserveImmutableNamespaces !== true)
     revokeImmutableEmptyModuleEnvironment(environment);
   sourceLoaders.set(environment,loader);
 }
 
-export function importModuleNamespace(environment: ModuleEnvironment, specifier: string, referrer: string, capability?: SourceImportCapability):
+export function importModuleNamespace(environment: ModuleEnvironment, specifier: string, referrer: string, capability?: SourceImportCapability, attributes: Array<[string, string]> = []):
   Record<string, SandboxValue> | Promise<Record<string, SandboxValue>> {
   const loader = sourceLoaders.get(environment);
-  return loader === undefined || environment.available.includes(specifier)
-    ? resolveModuleNamespace(environment,specifier) : loader(specifier,referrer,capability);
+  if (loader === undefined || environment.available.includes(specifier)) {
+    if (attributes.length !== 0) throw new TypeError("Registered modules do not support import attributes.");
+    return resolveModuleNamespace(environment,specifier);
+  }
+  return loader(specifier,referrer,capability,attributes);
 }

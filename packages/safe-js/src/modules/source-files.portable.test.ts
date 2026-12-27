@@ -325,3 +325,12 @@ it.each(["readonly", "quota"])("imports sources through a native %s wrapper", as
       .toEqual({id: "/source/value.ajs", source: "export const value = 42;"});
   } finally {await resolver.dispose(); await adapter.destroy(); await memory.destroy();}
 });
+
+it("identifies JSON files independently of the requested import type", async () => {
+  const adapter=createMemoryFuseFileSystem();
+  await mkdirFusePath(adapter,"/source");
+  await writeFuseFile(adapter,"/source/value.json",new TextEncoder().encode('{"value":42}'));
+  const resolver=await createResolver("/source",adapter);
+  expect(await resolver("./value.json","/source/entry.js",{}))
+    .toEqual({id:"/source/value.json",source:'{"value":42}',type:"json"});
+});

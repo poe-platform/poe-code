@@ -1236,7 +1236,7 @@ class RealmState {
               ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
           origin.scope.moduleEnvironment = moduleEnvironment;
           attachSourceLoader(moduleEnvironment,
-            (specifier, referrer, capability) => this.ensureSourceGraph().import(specifier, referrer, capability),
+            (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
             {preserveImmutableNamespaces: true});
         }
         const reportUnhandledThrows = origin.executionRoot.script === true && this.options.classicScriptErrors === "report";
@@ -1485,7 +1485,7 @@ class RealmState {
         : createModuleEnvironment(this.modules, moduleOptions);
       if (sourceReference)
         attachSourceLoader(moduleEnvironment,
-          (specifier, referrer, capability) => this.ensureSourceGraph().import(specifier, referrer, capability),
+          (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
           { preserveImmutableNamespaces: true });
       const imports = script ? {} : resolveModuleImports(module, this.modules, {
         environment: moduleEnvironment,

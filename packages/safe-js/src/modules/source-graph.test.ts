@@ -159,5 +159,5 @@ it("waits for the entire async cycle before evaluating an outside importer",asyn
 });
 
 it("rejects unsupported static attributes with a linking SyntaxError",async()=>{
-  await expect(fixture({entry:"import 'dep' with {type:'json'}",dep:"export const x=1"})).rejects.toThrow(SyntaxError);
+  await expect(fixture({entry:"import 'dep' with {unsupported:'json'}",dep:"export const x=1"})).rejects.toThrow(SyntaxError);
 });

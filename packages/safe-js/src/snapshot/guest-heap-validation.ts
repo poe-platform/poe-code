@@ -254,6 +254,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   if (node.kind === "source-module-graph") {
     fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup"]);
     reference(node.scope, ["scope-frame"]);
+    const attributes = (value: unknown) => {
+      const names = new Set<string>();
+      for (const raw of array(value)) {
+        const pair = array(raw);
+        if (pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string" || names.has(pair[0]))
+          throw new TypeError("Invalid module attributes.");
+        names.add(pair[0]);
+      }
+    };
     const records = array(node.records).map(record);
     const tokens = node.groups === undefined ? [] : array(node.groups);
     const groups = tokens.length;
@@ -273,7 +282,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
-        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group"]);
+        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json"]);
+      if (entry.type !== undefined && entry.type !== "json" || (entry.type === "json") !== (entry.json !== undefined))
+        throw new TypeError("Invalid JSON module record.");
       if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module evaluation group.");
       if (typeof entry.source !== "string" || ["started", "linked", "async", "completed"].some(key => typeof entry[key] !== "boolean") ||
         entry.cycleRoot !== undefined && !ids.has(entry.cycleRoot)) throw new TypeError("Invalid module graph record.");
@@ -298,7 +309,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (array(entry.waitingOn).some(id => !ids.has(id))) throw new TypeError("Unknown module dependency.");
       for (const raw of array(entry.dependencies)) {
         const pair = array(raw);
-        if (pair.length !== 2 || typeof pair[0] !== "string") throw new TypeError("Invalid module dependency.");
+        if (pair.length !== 2) throw new TypeError("Invalid module dependency.");
+        if (typeof pair[0] !== "string") {
+          const request = record(pair[0]);
+          fields(request, ["specifier", "attributes"]);
+          if (typeof request.specifier !== "string") throw new TypeError("Invalid module specifier.");
+          attributes(request.attributes);
+        }
         const target = record(pair[1]);
         if (target.id !== undefined) {
           fields(target, ["id"]);
@@ -309,7 +326,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     for (const raw of array(node.imports)) {
       const entry = record(raw);
-      fields(entry, ["specifier", "referrer", "capability"], ["group"]);
+      fields(entry, ["specifier", "referrer", "capability"], ["group", "attributes"]);
+      if (entry.attributes !== undefined) attributes(entry.attributes);
       if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module import group.");
       if (typeof entry.specifier !== "string" || typeof entry.referrer !== "string") throw new TypeError("Invalid saved import.");
       const capability = record(entry.capability);

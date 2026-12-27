@@ -1,3 +1,6 @@
+import type {SourceRequest} from "../parse/module-syntax.js";
+import {admitJson} from "../interp/globals/json-admission.js";
+import {copyJsonToSandbox} from "../interp/globals/console-json.js";
 import type {SourceExport, SourceImport} from "../parse/source-module.js";
 import {createSourceModule} from "../parse/dynamic-source.js";
 import {importGroupContext} from "../interp/import-group.js";
@@ -14,17 +17,19 @@ import {invokeBuiltinClosure} from "../interp/builtin-call.js";
 import {coerceThrownValue} from "../interp/exceptions.js";
 import {pendingPromiseRejectors} from "../interp/promise.js";
 import {HostCallResumabilityError} from "../interp/host-call.js";
-import {isFatalSandboxError, SandboxError} from "../interp/budget.js";
+import {Budget, isFatalSandboxError, SandboxError} from "../interp/budget.js";
 import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
 
-export type SourceModule = {id: string; source: string};
-export type SourceResolver = (specifier: string, referrer: string, context: {signal?: AbortSignal}) =>
+export type SourceModule = {id: string; source: string; type?: "json"};
+export type SourceResolver = (specifier: string, referrer: string, context: {signal?: AbortSignal; attributes?: ReadonlyArray<readonly [string, string]>}) =>
   SourceModule | undefined | Promise<SourceModule | undefined>;
 
 type RecordEntry = {
   id: string;
   source: string;
-  parsed: ReturnType<typeof createSourceModule>;
+  parsed?: ReturnType<typeof createSourceModule>;
+  json?: SandboxValue;
+  requests: Map<string, SourceRequest>;
   explicitExports: Map<string, SourceExport>;
   localImports: Map<string, SourceImport>;
   starExports: SourceExport[];
@@ -54,14 +59,14 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
   evaluationStack?: string[];
   scope: T;
   records: Array<{
-    id: string; source: string; scope: T; namespace?: T;
-    dependencies: Array<[string, {id: string} | {namespace: T}]>;
+    id: string; source: string; scope: T; namespace?: T; type?: "json"; json?: T;
+    dependencies: Array<[string | SourceRequest, {id: string} | {namespace: T}]>;
     execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
     dependencyIndex?: number; dfsAncestor?: number; group?: number;
   }>;
   requests: Array<[string, {id: string} | {failure: T}]>;
-  imports: Array<{specifier: string; referrer: string; group?: number; capability: {promise: T; resolve: T; reject: T}}> ;
+  imports: Array<{specifier: string; referrer: string; attributes?: Array<[string, string]>; group?: number; capability: {promise: T; resolve: T; reject: T}}> ;
 };
 type Binding = {record: RecordEntry; name: string} | {namespace: SandboxObject; name: string; whole?: true};
 const ambiguous = Symbol("ambiguous module export");
@@ -69,6 +74,12 @@ const sourceRecords = new WeakSet<object>();
 const retainedRecordValues = Function.prototype.call.bind(Map.prototype.values) as (
   records: Map<string, RecordEntry>
 ) => MapIterator<RecordEntry>;
+const retainedRequestKeys = Function.prototype.call.bind(Map.prototype.keys) as (
+  requests: Map<string, SourceRequest>
+) => MapIterator<string>;
+const retainedRequestNext = Function.prototype.call.bind(
+  Object.getPrototypeOf(new Map().keys()).next
+) as (iterator: MapIterator<string>) => IteratorResult<string>;
 const retainedRecordNext = Function.prototype.call.bind(
   Object.getPrototypeOf(new Map().values()).next
 ) as (iterator: MapIterator<RecordEntry>) => IteratorResult<RecordEntry>;
@@ -88,7 +99,7 @@ export class SourceModuleGraph {
   private requestDataSize = 0;
   private lookupDataSize = 0;
   private readonly pendingImports = new Set<Promise<SandboxObject>>();
-  private readonly importContinuations = new Set<{specifier: string; referrer: string; group?: SandboxObject; capability: SourceImportCapability}>();
+  private readonly importContinuations = new Set<{specifier: string; referrer: string; attributes?: Array<[string, string]>; group?: SandboxObject; capability: SourceImportCapability}>();
   private fulfilledImports = 0;
   private rejectedImports = 0;
   private readonly importGroups = new Map<SandboxObject, Set<Promise<SandboxObject>>>();
@@ -123,9 +134,10 @@ export class SourceModuleGraph {
         roots[roots.length] = record.execution;
         roots[roots.length] = record.namespace;
         if (record.failure !== undefined) roots[roots.length] = record.failure.reason as SandboxValue;
-        const requests = record.parsed.requests;
-        for (let request = 0; request < requests.length; request++)
-          roots[roots.length] = requests[request]!;
+        if (record.parsed === undefined) roots[roots.length] = record.json;
+        const requests = retainedRequestKeys(record.requests);
+        for (let request = retainedRequestNext(requests); !request.done; request = retainedRequestNext(requests))
+          roots[roots.length] = request.value;
         // Keep foreign scope readers/iterables live and capture the complete
         // ordered result before measurement visits any retained callbacks.
         for (const root of record.scope.retainedDataRoots()) roots[roots.length] = root;
@@ -151,10 +163,14 @@ export class SourceModuleGraph {
       scope: this.options.scope,
       records: [...this.records.values()].map(record => ({
         id: record.id, source: record.source, scope: record.scope,
+        ...(record.parsed === undefined ? {type: "json" as const, json: record.json} : {}),
         ...(record.group === undefined || !groups.has(record.group) ? {} : {group: groups.get(record.group)}),
         ...(record.namespace === undefined ? {} : {namespace: record.namespace}),
-        dependencies: [...record.dependencies].map(([request, dependency]) => [request,
-          isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}]),
+        dependencies: [...record.dependencies].map(([key, dependency]) => {
+          const request = record.requests.get(key)!;
+          return [request.attributes.length === 0 ? request.specifier : request,
+            isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}];
+        }),
         ...(record.execution === undefined ? {} : {execution: record.execution}),
         waitingOn: (record.waitingOn ?? []).map(dependency => dependency.id),
         started: record.dfsIndex !== undefined, linked: record.linked !== undefined, async: record.async === true, completed: record.completed === true,
@@ -181,7 +197,7 @@ export class SourceModuleGraph {
     for (const group of groups) this.importGroups.set(group, new Set());
     this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
     for (const saved of snapshot.records) {
-      const record = this.register({id: saved.id, source: saved.source});
+      const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue);
       record.scope = saved.scope as Scope;
       record.namespace = saved.namespace as SandboxObject | undefined;
       record.execution = saved.execution as SandboxPromise | undefined;
@@ -208,7 +224,7 @@ export class SourceModuleGraph {
     for (const saved of snapshot.records) {
       const record = required(saved.id);
       record.dependencies = new Map(saved.dependencies.map(([request, dependency]) =>
-        [request, "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
+        [typeof request === "string" ? requestKey(request) : requestKey(request.specifier, request.attributes), "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
       record.waitingOn = saved.waitingOn.map(required);
       record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
       if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
@@ -271,7 +287,7 @@ export class SourceModuleGraph {
     this.importContinuations.clear();
     for (const entry of imports) {
       const {capability} = entry;
-      void importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability)).then(
+      void importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability, entry.attributes)).then(
         namespace => this.jobs.run(() => invokeBuiltinClosure(capability.resolve, [namespace], this.options.budget!, undefined, undefined)),
         reason => {
           if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
@@ -313,14 +329,14 @@ export class SourceModuleGraph {
     });
   }
 
-  import(specifier: string, referrer: string, capability?: SourceImportCapability): Promise<SandboxObject> {
+  import(specifier: string, referrer: string, capability?: SourceImportCapability, attributes: Array<[string, string]> = []): Promise<SandboxObject> {
     const group = importGroupContext.getStore();
     const pendingGroup = group === undefined ? undefined : this.importGroups.get(group);
-    const continuation = capability === undefined ? undefined : {specifier, referrer, capability, group};
+    const continuation = capability === undefined ? undefined : {specifier, referrer, capability, group, ...(attributes.length === 0 ? {} : {attributes})};
     if (continuation !== undefined) this.importContinuations.add(continuation);
     const cancelDeadline = this.startImportDeadline();
     const pending=(async () => {
-      const entry = await this.load(specifier, referrer);
+      const entry = await this.load(specifier, referrer, attributes);
       if (!isRecord(entry)) return entry;
       await this.loadGraph(entry);
       if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
@@ -407,26 +423,32 @@ export class SourceModuleGraph {
     if (entry.linked === undefined) await this.loadGraph(entry);
     if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
     else await this.link(entry);
-    beforeEvaluation?.(entry.parsed.module);
+    if (entry.parsed !== undefined) beforeEvaluation?.(entry.parsed.module);
     await this.evaluate(entry);
     await this.jobs.drain();
     return this.namespace(entry);
   }
 
-  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule): RecordEntry {
+  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule, json?: SandboxValue): RecordEntry {
       this.options.assertActive?.();
       this.options.signal?.throwIfAborted();
       const known = this.records.get(source.id);
       if (known !== undefined) {
-        if (known.source !== source.source) throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
+        if (known.source !== source.source || (known.parsed === undefined) !== (source.type === "json")) throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
         return known;
       }
       this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
-      const parsed = createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id, prepared);
+      if (source.type !== undefined && source.type !== "json") throw new TypeError("Unsupported source module type.");
+      if (source.type === "json" && json === undefined) {
+        const budget = this.options.budget ?? new Budget();
+        admitJson(source.source, budget);
+        json = copyJsonToSandbox(JSON.parse(source.source), budget);
+      }
+      const parsed = source.type === "json" ? undefined : createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id, prepared);
       const explicitExports = new Map<string, SourceExport>();
       const localImports = new Map<string, SourceImport>();
       const starExports: SourceExport[] = [];
-      for (const entry of parsed.exports) {
+      for (const entry of parsed?.exports ?? [{exported: "default", local: "default"}]) {
         this.options.budget?.visitNode();
         if (entry.exported === undefined) {
           const lookupDataSize = this.lookupDataSize + 1;
@@ -440,7 +462,7 @@ export class SourceModuleGraph {
           explicitExports.set(entry.exported, entry);
         }
       }
-      for (const entry of parsed.imports) {
+      for (const entry of parsed?.imports ?? []) {
         this.options.budget?.visitNode();
         if (!localImports.has(entry.local)) {
           const lookupDataSize = this.lookupDataSize + entry.local.length + 2;
@@ -451,7 +473,8 @@ export class SourceModuleGraph {
       }
       const importMeta = Object.create(null) as SandboxObject;
       setSandboxPrototype(importMeta,null);
-      const record: RecordEntry = {id:source.id, source:source.source, parsed, explicitExports, localImports, starExports,
+      const record: RecordEntry = {id:source.id, source:source.source, parsed, json, explicitExports, localImports, starExports,
+        requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
         scope: new Scope({this:undefined},this.options.scope,importMeta, {functionBoundary:true}), dependencies:new Map()};
       record.scope.moduleEnvironment = this.options.modules;
       record.scope.moduleId = record.id;
@@ -460,10 +483,16 @@ export class SourceModuleGraph {
       return record;
   }
 
-  private load(specifier: string, referrer: string): Promise<RecordEntry | SandboxObject> {
-    if (this.options.modules.available.includes(specifier))
+  private load(specifier: string, referrer: string, attributes: Array<[string, string]> = []): Promise<RecordEntry | SandboxObject> {
+    for (const [key, value] of attributes) {
+      if (key !== "type") return Promise.reject(new SyntaxError(`Unsupported import attribute '${key}'.`));
+      if (value !== "json") return Promise.reject(new TypeError(`Unsupported module type '${value}'.`));
+    }
+    if (this.options.modules.available.includes(specifier)) {
+      if (attributes.length !== 0) return Promise.reject(new TypeError("Registered modules do not support import attributes."));
       return Promise.resolve(resolveModuleNamespace(this.options.modules, specifier));
-    const key = JSON.stringify([referrer, specifier]);
+    }
+    const key = JSON.stringify(attributes.length === 0 ? [referrer, specifier] : [referrer, specifier, attributes]);
     const cached = this.requests.get(key);
     if (cached !== undefined) return cached;
     // Both successful aliases and denied requests are cached for this realm's
@@ -473,11 +502,13 @@ export class SourceModuleGraph {
     this.requestDataSize = requestDataSize;
     const request = (async () => {
       this.options.signal?.throwIfAborted();
-      const source = await awaitWithSignal(Promise.resolve(this.options.resolver(specifier, referrer, {signal:this.options.signal})),this.options.signal);
+      const source = await awaitWithSignal(Promise.resolve(this.options.resolver(specifier, referrer, {signal:this.options.signal, attributes})),this.options.signal);
       this.options.signal?.throwIfAborted();
       if (source === undefined) throw new TypeError(`Source resolver denied '${specifier}' from '${referrer}'.`);
       if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string")
         throw new TypeError("Source resolver must supply a nonempty identity and source text.");
+      if ((source.type === "json") !== (attributes.length !== 0))
+        throw new TypeError("JSON modules require the type: json import attribute and a JSON source.");
       return this.options.serializePreparation
         ? this.jobs.run(() => this.register(source)) : this.register(source);
     })().catch(reason => {
@@ -503,16 +534,15 @@ export class SourceModuleGraph {
         this.options.budget?.visitNode();
         if (visited.has(record)) return;
         visited.add(record);
-        for (const {specifier: request, attributes} of record.parsed.moduleRequests) {
+        for (const [key, {specifier: request, attributes}] of record.requests) {
           this.options.budget?.visitNode();
-          if (attributes.length > 0) throw new SyntaxError(`Unsupported import attribute '${attributes[0]![0]}'.`);
           pending++;
           // Request every edge without waiting for its peers. Each resolution
           // continues loading its own descendants, including across cycles.
-          void this.load(request,record.id).then(dependency => {
+          void this.load(request,record.id,attributes).then(dependency => {
             if (!loading) return;
             try {
-              record.dependencies.set(request,dependency);
+              record.dependencies.set(key,dependency);
               if (isRecord(dependency)) visit(dependency);
               finish();
             } catch (reason) {fail(reason);}
@@ -541,14 +571,14 @@ export class SourceModuleGraph {
       await record.linked;
     } else await record.linked;
     for (const record of visited) {
-      for (const entry of record.parsed.exports) {
+      for (const entry of [...record.explicitExports.values(), ...record.starExports]) {
         this.options.budget?.visitNode();
         if (entry.exported !== undefined && entry.request !== undefined) this.requireExport(record,entry.exported);
       }
-      for (const entry of record.parsed.imports) {
+      for (const entry of record.localImports.values()) {
         this.options.budget?.visitNode();
         if (record.scope.hasOwnBinding(entry.local)) continue;
-        const dependency = record.dependencies.get(entry.request)!;
+        const dependency = record.dependencies.get(requestKey(entry.request, entry.attributes))!;
         if (entry.namespace === true) {
           record.scope.declare(entry.local,"const",isRecord(dependency) ? this.namespace(dependency) : dependency);
           continue;
@@ -573,11 +603,11 @@ export class SourceModuleGraph {
     try {
       visited.add(record);
       const names = new Set<string>();
-      for (const entry of record.parsed.exports) {
+      for (const entry of [...record.explicitExports.values(), ...record.starExports]) {
         this.options.budget?.visitNode();
         if (entry.exported !== undefined) names.add(entry.exported);
         else {
-          const dependency = record.dependencies.get(entry.request!)!;
+          const dependency = record.dependencies.get(requestKey(entry.request!, entry.attributes))!;
           for (const name of isRecord(dependency) ? this.names(dependency,visited) : Object.keys(dependency))
             if (name !== "default") names.add(name);
         }
@@ -597,14 +627,14 @@ export class SourceModuleGraph {
       if (explicit?.local !== undefined) {
         const imported = record.localImports.get(explicit.local);
         if (imported === undefined) return {record,name:explicit.local};
-        return this.resolveDependency(record, imported.request, imported.imported,visited, imported.namespace);
+        return this.resolveDependency(record, imported.request, imported.imported,visited, imported.namespace, imported.attributes);
       }
-      if (explicit?.request !== undefined) return this.resolveDependency(record,explicit.request,explicit.imported!,visited,explicit.namespace);
+      if (explicit?.request !== undefined) return this.resolveDependency(record,explicit.request,explicit.imported!,visited,explicit.namespace,explicit.attributes);
       if (name === "default") return undefined;
       let resolved: Binding | undefined;
       for (const entry of record.starExports) {
         this.options.budget?.visitNode();
-        const candidate = this.resolveDependency(record,entry.request!,name,visited);
+        const candidate = this.resolveDependency(record,entry.request!,name,visited,false,entry.attributes);
         if (candidate === ambiguous) return ambiguous;
         if (candidate === undefined) continue;
         if (resolved !== undefined && !sameBinding(resolved,candidate)) return ambiguous;
@@ -614,8 +644,8 @@ export class SourceModuleGraph {
     } finally { leave?.(); }
   }
 
-  private resolveDependency(record: RecordEntry, request: string, name: string, visited: Set<string>, whole = false): Binding | typeof ambiguous | undefined {
-    const dependency = record.dependencies.get(request)!;
+  private resolveDependency(record: RecordEntry, request: string, name: string, visited: Set<string>, whole = false, attributes: Array<[string, string]> = []): Binding | typeof ambiguous | undefined {
+    const dependency = record.dependencies.get(requestKey(request, attributes))!;
     if (whole) {
       if (!isRecord(dependency)) return {namespace:dependency,name:"",whole:true};
       const namespace = this.namespace(dependency);
@@ -701,8 +731,9 @@ export class SourceModuleGraph {
       }
       record.waitingOn ??= [];
       // Host resolution completion order must not change evaluation order.
-      for (record.dependencyIndex ??= 0; record.dependencyIndex < record.parsed.requests.length; record.dependencyIndex++) {
-        const request = record.parsed.requests[record.dependencyIndex]!;
+      const requests = [...record.requests.keys()];
+      for (record.dependencyIndex ??= 0; record.dependencyIndex < requests.length; record.dependencyIndex++) {
+        const request = requests[record.dependencyIndex]!;
         const dependency = record.dependencies.get(request)!;
         if (!isRecord(dependency)) continue;
         if (!next.has(dependency)) await this.start(dependency,next);
@@ -714,10 +745,10 @@ export class SourceModuleGraph {
         }
       }
       const dependencies = record.waitingOn.map(dependency => dependency.evaluation!);
-      record.async = record.parsed.hasTLA || dependencies.length > 0;
+      record.async = (record.parsed?.hasTLA === true) || dependencies.length > 0;
       if (dependencies.length > 0) {
         void Promise.all(dependencies).then(() => this.execute(record,"evaluate")).then(complete,fail);
-      } else if (record.parsed.hasTLA) {
+      } else if (record.parsed?.hasTLA === true) {
         let suspend!: () => void;
         const prefix = new Promise<void>(resolve => {suspend=resolve;});
         void this.execute(record,"evaluate",suspend).then(complete,fail).then(suspend);
@@ -743,6 +774,11 @@ export class SourceModuleGraph {
   }
 
   private async execute(record: RecordEntry, modulePhase: "link" | "evaluate", onSuspend?: () => void): Promise<void> {
+    if (record.parsed === undefined) {
+      if (modulePhase === "link") record.scope.declare("default", "let", undefined);
+      else record.scope.assign("default", record.json);
+      return;
+    }
     const result = await interpret(record.parsed.node,
       {...this.options, scope:record.scope, useScopeDirectly:true, captureSnapshot:false, jobs:this.jobs, nested:true,modulePhase,onSuspend,
         ...(record.execution === undefined ? {} : {snapshot: {bindings: {}, execution: record.execution}}),
@@ -758,4 +794,8 @@ function isRecord(value: RecordEntry | SandboxObject): value is RecordEntry {
 function sameBinding(left: Binding, right: Binding): boolean {
   return left.name === right.name && ("record" in left && "record" in right ? left.record === right.record
     : "namespace" in left && "namespace" in right && left.namespace === right.namespace && left.whole === right.whole);
+}
+
+function requestKey(specifier: string, attributes: Array<[string, string]> = []): string {
+  return JSON.stringify([specifier, [...attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
 }

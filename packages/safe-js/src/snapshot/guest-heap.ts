@@ -274,7 +274,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(graph.evaluationStack === undefined ? {} : {evaluationStack: graph.evaluationStack}),
       ...(graph.groups === undefined ? {} : {groups: graph.groups.map(encode)}),
       ...(graph.entryGroup === undefined ? {} : {entryGroup: graph.entryGroup}),
-      records: graph.records.map(({scope, namespace, execution, failure, dependencies, ...record}) => ({...record, scope: encode(scope),
+      records: graph.records.map(({scope, namespace, execution, failure, dependencies, json, ...record}) => ({...record, scope: encode(scope),
+        ...(record.type === "json" ? {json: encode(json)} : {}),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
         ...(execution === undefined ? {} : {execution: encode(execution)}),
         ...(failure === undefined ? {} : {failure: {reason: encode(failure.reason)}}),
@@ -282,6 +283,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
           "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
       requests: graph.requests.map(([key, result]) => [key, "id" in result ? result : {failure: encode(result.failure)}]),
       imports: graph.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+        ...(entry.attributes === undefined ? {} : {attributes: entry.attributes}),
         ...(entry.group === undefined ? {} : {group: entry.group}),
         capability: {promise: encode(entry.capability.promise), resolve: encode(entry.capability.resolve), reject: encode(entry.capability.reject)}}))};
   }

@@ -403,20 +403,23 @@ const dispatchTable: DispatchTable = {
     retained.push(capability.promise);
     try {
       const specifier = await sandboxString(source.value,context.budget,callContext);
+      const importAttributes: Array<[string, string]> = [];
       if (options.value !== undefined) {
         if (typeof options.value !== "object" || options.value === null) throw new TypeError("Import options must be an object.");
         const attributes = await getPropertyValue(options.value,"with",context);
         if (attributes !== undefined) {
           if (typeof attributes !== "object" || attributes === null) throw new TypeError("Import attributes must be an object.");
-          const values = await getOwnEnumerableProperties(attributes, "value", context.budget, callContext);
+          const values = await getOwnEnumerableProperties(attributes, "key+value", context.budget, callContext);
           retained.push(values);
-          if (values.some(value=>typeof value !== "string")) throw new TypeError("Import attribute values must be strings.");
-          if (values.length !== 0) throw new TypeError("Registered modules do not support import attributes.");
+          for (const [key, value] of values as Array<[string, SandboxValue]>) {
+            if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
+            importAttributes.push([key, value]);
+          }
         }
       }
       const environment = context.scope.lookupModuleEnvironment();
       if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
-      const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability);
+      const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
       if (namespace instanceof Promise) {
         void namespace.then(
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),

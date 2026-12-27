@@ -545,7 +545,7 @@ async function stringifyArrayLength(value: SandboxArray | SandboxObject, state: 
   }
 }
 
-function copyJsonToSandbox(value: unknown, budget: Budget): SandboxValue {
+export function copyJsonToSandbox(value: unknown, budget: Budget): SandboxValue {
   if (
     value === null ||
     value === undefined ||

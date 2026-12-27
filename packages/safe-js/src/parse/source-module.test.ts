@@ -57,3 +57,16 @@ it.each([
 ] as const)("detects module-level await in %s",(source,expected)=>{
   expect(parseSourceModule(source,"entry").hasTLA).toBe(expected);
 });
+
+it("keeps attributes attached to each import and re-export binding", () => {
+  const parsed = parseSourceModule(`import a from 'same'; import b from 'same' with {type:'json'};
+    export {default as c} from 'same' with {type:'json'}; export * as ns from 'same' with {type:'json'};`, "entry");
+  expect(parsed.imports).toEqual([
+    {request:"same", imported:"default",local:"a"},
+    {request:"same", attributes:[["type","json"]],imported:"default",local:"b"}
+  ]);
+  expect(parsed.exports).toEqual([
+    {request:"same",attributes:[["type","json"]],imported:"default",exported:"c"},
+    {request:"same",attributes:[["type","json"]],imported:"*",exported:"ns",namespace:true}
+  ]);
+});

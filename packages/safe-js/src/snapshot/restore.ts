@@ -1150,13 +1150,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     graph.entryGroup = serialized.entryGroup;
     graph.evaluationStack = serialized.evaluationStack;
     graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
-    graph.records = serialized.records.map(record => ({...record, scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
+    graph.records = serialized.records.map(record => ({...record,
+      ...(record.type === "json" ? {json: deserializeValue(record.json!, state)} : {}), scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
       ...(record.namespace === undefined ? {} : {namespace: deserializeValue(record.namespace, state)}),
       ...(record.execution === undefined ? {} : {execution: deserializeValue(record.execution, state)}),
       ...(record.failure === undefined ? {} : {failure: {reason: deserializeValue(record.failure.reason, state)}}),
       dependencies: record.dependencies.map(([request, dependency]) => [request,
         "id" in dependency ? dependency : {namespace: deserializeValue(dependency.namespace, state)}])}));
     graph.imports = serialized.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+      ...(entry.attributes === undefined ? {} : {attributes: entry.attributes}),
       ...(entry.group === undefined ? {} : {group: entry.group}),
       capability: {promise: deserializeValue(entry.capability.promise, state), resolve: deserializeValue(entry.capability.resolve, state),
         reject: deserializeValue(entry.capability.reject, state)}}));

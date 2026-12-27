@@ -2136,7 +2136,7 @@ class Parser {
       throw unexpectedTokenError(next);
   }
 
-  private parseSourceRequest(): string {
+  private parseSourceRequest(): {request: string; attributes?: Array<[string, string]>} {
     const token = this.currentToken();
     if (token.type !== "string") throw unexpectedTokenError(token);
     this.index++;
@@ -2162,7 +2162,7 @@ class Parser {
     }
     this.moduleSyntax!.moduleRequests.push({specifier, attributes});
     this.finishModuleDeclaration();
-    return specifier;
+    return {request: specifier, ...(attributes.length === 0 ? {} : {attributes})};
   }
 
   private parseSourceImport(): void {
@@ -2179,7 +2179,7 @@ class Parser {
         this.expectModuleFrom();
         const request = this.parseSourceRequest();
         this.declareBinding(local);
-        this.moduleSyntax!.imports.push({request, imported: "default", local: local.name});
+        this.moduleSyntax!.imports.push({...request, imported: "default", local: local.name});
         return;
       }
     }
@@ -2205,7 +2205,7 @@ class Parser {
     const request = this.parseSourceRequest();
     for (const binding of bindings) {
       this.declareBinding(binding.local);
-      this.moduleSyntax!.imports.push({request, imported: binding.imported, local: binding.local.name,
+      this.moduleSyntax!.imports.push({...request, imported: binding.imported, local: binding.local.name,
         ...(binding.namespace === true ? {namespace: true} : {})});
     }
   }
@@ -2244,7 +2244,7 @@ class Parser {
       const name = this.consumeKeyword("as") === undefined ? undefined : this.parseModuleName();
       this.expectModuleFrom();
       const request = this.parseSourceRequest();
-      this.recordSourceExport({request, ...(name === undefined ? {} : {
+      this.recordSourceExport({...request, ...(name === undefined ? {} : {
         exported: name.type === "Identifier" ? name.name : name.value, imported: "*", namespace: true
       })}, name?.span ?? createTokenSpan(start));
       return;
@@ -2258,7 +2258,7 @@ class Parser {
         if (this.consumePunctuator(",") === undefined) break;
       }
       this.expectPunctuator("}");
-      let request: string | undefined;
+      let request: {request: string; attributes?: Array<[string, string]>} | undefined;
       if (this.currentToken().value === "from") {
         this.expectModuleFrom();
         request = this.parseSourceRequest();
@@ -2271,7 +2271,7 @@ class Parser {
             throw new Error(`Local export must be an identifier at line ${entry.local.span.start.line}, column ${entry.local.span.start.column}.`);
           this.sourceLocalExports.set(local, entry.local);
         }
-        this.recordSourceExport({exported, ...(request === undefined ? {local} : {request, imported: local})}, entry.exported.span);
+        this.recordSourceExport({exported, ...(request === undefined ? {local} : {...request, imported: local})}, entry.exported.span);
       }
       return;
     }

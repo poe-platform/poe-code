@@ -201,19 +201,21 @@ export class Evaluator {
     const base = dereference(input, yaml, this.work);
     if (!yaml.isCollection(base.node)) throw new MikeError(`cannot sort ${nodeTag(base.node, yaml)}, can only sort arrays or maps`);
     const result = await cloneNode(base.node, yaml, this.work) as YAMLSeq | YAMLMap;
-    const members: { item: Node | Pair; keys: Node[] }[] = [];
+    const members: { item: Node | Pair; keys: { node: Node; bytes?: Uint8Array }[] }[] = [];
     for (const item of result.items) {
       { const t = this.work.tick(); if (t) await t; }
       const candidate = this.child(yaml.isMap(result) ? (item as Pair).value as Node : item as Node, base);
       const keys = await this.run(expression, [candidate], false, depth + 1, false, variables);
       this.work.node(keys.length);
-      members.push({ item: item as Node | Pair, keys: keys.map(key => dereference(key, yaml, this.work).node) });
+      members.push({ item: item as Node | Pair, keys: keys.map(key => ({ node: dereference(key, yaml, this.work).node })) });
     }
     const compare = async (first: typeof members[number], second: typeof members[number]): Promise<number> => {
       for (let index = 0; index < Math.min(first.keys.length, second.keys.length); index++) {
         { const t = this.work.tick(); if (t) await t; }
-        const leftNode = first.keys[index]!;
-        const rightNode = second.keys[index]!;
+        const leftKey = first.keys[index]!;
+        const rightKey = second.keys[index]!;
+        const leftNode = leftKey.node;
+        const rightNode = rightKey.node;
         const left = yaml.isScalar(leftNode) ? value(leftNode, yaml) : "";
         const right = yaml.isScalar(rightNode) ? value(rightNode, yaml) : "";
         if (left === null && right === null) continue;
@@ -229,7 +231,9 @@ export class Evaluator {
           const leftText = yaml.isScalar(leftNode) ? scalarText(leftNode, yaml) : "";
           const rightText = yaml.isScalar(rightNode) ? scalarText(rightNode, yaml) : "";
           { const t = this.work.tick(leftText.length + rightText.length); if (t) await t; }
-          const compared = compareBytes(utf8Encoder.encode(leftText), utf8Encoder.encode(rightText));
+          // Key slots are node-charged above; retained bytes are bounded by the
+          // text work charged before encoding. Keep charging cached comparisons.
+          const compared = compareBytes(leftKey.bytes ??= utf8Encoder.encode(leftText), rightKey.bytes ??= utf8Encoder.encode(rightText));
           if (compared) return compared;
         }
       }

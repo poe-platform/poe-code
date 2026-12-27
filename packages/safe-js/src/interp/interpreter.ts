@@ -4964,7 +4964,9 @@ export function setSandboxProperty(
   if (isSandboxGenerator(target)) target = getGeneratorProperties(target);
   if (isSandboxMap(target) || isSandboxSet(target)) target = getCollectionProperties(target);
   if (isNumericTypedArray(target)) {
-    if (progress !== undefined) return sandboxSetProperty(target, property, value, target, budget, context, progress).then(() => undefined);
+    if (progress !== undefined) return sandboxSetProperty(target, property, value, target, budget, context, progress).then(success => {
+      if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
+    });
     return setTypedArrayMember(target, property, value, budget, context);
   }
   if (isSandboxRegex(target)) {

@@ -5,6 +5,7 @@ import test from "node:test";
 import { CommandRegistry, writeText } from "../../src/contracts/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
+import { Shell as NodeShell, agentCommands } from "../../src/node.js";
 import { fixture } from "./helpers.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { ShellInput } from "../../src/shell/input.js";
@@ -139,6 +140,21 @@ test("recursive tool invocation shares shell command limits", async () => {
   const fs = await fixture();
   const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands());
   await assert.rejects(shell.exec("printf 'one two three' | xargs -n 1 echo", { limits: { maxCommands: 3 } }), error => error instanceof ShellLimitError);
+});
+
+for (const [program, stdout] of [["-n p", "manifest row\n"], ["'s/manifest/record/g'", "record row\n"]])
+for (const finite of [false, true]) test(`public agentCommands close sed ${program} after head with ${finite ? "finite" : "default"} limits`, async t => {
+  const fs = await fixture({ input: "manifest row\n".repeat(20000) });
+  const shell = new NodeShell({ fs, cwd: "/work" })
+    .use(agentCommands(finite ? { text: { maxSteps: 1000000, maxBufferBytes: 1048576 } } : {}));
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  const result = await shell.exec(`sed ${program} input | head -n 1`, finite ? {
+    limits: { maxOutputBytes: 1048576, maxDescriptorReadBytes: 1048576,
+      maxPipelineBytes: 1048576, maxCommands: 10, maxCpuMs: 10000, maxWallClockMs: 10000 },
+  } : {});
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, stdout);
 });
 
 test("sed pipeline output remains owned across buffer flushes before the consumer reads", async t => {

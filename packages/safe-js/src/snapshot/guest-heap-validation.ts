@@ -1483,6 +1483,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "Promise.create") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      if ((Object.keys(progress).length === 0) !== (record(node.call).getter === true))
+        throw new TypeError("Invalid Promise constructor phase.");
+      if (Object.keys(progress).length !== 0) {
+        fields(progress, ["promise", "resolve", "reject"]);
+        const owner = reference(progress.promise, ["pending-promise", "guest-promise"]);
+        for (const key of ["resolve", "reject"]) {
+          const resolver = reference(progress[key], ["promise-resolver"]);
+          if (reference(resolver.promise) !== owner ||
+              ((owner.kind === "pending-promise" || resolver.action !== undefined) &&
+                resolver.action !== (key === "resolve" ? "fulfilled" : "rejected")))
+            throw new TypeError("Invalid Promise constructor resolver ownership.");
+        }
+      }
+    }
     if (node.operation === "Class.construct") {
       if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
       const progress = record(reference(node.state, ["object"]).entries);

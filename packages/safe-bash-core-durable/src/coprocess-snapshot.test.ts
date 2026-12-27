@@ -45,12 +45,12 @@ for (const limits of [{ maxTasks: 0 }, { maxJobs: 0 }, { maxPipelineBytes: 0 }])
   } finally { await fs.destroy(); }
 });
 
-for (const prefix of ['', 'result=$(', '(']) test('external commands cannot inherit original coprocess slots: ' + prefix, async () => {
+for (const prefix of ['', 'result=$(', '(']) test('external commands cannot inherit close-on-exec coprocess slots or their aliases: ' + prefix, async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0;
   const commands = new CommandRegistry([createPrintfCommand(), { name: 'inspect', execute: async context => {
     calls++;
     await assert.rejects(resolveFusePath(context.fs, '/dev/fd/63'));
-    const duplicate = await resolveFusePath(context.fs, '/dev/fd/3'); await duplicate.forget();
+    await assert.rejects(resolveFusePath(context.fs, '/dev/fd/3'));
     return { exitCode: 0 };
   } }]);
   const source = `coproc worker { read -r x; }; pid=$!; exec 3<&63; ${prefix}inspect${prefix ? ')' : ''}; printf 'done\n' >&60; wait "$pid"; exec 3<&-`;

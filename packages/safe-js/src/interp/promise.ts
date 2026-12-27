@@ -1,3 +1,4 @@
+import {reflectionMethods} from "./reflection-frame.js";
 import {invokeJobCall} from "./interpreter.js";
 import {createPromiseThenFrame,promiseThenMethods} from "./promise-then-frame.js";
 import {invokeRawClosure} from "./values.js";
@@ -191,27 +192,36 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
   const construct: NonNullable<SandboxClosure["construct"]> = async ([executor], context) => {
     const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
     if (!isSandboxClosure(executor)) throw new TypeError("Promise executor must be a function.");
-    const prototypeValue = context?.newTarget === undefined ? prototype
-      : context.getProperty === undefined
-        ? getSandboxDataProperty(context.newTarget, "prototype", budget)
-        : context.getProperty(context.newTarget, "prototype");
-    const candidate = prototypeValue instanceof Promise ? await prototypeValue : prototypeValue;
-    const targetPrototype = candidate !== null && typeof candidate === "object" ? candidate
-      : getFunctionRealmPrototype(context?.newTarget, "Promise", prototype);
-    const capability = createPendingPromiseCapability(budget, context);
-    const pending = capability.promise;
-    if (typeof targetPrototype === "object" && targetPrototype !== null && targetPrototype !== prototype)
-      setSandboxPrototype(pending, targetPrototype, budget);
+    const frame = context?.reflectionFrame?.operation === "Promise.create" ? context.reflectionFrame : undefined;
+    const progress = (frame?.state ?? {}) as {promise?: SandboxPromise; resolve?: SandboxClosure; reject?: SandboxClosure};
+    if (frame !== undefined) frame.state = progress;
+    if (progress.promise === undefined) {
+      const prototypeValue = context?.newTarget === undefined ? prototype
+        : context.getProperty === undefined
+          ? getSandboxDataProperty(context.newTarget, "prototype", budget)
+          : context.getProperty(context.newTarget, "prototype");
+      const candidate = prototypeValue instanceof Promise ? await prototypeValue : prototypeValue;
+      const targetPrototype = candidate !== null && typeof candidate === "object" ? candidate
+        : getFunctionRealmPrototype(context?.newTarget, "Promise", prototype);
+      const capability = createPendingPromiseCapability(budget, context);
+      if (typeof targetPrototype === "object" && targetPrototype !== null && targetPrototype !== prototype)
+        setSandboxPrototype(capability.promise, targetPrototype, budget);
+      progress.promise = capability.promise;
+      progress.resolve = capability.resolve;
+      progress.reject = capability.reject;
+    }
+    const pending = progress.promise;
     try {
-      const resolvers = [capability.resolve, capability.reject];
-      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, (target, _hop, executionBudget) => {
+      const resolvers = [progress.resolve!, progress.reject!];
+      const result = context?.invokeClosure !== undefined ? context.invokeClosure(executor, resolvers, undefined)
+        : runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, (target, _hop, executionBudget) => {
         const invocation = {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
           sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined, executeSyncFrame: undefined};
         return guestProxyStates.has(target.callee)
           ? prepareGuestProxyCall(target.callee, target.args, budget, invocation, target.thisValue)
           : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
       }, budget);
-      if (executor.async !== true) await result;
+      if (context?.invokeClosure !== undefined || executor.async !== true) await result;
       else if (isSandboxPromise(result) && result.synchronousPrefix !== undefined)
         await result.synchronousPrefix;
       else if (isPromiseLike(result)) createSandboxPromise(Promise.resolve(result));
@@ -223,9 +233,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
         observeSandboxPromise(pending);
         throw error;
       }
-      capability.reject.call([isSourceReferenceError(error)
-        ? coerceThrownValue(error, budget, context?.stack ?? [])
-        : error as SandboxValue]);
+      progress.reject!.call([createThrowCompletion(error, budget, context?.stack ?? []).value]);
     }
     return pending;
   };
@@ -376,6 +384,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     writable: true,
     configurable: true
   });
+  reflectionMethods.set(promiseConstructor, "Promise.create");
   promiseConstructors.add(promiseConstructor);
   intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
   registerIntrinsicFunction(options.budget, species);

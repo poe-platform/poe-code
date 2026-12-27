@@ -81,8 +81,8 @@ it.each([false, true].flatMap(classicScripts => [
   try {
     expect(await realm.evaluate(`function scriptFn(){'use strict';return ${expression};}`, {filename: "script"})).toMatchObject({ok: true});
     expect(await realm.evaluate('import {load} from "factory"; export const result=await load();', {filename: "entry", sourceType: "module"}))
-      .toMatchObject({ok: true, returnValue: {result: classicScripts ? "script" : "<input>"}});
-    expect(requests).toEqual([["factory", "entry"], ["./value", classicScripts ? "script" : "<input>"]]);
+      .toMatchObject({ok: true, returnValue: {result: "script"}});
+    expect(requests).toEqual([["factory", "entry"], ["./value", "script"]]);
   } finally {await realm.close();}
 });
 

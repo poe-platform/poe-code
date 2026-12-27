@@ -11,6 +11,7 @@ for (const slot of [63, 60]) for (const fixture of [
   { redirect: `3<<<replacement ${slot}<&3`, output: 'replacement\n' },
   { redirect: `${slot}<&0`, output: 'input' },
   { redirect: `${slot}</replacement`, output: 'replacement' },
+  { redirect: `${slot}< <(printf replacement)`, output: 'replacement' },
   { redirect: `${slot}<&- ${slot}<<<replacement`, output: 'replacement\n' },
   { redirect: `${slot}<<<replacement ${slot}<&${slot}`, output: 'replacement\n' },
   { redirect: `${slot}<&${slot}`, output: null },

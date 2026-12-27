@@ -12489,3 +12489,42 @@ migrates live-restore fixtures to pass the new authority. The first full run fou
 two missed fixture authorities and one insufficient step bound; those are fixed
 and a second full run is underway. Do not treat this increment as delivered.
 The goal remains active through **2026-12-28 04:51:24 UTC**.
+
+
+## Catalogue and directory acquisition verified — 2026-12-27
+
+Catalogue release **0.0.340** is downloaded and qualified. Its `gitHead` is
+**7572d4449efb4d37a6963166aa08857bbf152dbc**, its SHA-512 matches, and its
+**87-file payload** contains the expected runtime distribution. The artifact
+passes **274 installed Node / 274 installed Bun** checks and seven background
+recovery checks. Its two four-process catalogue records match the local build.
+Publisher **52077109793** and root **52077109762** passed. Source/prompt
+verification commit **3b69aae02d5** is verified on remote main as
+**c086303571df0d0c9898e941ecb40b728c0aba43**; Pages **52078190902** passed and
+root **52078191000** was cancelled in the queue.
+
+Directory acquisition exposes prepared/started/done and cancellation boundaries,
+retains exact path bytes and borrowed `directoryOpenings`, and requires explicit
+`directoryOpenRecoveries` for uncertain detached acquisitions. Lookup and opendir
+can remain pending while pause is acknowledged and sibling stages advance. Late
+handles are released, stale owners are rejected, invalid recovery results fail
+execution, and request reservations carry through restore. Format **251**.
+
+The corrected full run passed **21,443 tests**, followed by four final ownership,
+validation and sibling cases. The focused group passed **85 Node / 85 Bun**;
+lint, both typechecks and build passed. Two four-process cases preserve text and
+raw-byte paths with one acquisition, one reconciliation, one release and one
+command. Local source **ec29d87c8109f47c9d2880aa53566d9d3eb859fc** is verified on
+remote main as **eb56888b5a271717a7a701f647dc811372e2befa**. Publisher
+**52078893242**, root **52078893249** and Pages **52078893174** passed.
+Downloaded release **0.0.341** matches that revision and SHA-512, contains the
+expected **89-file payload**, and passes **94 installed Node / 94 installed Bun**
+checks plus seven background recovery checks. Its two fresh-process records match
+the local build exactly.
+
+The next increment reproduced two blocked pauses during literal-suffix and
+recursive-glob inspection. Its uncommitted format-252 implementation has passed
+**21,469 tests** and four fresh-process cases. Two additional quota/late-result
+cases and a strict result-shape regression now pass in the **144-check** focused
+group. Final lint/build and delivery remain pending. Do not treat this increment
+as released. The 96-hour goal remains active through **2026-12-28 04:51:24 UTC**.

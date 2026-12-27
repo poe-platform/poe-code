@@ -11013,3 +11013,89 @@ and parameter/command forms in that probe match. Retain
 `out/durable-nested-descriptor-quotes-probe.mjs` and its output for the next
 independent failing-test/implementation cycle; this is not fixed by lexical
 word-boundary recognition.
+
+
+The lexical source sweep passed **75 cases / 1,632 restarts**, including six
+host invocations and twelve recovery handoffs. Local `14c945e6d1ad` is verified
+on remote main as `ff3b8defc7f95e5e2efd4f889e5f59a4b30fff96`. Root CI
+**52036238565** passed; publisher **52036238173** is queued behind arithmetic
+publisher **52035874470**. Arithmetic root **52035874440** also passed.
+
+Quoting publisher **52035242485** and Pages **52035242329** passed. Downloaded
+**0.0.309** matches source `cb0cf49276e74905048b6d36ceb642a1308d1b89`, has the
+expected payload, and passed **226 installed Node tests**, the same **226 Bun
+tests**, and seven background-recovery checks. Its 108-case installed restart
+sweep is active. SHA-512:
+`VosJ0pg9EcA9qKKQ1oQ23qDd6kEECRjYKi7rtjO3UknJ3OiBeA+a3jwx/uk5WI2Hmp8I5Etp7v8+qJW5rQDQUA==`.
+
+Nested-subscript investigation against GNU Bash 5.2 source explains the apparent
+inconsistency: `expand_arith_string` (subst.c:4007) chooses the expansion path
+only when the whole expression contains an EXP_CHAR (`$`, backtick, `<`, `>`,
+CTLESC, or `~` for the process-substitution build). Otherwise it applies
+`string_quote_removal` with arithmetic/double-quote flags. The expansion path's
+`expand_array_subscript` (subst.c:10815) uses shell subscript expansion and
+backslash-protects its output against a second expansion. Consequently,
+`nested['2']` fails on retained quotes but `nested['$x']` fails on literal `$x`
+without those quotes. `nested[2'']`, `nested[''2]`, and `nested[\2]` also preserve
+their invalid static spelling. The current core always expands nested words.
+The three relevant reference source files are temporarily in
+`out/durable-bash-5.2-{subst.c,arrayfunc.c,expr.c}`; remove after investigation.
+Do not fix this with a target-type-only heuristic: whole-expression expansion
+selection and the later indexed-reference expansion both matter.
+
+
+Published **0.0.309** passed **108 cases / 4,020 installed fresh-process
+restarts**, exactly matching source, with six host invocations and eighteen
+recovery handoffs. This completes its installed-artifact qualification.
+Its installed consumer, intermediate logs and generator scripts were removed
+after retaining the receipt here; the format-230 restart harness remains until
+the new lexical release is qualified. Arithmetic and lexical publication remain
+active, and the 96-hour goal is not complete.
+
+
+Arithmetic publisher **52035874470**, root **52035874440**, and Pages
+**52035874350** passed. Downloaded **0.0.310** matches
+`a2dfb0cfae5011cb757813b6a14d9c9842fa39ba` and its SHA-512, passed payload/install
+checks, **54 installed Node tests**, the same **54 Bun tests**, seven background
+recoveries, and **11 cases / 143 installed fresh-process restarts**, matching
+source. SHA-512:
+`VObtywmor7x2PvjQyWcr8KOB5Imn+o1d1G1jyv4bMz3ImDsW+PP38atUrjfztDXqIgrDhvR0eXeC4zziyvudjQ==`.
+The completed arithmetic consumer and intermediate output were removed.
+Lexical Pages **52036238584** passed; its publisher **52036238173** is active.
+
+
+A 54-case whole-expression probe confirmed **twelve mismatches** (static quoted
+or backslashed indexed subscripts across direct/global/local descriptors), while
+adding `$zero`, arithmetic/command substitution, backticks, or `~` selects Bash's
+expansion path and matches the core. The restored event trace shows both static
+`nested['2']` and dynamic `nested['2']+$zero` reach `arithmetic-reference` with
+subscript `'2'`. Current `quoteLiteral(frame.value)` protects every expanded
+nested value with a single-quoted wrapper, conflating that wrapper with literal
+quotes in unexpanded input. Bash instead backslash-protects only `[`, `]`, `$`,
+backtick, `~`, backslash and quote characters (`abstab` in subst.c:10815).
+A correct follow-up needs whole-expression expansion selection, unambiguous
+protection of expanded nested results, and arithmetic-context parsing of indexed
+reference subscripts. It must also test `let`, ordinary arithmetic expansion,
+associative keys and effects that must run once. Evidence is in
+`out/durable-nested-arithmetic-selection-probe.*` and
+`out/durable-nested-arithmetic-trace.*`.
+
+
+Lexical publisher **52036238173**, root **52036238565**, and Pages
+**52036238584** passed. Downloaded **0.0.311** matches
+`ff3b8defc7f95e5e2efd4f889e5f59a4b30fff96` and its SHA-512, passed payload/install
+checks, **218 installed Node tests**, the same **218 Bun tests**, seven background
+recoveries, and **75 cases / 1,632 installed fresh-process restarts**. Each case's
+restart/invocation/recovery counts exactly matches source; all three host cases
+invoke both commands once and retain the output marker. SHA-512:
+`pLI4TTuXsncw/Zeln5/S6uIifbCi/BP2/ELQ9r3uIbQ8kvmjOO8GwMSecYqzrRaj1QNhb/nRbwr6uQUgeT83qg==`.
+
+All three implementation commits in this continuation are verified on remote
+main and in their published artifacts (**0.0.309–0.0.311**). Final local source
+checks passed **17,678 tests**, lint, both typechecks and build. Package source
+and dist are clean at format **232**; existing consumers remain unconnected.
+Completed consumers and intermediate output were purged. Retain the format-232
+`out/durable-descriptor-lexical-fresh.mjs` harness and the nested-quoting probes,
+trace and reference source files for the next failing-test/implementation pass.
+The nested-index discrepancy remains validated follow-up work; the 96-hour goal
+remains active through 2026-12-28 04:51:24 UTC.

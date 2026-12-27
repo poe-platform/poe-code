@@ -4,6 +4,7 @@ import { equalValues, joinValues, sliceValue, type Value } from './value.js';
 export interface ArithmeticReference { local?: number; origin?: string; name: string; key: Value | null; arrayKind?: 'indexed' | 'associative'; unreadable?: true }
 export interface ArithmeticToken {
   kind: 'name' | 'literal' | 'operator' | 'end';
+  context: 'operand' | 'name' | 'value' | 'group' | 'prefix';
   text: Value;
   start: number;
   end: number;
@@ -16,7 +17,7 @@ export type ArithmeticFrame = {
   kind: 'program'; program: number; name: string | null; key: Value | null; arrayKind?: 'indexed' | 'associative';
   cursor: number; previous: number; token: ArithmeticToken | null; phase: 'start' | 'expression' | 'finish';
 } | {
-  kind: 'node'; role: 'expression' | 'token'; program: number; minimum: number; skip: boolean;
+  kind: 'node'; role: 'expression' | 'token'; afterIncrement: 'prefix' | 'postfix' | null; program: number; minimum: number; skip: boolean;
   phase: 'enter' | 'primary' | 'loop' | 'operand' | 'group' | 'right' | 'yes' | 'no' | 'variable' | 'select' | 'selected' | 'write-select' | 'write' | 'written';
   left: string; written: string | null; selected: ArithmeticReference | null; target: ArithmeticToken | null;
   operator: string | null; operation: number; offset: number; postfix: boolean; branch: string | null;
@@ -83,12 +84,12 @@ class ArithmeticSyntax extends Error {
 
 // Tokens retain their lexical mode. Evaluation may change that mode before a
 // later token is read, or before this token is selected again for an assignment.
-export function arithmeticToken(source: Value, position: number, operand: boolean, literal: (name: string) => boolean,
+export function arithmeticToken(source: Value, position: number, context: ArithmeticToken['context'], literal: (name: string) => boolean,
   work: (amount: number) => void, maxDepth: number): ArithmeticToken {
   const unit = (offset: number): Value => sliceValue(source, offset, offset + 1);
   while (position < source.length && typeof unit(position) === 'string' && ' \t\n'.includes(unit(position) as string)) { position++; work(1); }
   const start = position, character = unit(position);
-  const token: ArithmeticToken = { kind: 'operator', text: character, start, end: position + 1, literal: false, subscript: null, value: '0', selected: null };
+  const token: ArithmeticToken = { kind: 'operator', context, text: character, start, end: position + 1, literal: false, subscript: null, value: '0', selected: null };
   if (position === source.length) return { ...token, kind: 'end', end: position, text: '' };
   work(1);
   if (identifier(character)) {
@@ -142,19 +143,20 @@ export function arithmeticToken(source: Value, position: number, operand: boolea
   const pair = sliceValue(source, position, position + 2);
   if (typeof pair === 'string' && ['++', '--', '**', '<<', '>>', '&&', '||', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^='].includes(pair)) token.text = pair;
   if ((token.text === '<<' || token.text === '>>') && unit(position + 2) === '=') token.text += '=';
-  if (operand && (token.text === '++' || token.text === '--')) {
+  if (context === 'prefix' && (token.text === '++' || token.text === '--')) throw new ArithmeticSyntax(`${token.text}: assignment requires lvalue`, start);
+  if (context !== 'name' && (token.text === '++' || token.text === '--')) {
     let next = position + 2;
     while (next < source.length && typeof unit(next) === 'string' && ' \t\n'.includes(unit(next) as string)) { next++; work(1); }
     if (!identifier(unit(next))) token.text = token.text[0]!;
   }
   token.end = position + token.text.length;
   if (typeof token.text !== 'string' || !Object.hasOwn(precedence, token.text) && !['++', '--', '(', ')', ':', '!', '~'].includes(token.text))
-    throw new ArithmeticSyntax(operand ? 'syntax error: operand expected' : 'syntax error: invalid arithmetic operator', position);
+    throw new ArithmeticSyntax(context === 'operand' || context === 'group' ? 'syntax error: operand expected' : 'syntax error: invalid arithmetic operator', position);
   return token;
 }
 
 function expression(program: number, minimum: number, skip: boolean): Extract<ArithmeticFrame, { kind: 'node' }> {
-  return { kind: 'node', role: 'expression', program, minimum, skip, phase: 'enter', left: '0', written: null, selected: null,
+  return { kind: 'node', role: 'expression', afterIncrement: null, program, minimum, skip, phase: 'enter', left: '0', written: null, selected: null,
     target: null, operator: null, operation: 0, offset: 0, postfix: false, branch: null };
 }
 
@@ -177,7 +179,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     if (frame.kind === 'node' && frame.role === 'expression' && state.frames.filter(entry => entry.kind === 'node' && entry.role === 'expression').length >= options.maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
     state.frames.push(frame);
   };
-  const readToken = (program: number, skip: boolean, afterValue = false): void => { push({ ...expression(program, 0, skip), role: 'token', postfix: afterValue }); };
+  const readToken = (program: number, skip: boolean, afterIncrement: 'prefix' | 'postfix' | null = null): void => { push({ ...expression(program, 0, skip), role: 'token', afterIncrement }); };
   const finish = (frame: Extract<ArithmeticFrame, { kind: 'node' }>): void => {
     state.value = frame.left; state.frames.pop();
   };
@@ -218,15 +220,15 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       if (frame.role === 'token') {
         if (frame.phase === 'enter') {
           const prior = program.token;
-          const operand = !frame.postfix && (!prior || prior.kind === 'operator' && prior.text !== ')');
-          const token = arithmeticToken(source, program.cursor, operand, options.literal, options.work, options.maxDepth);
+          const context = frame.afterIncrement === 'prefix' ? 'prefix' : frame.afterIncrement === 'postfix' ? 'value' : prior?.kind === 'name' ? 'name' : prior?.kind === 'literal' ? 'value' : prior?.text === ')' ? 'group' : 'operand';
+          const token = arithmeticToken(source, program.cursor, context, options.literal, options.work, options.maxDepth);
           frame.target = token;
           // Name lookahead is lexical only. Re-read it after selection because
           // an indexed subscript can change the expansion context.
           if (token.kind === 'name') {
             let peek = token;
-            do { peek = arithmeticToken(source, peek.end, false, options.literal, options.work, options.maxDepth); } while (peek.kind === 'name');
-            const next = arithmeticToken(source, token.end, false, options.literal, options.work, options.maxDepth);
+            do { peek = arithmeticToken(source, peek.end, 'name', options.literal, options.work, options.maxDepth); } while (peek.kind === 'name');
+            const next = arithmeticToken(source, token.end, 'name', options.literal, options.work, options.maxDepth);
             if (!frame.skip && (next.text !== '=' || prior?.text === '++' || prior?.text === '--')) {
               frame.phase = token.subscript === null && !options.nameref(token.text as string) ? 'selected' : 'select';
               if (frame.phase === 'select') return { kind: 'select', name: token.text as string, subscript: token.subscript };
@@ -265,13 +267,13 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         frame.target = null; frame.selected = null; frame.written = null;
         const increment = frame.operator === '++' || frame.operator === '--';
         frame.operator = null; frame.phase = 'loop';
-        if (increment) { readToken(frame.program, frame.skip, true); continue; }
+        if (increment) { readToken(frame.program, frame.skip, frame.postfix ? 'postfix' : 'prefix'); continue; }
       }
       if (frame.phase === 'enter') {
         if (token.kind === 'literal' || token.kind === 'name') {
           frame.left = token.value; frame.selected = token.selected; frame.target = token.kind === 'name' ? token : null;
           // Increment writes precede the next real token read.
-          const next = token.kind === 'name' ? arithmeticToken(source, token.end, false, options.literal, options.work, options.maxDepth) : null;
+          const next = token.kind === 'name' ? arithmeticToken(source, token.end, 'name', options.literal, options.work, options.maxDepth) : null;
           if (next && (next.text === '++' || next.text === '--')) {
             frame.operator = next.text; frame.postfix = true; frame.offset = next.start; frame.operation = next.start;
             program.previous = token.start; program.cursor = next.end; program.token = next;
@@ -326,7 +328,6 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         frame.left = String(BigInt.asIntN(64, result)); frame.selected = null; frame.target = null; frame.operator = null; frame.phase = 'loop';
       }
       if (frame.phase === 'loop') {
-        if (token.text === '++' || token.text === '--') return syntax('syntax error: operand expected', token.start + 1);
         const priority = typeof token.text === 'string' && Object.hasOwn(precedence, token.text) ? precedence[token.text]! : 0;
         if (priority < frame.minimum) { finish(frame); continue; }
         if (priority === 2 && frame.target === null) return syntax('attempted assignment to non-variable', token.start);
@@ -338,13 +339,13 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         const skip = frame.skip || frame.operator === '&&' && frame.left === '0' || frame.operator === '||' && frame.left !== '0';
         frame.phase = 'right';
         // The right operand offset is lexical, before effects in that operand.
-        frame.offset = arithmeticToken(source, token.end, true, options.literal, options.work, options.maxDepth).start;
+        frame.offset = arithmeticToken(source, token.end, 'operand', options.literal, options.work, options.maxDepth).start;
         push(expression(frame.program, priority + (priority === 2 || frame.operator === '**' ? 0 : 1), skip)); readToken(frame.program, skip); continue;
       }
       throw new Error('Invalid arithmetic expression continuation');
     } catch (reason) {
       if (!(reason instanceof ArithmeticSyntax)) throw reason;
-      return syntax(reason.reason === 'syntax error: invalid arithmetic operator' && frame.kind === 'node' && frame.role === 'token' && program.token?.text === ')' ? 'syntax error: operand expected' : reason.reason, reason.offset);
+      return syntax(reason.reason, reason.offset);
     }
   }
   return { kind: 'done' };

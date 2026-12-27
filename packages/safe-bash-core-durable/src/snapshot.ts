@@ -16,7 +16,7 @@ import { identifier, parse, wordAt, parameterPart, arrayElements, type Script, t
 import type { Limits, Snapshot } from "./machine.js";
 import { killOptions, killNumber } from './kill.js';
 import { signalNumbers, signalNames, isStopSignal, trapOptions, type Signal } from "./signals.js";
-import { arithmeticToken } from "./arithmetic.js";
+import { arithmeticToken, type ArithmeticToken } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
 import { validatePipe } from "./pipe.js";
 import { readValues, type ReadOptions, type ReadProgress } from './read.js';
@@ -182,9 +182,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     } else if (evaluation.error !== null) return invalid();
     const token = (candidate: unknown, source: Value): boolean => {
       if (!record(candidate) || !integer(candidate.start) || !integer(candidate.end) || candidate.start > candidate.end || candidate.end > source.length ||
-        typeof candidate.literal !== 'boolean' || !number(candidate.value) || candidate.selected !== null && !arithmeticReference(candidate.selected)) return false;
+        typeof candidate.literal !== 'boolean' || !['operand', 'name', 'value', 'group', 'prefix'].includes(String(candidate.context)) || !number(candidate.value) || candidate.selected !== null && !arithmeticReference(candidate.selected)) return false;
       try {
-        const parsed = arithmeticToken(source, candidate.start, false, () => candidate.literal === true, work, maxDepth);
+        const parsed = arithmeticToken(source, candidate.start, candidate.context as ArithmeticToken['context'], () => candidate.literal === true, work, maxDepth);
         if (parsed.kind !== candidate.kind || parsed.literal !== candidate.literal || parsed.kind !== 'name' && (parsed.value !== candidate.value || candidate.selected !== null) || parsed.end !== candidate.end || !shellValue(candidate.text) || !equalValues(parsed.text, candidate.text) ||
           (parsed.subscript === null ? candidate.subscript !== null : !shellValue(candidate.subscript) || !equalValues(parsed.subscript, candidate.subscript))) return false;
       } catch { return false; }
@@ -211,7 +211,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         continue;
       }
       if (entry.role === 'expression' && ++nodes > maxDepth || entry.kind !== 'node' || entry.program !== active ||
-        !['expression', 'token'].includes(String(entry.role)) || !integer(entry.minimum) || entry.minimum > 15 || (entry.role === 'token' ? entry.minimum !== 0 : entry.minimum < 1) ||
+        !['expression', 'token'].includes(String(entry.role)) || entry.afterIncrement !== null && (entry.role !== 'token' || entry.afterIncrement !== 'prefix' && entry.afterIncrement !== 'postfix') || !integer(entry.minimum) || entry.minimum > 15 || (entry.role === 'token' ? entry.minimum !== 0 : entry.minimum < 1) ||
         typeof entry.skip !== 'boolean' || typeof entry.postfix !== 'boolean' || !integer(entry.offset) || entry.offset > source.length || !integer(entry.operation) || entry.operation > source.length ||
         entry.operator !== null && (typeof entry.operator !== 'string' || !['(', '+', '-', '!', '~', '++', '--', ',', '=', '+=', '-=', '*=', '/=', '%=', '<<=', '>>=', '&=', '^=', '|=', '?', '||', '&&', '|', '^', '&', '==', '!=', '<', '<=', '>', '>=', '<<', '>>', '*', '/', '%', '**'].includes(entry.operator)) ||
         entry.selected !== null && !arithmeticReference(entry.selected) || !number(entry.left) || entry.written !== null && !number(entry.written) || entry.branch !== null && !number(entry.branch) ||
@@ -396,7 +396,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 238 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 239 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();

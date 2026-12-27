@@ -11526,3 +11526,44 @@ quoting and option run passed **2,356 checks**. Fresh-process verification is
 running **448 recorded/host-call cases**, restoring after every boundary. The
 standalone package remains disconnected from consumers. Publication and
 downloaded-artifact qualification are still pending.
+
+### Associative context delivered; arithmetic token follow-up — 2026-12-27
+
+The associative-context implementation is local commit **ee74531a1bbe**, verified
+on remote main as **4155614d0ac2f3a2cd0d6fbd05405bcf495388fe**. Publisher
+**52050271713**, root CI **52050271775**, and Pages **52050271710** passed.
+GitHub Packages published **0.0.317** with that exact gitHead. The downloaded
+SHA-512 and 77-file payload were verified; **907 installed Node checks**, **907
+Bun checks**, and seven background recovery cases passed. The 448-case
+fresh-process source/artifact comparison remains in progress; do not count it
+as completed.
+
+A separate, deterministic 1,200-case generated arithmetic comparison found
+**22 mismatches** against Bash 5.2.21. Fourteen involve increment-token selection:
+parenthesized/numeric values do not admit a postfix operator, adjacent signs can
+instead split into binary/unary operators, and a second increment following a
+prefix operation reports a lexical lvalue error after retaining the first write.
+The maintained 120-script matrix reproduced **162 failures / 240 checks**.
+
+The local follow-up saves each token's preceding lexical context and the pending
+post-increment/prefix-increment read context. It fixes all 240 checks and retains
+ordinary diagnostics, short-circuit parsing, earlier writes and restore behavior.
+The focused run passed **2,599 checks**, and the full package passed **20,315**.
+Snapshot mutation checks reject changed token contexts and increment ownership.
+The provisional next format is **239**. Its build is in
+`out/durable-increment-build/dist` so the ongoing format-238 fresh-process run
+continues against the unchanged `packages/safe-bash-core-durable/dist`.
+
+The generated comparison now has **8 remaining mismatches**: seven concern
+negative-exponent checking/results in skipped arithmetic and the error-token
+position after grouped exponents; one concerns the missing-parenthesis diagnostic.
+Concrete records are in `out/durable-arithmetic-followup-after-increment.json`;
+additional native probes are in `out/durable-arithmetic-skipped-probes.json`.
+These follow-ups remain to be implemented and tested separately.
+
+The increment-token follow-up also passed lint, both typechecks and its isolated
+build. Its **124-case** fresh-process harness (120 recorded scripts plus four
+host-command recovery cases) is running against `out/durable-increment-build`.
+The new token-context mutation checks passed after the full-suite run. No
+negative-exponent or missing-parenthesis production fix is included in this
+increment-token change.

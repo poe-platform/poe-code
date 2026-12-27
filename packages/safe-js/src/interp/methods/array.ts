@@ -18,7 +18,7 @@ import {
 import { assertCollectionMutable, enterRunningState } from "../running-state.js";
 import { retainValues } from "../resources.js";
 import { getSandboxDataProperty, getSandboxPrototype, setSandboxPrototype } from "../object-model.js";
-import { joinSandboxArray, sandboxNumber, sandboxString } from "../string-coercion.js";
+import { arrayJoin, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { defineDataProperty, objectProperties } from "../globals/object-array.js";
 import { setSandboxProperty } from "../interpreter.js";
@@ -201,6 +201,7 @@ export async function callArrayMethod(
   options: ArrayMethodOptions,
   stack: readonly string[] = []
 ): Promise<SandboxValue> {
+  if (methodName === "join") return arrayJoin(receiver, args[0], options.budget, options.context);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -464,18 +465,6 @@ async function callArrayMethodUnlocked(
           return methodName === "includes" ? true : index;
       }
       return methodName === "includes" ? false : -1;
-    }
-    case "join": {
-      const length = value.length;
-      const separator =
-        args[0] === undefined ? "," : await sandboxString(args[0], options.budget, options.context);
-      return joinSandboxArray(
-        arrayLikeSources.get(value) ?? value,
-        length,
-        separator,
-        options.budget,
-        options.context
-      );
     }
     case "slice": {
       const length = value.length;

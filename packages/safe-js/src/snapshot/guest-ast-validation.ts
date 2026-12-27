@@ -1,3 +1,4 @@
+import {nativeStringPaths, type NativeStringMethod} from "../interp/native-string-frame.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
 import {dynamicNodeSources} from "../parse/function-source.js";
 import {createEntryPointAwait} from "../parse/execution-root.js";
@@ -358,6 +359,16 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (invocation?.frame !== undefined) {
       const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
+      if (child.kind === "native-string-frame") {
+        const frameId = (invocation.frame as {id: number}).id;
+        if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
+        consumers.add(frameId);
+        if (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(nativeStringPaths[child.method as NativeStringMethod]) ||
+            Number(id) !== record.yieldNodeId || (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true))
+          throw new TypeError("Invalid native conversion frame owner.");
+        if (child.call !== undefined) invocations.push(child.call as Record<string, unknown>);
+        continue;
+      }
       const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
       const constructor = classNode === undefined ? undefined : classConstructorNode(classNode);
       const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.nodeId;

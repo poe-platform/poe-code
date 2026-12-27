@@ -1,3 +1,4 @@
+import {createNativeStringFrame} from "../native-string-frame.js";
 import {
   createSandboxClosure,
   getSandboxRegexPattern,
@@ -62,13 +63,14 @@ export function getRegexMember(
 ): SandboxValue | Promise<SandboxValue> {
   if (property === "source") return escapeRegexSource(target.source, budget);
   if (property === "flags") {
-    let flags = "";
+    const state = context?.nativeStringFrame ?? createNativeStringFrame("regexp-flags", target);
+    state.phase = "flags";
     const entries = Object.entries(regexFlagProperties);
-    const release = retainValues(budget, () => [target, flags]);
-    const read = (index: number): string | Promise<string> => {
-      if (index === entries.length) return budget.allocateString(flags);
+    const release = retainValues(budget, () => [target, state as unknown as SandboxValue]);
+    const read = (): string | Promise<string> => {
+      if (state.index === entries.length) return budget.allocateString(state.text);
       budget.visitNode();
-      const [key, flag] = entries[index];
+      const [key, flag] = entries[state.index];
       const descriptor = context?.getProperty === undefined
         ? getSandboxPropertyDescriptor(target, key, budget) : undefined;
       const value = context?.getProperty !== undefined
@@ -77,13 +79,14 @@ export function getRegexMember(
           ? readPropertyDescriptor(descriptor, target, context)
           : target.flags.includes(flag);
       const append = (value: SandboxValue): string | Promise<string> => {
-        if (value) flags += flag;
-        return read(index + 1);
+        if (value) state.text += flag;
+        state.index++;
+        return read();
       };
       return value instanceof Promise ? value.then(append) : append(value);
     };
     try {
-      const result = read(0);
+      const result = read();
       if (result instanceof Promise) return result.finally(release);
       release();
       return result;
@@ -222,22 +225,30 @@ export async function regexToString(
     if (descriptor !== undefined) return readPropertyDescriptor(descriptor, target, context);
     return isSandboxRegex(target) ? getRegexMember(target, key, budget, context) : undefined;
   };
-  let sourceValue: SandboxValue;
-  let flagsValue: SandboxValue;
-  let source: string | undefined;
-  let flags: string | undefined;
-  const release = retainValues(budget, () => [target, sourceValue, flagsValue, source, flags]);
+  const state = context?.nativeStringFrame ?? createNativeStringFrame("regexp-to-string", target);
+  const release = retainValues(budget, () => [target, state as unknown as SandboxValue]);
   try {
-    sourceValue = await read("source");
-    source = await sandboxString(sourceValue, budget, context);
-    sourceValue = undefined;
-    flagsValue = await read("flags");
-    flags = await sandboxString(flagsValue, budget, context);
-    flagsValue = undefined;
-    return budget.allocateString(`/${source}/${flags}`);
-  } finally {
-    release();
-  }
+    if (state.phase === "init") state.phase = "source";
+    if (state.phase === "source") {
+      state.value = await read("source");
+      state.phase = "source-string";
+    }
+    if (state.phase === "source-string") {
+      state.text = await sandboxString(state.value, budget, context, new Set(),
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.value = undefined;
+      state.phase = "flags";
+    }
+    if (state.phase === "flags") {
+      state.value = await read("flags");
+      state.phase = "flags-string";
+    }
+    const flags = await sandboxString(state.value, budget, context, new Set(),
+      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+    delete state.conversion;
+    return budget.allocateString(`/${state.text}/${flags}`);
+  } finally {release();}
 }
 
 export function executeRegex(target: SandboxRegex, input: string, lastIndex: number, budget?: Budget): RegexMatch | null {

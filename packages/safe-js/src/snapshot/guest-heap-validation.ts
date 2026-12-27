@@ -1,3 +1,4 @@
+import {nativeStringPaths} from "../interp/native-string-frame.js";
 import { realmScopeIntrinsics } from "../interp/function-realm.js";
 import { Budget } from "../interp/budget.js";
 import { sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
@@ -217,7 +218,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -1389,6 +1390,36 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     callable(node.target);
     reference(node.target);
     state(node.state);
+  } else if (node.kind === "native-string-frame") {
+    fields(node, ["kind", "method", "phase", "receiver", "value", "text", "separator", "index", "length"], ["call", "conversion"]);
+    const phases: Record<string, string[]> = {
+      "object-to-string": ["tag"], "array-to-string": ["method", "invoke"],
+      "array-join": ["length", "length-number", "separator", "read", "value"],
+      "date-to-primitive": ["conversion"], "regexp-flags": ["flags"], "regexp-to-string": ["source", "source-string", "flags", "flags-string"]
+    };
+    if (!Object.hasOwn(nativeStringPaths, String(node.method)) || !phases[String(node.method)]?.includes(String(node.phase)) ||
+        typeof node.text !== "string" || typeof node.separator !== "string") throw new TypeError("Invalid native conversion frame.");
+    integer(node.index); integer(node.length);
+    reference(node.receiver, objectKinds);
+    if (node.conversion !== undefined) {
+      const conversion = record(node.conversion);
+      fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+      if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+          (conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value"))
+        throw new TypeError("Invalid native primitive conversion progress.");
+    }
+    const call = record(node.call);
+    fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
+    callable(call.callee); reference(call.args, ["array", "guest-array"]);
+    if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame"]);
+    if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+    if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid native conversion child frame.");
+    if (call.tail !== undefined && call.tail !== true || call.getter !== undefined && call.getter !== true)
+      throw new TypeError("Invalid native conversion call flags.");
+    if (call.proxyTarget !== undefined) {
+      if (call.getter !== true) throw new TypeError("Invalid native conversion Proxy getter.");
+      reference(call.proxyTarget, objectKinds);
+    }
   } else if (node.kind === "iterator-consumer") {
     fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion"]);
     if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes", "join"].includes(String(node.method)) ||
@@ -1411,7 +1442,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "proxyTarget"]);
       callable(call.callee);
       reference(call.args, ["array", "guest-array"]);
-      if (call.frame !== undefined) reference(call.frame, ["guest-generator"]);
+      if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame"]);
       if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
       if (call.frame !== undefined && call.consumer !== undefined) throw new TypeError("Conflicting iterator consumer frames.");
       if (call.tail !== undefined && call.tail !== true || call.getter !== undefined && call.getter !== true)
@@ -1581,8 +1612,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             reference(call.consumer, ["iterator-consumer"]);
             if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
           } else {
-            const frame = reference(call.frame, ["guest-generator"]);
-            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+            const frame = reference(call.frame, ["guest-generator", "native-string-frame"]);
+            if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
               throw new TypeError("Invalid iterator factory frame.");
           }
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate" || expression.kind === "spread") {
@@ -1616,8 +1647,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               reference(call.consumer, ["iterator-consumer"]);
               if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
             } else {
-              const frame = reference(call.frame, ["guest-generator"]);
-              if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+              const frame = reference(call.frame, ["guest-generator", "native-string-frame"]);
+              if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                 throw new TypeError("Invalid spread iterator frame.");
             }
           } else if (expression.kind === "yield-delegate") {
@@ -1657,8 +1688,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   reference(call.consumer, ["iterator-consumer"]);
                   if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
                 } else {
-                  const frame = reference(call.frame, ["guest-generator"]);
-                  if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                  const frame = reference(call.frame, ["guest-generator", "native-string-frame"]);
+                  if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                     throw new TypeError("Invalid delegated call frame.");
                 }
               } else if (expression.phase === "return") {
@@ -1699,8 +1730,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 reference(call.consumer, ["iterator-consumer"]);
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
-                const frame = reference(call.frame, ["guest-generator"]);
-                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                const frame = reference(call.frame, ["guest-generator", "native-string-frame"]);
+                if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid pattern iterator frame.");
               }
             }
@@ -1739,8 +1770,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 reference(call.consumer, ["iterator-consumer"]);
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
-                const frame = reference(call.frame, ["guest-generator"]);
-                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                const frame = reference(call.frame, ["guest-generator", "native-string-frame"]);
+                if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid iterator call frame.");
               }
             } else if (expression.phase === "next" || expression.phase === "close") {
@@ -1892,8 +1923,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.construction !== undefined) reference(expression.construction, ["construction-environment"]);
           }
           if (expression.frame !== undefined) {
-            const frame = reference(expression.frame, ["guest-generator"]);
-            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+            const frame = reference(expression.frame, ["guest-generator", "native-string-frame"]);
+            if (frame.kind !== "native-string-frame" && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);
@@ -2082,7 +2113,7 @@ export function validateGuestHeapGraphs(
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
     }
-    if (node.kind === "iterator-consumer" && node.call !== undefined) {
+    if ((node.kind === "iterator-consumer" || node.kind === "native-string-frame") && node.call !== undefined) {
       const call = record(node.call);
       const childRef = call.frame ?? call.consumer;
       if (childRef !== undefined) {
@@ -2091,7 +2122,7 @@ export function validateGuestHeapGraphs(
         callParents.set(child, id);
       }
     }
-    if (node.kind === "iterator-consumer") synchronousFrames.add(id);
+    if (node.kind === "iterator-consumer" || node.kind === "native-string-frame") synchronousFrames.add(id);
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {

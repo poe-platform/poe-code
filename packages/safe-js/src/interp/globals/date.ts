@@ -1,3 +1,4 @@
+import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import type { HostCallJournal } from "../host-call.js";
 import type { Budget } from "../budget.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -171,9 +172,13 @@ export function createDateGlobal(
       const receiver = context?.thisValue;
       if (receiver === null || typeof receiver !== "object") throw new TypeError("Date primitive conversion requires an object receiver.");
       if (hint !== "string" && hint !== "default" && hint !== "number") throw new TypeError("Invalid Date primitive conversion hint.");
-      return objectToPrimitive(receiver, budget, context, new Set(), hint === "number" ? "number" : "string", true);
+      const state = context?.nativeStringFrame ?? createNativeStringFrame("date-to-primitive", receiver);
+      state.phase = "conversion";
+      return objectToPrimitive(receiver, budget, context, new Set(), hint === "number" ? "number" : "string", true,
+        state.conversion ??= {phase: "ordinary-get", index: 0, hook: undefined});
     }
   }));
+  nativeStringMethods.set(methods.get(Symbol.toPrimitive)!, "date-to-primitive");
   const properties = materializeFunctionProperties(constructor);
   for (const [key, value] of Object.entries(staticProperties))
     Object.defineProperty(properties, key, { value, writable: key !== "prototype", configurable: key !== "prototype" });

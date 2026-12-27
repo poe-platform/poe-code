@@ -1,3 +1,6 @@
+import {reflectionMethods} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
 import type { Expression } from "../../parse.js";
 import { types } from "#safe-js-platform";
 import { Budget } from "../budget.js";
@@ -96,7 +99,7 @@ export function getStringMember(
     return undefined;
   }
 
-  return createSandboxClosure({
+  const method = createSandboxClosure({
     sandbox: true,
     guest: true,
     name: property,
@@ -108,7 +111,7 @@ export function getStringMember(
         throw new TypeError(`String#${property} requires a non-null receiver.`);
       }
       const retainedReceiver = {};
-      budget.setRetainedValues(retainedReceiver, () => [receiver]);
+      if (property !== "replace" && property !== "replaceAll") budget.setRetainedValues(retainedReceiver, () => [receiver]);
       try {
         return await callStringMethod(
           receiver,
@@ -124,6 +127,8 @@ export function getStringMember(
       }
     }
   });
+  if (property === "replace" || property === "replaceAll") reflectionMethods.set(method, property === "replace" ? "String.replace" : "String.replaceAll");
+  return method;
 }
 
 export function getStringIndex(property: string | number): number | undefined {
@@ -158,13 +163,13 @@ export function callStringMethod(
 ): SandboxValue | Promise<SandboxValue> {
   if (value === null || value === undefined)
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
+  if (methodName === "replace" || methodName === "replaceAll")
+    return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
   const fallback = (coercePattern = false) => {
     const apply = (string: string) => {
       if (coercePattern && (methodName === "match" || methodName === "matchAll" || methodName === "search"))
         return callStringPattern(string, methodName, args[0], budget, parent, context);
       const useRegex = isSandboxRegex(args[0]) && !coercePattern;
-      if (methodName === "replace" || methodName === "replaceAll")
-        return callReplaceLikeMethod(string, methodName, args, budget, callClosure, useRegex, context);
       if (methodName === "split") return callSplit(string, args, budget, useRegex, parent, context);
       return callStringMethodBody(string, methodName, args, budget, parent, context);
     };
@@ -173,7 +178,6 @@ export function callStringMethod(
   const symbol = methodName === "match" ? Symbol.match
     : methodName === "search" ? Symbol.search
     : methodName === "matchAll" ? Symbol.matchAll
-    : methodName === "replace" || methodName === "replaceAll" ? Symbol.replace
     : methodName === "split" ? Symbol.split : undefined;
   const pattern = args[0];
   if (symbol !== undefined && types.isRegExp(pattern))
@@ -189,12 +193,12 @@ export function callStringMethod(
       if (hook === null || hook === undefined) return fallback(overriddenRegex ||
         (context?.getProperty !== undefined && (!isSandboxRegex(pattern) || hasExplicitSandboxPrototype(pattern))));
       if (!isSandboxClosure(hook)) throw new TypeError(`String#${methodName} symbol hook must be callable.`);
-      return invokeBuiltinClosure(hook, symbol === Symbol.split || symbol === Symbol.replace ? [value, args[1]] : [value], budget, context, pattern);
+      return invokeBuiltinClosure(hook, symbol === Symbol.split ? [value, args[1]] : [value], budget, context, pattern);
     };
     const hook = readProperty(symbol);
     return hook instanceof Promise ? hook.then(applyHook) : applyHook(hook);
   };
-  if (methodName === "replaceAll" || methodName === "matchAll") {
+  if (methodName === "matchAll") {
     const checkFlags = (flags: SandboxValue) => {
       const checkText = (text: string) => {
         if (!text.includes("g")) throw new TypeError(`String#${methodName} requires a global regex.`);
@@ -368,67 +372,113 @@ async function callConcat(
   }
 }
 
+type StringReplacementState = {
+  phase: "init" | "match" | "flags" | "flags-string" | "hook" | "hook-call" | "value" | "search" | "replacement" | "replace" | "callback" | "result";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  field?: SandboxValue; hook?: SandboxValue; value?: string; search?: string | SandboxRegex;
+  replacement?: string | SandboxClosure; useRegex?: boolean;
+  offset?: number; copiedThrough?: number; output?: string;
+};
+
 function callReplaceLikeMethod(
-  value: string,
+  value: SandboxValue,
   methodName: "replace" | "replaceAll",
   args: readonly SandboxValue[],
   budget: Budget,
   callClosure: (closure: SandboxClosure, args: readonly SandboxValue[]) => Promise<SandboxValue>,
-  useRegex: boolean,
   context?: SandboxCallContext
-): string | Promise<string> {
-  const search = args[0];
-  const replacement = args[1];
-  const regexSearch = useRegex && isSandboxRegex(search);
-  if (
-    (!regexSearch && typeof search !== "string") ||
-    (typeof replacement !== "string" && !isSandboxClosure(replacement))
-  ) {
-    return (async () => {
-      let normalizedSearch: SandboxValue;
-      let normalizedReplacement: SandboxValue;
-      const release = retainValues(budget, () => [normalizedSearch, normalizedReplacement]);
-      try {
-        normalizedSearch = regexSearch ? search : await sandboxString(search, budget, context);
-        normalizedReplacement = isSandboxClosure(replacement) ? replacement : await sandboxString(replacement, budget, context);
-        return await callReplaceLikeMethod(value, methodName, [normalizedSearch, normalizedReplacement], budget, callClosure, useRegex, context);
-      } finally {
-        release();
-      }
-    })();
-  }
-  if (isSandboxRegex(search)) {
-    return replaceRegex(
-      value,
-      search,
-      replacement,
-      budget,
-      callClosure,
-      context
-    );
-  }
-  if (typeof replacement === "string") {
+): SandboxValue | Promise<SandboxValue> {
+  const search = args[0], replacement = args[1];
+  if (types.isRegExp(search)) throw new TypeError(`String#${methodName} does not accept unbranded host RegExp values.`);
+  if (methodName === "replaceAll" && context?.getProperty === undefined && isSandboxRegex(search)
+      && getSandboxPropertyDescriptor(search, Symbol.match, budget) === undefined
+      && getSandboxPropertyDescriptor(search, "flags", budget) === undefined && !search.flags.includes("g"))
+    throw new TypeError("String#replaceAll requires a global regex.");
+  if (typeof value === "string" && typeof search === "string" && typeof replacement === "string") {
     const length = literalReplacementLength(value, search, replacement, methodName === "replaceAll", budget);
     const release = budget.reserveString(length);
     try {
-      const result = methodName === "replace"
-        ? value.replace(search, replacement)
-        : value.replaceAll(search, replacement);
+      const result = methodName === "replace" ? value.replace(search, replacement) : value.replaceAll(search, replacement);
       budget.visitNode();
       return budget.allocateString(result);
-    } finally {
-      release();
-    }
+    } finally { release(); }
   }
-  return replaceWithClosure(
-    value,
-    search,
-    replacement,
-    methodName === "replaceAll",
-    budget,
-    callClosure,
-    context
-  );
+  return (async () => {
+  const state = context?.reflectionFrame?.state as unknown as StringReplacementState | undefined
+    ?? {phase: "init", property: {phase: "init"}};
+  if (context?.reflectionFrame !== undefined) context.reflectionFrame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => context?.getProperty !== undefined
+    ? context.getProperty(search, key, context.sourceReference, state.property)
+    : key === "flags" && isSandboxRegex(search) && getSandboxPropertyDescriptor(search, key, budget) === undefined
+      ? getRegexMember(search, key, budget, context) : getSandboxDataProperty(search, key, budget);
+  const string = (input: SandboxValue) => sandboxString(input, budget, context, undefined,
+    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  const release = retainValues(budget, () => [value, search, replacement, state as unknown as SandboxValue]);
+  try {
+    if (state.phase === "init") {
+      state.useRegex = isSandboxRegex(search);
+      state.phase = search !== null && (typeof search === "object" || typeof search === "function")
+        ? methodName === "replaceAll" ? "match" : "hook" : "value";
+    }
+    if (state.phase === "match") {
+      const match = await read(Symbol.match);
+      state.property = {phase: "init"};
+      state.phase = (match === undefined ? isSandboxRegex(search) : Boolean(match)) ? "flags" : "hook";
+    }
+    if (state.phase === "flags") {
+      state.field = await read("flags"); state.property = {phase: "init"}; state.phase = "flags-string";
+    }
+    if (state.phase === "flags-string") {
+      const flags = await string(state.field);
+      if (!flags.includes("g")) throw new TypeError("String#replaceAll requires a global regex.");
+      delete state.field; delete state.conversion; state.phase = "hook";
+    }
+    if (state.phase === "hook") {
+      state.hook = await read(Symbol.replace); state.property = {phase: "init"};
+      if (state.hook === null || state.hook === undefined) {
+        state.useRegex = isSandboxRegex(search) && getSandboxPropertyDescriptor(search, Symbol.replace, budget) === undefined
+          && !(context?.getProperty !== undefined && hasExplicitSandboxPrototype(search));
+        state.phase = "value";
+      } else {
+        if (!isSandboxClosure(state.hook)) throw new TypeError(`String#${methodName} symbol hook must be callable.`);
+        state.phase = "hook-call";
+      }
+    }
+    if (state.phase === "hook-call") {
+      release();
+      return await invokeBuiltinClosure(state.hook as SandboxClosure, [value, replacement], budget, context, search);
+    }
+    if (state.phase === "value") {
+      state.value = await string(value); delete state.conversion; state.phase = "search";
+    }
+    if (state.phase === "search") {
+      state.search = state.useRegex ? search as SandboxRegex : await string(search);
+      delete state.conversion; state.phase = "replacement";
+    }
+    if (state.phase === "replacement") {
+      state.replacement = isSandboxClosure(replacement) ? replacement : await string(replacement);
+      delete state.conversion; state.phase = "replace";
+    }
+    if (isSandboxRegex(state.search)) return await replaceRegex(state.value!, state.search, state.replacement!, budget, callClosure, context);
+    if (typeof state.replacement === "string")
+      return callReplaceLikeMethod(state.value!, methodName, [state.search!, state.replacement], budget, callClosure, context);
+    if (state.phase === "replace") {
+      state.offset = state.value!.indexOf(state.search!); state.copiedThrough = 0; state.output = ""; state.phase = "callback";
+    }
+    while (state.offset! !== -1) {
+      if (state.phase === "callback") {
+        state.field = await callClosure(state.replacement!, [state.search!, state.offset!, state.value!]); state.phase = "result";
+      }
+      const text = await string(state.field);
+      state.output = budget.allocateString(state.output! + state.value!.slice(state.copiedThrough, state.offset) + text);
+      state.copiedThrough = state.offset! + state.search!.length;
+      const next = state.offset! + Math.max(1, state.search!.length);
+      state.offset = methodName === "replace" || next > state.value!.length ? -1 : state.value!.indexOf(state.search!, next);
+      delete state.field; delete state.conversion; state.phase = "callback";
+    }
+    return budget.allocateString(state.output! + state.value!.slice(state.copiedThrough));
+  } finally { release(); }
+  })();
 }
 
 function literalReplacementLength(
@@ -695,59 +745,6 @@ async function expandReplacement(
   } finally {
     release();
   }
-}
-
-async function replaceWithClosure(
-  value: string,
-  searchValue: string,
-  replacer: SandboxClosure,
-  replaceAll: boolean,
-  budget: Budget,
-  callClosure: (closure: SandboxClosure, args: readonly SandboxValue[]) => Promise<SandboxValue>,
-  context?: SandboxCallContext
-): Promise<string> {
-  const offsets = findReplacementOffsets(value, searchValue, replaceAll);
-  let result = "";
-  let copiedThrough = 0;
-
-  const release = retainValues(budget, () => [value, searchValue, replacer, result]);
-  try {
-    for (const offset of offsets) {
-      result += value.slice(copiedThrough, offset);
-      result += await sandboxString(await callClosure(replacer, [searchValue, offset, value]), budget, context);
-      copiedThrough = offset + searchValue.length;
-    }
-
-    result += value.slice(copiedThrough);
-    return budget.allocateString(result);
-  } finally {
-    release();
-  }
-}
-
-function findReplacementOffsets(value: string, searchValue: string, replaceAll: boolean): number[] {
-  const firstOffset = value.indexOf(searchValue);
-  if (firstOffset === -1) {
-    return [];
-  }
-
-  if (!replaceAll) {
-    return [firstOffset];
-  }
-
-  if (searchValue.length === 0) {
-    return Array.from({ length: value.length + 1 }, (_, offset) => offset);
-  }
-
-  const offsets: number[] = [];
-  let offset = firstOffset;
-
-  while (offset !== -1) {
-    offsets.push(offset);
-    offset = value.indexOf(searchValue, offset + searchValue.length);
-  }
-
-  return offsets;
 }
 
 function callSplit(

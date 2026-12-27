@@ -4226,6 +4226,9 @@ async function evaluateMemberCallExpression(
     if (Array.isArray(member.object) && isArrayMethodName(member.property) && !isDefaultArrayMethod(member.object, member.property, context.budget))
       return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
 
+    if (typeof member.object === "string" && (member.property === "replace" || member.property === "replaceAll"))
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+
     if ((typeof member.object === "string" || typeof member.object === "number" || typeof member.object === "bigint" || typeof member.object === "boolean" || typeof member.object === "symbol") &&
         getBoxedPrototype(member.object, context.budget) !== undefined) {
       if (isDefaultBoxedMethod(member.object, member.property, context.budget)) {

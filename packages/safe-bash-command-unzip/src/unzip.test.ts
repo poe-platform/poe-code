@@ -369,9 +369,37 @@ for (const flags of ["-n", "-no", "-on"]) test(`unzip ${flags} never consumes ov
   await writeFuseFile(fs, "/work/file", Buffer.from("keep"));
   let reads = 0;
   const stdin = { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("y\n"); } };
-  assert.deepEqual(await run(fs, [flags, "sample.zip"], "", {}, { stdin }), { exitCode: 0, stdout: heading, stderr: "" });
+  assert.deepEqual(await run(fs, [flags, "sample.zip"], "", {}, { stdin }), {
+    exitCode: 0, stdout: heading, stderr: flags === "-n" ? "" : "caution:  both -n and -o specified; ignoring -o\n",
+  });
   assert.equal(reads, 0, "overwrite input consumed");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "keep");
+});
+
+for (const { args, env = {}, conflict, overwrite = false } of [
+  { args: ["-no"], conflict: true },
+  { args: ["-on"], conflict: true },
+  { args: ["-nono"], conflict: true },
+  { args: ["-n"], conflict: false },
+  { args: ["-o"], conflict: false, overwrite: true },
+  { args: ["-no", "--o"], conflict: false },
+  { args: ["-on", "--n"], conflict: false, overwrite: true },
+  { args: ["-o"], env: { UNZIP: "-n" }, conflict: true },
+  { args: ["-n"], env: { UNZIPOPT: "-o" }, conflict: true },
+  { args: ["--o"], env: { UNZIP: "-no" }, conflict: false },
+  { args: ["--n"], env: { UNZIPOPT: "-no" }, conflict: false, overwrite: true },
+  { args: ["--o", "-o"], env: { UNZIP: "-no" }, conflict: true },
+  { args: [], env: { UNZIP: "-n", UNZIPOPT: "-o" }, conflict: false },
+]) test(`unzip warns only for effective overwrite conflicts in quiet mode: ${JSON.stringify({ args, env })}`, async () => {
+  const fs = await fixture([{ name: "file", body: "new" }, { name: "added", body: "added" }]);
+  await writeFuseFile(fs, "/work/file", Buffer.from("old"));
+  await writeFuseFile(fs, "/work/second.zip", zip([{ name: "second", body: "second" }]));
+  assert.deepEqual(await run(fs, [...args, "-qq", "s*.zip"], "", {}, { env }), {
+    exitCode: 0, stdout: "", stderr: conflict ? "caution:  both -n and -o specified; ignoring -o\n" : "",
+  });
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), overwrite ? "new" : "old");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/added")).toString(), "added");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/second")).toString(), "second");
 });
 
 test("unzip -j validates symlink targets relative to the flattened destination", async () => {
@@ -1010,6 +1038,7 @@ for (const [flags, overwrite] of [["-Bqq", false], ["-nBqq", false], ["-Bnqq", f
   const stdin = { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("n\n"); } };
   const result = await run(fs, [flags, "sample.zip"], "", {}, { stdin });
   assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, flags.includes("n") && flags.includes("o") ? "caution:  both -n and -o specified; ignoring -o\n" : "");
   assert.equal(reads, 0, "backup extraction consumed overwrite input");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "new");
   assert.equal(Buffer.from(await readFuseFile(fs, overwrite ? "/work/file~" : "/work/file~2")).toString(), "old");

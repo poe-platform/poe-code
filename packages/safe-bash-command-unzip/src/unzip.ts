@@ -102,6 +102,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           : `${parsed.information === "zipinfo" ? "Safe Bash ZipInfo\n" : "Safe Bash UnZip\n"}${unzipUsage}\n  -h  help     -v  version/build information (without an archive)\n  -Z  ZipInfo: -1/-2 names, -s short (default), -m medium, -l long, -v verbose\n      -h header, -t totals, -z archive comment, -T sortable timestamps\n`);
         return { exitCode: 0 };
       }
+      if (parsed.neverOverwrite && parsed.overwrite) await budget.output("caution:  both -n and -o specified; ignoring -o\n", true);
       if (parsed.pipe) output = createOutputOperation(context, context.stdout);
       if (parsed.pipe && parsed.destination !== undefined) await budget.output("caution:  not extracting; -d ignored\n", true);
       const archives = async function* () {

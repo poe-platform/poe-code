@@ -1,0 +1,35 @@
+--- a/coders/pict.c
++++ b/coders/pict.c
+@@ -517,6 +517,18 @@
+             break;
+           }
+         p=UnpackScanline(scanline,bits_per_pixel,unpack_buffer,&number_pixels);
++        if (bits_per_pixel == 32)
++          {
++            /* A short direct32 row contains one full pixel, not RGB planes. */
++            if (bytes_per_line < 4*image->columns)
++              {
++                status=MagickFalse;
++                break;
++              }
++            if (image->alpha_trait == UndefinedPixelTrait)
++              p++;  /* Ignore the unused byte of an opaque RGB pixel. */
++            number_pixels=width;
++          }
+         CopyDecodedPixels(pixels,*extent,offset,p,number_pixels);
+       }
+       scanline=(unsigned char *) RelinquishMagickMemory(scanline);
+@@ -649,6 +661,13 @@
+   assert(pixels != (unsigned char *) NULL);
+   if (IsEventLogging() != MagickFalse)
+     (void) LogMagickEvent(TraceEvent,GetMagickModule(),"%s",image->filename);
++  if (row_bytes < 8)
++    {
++      /* QuickDraw stores short rows unpacked, including RGB's unused byte. */
++      (void) memset(pixels,0,row_bytes);
++      (void) memcpy(pixels+row_bytes-bytes_per_line,scanline,bytes_per_line);
++      return((size_t) WriteBlob(image,row_bytes,pixels));
++    }
+   count=0;
+   runlength=0;
+   p=scanline+(bytes_per_line-1);

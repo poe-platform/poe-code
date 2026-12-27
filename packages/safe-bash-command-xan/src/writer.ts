@@ -1,4 +1,4 @@
-import { Budget } from "./budget.js";
+import { Budget, LimitError } from "./budget.js";
 import type { Cell } from "./csv.js";
 
 interface Field { readonly bytes: Uint8Array; readonly raw?: Uint8Array }
@@ -65,11 +65,30 @@ export class Writer {
           const plan = plans[index]!;
           if (index) { this.budget.work(); result[cursor++] = this.delimiter; }
           if (!plan.raw && plan.quote) { this.budget.work(); result[cursor++] = 34; }
-          for (let offset = 0; offset < plan.bytes.length; offset++) {
-            const byte = plan.bytes[offset]!;
-            this.budget.work(); result[cursor++] = byte;
-            if (!plan.raw && plan.quote && byte === 34) { this.budget.work(); result[cursor++] = byte; }
-            if ((offset & 1023) === 0) { const c = this.budget.checkpoint(); if (c) await c; }
+          if ((plan.raw || !plan.quote) && plan.bytes.length >= 32) {
+            for (let offset = 0; offset < plan.bytes.length;) {
+              // Keep the first-byte checkpoint, then copy up to the next one.
+              const end = Math.min(plan.bytes.length, offset === 0 ? 1 : offset + 1024);
+              const length = end - offset;
+              try { this.budget.work(length); }
+              catch (error) {
+                // A failed batch must still consume the remaining work allowance.
+                if (error instanceof LimitError && error.limit === "maxWork") {
+                  for (let byte = 0; byte < length; byte++) this.budget.work();
+                }
+                throw error;
+              }
+              result.set(plan.bytes.subarray(offset, end), cursor); cursor += length;
+              offset = end;
+              if (((offset - 1) & 1023) === 0) { const c = this.budget.checkpoint(); if (c) await c; }
+            }
+          } else {
+            for (let offset = 0; offset < plan.bytes.length; offset++) {
+              const byte = plan.bytes[offset]!;
+              this.budget.work(); result[cursor++] = byte;
+              if (!plan.raw && plan.quote && byte === 34) { this.budget.work(); result[cursor++] = byte; }
+              if ((offset & 1023) === 0) { const c = this.budget.checkpoint(); if (c) await c; }
+            }
           }
           if (!plan.raw && plan.quote) { this.budget.work(); result[cursor++] = 34; }
         }

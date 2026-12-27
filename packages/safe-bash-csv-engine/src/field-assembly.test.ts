@@ -109,3 +109,65 @@ for (const [limits, work, retainedBytes, message] of [
     } finally { budget.dispose(); }
   });
 }
+
+for (const [limits, dialect, work, retainedBytes, fragments, message] of [
+  [{ fieldBytes: 4094 }, {}, 6149, 8208, [], "Field byte limit exceeded"],
+  [{ fieldBytes: 4096 }, {}, 6149, 8208, [], "Field byte limit exceeded"],
+  [{ fieldBytes: 4098 }, {}, 6152, 8212, [2049], "Field byte limit exceeded"],
+  [{}, { fieldCharacters: 2047 }, 6149, 8208, [], "Field character limit exceeded"],
+  [{}, { fieldCharacters: 2048 }, 6152, 8212, [2049], "Field character limit exceeded"],
+  [{ work: 6153 }, {}, 6153, 8214, [2049], "work limit exceeded"],
+  [{ work: 6154 }, {}, 6154, 8214, [2049], "work limit exceeded"],
+  [{ retainedBytes: 8210 }, {}, 6151, 8208, [], "retainedBytes limit exceeded"],
+  [{ retainedBytes: 8211 }, {}, 6151, 8208, [], "retainedBytes limit exceeded"],
+  [{ retainedBytes: 8212 }, {}, 6153, 8212, [2049], "retainedBytes limit exceeded"]
+] as const) {
+  test(`field assembly preserves charges and fragments before ${JSON.stringify({ limits, dialect })} rejects text`, () => {
+    for (const streamed of [false, true]) {
+      const budget = new CsvBudget(limits, new AbortController().signal);
+      const events: number[] = [];
+      const parser = new CsvParser(dialect, budget, streamed ? {
+        text(value) { events.push(value.length); },
+        field() { assert.fail("field after failed append"); },
+        row() { assert.fail("row after failed append"); }
+      } : undefined);
+      try {
+        assert.throws(() => parser.push(encoder.encode("a".repeat(2047) + "😀bc")), { message });
+        assert.equal(budget.accounting.work, work);
+        assert.equal(budget.accounting.retainedBytes, retainedBytes);
+        assert.equal(budget.accounting.peakRetainedBytes, retainedBytes);
+        assert.equal(budget.accounting.cells, 0);
+        assert.deepEqual(events, streamed ? fragments : []);
+      } finally { parser.dispose(); budget.dispose(); }
+    }
+  });
+}
+
+test("fragment cancellation stops before charging the next ordinary character", () => {
+  const controller = new AbortController();
+  const reason = new Error("stop at fragment");
+  const budget = new CsvBudget({}, controller.signal);
+  const events: string[] = [];
+  const parser = new CsvParser({}, budget, {
+    text(value) { events.push(value); controller.abort(reason); },
+    field() { assert.fail("field after cancellation"); },
+    row() { assert.fail("row after cancellation"); }
+  });
+  try {
+    assert.throws(() => parser.push(encoder.encode("a".repeat(4096))), error => error === reason);
+    assert.deepEqual(events, ["a".repeat(2048)]);
+    assert.equal(budget.accounting.work, 8193);
+    assert.equal(budget.accounting.retainedBytes, 12296);
+  } finally { parser.dispose(); budget.dispose(); }
+});
+
+test("a rejected ordinary character keeps the admitted field prefix", () => {
+  for (const input of ["abcdef", '"abcdef']) {
+    const budget = new CsvBudget({ fieldBytes: 6 }, new AbortController().signal);
+    const parser = new CsvParser({}, budget);
+    try {
+      assert.throws(() => parser.push(encoder.encode(input)), { code: "LIMIT", message: "Field byte limit exceeded" });
+      assert.deepEqual(parser.end(), [{ cells: ["abc"], line: 1 }]);
+    } finally { parser.dispose(); budget.dispose(); }
+  }
+});

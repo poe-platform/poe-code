@@ -114,3 +114,50 @@ test("cancellation during a wide row yield releases both plans and output", asyn
   assert.equal(controller.signal.aborted, true);
   assert.equal(budget.retained, 0);
 });
+
+for (const length of [0, 1, 31, 32, 1023, 1024, 1025, 2049]) {
+  test(`output copying preserves bytes and exact budgets for ${length}-byte fields`, async () => {
+    for (const raw of [false, true]) {
+      const value = Array<number>(length).fill(120);
+      const cells = [cell(value, [34, ...value, 34])];
+      const expected = (raw || length === 0 ? '"' + 'x'.repeat(length) + '"' : 'x'.repeat(length)) + '\n';
+      const size = expected.length;
+      const work = length + size;
+      for (const limits of [
+        { maxWork: work - 1 }, ...(length >= 32 ? [{ maxWork: length + 2 }] : []), { maxOutputBytes: size - 1 }, { maxRetainedBytes: 64 + size - 1 },
+        { maxWork: work, maxOutputBytes: size, maxRetainedBytes: 64 + size },
+      ]) {
+        const budget = new Budget({ ...defaultLimits, ...limits }, new AbortController().signal);
+        const output = new Writer(44, budget).row(cells, undefined, raw);
+        if (limits.maxWork === work) {
+          const bytes = await output;
+          assert.equal(Buffer.from(bytes).toString(), expected);
+          budget.release(bytes.length);
+        } else {
+          await assert.rejects(output, (error: unknown) => error instanceof LimitError && error.limit === Object.keys(limits)[0]);
+          if (limits.maxWork !== undefined) assert.throws(() => budget.work(), LimitError);
+        }
+        assert.equal(budget.retained, 0);
+      }
+    }
+  });
+}
+
+test("cancellation while copying a long field releases its output at the original checkpoint", async t => {
+  const controller = new AbortController();
+  const reason = new Error("cancel copy");
+  const budget = new Budget(defaultLimits, controller.signal);
+  const bytes = new Uint8Array(65536).fill(120);
+  let work = 0;
+  const charge = budget.work.bind(budget);
+  t.mock.method(budget, "work", (size = 1) => { charge(size); work += size; });
+  const checkpoint = budget.checkpoint.bind(budget);
+  t.mock.method(budget, "checkpoint", () => {
+    const pending = checkpoint();
+    if (pending) { assert.equal(work, 65537); controller.abort(reason); }
+    return pending;
+  });
+  await assert.rejects(new Writer(44, budget).values([bytes]), error => error === reason);
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(budget.retained, 0);
+});

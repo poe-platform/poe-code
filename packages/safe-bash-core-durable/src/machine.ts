@@ -440,9 +440,9 @@ export class DurableExecution {
   readonly #fileReadRecoveries = new Map<string, FileReadRecovery>();
 
   constructor(input: string | Uint8Array, options: ExecutionOptions) {
-    if (typeof input !== 'string' && !(input instanceof Uint8Array)) throw new TypeError('Invalid shell source');
+    if (typeof input !== 'string' && byteArrayType.call(input) !== 'Uint8Array') throw new TypeError('Invalid shell source');
     const stdin = options.stdin;
-    const inputFile = stdin !== undefined && typeof stdin !== 'string' && !(stdin instanceof Uint8Array) ? stdin : undefined;
+    const inputFile = stdin !== undefined && typeof stdin !== 'string' && byteArrayType.call(stdin) !== 'Uint8Array' ? stdin as FileBinding : undefined;
     if (inputFile !== undefined) {
       if (!inputFile || inputFile.fs !== options.fs || typeof inputFile.file?.release !== 'function') throw new TypeError('Invalid shell input binding');
       if (DurableExecution.#released.has(inputFile) || DurableExecution.#owners.has(inputFile) || [...options.files?.values() ?? []].includes(inputFile)) throw new Error('Shell input binding is already owned or released');
@@ -491,7 +491,7 @@ export class DurableExecution {
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
-        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
+        ...(stdin !== undefined && inputFile === undefined ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(Uint8Array.prototype.values.call(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin as Uint8Array)), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
       tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, detachedPipelines: [], retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 3, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
@@ -508,6 +508,7 @@ export class DurableExecution {
   }
 
   static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {
+    if (typeof source !== 'string' && byteArrayType.call(source) !== 'Uint8Array') throw new TypeError('Invalid shell source');
     const restoredOptions = { ...options }; delete restoredOptions.stdin;
     const execution = new DurableExecution('', restoredOptions);
     execution.#state = readSnapshot(typeof source === 'string' ? source : valueFromBytes(source), snapshot, execution.#program, options.limits);
@@ -642,7 +643,8 @@ export class DurableExecution {
     if (this.#failure) throw this.#failure.reason;
     this.#runActive = true;
     const abort = (): void => { this.#pauseRequest?.resume(); };
-    this.#options.signal?.addEventListener("abort", abort, { once: true });
+    const signal = this.#options.signal;
+    signal?.addEventListener("abort", abort, { once: true });
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
@@ -650,8 +652,8 @@ export class DurableExecution {
           await this.#pauseRequest.continuation;
           this.#options.signal?.throwIfAborted();
         }
-        const event = structuredClone({ ...await this.#advance(), source: this.#eventSource });
-        const action = options.onBoundary?.(event);
+        const event = await this.#advance();
+        const action = options.onBoundary?.(structuredClone({ ...event, source: this.#eventSource }));
         if (event.kind === "finished") return this.result;
         if (action === "pause") await this.pause();
         // Give timers and host controls a turn even when every command is synchronous.
@@ -661,7 +663,7 @@ export class DurableExecution {
       throw await this.#fail(reason);
     } finally {
       this.#runActive = false;
-      this.#options.signal?.removeEventListener("abort", abort);
+      signal?.removeEventListener("abort", abort);
     }
   }
 
@@ -689,7 +691,8 @@ export class DurableExecution {
     if (this.#failure) throw this.#failure.reason;
     if (this.#transferred) throw new Error('Execution was transferred');
     this.#running = true; this.#owner.busy = true;
-    this.#options.signal?.addEventListener('abort', this.#abortWake, { once: true });
+    const signal = this.#options.signal;
+    signal?.addEventListener('abort', this.#abortWake, { once: true });
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
@@ -732,7 +735,7 @@ export class DurableExecution {
     finally {
       this.#task = this.#state; this.#taskId = '0';
       this.#running = false; this.#owner.busy = false;
-      this.#options.signal?.removeEventListener('abort', this.#abortWake);
+      signal?.removeEventListener('abort', this.#abortWake);
       if (this.#pauseRequest && !this.#failure) { this.#pauseRequest.acknowledged = true; this.#pauseRequest.acknowledge(); }
     }
   }

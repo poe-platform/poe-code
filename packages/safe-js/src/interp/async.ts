@@ -755,7 +755,7 @@ export async function createClosureScope(
     ? scope.child({}, { functionBoundary: true })
     : scope;
   hoistVarDeclarations(node.body, bodyScope);
-  prepareLegacyBlockFunctions(node, bodyScope, needsArguments);
+  prepareLegacyBlockFunctions(node, bodyScope);
   if (bodyScope !== scope) {
     for (const declaration of hoistedVarDeclarations([node.body])) {
       for (const declarator of declaration.declarations) {

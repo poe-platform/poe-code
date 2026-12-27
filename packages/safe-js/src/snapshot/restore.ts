@@ -2267,7 +2267,7 @@ function restoreGuestGenerator(
       intrinsicRealmContexts.set(realm, {...context, scope: scope.globalScope()});
     if (serialized.syncFrame !== undefined && serialized.executionRoot?.script && !serialized.executionRoot.strict && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, {deletable: true, restored: true});
-    if (functionNode !== undefined && serialized.syncFrame?.parameters === undefined) prepareLegacyBlockFunctions(functionNode, scope, scope.hasOwnBinding("arguments"));
+    if (functionNode !== undefined && serialized.syncFrame?.parameters === undefined) prepareLegacyBlockFunctions(functionNode, scope);
     if (serialized.syncFrame?.callee !== undefined) origin.syncFrame!.callee = deserializeValue(serialized.syncFrame.callee, state) as SandboxClosure;
     if (serialized.syncFrame?.parameters !== undefined) origin.syncFrame!.parameters = {
       index: serialized.syncFrame.parameters.index,

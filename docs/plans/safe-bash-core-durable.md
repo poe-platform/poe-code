@@ -11864,3 +11864,117 @@ Append receipt lint and both typechecks now pass. No production changes followed
 the successful full test/build run; the correction only made test getter types
 explicit. Completed 0.0.323 and 0.0.324 installed consumers were purged after
 recording their qualification results.
+
+### Input byte storage and append delivery — 2026-12-27
+
+Append receipt local commit **f726ea6de1f** is verified on remote main as
+**4a243d8c8910f52434a1313d9bb29e0fef94e4c9**. Workflow discovery remains pending
+while the GitHub API rate limit resets at 04:40 UTC; no publication is claimed.
+
+Six new input tests all failed before correction. Stdin used a caller-controlled
+iterator, binary source used that iterator when UTF-8 decoding failed, and
+foreign-realm Uint8Array inputs were rejected. Source/restore admission now
+checks the intrinsic typed-array brand; stdin and undecodable source copy native
+byte storage without observing shadowed iterators or lengths. The Buffer test's
+mutation initially invoked its own shadowed length through `Buffer.fill`; it now
+uses the intrinsic typed-array fill so only runtime observations are counted.
+
+All **21,198 package tests**, **48 focused byte/value checks**, **six Bun checks**,
+lint, both typechecks and the isolated build passed. Fresh-process qualification
+completed **two cases / 17 restarts / zero iterator observations**, preserving
+binary stdin and exact binary source identity. The first harness launch preceded
+build completion and failed to find its entrypoint; rerunning after the completed
+build passed. Snapshot format remains **240**.
+
+### Live command-write types and downloaded Buffer recovery — 2026-12-27
+
+Input-byte local commit **0971d184ac5** is verified on remote main as
+**1c01bf1bb783949334dc5a42234af5ae2d848d81**. CI/publication verification remains
+pending the API reset.
+
+A live command could pass an empty JavaScript array whose iterator yielded three
+bytes and emit them with **maxPendingBytes: 0**. The queue accepts JSON arrays for
+restored receipts, but live commands must honor the Uint8Array output contract.
+All **four new checks failed** before the fix. Live writes now check the native
+byte-view brand before entering the receipt queue. Invalid admission remains
+fatal when the handler catches its rejection, and it never runs an array's
+iterator or the following command. Existing restored JSON receipts are unchanged.
+
+All **21,202 package tests**, **30 focused checks**, **four Bun checks**, lint,
+both typechecks, and the isolated build passed. The test generator needed an
+explicit undefined return type for the installed TypeScript iterator contract;
+only that test typing changed after the full test/build run. Fresh-process
+qualification passed **two cases / four process launches**, each rejecting the
+write after a restored before-command boundary with zero output and no iterator
+observations. Format remains **240**.
+
+Downloaded **0.0.325** matches **481700789999f2e9089d580a28383080200494ad**,
+SHA-512 and its **77-file payload**. Installed **23 Node**, **23 Bun**, and seven
+background recovery checks passed. Its Buffer-reuse record exactly matches
+source: **18 restarts / one backend read / one recovery acknowledgement**.
+Publisher completion status will still be collected after the API reset;
+registry publication and downloaded-artifact verification are established.
+
+### Boundary observer control-flow isolation — 2026-12-27
+
+Live-write type local commit **f63255a3b95** is verified on remote main as
+**0b34883608d4a292cbded6882a0f174a17609456**. Publication remains pending.
+
+An observer probe changed its received `before-command` event to `finished`;
+`run()` then returned successfully with **zero command calls** and a still-paused
+execution. The same event object drove observer delivery and run-loop decisions.
+All **three new checks failed** before correction. The loop now retains its own
+event and gives the observer a separate structured copy. Changing the observed
+kind cannot terminate early, repeat the final boundary, or suppress a requested
+pause. No serialized fields changed.
+
+All **21,205 package tests**, **19 focused checks**, **three Bun checks**, and
+the isolated build passed. Lint/typechecks are running. Fresh-process recovery
+from the first completed command passed across **two process launches**, with
+**two total command calls**, exactly **one final observation**, and status **7**
+after the observer changed every received event's kind and sequence.
+
+After the API reset, file-read publisher **52056051971** and Pages
+**52056051928** both report success; **0.0.325** qualification is complete.
+Append root CI **52056963446** and Pages **52056963344** passed. Its publisher
+**52056963370** was cancelled before jobs started, so append must be qualified
+through a later containing release. Input root CI **52057370129** and write-type
+root CI **52057786901** passed; publishers **52057370043** and **52057786796**
+are active/pending respectively. No publication success is inferred for them.
+
+Observer tests needed Object.assign for intentionally changing discriminants
+that TypeScript correctly narrows after an event-kind check. The corrected
+three tests pass; lint/typechecks are rerunning with production code unchanged.
+
+Observer lint and both typechecks now pass. The production change remains the
+two-line separation validated by the full tests/build and fresh-process check.
+Completed Buffer and command-completion source builds were removed after their
+published-artifact qualification.
+
+### Abort-signal cleanup identity — 2026-12-27
+
+Observer local commit **a552e25a73f** is verified on remote main as
+**72c47b20274563e5dcab2602a2ab1363b920dfd8**. Root CI **52058224963** passed;
+publisher **52058224944** and Pages **52058224906** are monitored. The pending
+write-type publisher **52057786796** and Pages **52057786838** were superseded
+and cancelled; qualify that fix through a containing release.
+
+A listener probe replaced `options.signal` during an observer callback and
+found one listener still retained by the original signal after completion.
+Five regression tests all failed, covering observer replacement and command
+replacement during run/step on success/failure. Run and scheduler cleanup now
+retain the signal used for each listener registration and remove from that same
+signal. This is cleanup ownership; it adds no checkpoint fields or configuration.
+
+All **21,210 package tests**, **17 focused checks**, **five Bun checks**, lint,
+both typechecks and the isolated build passed. Fresh-process recovery completed
+**two launches / two total command calls / one final observation / status 7**,
+with both original and replacement signals free of listeners in each process.
+
+Input publisher **52057370043** passed and downloaded **0.0.326** matches
+**1c01bf1bb783949334dc5a42234af5ae2d848d81**, SHA-512 and the **77-file payload**.
+Installed **19 Node**, **19 Bun**, and seven background recovery checks passed.
+Both fresh-process comparisons match source exactly: input **2 cases / 17
+restarts / zero iterator observations**; append **2 cases / 46 restarts / 4
+invocations / 4 writes / 4 position observations / 12 recoveries**. This containing
+release qualifies append despite its superseded individual publisher.

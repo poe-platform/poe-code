@@ -1,0 +1,73 @@
+--- a/coders/rla.c
++++ b/coders/rla.c
+@@ -163,6 +163,7 @@
+   int
+     channel,
+     length,
++    number_channels,
+     runlength;
+ 
+   MagickBooleanType
+@@ -227,7 +228,7 @@
+     ThrowReaderException(CoderError,"Unsupported number of channels");
+   if (rla_info.number_channels == 0)
+     rla_info.number_channels=3;
+-  rla_info.number_channels+=rla_info.number_matte_channels;
++  number_channels=rla_info.number_channels+rla_info.number_matte_channels;
+   rla_info.number_auxiliary_channels=(short) ReadBlobMSBShort(image);
+   rla_info.revision=(short) ReadBlobMSBShort(image);
+   (void) ReadBlob(image,16,(unsigned char *) rla_info.gamma);
+@@ -312,7 +313,7 @@
+         ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+       }
+     x=0;
+-    for (channel=0; channel < (int) rla_info.number_channels; channel++)
++    for (channel=0; channel < number_channels; channel++)
+     {
+       length=ReadBlobMSBSignedShort(image);
+       while (length > 0)
+@@ -334,11 +335,16 @@
+                 break;
+               byte=(unsigned char) ReadBlobByte(image);
+               length--;
+-              switch (channel)
++              switch (channel < rla_info.number_channels ? channel : 3)
+               {
+                 case 0:
+                 {
+                   SetPixelRed(image,ScaleCharToQuantum(byte),q);
++                  if (rla_info.number_channels == 1)
++                    {
++                      SetPixelGreen(image,ScaleCharToQuantum(byte),q);
++                      SetPixelBlue(image,ScaleCharToQuantum(byte),q);
++                    }
+                   break;
+                 }
+                 case 1:
+@@ -374,11 +380,16 @@
+             exception);
+           if (q == (Quantum *) NULL)
+             break;
+-          switch (channel)
++          switch (channel < rla_info.number_channels ? channel : 3)
+           {
+             case 0:
+             {
+               SetPixelRed(image,ScaleCharToQuantum(byte),q);
++              if (rla_info.number_channels == 1)
++                {
++                  SetPixelGreen(image,ScaleCharToQuantum(byte),q);
++                  SetPixelBlue(image,ScaleCharToQuantum(byte),q);
++                }
+               break;
+             }
+             case 1:
+@@ -406,7 +417,7 @@
+         while (runlength > 0);
+       }
+     }
+-    if ((x/(ssize_t) rla_info.number_channels) > (ssize_t) image->columns)
++    if ((x/(ssize_t) number_channels) > (ssize_t) image->columns)
+       {
+         scanlines=(MagickOffsetType *) RelinquishMagickMemory(scanlines);
+         ThrowReaderException(CorruptImageError,"CorruptImage");

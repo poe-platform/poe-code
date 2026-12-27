@@ -20,29 +20,50 @@ import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import { setSandboxProperty } from "../interpreter.js";
 
+type RegexSearchState = {
+  phase: "input" | "previous" | "reset" | "exec" | "current" | "restore" | "index";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
+  string?: string; previous?: SandboxValue; result?: SandboxValue;
+};
+
 export async function regexSearch(target: SandboxValue, input: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {
   if (target === null || typeof target !== "object") throw new TypeError("RegExp search requires an object receiver.");
-  let string: string | undefined;
-  let previous: SandboxValue;
-  let result: SandboxValue;
-  const release = retainValues(budget, () => [target, input, string, previous, result]);
+  const frame = context?.reflectionFrame?.operation === "RegExp.search" ? context.reflectionFrame : undefined;
+  const state: RegexSearchState = frame?.state as unknown as RegexSearchState | undefined ?? {phase: "input", property: {phase: "init"}};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [target, state.phase === "input" ? input : undefined, state.string, state.previous, state.result, state.conversion?.hook]);
   const read = (value: SandboxValue, key: PropertyKey) => {
-    if (context?.getProperty !== undefined) return context.getProperty(value, key);
+    if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference, state.property);
     const descriptor = getSandboxPropertyDescriptor(value, key, budget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   };
   try {
-    string = await sandboxString(input, budget, context);
-    input = undefined;
-    previous = await read(target, "lastIndex");
-    if (!Object.is(previous, 0)) await setSandboxProperty(target, "lastIndex", 0, budget, true, context);
-    result = await regexExec(target, string, budget, context);
-    if (!Object.is(await read(target, "lastIndex"), previous))
-      await setSandboxProperty(target, "lastIndex", previous, budget, true, context);
-    return result === null ? -1 : await read(result, "index");
-  } finally {
-    release();
-  }
+    if (state.phase === "input") {
+      state.string = await sandboxString(input, budget, context, undefined,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion; state.phase = "previous";
+    }
+    if (state.phase === "previous") {
+      state.previous = await read(target, "lastIndex"); state.property = {phase: "init"}; state.phase = "reset";
+    }
+    if (state.phase === "reset") {
+      if (!Object.is(state.previous, 0)) await setSandboxProperty(target, "lastIndex", 0, budget, true, context, true, state.property);
+      state.property = {phase: "init"}; state.phase = "exec";
+    }
+    if (state.phase === "exec") {
+      state.result = await regexExec(target, state.string!, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
+      delete state.exec; state.phase = "current";
+    }
+    if (state.phase === "current") {
+      const current = await read(target, "lastIndex"); state.property = {phase: "init"};
+      state.phase = Object.is(current, state.previous) ? "index" : "restore";
+    }
+    if (state.phase === "restore") {
+      await setSandboxProperty(target, "lastIndex", state.previous, budget, true, context, true, state.property);
+      state.property = {phase: "init"}; state.phase = "index";
+    }
+    return state.result === null ? -1 : await read(state.result, "index");
+  } finally { release(); }
 }
 
 export type RegexMethodName = "exec" | "test" | "toString";

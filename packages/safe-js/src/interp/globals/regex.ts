@@ -196,6 +196,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       } }),
     writable: true, configurable: true
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, Symbol.search)!.value, "RegExp.search");
   Object.defineProperty(prototype, Symbol.match, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.match]", length: 1,
       call: (args, context) => {

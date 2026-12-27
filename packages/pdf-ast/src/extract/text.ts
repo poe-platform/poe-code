@@ -138,7 +138,10 @@ export function extractPageFromDisplayList(
       }
       const gap = textDirection(g, options.preserveMirroredOrder).along - (textDirection(prev, options.preserveMirroredOrder).along + textDirection(prev, options.preserveMirroredOrder).advance);
       // Column spacing can combine blocks beyond the maximum inter-word gap.
-      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * Math.min(options.colSpacing ?? 0.7, 1.5);
+      // Compact source spaces stay in their continuous run. Splitting them
+      // here would turn repeated table rows into independent prose columns.
+      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize))
+        * Math.min(options.colSpacing ?? (options.mode === 'logical' && prev.run === g.run ? 1.5 : 0.7), 1.5);
       if ((options.mode !== "raw" && prev.run !== g.run && gap < -Math.min(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * 0.2) || ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold)) {
         subLines.push([g]);
       } else {

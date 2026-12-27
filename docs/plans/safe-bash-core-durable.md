@@ -13873,3 +13873,52 @@ the existing dynamic-input cleanup path; remaining identity, positional and
 argument-stack differences from that audit need a separate investigation.
 Evidence: `out/durable-errexit-stack-context-audit.json`. Streaming NUL handling
 and missing here-document EOF delimiters also remain outstanding.
+
+
+Regular-NUL publication **0.0.379** is verified: registry gitHead and downloaded
+SHA-512 match **bf6758a890e2b68dffb12f34192f99a76aff46c9**. Its 105-file archive
+passed **641 Node / 641 Bun checks** and two four-process recoveries. The
+installed consumer was removed. Publisher **52132052153**, root **52132052163**,
+and Pages **52132052124** passed.
+
+Errexit-stack commit **2239d19738f** is verified on remote main as
+**a55b430e0f5111df854989cae0c55d35b6ab10f3**. Matching package/plan trees were
+checked. Publisher **52133257588**, root **52133257554**, and Pages
+**52133257497** passed; downloaded-artifact verification follows.
+
+## Here-document EOF warnings and recovery — 2026-12-27
+
+The initial recorded matrix reproduced **120 failures in 136 checks**. Format
+**289** accepts a missing here-document delimiter at EOF, emits the warning,
+and supplies the collected body with a final newline for a nonempty unfinished
+line. Partial streamed input remains incomplete until EOF. Pending documents
+are also processed when the declaration line has no trailing newline. A missing
+enclosing compound terminator still fails, after its warning is emitted.
+
+Warnings belong to the parsed input unit. The new **before-source-warning**
+boundary exposes the retained source offset and message before output. The
+script frame records its warning cursor and announcement state; restore checks
+ownership and bounds and cannot accidentally repeat completed warnings when it
+moves to a later input unit.
+
+**164 new tests** cover direct/eval/file/stream input, multiple documents,
+quoted bodies, tab stripping, command/arithmetic substitutions, warning ordering,
+raw delimiter bytes, malformed warning progress and one-byte streaming pipes.
+Three old constructor-rejection fixtures were valid Bash input (group, skipped
+conditional branch and subshell); recorded native checks confirmed execution
+with warnings, now covered by the execution/restore matrix.
+
+The final full run passed **24,947 Node tests**; the focused suites passed
+**198 Bun checks** before the added compound fixtures and **181 Bun checks**
+including the completed fixture file and those group/if/subshell suites. Lint,
+both typechecks and build pass. Two four-process recoveries preserve one warning,
+one nested substitution and one body command without recreating the source file.
+
+The next validated parser discrepancy is malformed expansion inside a here-doc
+body, with or without a closing document delimiter. Native Bash produces status
+1 and can execute preceding completed substitutions; current parsing rejects it
+or produces status 2. The 48-case audit is retained at
+`out/durable-heredoc-expansion-audit.json`. Do not catch and discard the entire
+word: preceding substitutions that write `mark` to stderr demonstrably execute.
+An unterminated parameter fallback does not execute its inner substitution;
+`mark` in that diagnostic is quoted source text, not a completed effect.

@@ -2411,8 +2411,14 @@ Quoted or escaped delimiters keep their bodies literal. Unquoted bodies expand
 variables, parameter operators and `$(…)` when their command is selected;
 skipped branches run no substitutions. Quotes in the body remain ordinary text,
 and body expansions do not split fields or expand pathnames. `<<-` removes leading
-tabs after joining unquoted backslash-newline continuations. A closing delimiter
-is required; a missing delimiter rejects the script before execution.
+tabs after joining unquoted backslash-newline continuations. At EOF, a missing
+delimiter produces a warning and uses the collected body, adding a final newline
+to a nonempty unterminated line. An unfinished enclosing compound command still
+fails syntax validation. Streamed input waits for EOF before issuing the warning.
+
+`before-source-warning` exposes the original source offset and warning `message`
+before writing it. Snapshots retain warning progress, so restoration does not
+repeat a completed warning or begin body expansion early.
 
 `before-here-document` precedes body expansion and includes `fd` and `delimiter`.
 Nested expansion events retain offsets in the original source. The existing

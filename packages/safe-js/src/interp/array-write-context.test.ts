@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { run } from "../run.js";
-import * as accessors from "./accessors.js";
+import * as properties from "./guest-proxy-set.js";
 
 it("shares one call context across array-method writes", async () => {
-  const write = vi.spyOn(accessors, "writePropertyDescriptor");
+  const write = vi.spyOn(properties, "sandboxSetProperty");
   try {
     const result = await run(`
     const seen=[], values=[0,0];
@@ -15,7 +15,7 @@ it("shares one call context across array-method writes", async () => {
     expect(result).toMatchObject({ok: true, returnValue: [[0,7,true],[1,7,true]]});
     const calls = write.mock.calls;
     expect(calls).toHaveLength(2);
-    expect(calls[0][3]).toBeDefined();
-    expect(calls[0][3]).toBe(calls[1][3]);
+    expect(calls[0][5]).toBeDefined();
+    expect(calls[0][5]).toBe(calls[1][5]);
   } finally { write.mockRestore(); }
 });

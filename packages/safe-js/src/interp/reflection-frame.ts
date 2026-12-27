@@ -8,6 +8,8 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "String.replace": ["String", "prototype", "replace"],
   "String.replaceAll": ["String", "prototype", "replaceAll"],
+  "RegExp.exec": ["RegExp", "prototype", "exec"],
+  "RegExp.test": ["RegExp", "prototype", "test"],
   "Function.apply": ["%FunctionPrototype%", "apply"],
   "Function.bind": ["%FunctionPrototype%", "bind"],
   "Reflect.apply": ["Reflect", "apply"],

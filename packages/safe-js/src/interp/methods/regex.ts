@@ -1,3 +1,5 @@
+import type {PrimitiveConversionState} from "../string-coercion.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame} from "../native-string-frame.js";
 import {
   createSandboxClosure,
@@ -155,61 +157,74 @@ export function setRegexMember(
   if (!Reflect.set(properties, property, value)) throw new TypeError(`RegExp#${String(property)} is not writable.`);
 }
 
+type RegexExecutionState = {
+  phase: "input" | "exec" | "cursor";
+  input?: string; cursor?: SandboxValue; conversion?: PrimitiveConversionState; exec?: RegexExecState;
+};
+export type RegexExecState = {
+  phase: "read" | "call" | "builtin"; property: PropertyOperationState;
+  method?: SandboxValue; builtin?: RegexExecutionState;
+};
+
 export async function callRegexMethod(
   target: SandboxValue,
   methodName: RegexMethodName,
   args: readonly SandboxValue[],
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: RegexExecutionState
 ): Promise<SandboxValue> {
   if (methodName === "toString") return regexToString(target, budget, context);
   if (target === null || typeof target !== "object" || (methodName === "exec" && !isSandboxRegex(target))) {
     throw new TypeError(`RegExp#${methodName} requires ${methodName === "exec" ? "a regex" : "an object"} receiver.`);
   }
-  const retained = {};
-  let cursor: SandboxValue;
-  let convertedInput: string | undefined;
-  budget.setRetainedValues(retained, () => [target, ...args, cursor, convertedInput]);
+  const frame = context?.reflectionFrame?.operation === `RegExp.${methodName}` ? context.reflectionFrame : undefined;
+  const state: RegexExecutionState = progress ?? frame?.state as unknown as RegexExecutionState | undefined ?? {phase: "input"};
+  if (frame !== undefined && progress === undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [target, ...args, state.cursor, state.input, state.conversion?.hook]);
   try {
-    const input = await sandboxString(args[0], budget, context);
-    if (methodName === "test") {
-      budget.setRetainedValues(retained, undefined);
-      return await regexExec(target, input, budget, context) !== null;
+    if (state.phase === "input") {
+      const input = await sandboxString(args[0], budget, context, undefined,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      if (typeof args[0] !== "string") state.input = input;
+      delete state.conversion; state.phase = "exec";
     }
-    if (typeof args[0] !== "string") convertedInput = input;
+    const input = typeof args[0] === "string" ? args[0] : state.input!;
+    if (methodName === "test") {
+      release();
+      return await regexExec(target, input, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}}) !== null;
+    }
     if (!isSandboxRegex(target)) throw new TypeError("RegExp execution requires a regex receiver.");
-    cursor = target.lastIndex;
-    const lastIndex = await sandboxNumber(cursor, budget, context);
+    if (state.phase === "exec") {state.cursor = target.lastIndex; state.phase = "cursor";}
+    const lastIndex = await sandboxNumber(state.cursor, budget, context, false,
+      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     const match = executeRegex(target, input, lastIndex, budget);
     return toMatchArray(match, input, budget);
-  } finally {
-    budget.setRetainedValues(retained, undefined);
-  }
+  } finally { release(); }
 }
 
 export async function regexExec(
   target: SandboxValue,
   input: string,
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  state: RegexExecState = {phase: "read", property: {phase: "init"}}
 ): Promise<SandboxValue> {
-  let exec: SandboxValue;
-  const release = retainValues(budget, () => [target, input, exec]);
+  const release = retainValues(budget, () => [target, input, state.method]);
   try {
-    const descriptor = context?.getProperty === undefined
-      ? getSandboxPropertyDescriptor(target, "exec", budget) : undefined;
-    exec = await (context?.getProperty !== undefined ? context.getProperty(target, "exec")
-      : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, target, context));
-    if (isSandboxClosure(exec)) {
-      const result = await invokeBuiltinClosure(exec, [input], budget, context, target);
-      if (result !== null && typeof result !== "object")
-        throw new TypeError("RegExp exec must return an object or null.");
+    if (state.phase === "read") {
+      const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(target, "exec", budget) : undefined;
+      state.method = await (context?.getProperty !== undefined ? context.getProperty(target, "exec", context.sourceReference, state.property)
+        : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, target, context));
+      state.phase = isSandboxClosure(state.method) ? "call" : "builtin";
+    }
+    if (state.phase === "call") {
+      const result = await invokeBuiltinClosure(state.method as import("../values.js").SandboxClosure, [input], budget, context, target);
+      if (result !== null && typeof result !== "object") throw new TypeError("RegExp exec must return an object or null.");
       return result;
     }
-    return await callRegexMethod(target, "exec", [input], budget, context);
-  } finally {
-    release();
-  }
+    return await callRegexMethod(target, "exec", [input], budget, context, state.builtin ??= {phase: "input"});
+  } finally { release(); }
 }
 
 export async function regexToString(

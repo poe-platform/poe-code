@@ -5353,7 +5353,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  callNode?: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5473,8 +5473,8 @@ async function invokeSandboxClosure(
 }
 
 
-function createNativeCallContext(
-  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+export function createNativeCallContext(
+  node: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5536,7 +5536,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

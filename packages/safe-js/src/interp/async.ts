@@ -20,8 +20,9 @@ import type {
   LoopIterationSnapshot
 } from "./interpreter.js";
 import { bindPattern } from "./patterns.js";
-import { createPendingPromiseCapability, prepareAwaitedPromise, requiresPromiseResolution, resolveSandboxValue } from "./promise.js";
-import { promiseReplayContext } from "./promise-replay.js";
+import { prepareAwaitedPromise, requiresPromiseResolution, resolveSandboxValue } from "./promise.js";
+import {createReflectionFrame, type ReflectionFrame} from "./reflection-frame.js";
+import type {GeneratorExpressionState} from "./generator-expression-state.js";
 import { runAsyncPrefix, suspendJob } from "./jobs.js";
 import { CompileScope } from "./regex/compile-guard.js";
 import { hasPromiseCancellation, awaitSandboxValue, awaitWithSignal } from "./cancel.js";
@@ -31,7 +32,7 @@ import { appendScopeDataRoot } from "./scope-data-roots.js";
 import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
 import { hoistVarDeclarations } from "./var-hoist.js";
 import { prepareLegacyBlockFunctions } from "./legacy-block-functions.js";
-import { createCoercionContext, createPatternContext } from "./interpreter.js";
+import { createCoercionContext, createNativeCallContext, createPatternContext } from "./interpreter.js";
 import { createIntrinsicObject, getArrayValuesIntrinsic, getGuestFunctionProperty, getSandboxPrototype, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { getFunctionRealmPrototype, inheritExecution } from "./function-realm.js";
 import { generatorPrototypes } from "./generator-prototypes.js";
@@ -60,7 +61,6 @@ import {
   type SandboxClosure,
   type SandboxGenerator,
   type SandboxObject,
-  type SandboxPromise,
   type SandboxValue
 } from "./values.js";
 
@@ -529,17 +529,27 @@ export async function evaluateAwaitExpression(
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode
 ): Promise<AsyncEvaluationResult> {
-  if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId) {
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined && restored.kind !== "await") throw new TypeError("Invalid await preparation continuation.");
+  if (restored === undefined && (context.asyncFunction || context.asyncGeneratorFrame !== undefined) && context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId) {
     return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(undefined, node, context)};
   }
   const replayState = context.captureReplayState?.();
-  const argument = await evaluateNode(node.argument, context);
-  if (argument.kind !== "normal") {
-    return argument;
-  }
+  const argument = restored === undefined ? await evaluateNode(node.argument, context)
+    : {kind: "normal" as const, value: restored.value};
+  if (argument.kind !== "normal") return argument;
 
   if (context.asyncFunction || context.asyncGeneratorFrame !== undefined) {
-    return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(argument.value, node, context, replayState, createCoercionContext(context))};
+    const frame = restored?.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Promise.resolve");
+    const state: Extract<GeneratorExpressionState, {kind: "await"}> = {kind: "await", value: argument.value, frame: frame as unknown as SandboxValue};
+    if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
+      generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
+    const services = {...createCoercionContext(context), reflectionFrame: frame,
+      ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
+    const release = retainValues(context.budget, () => [state.value, state.frame]);
+    try {return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(argument.value, node, context, replayState, services)};}
+    finally {release();}
   }
 
   context.onSuspend?.();
@@ -573,15 +583,12 @@ export type AsyncSuspensionContext = Pick<AsyncEvaluationContext, "scope" | "cap
 
 export async function suspendAsyncFunctionValue(value: SandboxValue, node: ParseResult, context: AsyncSuspensionContext, replayState = context.captureReplayState?.(), callContext?: SandboxCallContext, phase: "await" | "yield" | "return" | "resume-return" = "await"): Promise<SandboxValue> {
   if (context.generatorYield === undefined) throw new TypeError("Missing async function suspension identity.");
-  let awaited: SandboxPromise;
-  if (isSandboxPromise(value)) {
-    const prepared = prepareAwaitedPromise(value, context.budget, callContext);
-    awaited = prepared instanceof Promise ? await prepared : prepared;
-  } else {
-    const wrapper = promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, callContext));
-    const prefix = wrapper.resolve.call([value], callContext);
-    if (prefix instanceof Promise) await prefix;
-    awaited = wrapper.promise;
+  const prepared = prepareAwaitedPromise(value, context.budget, callContext);
+  const awaited = prepared instanceof Promise ? await prepared : prepared;
+  if (node.nodeId !== undefined && context.generatorExpressionStates?.get(node.nodeId)?.kind === "await") {
+    const expressions = new Map(context.generatorExpressionStates);
+    expressions.delete(node.nodeId);
+    context = {...context, generatorExpressionStates: expressions};
   }
   const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId;
   if (!restoring && context.signal?.aborted && !hasPromiseCancellation(awaited, context.signal)) {
@@ -606,7 +613,7 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   // is suspended. Keep its real roots visible to sibling realm reconciliation.
   const releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
   try {
-    const completion = await context.generatorYield(awaited, node.nodeId);
+    const completion = await context.generatorYield!(awaited, node.nodeId);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
     if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) ||
         (context.signal?.aborted && completion.value === context.signal.reason))))

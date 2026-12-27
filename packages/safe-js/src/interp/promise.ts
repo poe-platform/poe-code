@@ -1041,20 +1041,28 @@ function createRejectedSandboxPromise(
 }
 
 export function prepareAwaitedPromise(
-  value: SandboxPromise,
+  value: SandboxValue,
   budget: Budget,
   context?: SandboxCallContext
 ): SandboxPromise | Promise<SandboxPromise> {
   if (!intrinsicPromiseConstructors.has(budget.realm)) createPromiseGlobals({ budget });
   const constructor = intrinsicPromiseConstructors.get(budget.realm)!;
-  const actualConstructor = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context);
-  const finish = (actual: SandboxValue) => {
-    if (actual === constructor) return value;
-    const capability = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
-    const prefix = capability.resolve.call([value], context);
-    return prefix instanceof Promise ? prefix.then(() => capability.promise) : capability.promise;
+  const frame = context?.reflectionFrame?.operation === "Promise.resolve" ? context.reflectionFrame : undefined;
+  const progress = (frame?.state ?? {}) as {promise?: SandboxPromise; resolve?: SandboxClosure; reject?: SandboxClosure};
+  if (frame !== undefined) frame.state = progress;
+  const finish = (actual: SandboxValue): SandboxPromise | Promise<SandboxPromise> => {
+    if (isSandboxPromise(value) && actual === constructor) return value;
+    if (progress.promise === undefined) {
+      const {promise, resolve, reject} = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+      Object.assign(progress, {promise, resolve, reject});
+    }
+    const prefix = context?.invokeClosure === undefined ? progress.resolve!.call([value], context)
+      : context.invokeClosure(progress.resolve!, [value], undefined);
+    return prefix instanceof Promise ? prefix.then(() => progress.promise!) : progress.promise!;
   };
-  return actualConstructor instanceof Promise ? actualConstructor.then(finish) : finish(actualConstructor);
+  if (progress.promise !== undefined || !isSandboxPromise(value)) return finish(undefined);
+  const actual = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context);
+  return actual instanceof Promise ? actual.then(finish) : finish(actual);
 }
 
 export function resolveSandboxValue(

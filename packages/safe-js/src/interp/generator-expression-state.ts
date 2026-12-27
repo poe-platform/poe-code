@@ -20,6 +20,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
       referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; object?: T; withEnvironment?: boolean} & BindingLookupState<S, T>)
   | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
       referenceKind: "binding" | "object" | "member"; referenceScope?: S; object?: T; property?: T; superReceiver?: T; privateName?: string }
+  | { kind: "await"; value: T; frame: T }
   | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }

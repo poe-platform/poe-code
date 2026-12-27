@@ -1683,7 +1683,7 @@ export class Evaluator {
       }
       if (name === "unique" || name === "unique_by" || name === "group_by") {
         if (!yaml.isSeq(base.node)) throw new MikeError(`only arrays are supported for ${name === "group_by" ? "group by" : "unique"}`);
-        const node = name === "group_by" ? new yaml.YAMLSeq() : await cloneNode(base.node, yaml, this.work) as YAMLSeq;
+        const node = name === "group_by" ? new yaml.YAMLSeq() : await cloneNode(base.node, yaml, this.work, true) as YAMLSeq;
         if (name === "group_by") this.work.node();
         node.items = [];
         const groups = new Map<string, YAMLSeq>();
@@ -1780,7 +1780,7 @@ export class Evaluator {
         for (const selected of await next(expression.args[0]!, [input], false)) {
           const keys = dereference(selected, yaml, this.work);
           if (!yaml.isSeq(keys.node)) throw new MikeError("pick expects an array of keys");
-          const node = await cloneNode(base.node, yaml, this.work) as YAMLMap | YAMLSeq;
+          const node = await cloneNode(base.node, yaml, this.work, true) as YAMLMap | YAMLSeq;
           node.items = [];
           for (const key of keys.node.items) {
             { const t = this.work.tick(); if (t) await t; }

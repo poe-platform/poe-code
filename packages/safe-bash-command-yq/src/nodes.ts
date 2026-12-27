@@ -136,24 +136,39 @@ export async function inspectNode(node: Node, yaml: YamlModule, work: NativeWork
   }
 }
 
-export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork): Promise<Node> {
+function copyMetadata(original: Node, cloned: Node, work: NativeWork): void {
+  if (work.implicitTags.has(original)) work.implicitTags.add(cloned);
+  if (work.emptyMapLiterals.has(original)) work.emptyMapLiterals.add(cloned);
+  const aliasTarget = work.aliasTargets.get(original);
+  if (aliasTarget) work.aliasTargets.set(cloned, aliasTarget);
+  const position = work.positions.get(original);
+  if (position) work.positions.set(cloned, position);
+  const edits = work.commentEdits.get(original);
+  if (edits) work.commentEdits.set(cloned, { ...edits });
+  const head = work.headComments.get(original);
+  if (head !== undefined) work.headComments.set(cloned, head);
+}
+
+export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork, emptyCollection = false): Promise<Node> {
   await inspectNode(node, yaml, work, true);
   work.assertOpen();
+  if (emptyCollection && yaml.isCollection(node)) {
+    // Preserve the YAML library's collection descriptors, schema and range, but
+    // do not allocate children that the caller immediately discards.
+    const cloned = Object.create(Object.getPrototypeOf(node), Object.getOwnPropertyDescriptors(node)) as YAMLMap | YAMLSeq;
+    cloned.items = [];
+    if (node.range) cloned.range = node.range.slice() as typeof node.range;
+    // Keep the existing traversal charges and cooperative cancellation points.
+    await inspectNode(node, yaml, work);
+    copyMetadata(node, cloned, work);
+    return cloned;
+  }
   const cloned = node.clone() as Node;
   const pending = [{ original: node, cloned }];
   while (pending.length) {
     const current = pending.pop()!;
     { const t = work.tick(); if (t) await t; }
-    if (work.implicitTags.has(current.original)) work.implicitTags.add(current.cloned);
-    if (work.emptyMapLiterals.has(current.original)) work.emptyMapLiterals.add(current.cloned);
-    const aliasTarget = work.aliasTargets.get(current.original);
-    if (aliasTarget) work.aliasTargets.set(current.cloned, aliasTarget);
-    const position = work.positions.get(current.original);
-    if (position) work.positions.set(current.cloned, position);
-    const edits = work.commentEdits.get(current.original);
-    if (edits) work.commentEdits.set(current.cloned, { ...edits });
-    const head = work.headComments.get(current.original);
-    if (head !== undefined) work.headComments.set(current.cloned, head);
+    copyMetadata(current.original, current.cloned, work);
     if (yaml.isMap(current.original) && yaml.isMap(current.cloned)) for (let index = 0; index < current.original.items.length; index++) {
       const original = current.original.items[index]!;
       const copy = current.cloned.items[index]!;

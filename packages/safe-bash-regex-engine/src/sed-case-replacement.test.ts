@@ -5,6 +5,8 @@ import { Budget } from "./text/budget.js";
 import { Pattern, substitute, trySubstituteSync } from "./text/regex.js";
 
 const cases = [
+  ["alpha", "alpha alpha", "ULulE", "ULulE ULulE"],
+  ["alpha", "alpha alpha", "ULulE&", "ULulEalpha ULulEalpha"],
   ["a", "a", "\\f\\v\\a", "\f\v\x07"],
   ["a", "a", "&\\f&\\v&\\a", "a\fa\va\x07"],
   ["a", "a", "\\U\\f\\v\\a", "\f\v\x07"],

@@ -42,3 +42,17 @@ it("inspects VOC as unsigned PCM with unknown duration and no sample allocation"
   expect(truncated.exitCode).toBe(1);
   expect(truncated.stdout).toBe("");
 });
+
+// Native SoX 14.4.2: 100 mono PCM16 frames at 8000 Hz. Its type-9 block
+// declares eight fewer bytes than it writes; inspection still reports unknown length.
+it.each([false, true])("inspects native PCM16 VOC with corrected block size: %s", async (corrected) => {
+  const bytes = Buffer.from("Q3JlYXRpdmUgVm9pY2UgRmlsZRoaAAoBKREJzAAAQB8AABABBAAAAAAAAADMB4UPFhdsHnQlHCxUMgs4Mj29QaBF0EhHS/xM7U0XTnlNFEzuSQlHcEMpP0I6xTTBLkYoYyErGrASBgs/A3H7rvMK7Jnkbt2c1jPQRcrgxBPA6bttuKi1orNfsuKxLbI/sxa1rLf7uvu+ocPiyK/O+9S028viLOrF8YP5UAEaCc4QVhigH5omMC1TM/M4AT5wQjZGR0meSzNNAk4KTktNxUt+SXtGw0JhPl85yzOyLSQnMiDtGGkRuQnvASH6YvLF6l/jQtwA", "base64");
+  if (corrected) bytes.writeUIntLE(212, 27, 3);
+  for (const [flag, stdout] of [["-r", "8000\n"], ["-c", "1\n"], ["-s", "0\n"], ["-e", "Signed Integer PCM\n"]] as const) {
+    expect(await run(new Uint8Array(bytes), [flag], { maxSamples: 1 })).toEqual({ exitCode: 0, stdout, stderr: "" });
+  }
+  const truncated = await run(new Uint8Array(bytes.subarray(0, 41)), ["-r"]);
+  expect(truncated.exitCode).toBe(1);
+  expect(truncated.stdout).toBe("");
+  expect(truncated.stderr).toContain("Truncated");
+});

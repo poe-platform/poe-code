@@ -36,6 +36,7 @@ export function descriptorReferences(state: Snapshot): Set<string> {
       else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
       else if (frame.kind === 'source') { if (frame.stream) references.add(frame.stream.descriptor); if (frame.loading) references.add(frame.loading.descriptor); if (frame.stream?.translationRequest?.catalogue) references.add(frame.stream.translationRequest.catalogue.descriptor); }
       else if (frame.kind === 'script' && frame.catalogue) references.add(frame.catalogue.descriptor);
+      else if (frame.kind === 'prompt' && frame.loading) references.add(frame.loading.descriptor);
     }
     for (const write of task.writes) references.add(write.descriptor);
   }
@@ -57,6 +58,7 @@ export function taskDescriptorReferences(state: Snapshot, owner: string): Set<st
     else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
     else if (frame.kind === 'source') { if (frame.stream) references.add(frame.stream.descriptor); if (frame.loading) references.add(frame.loading.descriptor); if (frame.stream?.translationRequest?.catalogue) references.add(frame.stream.translationRequest.catalogue.descriptor); }
     else if (frame.kind === 'script' && frame.catalogue) references.add(frame.catalogue.descriptor);
+    else if (frame.kind === 'prompt' && frame.loading) references.add(frame.loading.descriptor);
     else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.saved); table(frame.cleanup.fds); }
   }
   for (const write of task.writes) references.add(write.descriptor);

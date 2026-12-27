@@ -25,7 +25,7 @@ import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/
 import { selectBrace } from './brace.js';
 import { isArrayVariable, sampleDynamic, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
-import { ACCESS_MODES, compareFuseInodes, FsError, readFuseFile, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
+import { ACCESS_MODES, compareFuseInodes, FsError, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, compareValues, quoteLiteral, type Value } from './value.js';
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type ShellValue, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
@@ -101,7 +101,7 @@ type WordFrame = { script: number; list: number; command: number; word: number; 
 type CatalogueLoad = { descriptor: string; bytes: number[]; phase: 'input' | 'release' };
 
 export type Frame = (
-  | { kind: 'prompt'; script: number; list: number; command: number; phase: 'decode' | 'read' | 'expand' | 'value'; cursor: number; now: number | null; identity: { passwd?: Value | null; hostname?: Value | null }; reading?: '/etc/passwd' | '/etc/hostname'; values: Value[]; source: Value | null; reference?: number; value: Value; status: number; pipelineStatus: Variable | null }
+  | { kind: 'prompt'; script: number; list: number; command: number; phase: 'decode' | 'read' | 'expand' | 'value'; cursor: number; now: number | null; identity: { passwd?: Value | null; hostname?: Value | null }; reading?: '/etc/passwd' | '/etc/hostname'; loading?: { descriptor: string; bytes: number[]; phase: 'input' | 'release'; unavailable?: true }; values: Value[]; source: Value | null; reference?: number; value: Value; status: number; pipelineStatus: Variable | null }
 
   | { kind: 'alias'; script: number; list: number; command: number; phase: 'list' | 'apply' | 'finish'; args: Value[]; options: AliasOptions; rows: Alias[]; index: number; status: number }
   | { kind: 'enable'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: EnableOptions; names: { name: string; disabled: boolean }[] | null; index: number; status: number }
@@ -196,7 +196,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 242;
+  version: 243;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -487,7 +487,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 242, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 243, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3246,14 +3246,43 @@ export class DurableExecution {
           }
           if (frame.phase === 'read') {
             const path = frame.reading!;
-            const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
             let value: Value | null = null;
-            try {
-              const bytes = await readFuseFile(this.#options.fs, path, { maxBytes: Math.min(remaining, this.#state.limits.maxReadBytes!), ...(this.#options.signal ? { signal: this.#options.signal } : {}) });
-              this.#state.inputBytes += bytes.length; this.#patternWork(bytes.length + 1); value = valueFromBytes(bytes);
-            } catch (reason) {
-              this.#options.signal?.throwIfAborted();
-              if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
+            if (!frame.loading) {
+              const fs = this.#options.fs, cleanupFailures: unknown[] = [];
+              try {
+                const file = await openFuseFile(fs, path, { flag: 'r', ...(this.#options.signal ? { signal: this.#options.signal } : {}), cleanupFailures });
+                const id = crypto.randomUUID(), binding = { fs, file };
+                this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+                this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
+                frame.loading = { descriptor: id, bytes: [], phase: 'input' };
+                if (file.attr.type === 'directory') throw new FsError('EISDIR', { syscall: 'readFile', path });
+              } catch (reason) {
+                this.#options.signal?.throwIfAborted();
+                if (cleanupFailures.length) throw new AggregateError([reason, ...cleanupFailures], 'Prompt identity acquisition and cleanup failed');
+                if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
+              }
+            }
+            const loading = frame.loading;
+            if (loading) {
+              if (loading.phase === 'input') {
+                if (!loading.unavailable) {
+                  const remaining = Math.min(this.#state.limits.maxReadBytes! - loading.bytes.length,
+                    this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes);
+                  const consumed = await this.#input(loading.descriptor, (bytes, start, end) => {
+                    if (end - start > remaining) throw new FsError('EFBIG', { syscall: 'readFile', path });
+                    for (let cursor = start; cursor < end; cursor++) loading.bytes.push(bytes[cursor]!);
+                    return end - start;
+                  });
+                  if (typeof consumed !== 'number') return consumed;
+                  if (consumed < 0) return;
+                  if (consumed > 0) continue;
+                }
+                loading.phase = 'release';
+                return { kind: 'before-close', sequence: ++this.#state.sequence, offset: command.offset, binding: loading.descriptor };
+              }
+              await this.#release(loading.descriptor);
+              this.#state.retained.splice(this.#state.retained.indexOf(loading.descriptor), 1); delete frame.loading;
+              if (!loading.unavailable) { this.#patternWork(loading.bytes.length + 1); value = valueFromBytes(Uint8Array.from(loading.bytes)); }
             }
             frame.identity[path === '/etc/passwd' ? 'passwd' : 'hostname'] = value;
             delete frame.reading; frame.phase = 'decode';
@@ -7933,6 +7962,7 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -7992,6 +8022,7 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8050,6 +8081,7 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8105,6 +8137,7 @@ export class DurableExecution {
       if (inherited.kind === 'redirect') inherited.resources = [];
       if (inherited.kind === 'and-or') delete inherited.processes;
       if (inherited.kind === 'source' && inherited.loading) { delete inherited.loading; inherited.phase = 'read'; }
+      if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -9507,10 +9540,12 @@ export class DurableExecution {
       const binding = this.#file(id), read = DurableExecution.#fileReads.get(binding);
       if (!read) continue; // Input or a waiting write starts a deferred recovery.
       if (read.failure) {
-        const source = [this.#state, ...Object.values(this.#state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1))
-          .find(frame => frame.kind === 'source' && frame.phase === 'load' && frame.loading?.descriptor === id);
-        if (read.failure.invalid || !(read.failure.reason instanceof FsError) || source?.kind !== 'source') throw read.failure.reason;
-        source.loading!.error = `${read.failure.reason.message}`; source.phase = 'close';
+        const owner = [this.#state, ...Object.values(this.#state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1))
+          .find(frame => (frame.kind === 'source' && frame.phase === 'load' || frame.kind === 'prompt' && frame.phase === 'read') && frame.loading?.descriptor === id);
+        if (read.failure.invalid || !(read.failure.reason instanceof FsError)) throw read.failure.reason;
+        if (owner?.kind === 'source') { owner.loading!.error = `${read.failure.reason.message}`; owner.phase = 'close'; }
+        else if (owner?.kind === 'prompt' && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(read.failure.reason.code)) owner.loading!.unavailable = true;
+        else throw read.failure.reason;
         this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--; delete description.read;
       } else {
         if (read.result === undefined) continue;

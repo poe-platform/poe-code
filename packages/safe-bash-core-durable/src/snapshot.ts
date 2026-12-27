@@ -394,7 +394,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 242 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 243 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -992,6 +992,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (!integer(frame.cursor) || frame.cursor > parent.operands[frame.values.length]!.length || frame.now !== null && !integer(frame.now) || !record(frame.identity) ||
         Object.keys(frame.identity).some(key => key !== 'passwd' && key !== 'hostname') || Object.values(frame.identity).some(value => value !== null && !shellValue(value))) return invalid();
       if (frame.phase === 'read' ? frame.reading !== '/etc/passwd' && frame.reading !== '/etc/hostname' || frame.identity[frame.reading === '/etc/passwd' ? 'passwd' : 'hostname'] !== undefined : frame.reading !== undefined) return invalid();
+      if (frame.loading !== undefined) {
+        const loading = frame.loading;
+        const description = record(loading) && typeof loading.descriptor === 'string' ? descriptions[loading.descriptor] : undefined;
+        if (index < scope || frame.phase !== 'read' || !record(loading) || !record(description) || description.kind !== 'file' || description.mode !== 'r' ||
+          !(root.retained as string[]).includes(String(loading.descriptor)) || !bytes(loading.bytes) ||
+          loading.bytes.length > Number(root.inputBytes) || loading.bytes.length > Math.min(Number(value.limits.maxReadBytes), limits.maxReadBytes ?? Infinity) ||
+          description.position !== String(loading.bytes.length) || description.cursor !== 0 || (description.bytes as number[]).length !== 0 ||
+          !['input', 'release'].includes(String(loading.phase)) || loading.unavailable !== undefined && loading.unavailable !== true ||
+          (loading.phase === 'release' || loading.unavailable) && description.read !== undefined) return invalid();
+      }
       if (frame.phase === 'read') {
         const input = parent.operands[frame.values.length]!, escape = sliceValue(input, frame.cursor, frame.cursor + 2);
         if (frame.now === null || (frame.reading === '/etc/passwd' ? escape !== '\\u' : escape !== '\\h' && escape !== '\\H')) return invalid();

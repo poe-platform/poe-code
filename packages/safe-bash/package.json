@@ -2297,7 +2297,7 @@
           "portable": true
         },
         "safe-bash-network-engine": {
-          "version": "0.0.72",
+          "version": "0.0.73",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.69",
@@ -3328,7 +3328,7 @@
           "portable": true
         },
         "safe-bash-command-imagemagick-wasm": {
-          "version": "0.0.46",
+          "version": "0.0.48",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
@@ -5052,7 +5052,7 @@
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.69",
     "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.43",
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.52",
-    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.72",
+    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.73",
     "safe-bash-command-curl": "npm:@poe-platform/safe-bash-command-curl@0.0.77",
     "safe-bash-command-wget": "npm:@poe-platform/safe-bash-command-wget@0.0.49",
     "safe-bash-command-find": "npm:@poe-platform/safe-bash-command-find@0.0.87",
@@ -5119,7 +5119,7 @@
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.16",
     "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.109",
     "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.34",
-    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.46",
+    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.48",
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.16",
     "safe-bash-command-fontconfig-wasm": "npm:@poe-platform/safe-bash-command-fontconfig-wasm@0.0.11",
     "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.29",

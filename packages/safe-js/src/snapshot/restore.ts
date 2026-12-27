@@ -2462,6 +2462,7 @@ function restoreGuestGenerator(
           ...(Object.hasOwn(expression, "key") ? { key: deserializeValue(expression.key!, state) as SandboxValue } : {}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }
         : expression.kind === "member" ? { kind: "member", object: deserializeValue(expression.object, state) as SandboxValue,
+          ...(expression.frame === undefined ? {} : {frame:deserializeValue(expression.frame,state) as SandboxValue,property:deserializeValue(expression.property!,state) as SandboxValue}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }
         : expression.kind === "template" ? { ...expression }
         : expression.kind === "object" ? { kind: "object", value: deserializeValue(expression.value, state) as SandboxValue, index: expression.index,

@@ -1,0 +1,152 @@
+--- a/coders/sgi.c
++++ b/coders/sgi.c
+@@ -872,56 +872,74 @@
+ %
+ */
+ 
+-static size_t SGIEncode(unsigned char *pixels,size_t length,
+-  unsigned char *packets)
++static size_t SGIEncode(const unsigned char *pixels,const size_t columns,
++  const size_t bytes_per_pixel,unsigned char *packets)
+ {
+-  short
+-    runlength;
++  size_t
++    count,
++    i,
++    start,
++    stride,
++    x;
+ 
+   unsigned char
+-    *p,
+     *q;
+ 
+-  unsigned char
+-    *limit,
+-    *mark;
+-
+-  p=pixels;
+-  limit=p+length*4;
++  stride=4*bytes_per_pixel;
+   q=packets;
+-  while (p < limit)
++  x=0;
++  while (x < columns)
+   {
+-    mark=p;
+-    p+=(ptrdiff_t) 8;
+-    while ((p < limit) && ((*(p-8) != *(p-4)) || (*(p-4) != *p)))
+-      p+=(ptrdiff_t) 4;
+-    p-=(ptrdiff_t)8;
+-    length=(size_t) (p-mark) >> 2;
+-    while (length != 0)
+-    {
+-      runlength=(short) (length > 126 ? 126 : length);
+-      length-=(size_t) runlength;
+-      *q++=(unsigned char) (0x80 | runlength);
+-      for ( ; runlength > 0; runlength--)
++    count=1;
++    while ((count < 127) && (count < columns-x) &&
++           (memcmp(pixels+x*stride,pixels+(x+count)*stride,
++             bytes_per_pixel) == 0))
++      count++;
++    start=x;
++    if (count >= 3)
+       {
+-        *q++=(*mark);
+-        mark+=4;
++        x+=count;
++        if (bytes_per_pixel == 2)
++          *q++=0;
++        *q++=(unsigned char) count;
++        count=1;
+       }
+-    }
+-    mark=p;
+-    p+=(ptrdiff_t) 4;
+-    while ((p < limit) && (*p == *mark))
+-      p+=(ptrdiff_t) 4;
+-    length=(size_t) (p-mark) >> 2;
+-    while (length != 0)
++    else
++      {
++        x+=count;
++        while ((x < columns) && (x-start < 127))
++        {
++          if ((columns-x >= 3) &&
++              (memcmp(pixels+x*stride,pixels+(x+1)*stride,
++                bytes_per_pixel) == 0) &&
++              (memcmp(pixels+x*stride,pixels+(x+2)*stride,
++                bytes_per_pixel) == 0))
++            break;
++          x++;
++        }
++        count=x-start;
++        if (bytes_per_pixel == 2)
++          *q++=0;
++        *q++=(unsigned char) (0x80 | count);
++      }
++    for (i=0; i < count; i++)
+     {
+-      runlength=(short) (length > 126 ? 126 : length);
+-      length-=(size_t) runlength;
+-      *q++=(unsigned char) runlength;
+-      *q++=(*mark);
++      if (bytes_per_pixel == 2)
++        {
++          unsigned short
++            sample;
++
++          sample=((const unsigned short *) pixels)[4*(start+i)];
++          *q++=(unsigned char) (sample >> 8);
++          *q++=(unsigned char) sample;
++        }
++      else
++        *q++=pixels[(start+i)*stride];
+     }
+   }
+-  *q++='\0';
++  if (bytes_per_pixel == 2)
++    *q++=0;
++  *q++=0;
+   return((size_t) (q-packets));
+ }
+ 
+@@ -995,8 +1013,6 @@
+     compression=image->compression;
+     if (image_info->compression != UndefinedCompression)
+       compression=image_info->compression;
+-    if (image->depth > 8)
+-      compression=NoCompression;
+     if (compression == NoCompression)
+       iris_info.storage=(unsigned char) 0x00;
+     else
+@@ -1191,7 +1207,7 @@
+           iris_info.depth*sizeof(*offsets));
+         runlength=(size_t *) AcquireQuantumMemory(iris_info.rows,
+           iris_info.depth*sizeof(*runlength));
+-        extent=(2*(size_t) iris_info.columns+10);
++        extent=(2*(size_t) iris_info.columns+10)*iris_info.bytes_per_pixel;
+         if (HeapOverflowSanityCheck(extent,image->rows) != MagickFalse)
+           {
+             offsets=(ssize_t *) RelinquishMagickMemory(offsets);
+@@ -1219,14 +1235,15 @@
+         {
+           for (z=0; z < (ssize_t) iris_info.depth; z++)
+           {
+-            length=SGIEncode(q+z,(size_t) iris_info.columns,packets+
+-              number_packets);
++            length=SGIEncode(q+z*iris_info.bytes_per_pixel,
++              (size_t) iris_info.columns,iris_info.bytes_per_pixel,
++              packets+number_packets);
+             number_packets+=length;
+             offsets[y+z*iris_info.rows]=offset;
+             runlength[y+z*iris_info.rows]=(size_t) length;
+             offset+=(ssize_t) length;
+           }
+-          q+=(ptrdiff_t) (iris_info.columns*4);
++          q+=(ptrdiff_t) (iris_info.columns*4*iris_info.bytes_per_pixel);
+         }
+         if ((MagickSizeType) offset > 4294967295UL)
+           {

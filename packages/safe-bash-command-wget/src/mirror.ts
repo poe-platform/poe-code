@@ -37,7 +37,7 @@ export interface WgetArguments extends CurlArguments {
 type Profile = Omit<Parameters<typeof createTransferCommand>[1], "parse"> & {
   parse(context: CommandContext, limits: ReturnType<typeof limitsFor>): Promise<WgetArguments>;
 };
-type SavedPage = { url: string; file: string; type: string; mtimeNs?: bigint };
+type SavedPage = { url: string; file: string; type: string; contentType: string; mtimeNs?: bigint };
 
 function httpUrl(value: string, base?: string): URL | undefined {
   try {
@@ -86,7 +86,7 @@ function permitted(url: URL, root: URL, args: WgetArguments): boolean {
 
 async function links(text: string, type: string, source: string, context: CommandContext,
   visit: (url: string, requisite: boolean) => string, convert = false): Promise<string> {
-  const [{ parse }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
+  const [{ parse, defaultTreeAdapter }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
     import("parse5"), import("css-tree/parser"), import("css-tree/generator"), import("css-tree/walker"),
   ]);
   const stylesheet = (value: string, base: string, inline = false): string => {
@@ -123,6 +123,19 @@ async function links(text: string, type: string, source: string, context: Comman
   for (const node of queue) {
     if (!("tagName" in node)) continue;
     await yieldTurn(context.signal);
+    if (convert && node.tagName === "head" && /[^\x00-\x7f]/.test(text)) {
+      const meta = defaultTreeAdapter.createElement("meta", node.namespaceURI, [{ name: "charset", value: "utf-8" }]);
+      if (node.childNodes[0]) defaultTreeAdapter.insertBefore(node, meta, node.childNodes[0]);
+      else defaultTreeAdapter.appendChild(node, meta);
+    }
+    if (convert && node.tagName === "meta") {
+      const charset = node.attrs.find(attr => attr.name === "charset");
+      if (charset) charset.value = "utf-8";
+      if (node.attrs.find(attr => attr.name === "http-equiv")?.value.toLowerCase() === "content-type") {
+        const content = node.attrs.find(attr => attr.name === "content");
+        if (content) content.value = "text/html; charset=utf-8";
+      }
+    }
     if (node.tagName === "base") { node.attrs = node.attrs.filter(attr => attr.name !== "href"); continue; }
     for (const attr of node.attrs) {
       if (attr.name === "style") { attr.value = stylesheet(attr.value, base, true); continue; }
@@ -202,6 +215,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
         if (args.help || args.version || !recursive && !args.warcFile && !args.convertLinks && !args.timestamping) {
           return await createTransferCommand(options, { ...profile, parse: () => args }).execute(context);
         }
+        const { decodeHtml } = await import("./html.js");
         let finalUrl = "", contentType = "";
         let modified: bigint | undefined;
         let archiveStarted = false;
@@ -227,7 +241,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           const request = parameters[0];
           const response = await transport(archivePath ? { ...request, responseBodyMode: "read" } : request);
           finalUrl = request.url;
-          contentType = (header(response.headers, "content-type") ?? contentType).split(";")[0]!.trim().toLowerCase();
+          contentType = header(response.headers, "content-type") ?? contentType;
           const time = Date.parse(header(response.headers, "last-modified") ?? "");
           if (Number.isFinite(time)) modified = BigInt(time) * 1_000_000n;
           if (!archivePath) return response;
@@ -285,16 +299,16 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           const result = await transfer.execute(context);
           if (args.logFile !== undefined) args.appendLog = true;
           if (result.exitCode) { exitCode = exitCode ? Math.min(exitCode, result.exitCode) : result.exitCode; continue; }
-          const page: SavedPage = { url: finalUrl, file, type: contentType };
+          const page: SavedPage = { url: finalUrl, file, type: contentType.split(";")[0]!.trim().toLowerCase(), contentType };
           if (args.timestamping && modified !== undefined) {
             page.mtimeNs = modified;
             await setattrFusePath(context.fs, pathOf(context, file), { mtimeNs: modified }, { signal });
           }
           saved.set(item.url.href, page);
           saved.set(finalUrl, page);
-          if (!["text/html", "application/xhtml+xml", "text/css"].includes(contentType)) continue;
+          if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;
           const bytes = await readFuseFile(context.fs, pathOf(context, file), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) });
-          await links(new TextDecoder().decode(bytes), contentType, finalUrl, context, (value, requisite) => {
+          await links(page.type === "text/css" ? new TextDecoder().decode(bytes) : decodeHtml(bytes, page.contentType), page.type, finalUrl, context, (value, requisite) => {
             const url = httpUrl(value)!;
             const follow = args.recursive && !item.requisite && item.depth < (args.depth ?? 5) || args.requisites && requisite;
             if (follow && permitted(url, item.root, args)) enqueue(url, item.root, requisite && args.requisites ? item.depth : item.depth + 1, !!args.requisites && requisite);
@@ -305,7 +319,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;
           await yieldTurn(signal);
           const bytes = await readFuseFile(context.fs, pathOf(context, page.file), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) });
-          const converted = await links(new TextDecoder().decode(bytes), page.type, page.url, context, value => {
+          const converted = await links(page.type === "text/css" ? new TextDecoder().decode(bytes) : decodeHtml(bytes, page.contentType), page.type, page.url, context, value => {
             const url = new URL(value); const fragment = url.hash; url.hash = "";
             const target = saved.get(url.href);
             return target ? (posix.relative(posix.dirname(page.file), target.file) || posix.basename(target.file)).split("/").map(encodeURIComponent).join("/") + fragment : value;

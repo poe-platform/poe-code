@@ -137,6 +137,48 @@ test("ordinary download remains a single file", async () => {
   assert.ok((await result.read("/index.html")).includes("next.html"));
 });
 
+for (const width of [1, 7, 65536]) {
+  for (const fixture of [
+    { name: "HTTP Latin1", header: 'text/html; charset="iso-8859-1"', meta: '<meta charset="utf-8">', text: "café", bytes: [99, 97, 102, 233] },
+    { name: "HTTP Windows1252", header: "text/html; charset=windows-1252", meta: "", text: "€", bytes: [128] },
+    { name: "HTML http-equiv", header: "text/html", meta: '<meta content="text/html; charset=iso-8859-1" http-equiv="Content-Type">', text: "café", bytes: [99, 97, 102, 233] },
+    { name: "HTML charset", header: "text/html", meta: '<!-- <meta charset="utf-8"> --><meta charset="windows-1252">', text: "€", bytes: [128] },
+    { name: "UTF8", header: "text/html; charset=utf-8", meta: '<meta charset="utf-8">', text: "café", bytes: [99, 97, 102, 195, 169] },
+    { name: "ASCII", header: "text/html", meta: "", text: "plain", bytes: [112, 108, 97, 105, 110] },
+  ]) {
+    for (const convert of [false, true]) test(`${fixture.name} discovery and ${convert ? "conversion" : "original bytes"}, width=${width}`, async () => {
+      const encoder = new TextEncoder();
+      const body = new Uint8Array([
+        ...encoder.encode(`<html><head>${fixture.meta}</head><body>`), ...fixture.bytes,
+        ...encoder.encode('<a href="'), ...fixture.bytes, ...encoder.encode('.html">next</a></body></html>'),
+      ]);
+      const child = `https://example.test/docs/${encodeURIComponent(fixture.text)}.html`;
+      let opened = 0, closed = 0;
+      const result = await capture(["-r", "-l1", ...(convert ? ["-k"] : [])], {}, { transport: async ({ url }) => {
+        assert.ok(url.endsWith("/docs/") || url === child, url);
+        const bytes = url === child ? encoder.encode("next") : body;
+        opened++;
+        let disposed = false;
+        return { status: 200, statusText: "OK", headers: [["Content-Type", url === child ? "text/html; charset=utf-8" : fixture.header]],
+          body: (async function* () { for (let i = 0; i < bytes.length; i += width) yield bytes.subarray(i, i + width); })(),
+          async dispose() { assert.equal(disposed, false); disposed = true; closed++; } };
+      } });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.requests, ["https://example.test/docs/", child]);
+      assert.deepEqual(result.authorized, result.requests);
+      assert.equal(closed, opened);
+      const saved = await result.bytes("/example.test/docs/index.html");
+      if (convert) {
+        const html = new TextDecoder("utf-8", { fatal: true }).decode(saved);
+        assert.ok(html.includes(fixture.text), html);
+        if (fixture.name !== "ASCII") assert.match(html, /charset="?utf-8/);
+        assert.ok(!html.includes("iso-8859-1") && !html.includes("windows-1252"), html);
+        assert.ok(html.includes(`href="${encodeURIComponent(encodeURIComponent(fixture.text))}.html"`), html);
+      } else assert.deepEqual(saved, body);
+    });
+  }
+}
+
 
 test("denied discovered resources are never transported", async () => {
   const result = await capture(["-r"], {}, { authorize: ({ url }) => url.endsWith("/docs/") });
@@ -309,7 +351,7 @@ for (const convert of [false, true]) test(`deep recursive HTML preserves bytes a
 
 test("converted HTML obeys the byte limit including implicit closing tags", async () => {
   const original = "<div>".repeat(256) + "🐠";
-  const expected = "<html><head></head><body>" + original + "</div>".repeat(256) + "</body></html>";
+  const expected = '<html><head><meta charset="utf-8"></head><body>' + original + "</div>".repeat(256) + "</body></html>";
   for (const allowance of [-1, 0]) {
     const result = await capture(["-k"], { maxBufferBytes: new TextEncoder().encode(expected).length + allowance }, {
       transport: async () => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],

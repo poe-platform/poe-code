@@ -1875,7 +1875,11 @@ function measureSandboxDataWithSeen(
                 if ("iterator" in expression) {
                   let iterator = "kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.();
                   if (!("kind" in expression.iterator)) visit(expression.iterator.retainedValue, depth + 1);
-                  while (iterator?.kind === "async-from-sync") iterator = iterator.inner;
+                  while (iterator?.kind === "async-from-sync") {
+                    visit(iterator.read?.iteration, depth + 1);
+                    visit(iterator.read?.getter, depth + 1);
+                    iterator = iterator.inner;
+                  }
                   if (iterator?.kind === "guest" || iterator?.kind === "builtin") visit(iterator.value, depth + 1);
                   if (iterator?.kind === "guest") visit(iterator.next, depth + 1);
                 }

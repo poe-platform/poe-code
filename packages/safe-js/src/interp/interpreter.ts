@@ -2345,8 +2345,9 @@ async function evaluateForOfIterator(
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
   if (saved !== undefined && saved.kind !== "for-of-iterator") throw new TypeError("Invalid iterator continuation.");
-  let resumeCurrent = saved !== undefined && saved.phase !== "next";
+  let resumeCurrent = saved?.phase === "left" || saved?.phase === "body";
   let resumeNext = saved?.phase === "next";
+  let resumeRead = saved?.phase === "read";
   let index = saved?.index ?? consumeRestoredLoopIterationIndex(node, context);
   const iterator = saved === undefined
     ? await acquireIterator(node, value, context, node.await)
@@ -2357,7 +2358,7 @@ async function evaluateForOfIterator(
   }
 
   type IteratorState = Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "for-of-iterator"}>;
-  const createIteratorCallContinuation = (phase: "next" | "close", closeCompletion?: IteratorState["closeCompletion"]) => {
+  const createIteratorCallContinuation = (phase: "next" | "close" | "read", closeCompletion?: IteratorState["closeCompletion"]) => {
     const step: IteratorState = {
       kind: "for-of-iterator", phase, async: node.await === true, value,
       current: undefined, index, scope: context.scope, iterator,
@@ -2366,7 +2367,7 @@ async function evaluateForOfIterator(
     const callContext = {...context, generatorExpressionStates: new Map([
       ...(context.generatorExpressionStates ?? []), [node.nodeId!, step]
     ])};
-    let restoredCall = (phase === "next" ? resumeNext : saved?.phase === "close" && context.generatorResume?.completed !== true)
+    let restoredCall = (phase === "next" ? resumeNext : phase === "read" ? resumeRead : saved?.phase === phase && context.generatorResume?.completed !== true)
       ? saved?.call : undefined;
     if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined) {
       iterator.invokeOperation = async (callee, thisValue, args, getter) => {
@@ -2388,6 +2389,7 @@ async function evaluateForOfIterator(
         return suspendAsyncFunctionValue(awaited, node, callContext, undefined, createCoercionContext(context));
       };
     }
+    return step;
   };
 
   const nextIteration = async () => {
@@ -2415,7 +2417,8 @@ async function evaluateForOfIterator(
   };
 
   const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
-  const releaseIterator = retainValues(context.budget, () => [value, iterator.retainedValue]);
+  let retainedIteration: SandboxValue;
+  const releaseIterator = retainValues(context.budget, () => [value, iterator.retainedValue, retainedIteration]);
   const closeLoopIterator = async (completion: EvaluationResult): Promise<void> => {
     if (completion.kind === "error" && referenceErrorDiagnostics.has(completion.error))
       completion = createThrowCompletion(completion.error, context.budget, context.callStack, completion.error.span);
@@ -2460,17 +2463,37 @@ async function evaluateForOfIterator(
     while (true) {
       const resuming = resumeCurrent;
       resumeCurrent = false;
-      const iteration = resuming ? { done: false, value: saved!.current } : restoredEntry ?? (await nextIteration());
+      const reading = resumeRead;
+      const iteration = resuming ? { done: false, value: saved!.current }
+        : reading ? saved!.iteration as unknown as IteratorResult<SandboxValue> : restoredEntry ?? (await nextIteration());
       restoredEntry = undefined;
       if (typeof iteration !== "object" || iteration === null) {
         throw new TypeError("Iterator result must be an object.");
       }
-      if ((await readIteratorResult(iterator, iteration, "done")).value) {
-        context.activeLoopIterations.delete(nodeId);
-        return completion?.normal() ?? normalEmptyResult();
-      }
-
-      const nextValue = (await readIteratorResult(iterator, iteration, "value")).value;
+      const step = createIteratorCallContinuation("read");
+      step.iteration = retainedIteration = iteration as unknown as SandboxValue;
+      step.read = reading ? saved!.read : undefined;
+      resumeRead = false;
+      let getter = reading ? saved!.call : undefined;
+      const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+        step.read = property;
+        if (getter !== undefined && iterator.invokeOperation !== undefined) {
+          const call = getter;
+          getter = undefined;
+          if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
+          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+        }
+        return readIteratorResult(iterator, iteration, property, iterator.invokeOperation === undefined ? undefined
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+      };
+      let nextValue: SandboxValue;
+      try {
+        if (step.read !== "value" && (await read("done")).value) {
+          context.activeLoopIterations.delete(nodeId);
+          return completion?.normal() ?? normalEmptyResult();
+        }
+        nextValue = (await read("value")).value;
+      } finally {retainedIteration = undefined; delete iterator.invokeOperation; delete iterator.awaitValue;}
       context.activeLoopIterations.set(
         nodeId,
         iterator.snapshotIndex === undefined
@@ -3133,7 +3156,7 @@ async function evaluateYieldDelegate(
   const savedMethod = saved?.phase === "close" ? "return" : saved?.completion?.type;
   const iterator = saved === undefined ? await acquireIterator(node, argument.value, context, context.asyncGenerator) : "kind" in saved.iterator
     ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
-        saved.call !== undefined && (savedMethod === "return" || savedMethod === "throw")
+        saved.phase !== "read" && saved.call !== undefined && (savedMethod === "return" || savedMethod === "throw")
           ? {method: savedMethod, callee: saved.call.callee, getter: saved.call.getter} : undefined)
     : saved.iterator;
   if (iterator === undefined) {
@@ -3142,7 +3165,7 @@ async function evaluateYieldDelegate(
 
   const state: Extract<GeneratorExpressionState, { kind: "yield-delegate" }> = {
     kind: "yield-delegate", async: context.asyncGenerator === true,
-    value: argument.value, current: saved?.current, iterator,
+    value: argument.value, current: saved?.current, iterator, iteration: saved?.iteration, read: saved?.read, done: saved?.done,
     ...(saved?.phase === undefined ? {} : {phase: saved.phase, awaitState: saved.awaitState, completion: saved.completion})
   };
   if (node.nodeId !== undefined) context = { ...context,
@@ -3168,7 +3191,7 @@ async function evaluateYieldDelegate(
   const releaseIterator = retainValues(context.budget, () => [
     argument.value,
     iterator.retainedValue,
-    state.current
+    state.current, state.iteration
   ]);
   try {
     if (saved?.phase === "return") {
@@ -3190,7 +3213,10 @@ async function evaluateYieldDelegate(
     while (true) {
       const method = completion.type === "normal" ? "next" : completion.type;
       let result: IteratorResult<SandboxValue>;
-      if (resumeOperation && saved?.call === undefined) {
+      if (resumeOperation && saved?.phase === "read") {
+        resumeOperation = false;
+        result = saved.iteration as unknown as IteratorResult<SandboxValue>;
+      } else if (resumeOperation && saved?.call === undefined) {
         resumeOperation = false;
         if (iterator.resumeAwait === undefined || iterator.awaitValue === undefined || saved?.awaitState === undefined)
           throw new TypeError("Missing delegated iterator await continuation.");
@@ -3224,16 +3250,30 @@ async function evaluateYieldDelegate(
           ? await suspendAsyncFunctionValue(createSandboxPromise(pendingResult as unknown as Promise<SandboxValue>), node, context, undefined, createCoercionContext(context)) as unknown as IteratorResult<SandboxValue>
           : await (context.asyncGenerator && iterator.awaitValue === undefined ? suspendJob(pendingResult) : pendingResult);
       }
-      delete state.phase;
+      state.phase = "read";
       delete state.awaitState;
-      delete state.completion;
       if ((typeof result !== "object" && typeof result !== "function") || result === null) {
         throw new TypeError("Iterator result must be an object.");
       }
-      const done = (await readIteratorResult(iterator, result, "done")).value;
-      const value = done || context.asyncGenerator
-        ? (await readIteratorResult(iterator, result, "value")).value
-        : result as unknown as SandboxValue;
+      state.iteration = result as unknown as SandboxValue;
+      const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+        state.read = property;
+        if (restoredCall?.getter && iterator.invokeOperation !== undefined) {
+          const call = restoredCall;
+          if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
+          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+        }
+        return readIteratorResult(iterator, result, property, iterator.invokeOperation === undefined ? undefined
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+      };
+      if (state.read !== "value") state.done = Boolean((await read("done")).value);
+      const done = state.done;
+      const value = done || context.asyncGenerator ? (await read("value")).value : result as unknown as SandboxValue;
+      delete state.phase;
+      delete state.completion;
+      delete state.iteration;
+      delete state.read;
+      delete state.done;
       if (done) {
         if (completion.type === "return") {
           return generatorCompletionResult({ type: "return", value });
@@ -5404,13 +5444,13 @@ async function evaluateSpreadElement(
       : saved.iterator;
   if (iterator === undefined) throw new TypeError("Spread arguments must evaluate to an iterable.");
   const spreadValues: SandboxValue[] = saved === undefined ? [] : [...saved.values as SandboxValue[]];
-  const state: Extract<GeneratorExpressionState, {kind: "spread"}> = {kind: "spread", value: value.value, values: spreadValues, iterator};
+  const state: Extract<GeneratorExpressionState, {kind: "spread"}> = {kind: "spread", value: value.value, values: spreadValues, iterator, iteration: saved?.iteration, read: saved?.read};
   if (node.nodeId !== undefined) context = {...context,
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
   let restoredCall = saved?.call;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
-    iterator.invokeOperation = async (callee, thisValue, args) => {
-      const call = restoredCall === undefined ? {callee, thisValue, args: [...args]} : {...restoredCall};
+    iterator.invokeOperation = async (callee, thisValue, args, getter) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {})} : {...restoredCall};
       restoredCall = undefined;
       if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid spread iterator call continuation.");
       state.call = call;
@@ -5420,24 +5460,29 @@ async function evaluateSpreadElement(
           false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
       } finally {delete state.call;}
     };
-  const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, ...spreadValues]);
+  const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, state.iteration, ...spreadValues]);
   try {
     while (true) {
-      const next = await iterator.next();
+      const next = state.iteration === undefined ? await iterator.next() : state.iteration as unknown as IteratorResult<SandboxValue>;
       if (typeof next !== "object" || next === null) {
         throw new TypeError("Iterator result must be an object.");
       }
 
-      const done = iterator.readResultProperty === undefined
-        ? next.done
-        : (await readIteratorResult(iterator, next, "done")).value;
-      if (done) {
-        break;
-      }
-
-      const item = iterator.readResultProperty === undefined
-        ? next.value
-        : (await readIteratorResult(iterator, next, "value")).value;
+      state.iteration = next as unknown as SandboxValue;
+      const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+        state.read = property;
+        if (restoredCall?.getter && iterator.invokeOperation !== undefined) {
+          const call = restoredCall;
+          if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
+          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+        }
+        return readIteratorResult(iterator, next, property, iterator.invokeOperation === undefined ? undefined
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+      };
+      if (state.read !== "value" && (await read("done")).value) break;
+      const item = (await read("value")).value;
+      delete state.iteration;
+      delete state.read;
       spreadValues.push(item);
       context.budget.allocateArrayLength(spreadValues.length);
     }
@@ -5448,6 +5493,7 @@ async function evaluateSpreadElement(
     };
   } finally {
     release();
+    delete iterator.invokeOperation;
   }
 }
 

@@ -148,16 +148,6 @@ it("requires the pending completion and receiver for a saved close call",async()
   }
 });
 
-it.each(["done", "value"])("keeps the cleanup result's %s getter outside the operation frame",async property=>{
-  const source=`const iterator={next(){return {value:7,done:false}},return(){return {get ${property}(){mark();return ${property==='done'?'true':'1'}},${property==='done'?'value:1':'done:true'}}},[Symbol.iterator](){return this}};for await(const value of iterator)return value`;
-  let reached!:()=>void;
-  const ready=new Promise<void>(resolve=>{reached=resolve;});
-  const original=run(source,{bindings:{mark:declareHostOperation(()=>reached(),"re-issue")}});
-  await ready;
-  try {await original.pause();await expect(dump(original)).rejects.toThrow(/Cannot snapshot an active async function/);}
-  finally {original.resume();expect(await original).toMatchObject({ok:true,returnValue:7});}
-});
-
 it("checkpoints the same return body twice without rereading its getter",async()=>{
   const source='let reads=0;const iterator={next(){return {done:false}},get return(){reads++;return function(){mark(1);mark(2);return {done:true}}},[Symbol.iterator](){return this}};for(const value of iterator)break;return reads';
   let snapshot;

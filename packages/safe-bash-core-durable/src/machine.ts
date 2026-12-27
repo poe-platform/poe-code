@@ -1426,7 +1426,7 @@ export class DurableExecution {
             if (redirect?.kind !== 'redirect' || redirect.phase !== 'targets') throw new Error('Invalid failed redirection owner');
             this.#admitCommand(); state.frames.splice(-2, 2); redirect.phase = 'body';
             const list = this.#program[pending.script]!.lists[pending.list]!;
-            state.status = list.commands[pending.command]!.negate && !(list.background && list.commands.length === 1) && !this.#inExternalRedirection(pending) ? 0 : frame.status;
+            state.status = list.commands[pending.command]!.negate && !(list.background && list.commands.length === 1) && !this.#redirectedChildCommand(pending) ? 0 : frame.status;
             this.#childChanged(state, state.frames.length - 1);
             return this.#completed(pending, true);
           }
@@ -1751,7 +1751,7 @@ export class DurableExecution {
           frame.kind === 'select' && frame.phase === 'expand' || frame.kind === 'for' && frame.phase === 'assign' || frame.kind === 'arithmetic-for' && frame.phase === 'expand') {
           const event = this.#startDebugTrap(frame); if (event) return event;
         }
-        const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1) && !this.#inExternalRedirection(frame);
+        const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1) && !this.#redirectedChildCommand(frame);
         if (frame.kind === 'coproc-cleanup') {
           const job = state.jobs.find(job => job.id === frame.child)!, coprocess = job.coprocess!;
           if (frame.phase === 'fds') {
@@ -7441,7 +7441,7 @@ export class DurableExecution {
   #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number | null }, redirectFailure = false, statuses?: number[], errorHandled = false): FrameBoundary {
     const state = this.#task;
     const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
-    if (this.#inExternalRedirection(frame))
+    if (this.#redirectedChildCommand(frame))
       return { kind: 'after-command', sequence: ++this.#state.sequence, offset: command.offset, exitCode: state.status };
     if (command.kind === 'simple') state.diagnosticName = '';
     else if (command.kind === 'arithmetic-command') state.diagnosticName = '((';
@@ -8823,12 +8823,13 @@ export class DurableExecution {
     return 'fg';
   }
 
-  #inExternalRedirection(frame: { script: number; list: number; command: number }): boolean {
+  #redirectedChildCommand(frame: { script: number; list: number; command: number }): boolean {
     for (let index = this.#task.frames.length - 1; index >= 0; index--) {
       const owner = this.#task.frames[index]!;
       if (owner === frame) continue;
       if ((owner.kind === 'subshell' || owner.kind === 'substitution') && (owner.phase === 'body' || owner.phase === 'finish') || owner.kind === 'pipeline' || owner.kind === 'background')
-        return owner.kind === 'subshell' && owner.externalRedirection === true && owner.script === frame.script && owner.list === frame.list && owner.command === frame.command;
+        return owner.script === frame.script && owner.list === frame.list && owner.command === frame.command &&
+          (owner.kind === 'subshell' && owner.externalRedirection === true || owner.kind === 'background' && owner.foreground === true && this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.redirects.length > 0);
     }
     return false;
   }
@@ -10537,7 +10538,7 @@ export class DurableExecution {
       const target = this.#task.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
       const continues = launchFailure && this.#task.execfail && target < 0;
       const owner = this.#task.frames.at(-2);
-      this.#task.status = command.negate && !this.#inExternalRedirection(frame) && !(owner?.kind === 'background' && owner.foreground) && !(this.#program[frame.script]!.lists[frame.list]!.background && this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && (!replacement || continues) ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
+      this.#task.status = command.negate && !this.#redirectedChildCommand(frame) && !(owner?.kind === 'background' && owner.foreground) && !(this.#program[frame.script]!.lists[frame.list]!.background && this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && (!replacement || continues) ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
       if (replacement && continues) {
         this.#task.traps = replacement.traps; this.#task.exitTrapFired = replacement.exitTrapFired;
       }

@@ -1,0 +1,36 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -804,7 +804,7 @@
+     id,
+     short_sans;
+ 
+-  if (length < 16)
++  if (length < 12)
+     return((StringInfo *) NULL);
+   profile=BlobToStringInfo((const unsigned char *) NULL,length);
+   SetStringInfoDatum(profile,blocks);
+@@ -867,6 +867,24 @@
+         p=PushShortPixel(MSBEndian,p,&short_sans);
+         image->units=PixelsPerInchResolution;
+         p=resource+offset;
++        break;
++      }
++      case 0x0417:
++      {
++        /* Indexed-color transparency is a palette entry, not an extra plane. */
++        if ((psd_info->mode == IndexedMode) && (offset == 2))
++          {
++            unsigned short
++              index;
++
++            (void) PushShortPixel(MSBEndian,p,&index);
++            if (index < image->colors)
++              {
++                image->colormap[index].alpha=(MagickRealType) TransparentAlpha;
++                image->alpha_trait=BlendPixelTrait;
++              }
++          }
++        p+=(ptrdiff_t) offset;
+         break;
+       }
+       case 0x0421:

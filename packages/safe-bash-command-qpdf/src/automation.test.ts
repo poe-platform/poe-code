@@ -21,6 +21,33 @@ async function run(args: readonly string[], files = new Map<string, Uint8Array>(
 }
 
 for (const execute of [run, runQpdfCli, runQpdfCliSync]) {
+  // Recorded QPDF 12.4.3 rotations for pages initially rotated [0, 90, 0].
+  for (const [rotate, rotations] of [
+    [[], [0, 90, 0]],
+    [["+90:1-3"], [90, 180, 90]],
+    [["+90:1-3", "-90:2"], [90, 90, 90]],
+    ["+90:1-3", [90, 180, 90]],
+  ] as const) it(`${execute.name}: accepts job rotation ${JSON.stringify(rotate)}`, async () => {
+    const doc = PdfDocument.create(); doc.addPage(); doc.addPage().setRotation(90); doc.addPage();
+    const input = doc.save();
+    const files = new Map([["in.pdf", input], ["job.json", encoder.encode(JSON.stringify({ inputFile: "in.pdf", outputFile: "out.pdf", rotate }))]]);
+    assert.deepEqual(await execute(["--job-json-file=job.json"], files), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(PdfDocument.load(files.get("out.pdf")!).getPages().map(page => page.getRotation()), rotations);
+    assert.deepEqual(files.get("in.pdf"), input);
+  });
+  for (const rotate of [[90], ["+90:1", 90], ["+90:1", null], ["+90:1", true], ["+90:1", {}], ["+90:1", []]]) {
+    for (const existing of [false, true]) it(`${execute.name}: rejects job rotation ${JSON.stringify(rotate)} without changing output (existing=${existing})`, async () => {
+      const doc = PdfDocument.create(); doc.addPage();
+      const input = doc.save(), original = encoder.encode("existing output");
+      const files = new Map([["in.pdf", input], ["job.json", encoder.encode(JSON.stringify({ inputFile: "in.pdf", outputFile: "out.pdf", rotate }))]]);
+      if (existing) files.set("out.pdf", original);
+      assert.deepEqual(await execute(["--job-json-file=job.json"], files), {
+        exitCode: 2, stdout: "", stderr: "qpdf: job.json: job JSON rotate must be a string\n",
+      });
+      assert.deepEqual(files.get("out.pdf"), existing ? original : undefined);
+      assert.deepEqual(files.get("in.pdf"), input);
+    });
+  }
   it(`${execute.name}: reads job JSON and lets later options override it`, async () => {
     const doc = PdfDocument.create(); doc.addPage(); doc.addPage();
     const files = new Map([["in.pdf", doc.save()], ["job.json", encoder.encode(JSON.stringify({ inputFile: "in.pdf", outputFile: "out.pdf", pages: [{ file: ".", range: "2" }], forceVersion: "1.4" }))]]);

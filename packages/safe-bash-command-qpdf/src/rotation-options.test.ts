@@ -14,12 +14,13 @@ const cases: { name: string; args: string[]; rotations: number[] | null }[] = JS
   await readFile(new URL("./fixtures/rotation-options.json", import.meta.url), "utf8")
 );
 
-for (const route of ["sync", "retained", "async"] as const) {
+for (const route of ["sync", "retained", "async"] as const) for (const job of [false, true]) {
   // The async SDK uses the same buffered implementation as the sync SDK.
   for (const { name, args: flags, rotations } of route === "async"
     ? cases.filter(test => test.name === "repeated-flags" || test.name === "invalid-angle") : cases) {
-    it(`${route}: rotation options match QPDF for ${name}`, async () => {
-      const args = ["in.pdf", ...flags, "out.pdf"];
+    it(`${route}: ${job ? "job" : "CLI"} rotation options match QPDF for ${name}`, async () => {
+      const args = job ? ["--job-json-file=job.json"] : ["in.pdf", ...flags, "out.pdf"];
+      const jobBytes = new TextEncoder().encode(JSON.stringify({ inputFile: "in.pdf", outputFile: "out.pdf", rotate: flags.map(flag => flag.slice("--rotate=".length)) }));
       const keep = Buffer.from("KEEP");
       let output: Uint8Array;
       let result: { exitCode: number; stdout: string; stderr: string };
@@ -28,6 +29,7 @@ for (const route of ["sync", "retained", "async"] as const) {
         await mkdirFusePath(fs, "/scratch");
         await writeFuseFile(fs, "/in.pdf", input);
         await writeFuseFile(fs, "/out.pdf", keep);
+        if (job) await writeFuseFile(fs, "/job.json", jobBytes);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [], stdout: Uint8Array[] = [];
         const execution = await createQpdfCommand().execute({
           command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
@@ -41,6 +43,7 @@ for (const route of ["sync", "retained", "async"] as const) {
         assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map<string, Uint8Array>([["in.pdf", input], ["out.pdf", keep]]);
+        if (job) files.set("job.json", jobBytes);
         result = await (route === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
         output = files.get("out.pdf")!;
         assert.deepEqual(files.get("in.pdf"), input);

@@ -16,7 +16,7 @@ const topics: Record<string, { description: string; options: string }> = {
   json: { description: "--json[=version] inspects PDF objects. --json-key and --json-object select output. --json-stream-data accepts none, inline, or file. --json-input and --update-from-json consume PDF JSON, which is different from job JSON.", options: "json json-key json-object json-stream-data json-stream-prefix json-input json-output update-from-json" },
 };
 
-export const jobJsonHelp = `A job is a JSON object. Keys use camelCase versions of CLI options.\nUse strings for values and an empty string for flags. For example:\n{ "inputFile": "in.pdf", "outputFile": "out.pdf", "linearize": "" }\n{ "inputFile": "in.pdf", "showNpages": "" }\n{ "empty": "", "outputFile": "out.pdf", "pages": [{ "file": "in.pdf", "range": "1-z" }] }\nRepeated jsonKey, jsonObject, removeAttachment, and setPageLabels values are arrays of strings.\nPages, overlay, underlay, addAttachment, and copyAttachmentsFrom are arrays of objects.\nEach object has a file and the options for that CLI group (for example password, range, from, to, repeat, key, filename, description, or prefix).\nEncryption uses { "userPassword": "user", "ownerPassword": "owner", "256bit": {} }; 40bit and 128bit also accept encryption options.\nJob files may be repeated and mixed with CLI options; later values take precedence.\nAll files are read from the supplied filesystem and remain subject to command limits.\n`;
+export const jobJsonHelp = `A job is a JSON object. Keys use camelCase versions of CLI options.\nUse strings for values and an empty string for flags. For example:\n{ "inputFile": "in.pdf", "outputFile": "out.pdf", "linearize": "" }\n{ "inputFile": "in.pdf", "showNpages": "" }\n{ "empty": "", "outputFile": "out.pdf", "pages": [{ "file": "in.pdf", "range": "1-z" }] }\nRepeated jsonKey, jsonObject, removeAttachment, rotate, and setPageLabels values are arrays of strings. rotate also accepts a single string.\nPages, overlay, underlay, addAttachment, and copyAttachmentsFrom are arrays of objects.\nEach object has a file and the options for that CLI group (for example password, range, from, to, repeat, key, filename, description, or prefix).\nEncryption uses { "userPassword": "user", "ownerPassword": "owner", "256bit": {} }; 40bit and 128bit also accept encryption options.\nJob files may be repeated and mixed with CLI options; later values take precedence.\nAll files are read from the supplied filesystem and remain subject to command limits.\n`;
 
 export function qpdfHelp(topic = ""): { exitCode: number; stdout: string; stderr: string } {
   const names = Object.keys(topics);
@@ -90,7 +90,7 @@ export function jobArguments(text: string): string[] {
       args.push("--encrypt", string(encryption.userPassword, "userPassword"), string(encryption.ownerPassword, "ownerPassword"), modes[0]!.slice(0, -3));
       for (const [name, setting] of Object.entries(object(encryption[modes[0]!]))) option(name, setting);
       args.push("--");
-    } else if (["jsonKey", "jsonObject", "removeAttachment", "setPageLabels"].includes(key)) {
+    } else if (["jsonKey", "jsonObject", "removeAttachment", "setPageLabels"].includes(key) || key === "rotate" && Array.isArray(value)) {
       if (!Array.isArray(value)) throw new Error(`job JSON ${key} must be an array`);
       if (key === "setPageLabels") args.push("--set-page-labels", ...value.map(item => string(item, key)), "--");
       else for (const item of value) option(key, item);

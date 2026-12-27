@@ -1994,14 +1994,34 @@ function* caseReplacement(replacement: string, match: Match, encoding?: "utf8" |
       piece = next >= "0" && next <= "9" ? match.groups[Number(next)] ?? "" : next === "n" ? "\n" : next === "t" ? "\t" : next === "f" ? "\f" : next === "v" ? "\v" : next === "a" ? "\x07" : next;
     }
     if (!piece) yield "";
+    let preserve = false;
     for (let offset = 0; offset < piece.length;) {
+      // GNU sed copies the rest of a UTF-8 piece verbatim after NUL.
+      // Yield bytes individually to retain work limits and checkpoints.
+      if (encoding === "utf8" && piece[offset] === "\0") preserve = true;
+      if (preserve) {
+        once = "";
+        yield piece[offset++]!;
+        continue;
+      }
       const raw = characterAt(piece, offset);
       offset += raw.length;
       const character = encoding === "utf8" ? decodeByteText(raw).text : raw;
       const conversion = once || mode;
       once = "";
-      const converted = encoding === "byte" && character.charCodeAt(0) >= 128 ? character
+      let converted = encoding === "byte" && character.charCodeAt(0) >= 128 ? character
         : conversion === "U" ? character.toUpperCase() : conversion === "L" ? character.toLowerCase() : character;
+      if (converted.length > (converted.codePointAt(0)! > 0xffff ? 2 : 1)) {
+        // GNU sed uses simple towupper/towlower mappings, never expansions.
+        // Unicode's expanding mappings with a distinct simple result are dotted
+        // I and Greek vowels with ypogegrammeni (UnicodeData.txt fields 12/13).
+        const code = character.codePointAt(0)!;
+        converted = conversion === "L" && character === "İ" ? "i"
+          : conversion === "U" && (code >= 0x1f80 && code <= 0x1f87
+            || code >= 0x1f90 && code <= 0x1f97 || code >= 0x1fa0 && code <= 0x1fa7) ? String.fromCodePoint(code + 8)
+          : conversion === "U" && (code === 0x1fb3 || code === 0x1fc3 || code === 0x1ff3) ? String.fromCodePoint(code + 9)
+          : character;
+      }
       yield encoding === "utf8" ? encodeByteText(converted) : converted;
     }
   }

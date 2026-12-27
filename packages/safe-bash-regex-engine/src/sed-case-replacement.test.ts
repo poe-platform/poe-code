@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { Budget } from "./text/budget.js";
-import { Pattern, substitute, trySubstituteSync } from "./text/regex.js";
+import { BytePattern, Pattern, substitute, trySubstituteSync } from "./text/regex.js";
 
 const cases = [
   ["alpha", "alpha alpha", "ULulE", "ULulE ULulE"],
@@ -34,6 +34,50 @@ for (const run of [substitute, trySubstituteSync]) {
     assert.equal((await run(input, pattern, replacement, budget, true)).text, expected);
   });
 }
+
+// Recorded GNU sed 4.9 outputs for C.UTF-8 and C replacement pieces.
+for (const run of [substitute, trySubstituteSync]) {
+  for (const [input, replacement, utf8, byte] of [
+    ["a\0b", "\\U&", "A\0b", "A\0B"],
+    ["A\0B", "\\L&", "a\0B", "a\0b"],
+    ["a\0b", "\\U&-tail", "A\0b-TAIL", "A\0B-TAIL"],
+    ["A\0B", "\\L\\1-TAIL", "a\0B-tail", "a\0b-tail"],
+    ["a\0b", "\\U\\1\\1", "A\0bA\0b", "A\0BA\0B"],
+    ["\0ab", "\\u&tail", "\0abtail", "\0abtail"],
+    ["abc", "\\U&-tail", "ABC-TAIL", "ABC-TAIL"],
+    ["ABC", "\\L\\1-TAIL", "abc-tail", "abc-tail"],
+  ] as const) {
+    for (const [locale, expected] of [["C.UTF-8", utf8], ["C", byte]] as const) {
+      test(`${run.name}: NUL case conversion ${locale} ${JSON.stringify([input, replacement])}`, async () => {
+        const env: Record<string, string> = { LC_ALL: locale };
+        const budget = new Budget({ signal: new AbortController().signal, env } as CommandContext, {});
+        const pattern = new BytePattern("(.*)", true, false, "sed");
+        await pattern.prepare(budget);
+        assert.equal((await run(input, pattern, replacement, budget, false)).text, expected);
+      });
+    }
+  }
+}
+
+test("NUL conversion suffixes retain output and work limits and cancellation", async (t) => {
+  const controller = new AbortController();
+  const env: Record<string, string> = { LC_ALL: "C.UTF-8" };
+  const context = { signal: controller.signal, env } as CommandContext;
+  const pattern = new BytePattern("(.*)", true, false, "sed");
+  const budget = new Budget(context, {});
+  await pattern.prepare(budget);
+  const input = "a\0" + "b".repeat(2048);
+  await assert.rejects(substitute(input, pattern, "\\U&tail", new Budget(context, { maxBufferBytes: input.length }), false), /buffer limit/);
+  // Match once to allow enough steps for matching but not for copying the suffix twice.
+  await substitute(input, pattern, "&", budget, false);
+  await assert.rejects(substitute(input, pattern, "\\U&", new Budget(context, { maxSteps: budget.stepsUsed + 1024 }), false), /step limit/);
+  let checkpoints = 0;
+  t.mock.method(budget, "checkpointSync", () => {
+    if (++checkpoints === 2) controller.abort(new Error("cancel NUL suffix"));
+    controller.signal.throwIfAborted();
+  });
+  await assert.rejects(substitute(input, pattern, "\\U&", budget, false), /cancel NUL suffix/);
+});
 
 for (const run of [substitute, trySubstituteSync]) test(`${run.name}: conversion respects output and work limits`, async () => {
   const context = { signal: new AbortController().signal } as CommandContext;

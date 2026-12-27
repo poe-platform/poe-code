@@ -1,4 +1,4 @@
-import { writeBytes, writeText, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { getCommandArguments, shellValueByteLength, writeBytes, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface UnaliasLimits { readonly maxArgumentBytes: number }
 export interface UnaliasCommandsOptions {
@@ -13,13 +13,34 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
   return { name: "unalias", async execute(context) {
     context.signal.throwIfAborted();
     context.checkBudget?.();
-    const write = (sink: ByteSink, text: string): Promise<void> => writeText({
-      write: chunk => writeBytes(sink, chunk, context.signal),
-    }, text);
+    const write = async (sink: ByteSink, text: string): Promise<void> => {
+      const encoder = new TextEncoder();
+      for (let start = 0; start < text.length;) {
+        context.signal.throwIfAborted();
+        // Match writeText's 48 KiB scratch bound without splitting surrogate pairs.
+        let end = Math.min(start + 16_384, text.length);
+        const last = text.charCodeAt(end - 1);
+        if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+        const part = text.slice(start, end);
+        let release = context.memoryBudget?.reserve(shellValueByteLength(part));
+        try {
+          context.signal.throwIfAborted();
+          const chunk = encoder.encode(part);
+          await writeBytes({ write(chunk) {
+            const pending = sink.write(chunk);
+            // Cancellation may finish execute before the sink retires these bytes.
+            const retire = release;
+            release = undefined;
+            return Promise.resolve(pending).finally(retire);
+          } }, chunk, context.signal);
+        } finally { release?.(); }
+        start = end;
+      }
+    };
     let bytes = 0;
-    for (const arg of context.args) {
+    for (const arg of getCommandArguments(context).values) {
       context.signal.throwIfAborted();
-      bytes += new TextEncoder().encode(arg).length;
+      bytes += shellValueByteLength(arg);
       if (bytes > maximum) throw new RangeError("unalias argument limit exceeded");
     }
     let index = 0;

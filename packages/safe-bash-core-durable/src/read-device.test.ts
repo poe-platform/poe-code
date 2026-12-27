@@ -24,7 +24,7 @@ for (const readiness of ['ready', 'blocked', 'unknown'] as const) test('read pol
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[readiness === 'ready' ? '0' : '1', 'old']]);
     assert.equal(probes, 1); assert.equal(reads, 0); assert.equal(releases, 1); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
@@ -51,7 +51,7 @@ test('read polls use shared read-ahead before consulting a device again', async 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', 'a', ''], ['1', 'b', '']]);
     assert.equal(probes, 1); assert.equal(reads, 1); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 4);
@@ -67,7 +67,7 @@ for (const unsupported of ['absent', 'ENOTSUP'] as const) for (const regular of 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, regular ? 0 : 1);
     assert.equal(execution.result.stderr.length, 0);
@@ -82,7 +82,7 @@ for (const readiness of ['blocked', 'unknown'] as const) test('an explicit readi
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1); assert.equal(calls, 1);
   } finally { await fs.destroy(); }

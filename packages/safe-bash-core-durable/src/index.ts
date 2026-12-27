@@ -1,3 +1,4 @@
+export type { DirectoryCheckRequest, DirectoryCheckRecovery, DirectoryCheckBinding } from './directory-check.js';
 export { environmentEntries } from './environment.js';
 export { DurableExecution } from "./machine.js";
 export type { Boundary, ExecutionOptions, FileBinding, InvocationBinding, Limits, RunOptions } from "./machine.js";

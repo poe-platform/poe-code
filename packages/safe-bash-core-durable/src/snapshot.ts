@@ -1,3 +1,4 @@
+import { resolvePath } from '@poe-code/safe-fs/runtime-core';
 import { sourcePaths } from './source-paths.js';
 import { isErrnoCode } from 'safe-bash-contracts';
 import { selectValue } from './select.js';
@@ -362,6 +363,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const directoryOpeningOwners = new Set<string>();
   const globStatOwners = new Set<string>();
   const descriptorResolutionOwners = new Set<string>();
+  const directoryCheckOwners = new Set<string>();
   const probeOwners = new Set<string>();
   const openingOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
@@ -481,6 +483,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
     } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
   }
+  if (!record(value.directoryChecks)) return invalid();
+  for (const [id, resolution] of Object.entries(value.directoryChecks)) {
+    if (!id || fileOperations.has(id) || !record(resolution) || Object.keys(resolution).some(key => !['path', 'cancelled', 'phase', 'value', 'error'].includes(key)) ||
+      typeof resolution.path !== 'string' || indexValue(resolution.path, '/') !== 0 || indexValue(resolution.path, '\0') !== -1 ||
+      typeof resolution.cancelled !== 'boolean' ||
+      !['prepared', 'started', 'done'].includes(String(resolution.phase)) || resolution.phase === 'prepared' && resolution.cancelled) return invalid();
+    fileOperations.add(id);
+    if (resolution.phase === 'done') {
+      if (resolution.error === null) {
+        if (typeof resolution.value !== 'string' || indexValue(resolution.value, '/') !== 0 || indexValue(resolution.value, '\0') !== -1) return invalid();
+      } else if (resolution.value !== null || !record(resolution.error) || Object.keys(resolution.error).some(key => !['message', 'code'].includes(key)) ||
+        typeof resolution.error.message !== 'string' || resolution.error.code !== undefined && !isErrnoCode(resolution.error.code)) return invalid();
+    } else if (resolution.value !== undefined || resolution.error !== undefined) return invalid();
+  }
   if (!record(value.descriptorResolutions)) return invalid();
   for (const [id, resolution] of Object.entries(value.descriptorResolutions)) {
     if (!id || fileOperations.has(id) || !record(resolution) || Object.keys(resolution).some(key => !['path', 'exclusive', 'cancelled', 'phase', 'value', 'error'].includes(key)) ||
@@ -522,7 +538,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 255 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 256 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -612,8 +628,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
-  for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings), ...Object.values(value.globStats), ...Object.values(value.descriptorResolutions)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
-  for (const resolution of Object.values(value.descriptorResolutions)) if (record(resolution) && resolution.phase === 'done' && resolution.value !== null) pendingBytes += valueBytes(resolution.value as Value).length;
+  for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings), ...Object.values(value.globStats), ...Object.values(value.descriptorResolutions), ...Object.values(value.directoryChecks)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
+  for (const resolution of [...Object.values(value.descriptorResolutions), ...Object.values(value.directoryChecks)]) if (record(resolution) && resolution.phase === 'done' && resolution.value !== null) pendingBytes += valueBytes(resolution.value as Value).length;
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -1708,6 +1724,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           !(parent.kind === "select" && parent.phase === "input" && frame.kind === "read" && parent.command === frame.command ||
             parent.kind === "subshell" && parent.phase === "body" && parent.command === frame.command && frame.kind === "redirect" ||
             parent.kind === "and-or" && parent.command === frame.command + 1 || parent.kind === "background" && parent.foreground === true && parent.command === frame.command && parent.phase === "body" || parent.kind === "redirect" && frame.kind !== "redirect" && parent.command === frame.command && ["targets", "apply", "variable", "body"].includes(String(parent.phase)) ||
+            parent.kind === 'directory-stack' && parent.phase === 'change' && parent.command === frame.command && frame.kind === 'directory-change' ||
             parent.kind === 'mapfile' && parent.phase === 'callback-body' && parent.command === frame.command && frame.kind === 'eval' && frame.callback === true)) return invalid();
         const command = list.commands[frame.command]!;
         if (frame.kind === 'simple' || frame.kind === 'declaration') {
@@ -2185,9 +2202,52 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               : !shellValue(frame.source) || indexValue(frame.path, '/') !== 0 || indexValue(frame.path, '\0') !== -1 ||
                 frame.phase === "body" && frame.body === null || frame.body !== null && (!integer(frame.body) || !sources.get(JSON.stringify(frame.source))?.has(frame.body)) ||
                 frame.phase !== "enter" && frame.args.length > 0 && frame.positional === null)) return invalid();
+        } else if (frame.kind === 'directory-change') {
+          if (command.kind !== 'simple' || !['prepare', 'resolve', 'commit', 'complete'].includes(String(frame.phase)) ||
+            !['cd', 'pushd', 'popd'].includes(String(frame.name)) || !values(frame.args) || !variables(frame.assignments) ||
+            !integer(frame.candidate) || !integer(frame.segment) || !strings(frame.parts) || frame.parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes('\0')) ||
+            frame.path !== null && (typeof frame.path !== 'string' || !frame.path.startsWith('/') || frame.path.includes('\0')) || frame.status !== 0 && frame.status !== 1 && frame.status !== 2 ||
+            frame.error !== null && (!record(frame.error) || Object.keys(frame.error).some(key => !['code', 'message'].includes(key)) || !isErrnoCode(frame.error.code) || typeof frame.error.message !== 'string')) return invalid();
+          if (frame.name !== 'cd' && (parent.kind !== 'directory-stack' || parent.phase !== 'change' || parent.name !== frame.name ||
+            JSON.stringify(parent.assignments) !== JSON.stringify(frame.assignments) || frame.args.length !== 2 || frame.args[0] !== '--' || typeof frame.args[1] !== 'string') ||
+            frame.name === 'cd' && parent.kind === 'directory-stack') return invalid();
+          if (frame.plan === null) {
+            if (!['prepare', 'complete'].includes(String(frame.phase)) || frame.candidate !== 0 || frame.segment !== 0 || frame.parts.length || frame.path !== null || frame.error !== null || frame.check !== undefined ||
+              (frame.phase === 'prepare' ? frame.status !== 0 : frame.status !== 1 && frame.status !== 2)) return invalid();
+          } else {
+            const plan = frame.plan;
+            if (!record(plan) || Object.keys(plan).some(key => !['physical', 'origin', 'target', 'print', 'candidates'].includes(key)) ||
+              typeof plan.physical !== 'boolean' || typeof plan.origin !== 'string' || !plan.origin.startsWith('/') || plan.origin.includes('\0') ||
+              typeof plan.target !== 'string' || typeof plan.print !== 'boolean' || !Array.isArray(plan.candidates) || !plan.candidates.length ||
+              plan.candidates.some(candidate => !record(candidate) || Object.keys(candidate).some(key => !['path', 'print'].includes(key)) || typeof candidate.path !== 'string' || typeof candidate.print !== 'boolean' ||
+                (candidate.print ? !candidate.path.endsWith('/' + plan.target) : candidate.path !== plan.target)) ||
+              !plan.candidates.some(candidate => record(candidate) && candidate.path === plan.target) || frame.candidate > plan.candidates.length || frame.phase === 'prepare' ||
+              frame.phase !== 'complete' && frame.status !== 0 || (frame.candidate === 0 ? frame.error !== null : frame.error === null)) return invalid();
+            if (frame.candidate === plan.candidates.length) {
+              if (!['resolve', 'complete'].includes(String(frame.phase)) || frame.path !== null || frame.segment !== 0 || frame.parts.length || frame.check !== undefined || frame.phase === 'complete' && frame.status !== 1) return invalid();
+            } else {
+              const candidate = plan.candidates[frame.candidate] as { path: string }, raw = candidate.path.startsWith('/') ? candidate.path : plan.origin + '/' + candidate.path;
+              const segments = raw.split('/'), parts: string[] = [];
+              if (frame.segment > segments.length || plan.physical && (frame.segment !== 0 || frame.parts.length)) return invalid();
+              if (!plan.physical) for (const part of segments.slice(0, frame.segment)) { if (part === '..') parts.pop(); else if (part && part !== '.') parts.push(part); }
+              if (JSON.stringify(parts) !== JSON.stringify(frame.parts) || (frame.phase === 'resolve' ? frame.path !== null : frame.path === null) ||
+                frame.phase !== 'resolve' && !plan.physical && (frame.segment !== segments.length || frame.path !== resolvePath('/', parts.join('/')))) return invalid();
+              if (frame.check !== undefined) {
+                const check = typeof frame.check === 'string' ? (root.directoryChecks as Record<string, unknown>)[frame.check] : undefined;
+                const path = plan.physical ? raw : frame.segment === segments.length ? resolvePath('/', parts.join('/')) : '/' + parts.join('/');
+                if (index < scope || frame.phase !== 'resolve' || typeof frame.check !== 'string' || !record(check) || directoryCheckOwners.has(frame.check) || check.path !== path ||
+                  !plan.physical && frame.segment < segments.length && segments[frame.segment] !== '..') return invalid();
+                directoryCheckOwners.add(frame.check);
+              }
+            }
+          }
         } else if (frame.kind === 'directory-stack') {
-          if (command.kind !== 'simple' || !['apply', 'finish'].includes(String(frame.phase)) ||
+          if (command.kind !== 'simple' || !['apply', 'change', 'finish'].includes(String(frame.phase)) ||
             !['pushd', 'popd', 'dirs'].includes(String(frame.name)) || !values(frame.args) || !variables(frame.assignments)) return invalid();
+          if (frame.change !== undefined) {
+            if (frame.phase === 'apply' || frame.name === 'dirs' || !record(frame.change) || Object.keys(frame.change).some(key => key !== 'stack') ||
+              frame.change.stack !== null && (!strings(frame.change.stack) || frame.change.stack.some(path => path.includes('\0')))) return invalid();
+          } else if (frame.phase === 'change') return invalid();
         } else if (frame.kind === 'let') {
           if (command.kind !== 'simple' || !['evaluate', 'error', 'next'].includes(String(frame.phase)) || !values(frame.args) || !frame.args.length ||
             !integer(frame.index) || frame.index >= frame.args.length || frame.prefix !== true || !variables(frame.assignments) || frame.status !== 0 && frame.status !== 1) return invalid();
@@ -2695,6 +2755,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
       !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
+  if (Object.keys(root.directoryChecks as object).some(id => !directoryCheckOwners.has(id))) return invalid();
   if (Object.keys(root.globStats as object).some(id => !globStatOwners.has(id)) || Object.keys(root.descriptorResolutions as object).some(id => !descriptorResolutionOwners.has(id))) return invalid();
   if (Object.keys(root.openings as object).some(id => !openingOwners.has(id)) || Object.keys(root.directoryOpenings as object).some(id => !directoryOpeningOwners.has(id))) return invalid();
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();

@@ -33,7 +33,7 @@ for (const fixture of fixtures) test('job-selector visibility: ' + fixture.sourc
     try {
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);

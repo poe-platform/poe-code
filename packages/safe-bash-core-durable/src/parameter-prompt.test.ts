@@ -101,7 +101,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, argv0: 'bash', env: { USER: 'fixed' } });
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(Array.from(execution.result.stdout), fixture.stdout);
@@ -118,7 +118,7 @@ for (const restore of [false, true]) test(`prompt time escapes use the virtual t
     let execution = new DurableExecution(source, { fs, commands, env: { TZ: 'UTC', LC_ALL: 'C' } });
     while (execution.executionState !== 'finished') {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'Tue Jan 02|15:04:05|03:04:05|03:04 PM|15:04|2024-01-02 15:04:05|15:04:05');
     assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -133,7 +133,7 @@ for (const restore of [false, true]) test(`prompt identity comes from virtual pa
     let execution = new DurableExecution(source, { fs, commands, env: { USER: 'wrong', HOSTNAME: 'wrong', TTY: '/dev/pts/3' }, predicateIdentity: { effectiveUid: 101 } });
     while (execution.executionState !== 'finished') {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, predicateIdentity: { effectiveUid: 101 } });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, predicateIdentity: { effectiveUid: 101 } });
     }
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'user|node|node.example|$|3');
     assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -148,7 +148,7 @@ for (const restore of [false, true]) test(`recursive prompts retain their depth 
     await assert.rejects(async () => {
       for (let count = 0; count < 100; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
     }, /Prompt expansion depth limit exceeded/);
     assert.equal(execution.result.stdout.length, 0);
@@ -166,7 +166,7 @@ test('prompt substitution outcomes and operand selection survive signals', async
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'prompt-leave') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(delivered); assert.equal(calls, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'signal<done>|changed');
@@ -183,7 +183,7 @@ test('completed prompt identity reads and timestamps survive signals and clock c
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-prompt-read') { reads++; execution.deliverSignal('USR1'); context.mock.timers.setTime(Date.UTC(2030, 0, 1)); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(reads, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '15:04:05|before|before.example|15:04:05');
@@ -246,7 +246,7 @@ test('prompt identity reads retain cumulative input limits on restore', async ()
       for (let count = 0; count < 100; count++) {
         await execution.step();
         const snapshot = execution.snapshot(); inputBytes = JSON.parse(snapshot).inputBytes;
-        execution = DurableExecution.restore(source, snapshot, { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, limits: { maxInputBytes: 1000 } });
+        execution = DurableExecution.restore(source, snapshot, { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, limits: { maxInputBytes: 1000 } });
       }
     }, /limit|maxBytes|large|exceed/i);
     assert.equal(inputBytes, 4);
@@ -259,7 +259,7 @@ test('virtual version and login shell escapes omit invocation and build suffixes
   try {
     let execution = new DurableExecution(source, { fs, commands, argv0: '/bin/-bash', env: { BASH_VERSION: '5.2.37(1)-release', EUID: '0' } });
     while (execution.executionState !== 'finished') {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'bash|5.2|5.2.37|#');
   } finally { await fs.destroy(); }
@@ -271,7 +271,7 @@ test('malformed backtick prompt diagnostics preserve raw bytes through restore',
   try {
     let execution = new DurableExecution(source, { fs, commands });
     while (execution.executionState !== 'finished') {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.deepEqual(Array.from(execution.result.stdout), [...new TextEncoder().encode('`printf '), 255]);
     assert.deepEqual(Array.from(execution.result.stderr), [...new TextEncoder().encode('bad substitution: no closing "`" in `printf '), 255, 10]);

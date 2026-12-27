@@ -45,7 +45,7 @@ for (const identity of ['hostname', 'passwd']) for (const point of ['before-file
     let restored = DurableExecution.restore(source, snapshot, { fs: recoveredFs, commands, files, predicateIdentity,
       ...(point === 'after-file-open' ? {} : { fileOpenRecoveries: new Map([[id, recovery]]) }) });
     for (let count = 0; count < 160 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings, invocations: restored.invocations, predicateIdentity });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, directoryChecks: restored.directoryChecks, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings, invocations: restored.invocations, predicateIdentity });
     }
     assert.equal(restored.executionState, 'finished'); assert.deepEqual(calls, [[identity === 'hostname' ? 'node.example' : 'user']]);
     assert.equal(recoveries, point === 'after-file-open' ? 0 : 1); assert.equal(releases, 1); assert.equal(restored.files.size, 0);
@@ -64,7 +64,7 @@ test('unavailable prompt acquisition retains its fallback through every checkpoi
   const source = "x='\\H'; record \"${x@P}\""; let execution = new DurableExecution(source, { fs, commands, env: { HOSTNAME: 'fallback' } });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['fallback']]); assert.equal(opens, 1);
     assert.equal(execution.fileOpenings.size, 0); assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
@@ -97,7 +97,7 @@ for (const cancel of ['before', 'started', 'abort']) test(`prompt acquisition ca
     else {
       execution.deliverSignal('KILL', '0');
       for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
     }
@@ -119,7 +119,7 @@ test('prompt acquisition validates the selected identity path and retained resou
       state => { state.frames.find((frame: { kind: string }) => frame.kind === 'prompt').opening.id = 'forged'; },
     ] as ((state: ReturnType<typeof JSON.parse>) => void)[]) {
       const state = JSON.parse(snapshot); mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
       assert.equal(execution.snapshot(), snapshot);
     }
     await execution.run(); assert.equal(execution.files.size, 0);

@@ -19,7 +19,7 @@ test("cd preserves directory state and relative redirections at every boundary",
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -43,7 +43,7 @@ test("logical and physical cd resolve symlink parents and reject missing interme
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -62,9 +62,9 @@ test("cd uses HOME, OLDPWD and CDPATH including temporary assignments and printe
     HOME= cd; record; cd ''; record; cd /local; HOME=project CDPATH=/search cd; record`;
   let execution = new DurableExecution(source, { commands, fs, env: { PWD: "/" } });
   try {
-    for (let count = 0; count < 130; count++) {
+    for (let count = 0; count < 210; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -84,7 +84,7 @@ test("cd changes shared function state but child stages and substitutions restor
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -103,7 +103,7 @@ test("failed cd leaves directory and variables intact and returns shell diagnost
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -113,35 +113,22 @@ test("failed cd leaves directory and variables intact and returns shell diagnost
   } finally { await fs.destroy(); }
 });
 
-test("cd waits for filesystem authorization before acknowledging pause and never repeats it after restore", async () => {
-  const fs = createMemoryFuseFileSystem();
-  await mkdirFusePath(fs, "/target");
-  const started = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  const access = fs.access.bind(fs);
-  let checks = 0;
+test('cd transfers pending authorization and restores its accepted result without repeating access', async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/target');
+  const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  const access = fs.access.bind(fs); let checks = 0;
   fs.access = async (...args) => { checks++; started.resolve(); await finish.promise; return access(...args); };
-  const observed: string[] = [];
-  const commands = new CommandRegistry([{ name: "record", execute: context => { observed.push(context.cwd); return { exitCode: 0 }; } }]);
-  const source = 'cd /target; record';
-  const execution = new DurableExecution(source, { commands, fs });
+  const observed: string[] = [], commands = new CommandRegistry([{ name: 'record', execute: context => { observed.push(context.cwd); return { exitCode: 0 }; } }]);
+  const source = 'cd /target; record'; let execution = new DurableExecution(source, { commands, fs });
   try {
-    await execution.step(); await execution.step();
-    const pending = execution.step();
-    await Promise.race([started.promise, pending.then(() => { throw new Error("cd finished without filesystem authorization"); })]);
-    let paused = false;
-    const acknowledgement = execution.pause().then(() => { paused = true; });
-    assert.throws(() => execution.snapshot(), /running/i);
-    await Promise.resolve();
-    assert.equal(paused, false);
-    finish.resolve();
-    assert.equal((await pending).kind, "after-command");
-    await acknowledgement;
-    const admitted = checks;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
-    await restored.run();
-    assert.deepEqual(observed, ["/target"]);
-    assert.equal(checks, admitted);
+    let reached = false;
+    for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'directory-check-started') { reached = true; break; }
+    assert.ok(reached); await started.promise; const snapshot = execution.snapshot();
+    execution = DurableExecution.restore(source, snapshot, { fs, commands, directoryChecks: execution.directoryChecks }); finish.resolve();
+    for (const binding of execution.directoryChecks.values()) await binding.check.finished;
+    assert.equal(execution.snapshot(), snapshot); assert.equal((await execution.step()).kind, 'after-directory-check');
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands }); await execution.run();
+    assert.deepEqual(observed, ['/target']); assert.equal(checks, 1);
   } finally { finish.resolve(); await fs.destroy(); }
 });
 
@@ -181,7 +168,7 @@ test("cd retains the successful directory change when printing its destination f
   try {
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -204,7 +191,7 @@ test("cd updates PWD and OLDPWD while preserving their export and local attribut
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

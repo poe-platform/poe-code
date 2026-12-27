@@ -263,7 +263,7 @@ for (const fixture of fixtures) test('set keeps native option and positional ord
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, fixture.status);
@@ -284,7 +284,7 @@ test('set pauses before every option and before replacing positional arguments',
       const saved = JSON.parse(execution.snapshot());
       if (event.kind === 'before-shell-option') events.push([event.name, event.action, saved.noglob, saved.nounset]);
       if ((event.kind as string) === 'before-positional-assignment') events.push(['positional', saved.positional]);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.deepEqual(events, [['noglob', 'set', false, false], ['nounset', 'set', true, false], ['noglob', 'unset', true, true], ['positional', []]]);
     assert.deepEqual(JSON.parse(execution.snapshot()).positional, ['first', 'second']);

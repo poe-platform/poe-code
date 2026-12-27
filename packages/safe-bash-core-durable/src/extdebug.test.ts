@@ -499,7 +499,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, stdin: fixture.stdin, argv0: 'bash' });
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout, fixture.source);
@@ -563,7 +563,7 @@ test('DEBUG return snapshots reject invalid targets and status before resuming',
         }
         checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(checked, true); assert.equal(execution.result.exitCode, 2); assert.equal(execution.executionState, 'finished');
   } finally { await fs.destroy(); }
@@ -595,7 +595,7 @@ for (const restore of [false, true]) for (const fixture of [
       await execution.step();
       const state = JSON.parse(execution.snapshot()) as Snapshot;
       assert.ok(Object.values(state.pipes).every(pipe => pipe.bytes.length <= 2));
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(calls, 1); assert.equal(execution.result.stdout.length, 0); assert.equal(execution.result.stderr.length, 0);

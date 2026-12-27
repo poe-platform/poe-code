@@ -21,7 +21,7 @@ test("stops before each command and restores every boundary without repeating ef
     const event = await execution.step();
     events.push(event.kind);
     if (event.kind === "before-command") assert.equal(calls.length, Math.floor(events.length / 7));
-    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     if (event.kind === "finished") break;
   }
   assert.deepEqual(events, [
@@ -48,7 +48,7 @@ test("retains assignments, quoted expansion, exit status and conditional-list po
   let execution = new DurableExecution(source, { commands, fs });
   for (let count = 0; count < 30; count++) {
     const event = await execution.step();
-    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     if (event.kind === "finished") break;
   }
   assert.deepEqual(calls, [["two words", "7"], ["$name"]]);
@@ -76,7 +76,7 @@ test("rejects simultaneous scheduler steps and snapshots only after the current 
   await assert.rejects(execution.step(), /running/i);
   assert.equal((await pending).kind, "before-invocation");
   assert.equal((await execution.step()).kind, "command-started");
-  const restored = DurableExecution.restore("gate", execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+  const restored = DurableExecution.restore("gate", execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
   deferred.resolve({ exitCode: 4 });
   await restored.run();
   assert.equal(restored.result.exitCode, 4);
@@ -95,7 +95,7 @@ test("carries cumulative command and output budgets across restoration", async (
     const source = "record; record";
     let execution = new DurableExecution(source, { commands, fs, limits });
     while ((await execution.step()).kind !== 'after-command') { /* Save the first completed command. */ }
-    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     await assert.rejects(execution.run(), /limit/i);
   }
   assert.equal(calls, 3);

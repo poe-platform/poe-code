@@ -173,7 +173,7 @@ test('pending pathname inspection allows its sibling pipeline stage to finish', 
     let reached = false;
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, descriptorResolutions: execution.descriptorResolutions, directories: execution.directories, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, directories: execution.directories, invocations: execution.invocations });
       if (event.kind === 'glob-inspect-started' && calls.length) { reached = true; break; }
     }
     assert.ok(reached); assert.deepEqual(calls, [['sibling']]); finish.resolve(); await execution.run();

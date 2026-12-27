@@ -140,7 +140,7 @@ test('a pending stage file release lets its sibling pipeline command finish', as
   const source = ': > /target | record'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 160 && !calls; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, invocations: execution.invocations });
     }
     assert.equal(calls, 1); finish.resolve(); await execution.run(); assert.equal(execution.files.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }

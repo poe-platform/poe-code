@@ -53,7 +53,7 @@ for (const entry of cases) test('mapfile retains records, callbacks and assignme
   let execution = new DurableExecution(entry.source, { fs, commands, stdin: entry.input });
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status ?? 0);
     const diagnostic = new TextDecoder().decode(execution.result.stderr);
@@ -69,7 +69,7 @@ for (const options of ['-n-1', '-O-1', '-c0', '-c4294967296', '-n4294967296', '-
   let execution = new DurableExecution(source, { fs, commands, stdin: 'unread\n' });
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[options === '-z' || options === '-C' ? '2' : '1', 'old', 'tail'], ['unread']]);
@@ -84,7 +84,7 @@ for (const origin of ['', '-O0']) test('mapfile rejects associative destinations
   let execution = new DurableExecution(source, { fs, commands, stdin: 'unread\n' });
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1', 'old'], ['unread']]);
     assert.ok(new TextDecoder().decode(execution.result.stderr).includes('not an indexed array'));
@@ -104,7 +104,7 @@ for (const callback of [true, false]) test('mapfile discards regular-file read-a
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(rows, [callback ? ['one', 'new', 'tail'] : ['one', 'new']]); assert.equal(mutations, callback ? 3 : 1);
@@ -123,7 +123,7 @@ test('mapfile streams through bounded concurrent pipelines and shares unread inp
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let count = 0; count < 650 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(rows, [['two'], ['four'], ['one', 'three'], []]); assert.equal(emitted, 1);
@@ -137,7 +137,7 @@ for (const callback of [false, true]) test('mapfile and nested read share the cu
   try {
     await assert.rejects(async () => {
       for (let count = 0; count < 120 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /Read byte limit exceeded/);
   } finally { await fs.destroy(); }
@@ -151,7 +151,7 @@ for (const key of [null, '0']) test('mapfile preserves a destination replaced by
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-array-assignment' && event.key === key) { signalled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true); assert.equal(execution.result.exitCode, key === null ? 1 : 0);
     assert.deepEqual(JSON.parse(execution.snapshot()).variables.a, { kind: 'associative', elements: [['key', 'kept']] });
@@ -164,7 +164,7 @@ test('mapfile retains raw bytes through callback source quoting and array assign
   let execution = new DurableExecution(source, { fs, commands, stdin: Uint8Array.of(255, 39, 92, 36, 10, 254, 10) });
   try {
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     const state = JSON.parse(execution.snapshot());
@@ -179,7 +179,7 @@ test('mapfile retains partial records across input chunks and restores skip prog
   let execution = new DurableExecution(source, { fs, commands, stdin: line + '\n' + line + '\ntail' });
   try {
     for (let count = 0; count < 90 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(JSON.parse(execution.snapshot()).variables.a, { kind: 'indexed', elements: [['0', line], ['1', 'tail']] });
@@ -203,9 +203,9 @@ test('mapfile device reads remain pausable and preserve shared read-ahead throug
     const snapshot = execution.snapshot(); response.resolve(new TextEncoder().encode('one\ntwo\nthree\nfour\n'));
     for (let count = 0; count < 50; count++) await Promise.resolve();
     assert.equal(execution.snapshot(), snapshot);
-    let restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    let restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     for (let count = 0; count < 280 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, directoryChecks: restored.directoryChecks, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
     }
     const stopped = assert.rejects(running, /transferred/); execution.resume(); await stopped;
     assert.equal(restored.executionState, 'finished'); assert.equal(restored.result.stderr.length, 0);

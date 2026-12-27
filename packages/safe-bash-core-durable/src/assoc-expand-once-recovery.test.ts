@@ -15,7 +15,7 @@ for (const builtin of ['read', 'printf', 'unset']) test(`literal ${builtin} targ
       if (event.kind === (builtin === 'read' ? 'before-read-subscript' : builtin === 'printf' ? 'before-arithmetic-reference' : 'before-unset-element')) {
         execution.deliverSignal('USR1'); signals++;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0); assert.equal(signals, 1);
     const state = JSON.parse(execution.snapshot());
@@ -30,7 +30,7 @@ test('literal reference sources preserve non-UTF-8 key bytes across every checkp
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'value');
@@ -52,7 +52,7 @@ test('snapshot validation rejects literal parsing modes on incompatible sources 
       if (mutation === 'indexed') unit.indexed = true;
       else if (mutation === 'literal') unit.literal = 'invalid';
       else unit.reference = false;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(snapshot), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(snapshot), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
     }
     const conditional = `declare -A a=([slot]=yes); [[ -v 'a[$(key)]' ]]`;
     const checking = new DurableExecution(conditional, { fs, commands });
@@ -88,7 +88,7 @@ for (const [expression, slot, literal, count] of [
         assert.equal(calls, count);
         assert.deepEqual(new Map(JSON.parse(execution.snapshot()).variables.a.elements), new Map([['slot', '4'], ['$(key)', '7']]));
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(new Map(JSON.parse(execution.snapshot()).variables.a.elements), new Map([['slot', slot], ['$(key)', literal]]));

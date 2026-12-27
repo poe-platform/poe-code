@@ -17,7 +17,7 @@ for (const entry of interruptions) test('nameref selected destination survives a
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && entry.select(event)) { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot());
@@ -64,7 +64,7 @@ test('nameref changes stay isolated in concurrent pipeline and background scopes
   const source = 'x=outer; declare -n r=x; { declare -n r=y; r=pipeline; } | :; { declare -n r=z; r=background; } & wait; r=parent';
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry(); let execution = new DurableExecution(source, { fs, commands });
   try {
-    for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
+    for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot()); assert.equal(state.variables.x, 'parent'); assert.equal(state.variables.r, 'x');
     assert.equal(state.variables.y, undefined); assert.equal(state.variables.z, undefined); assert.deepEqual(state.namerefs, ['r']);
@@ -75,7 +75,7 @@ test('nameref array destinations retain raw byte keys and values', async () => {
   const source = "declare -A a; key=$'\\xff'; declare -n r='a[$key]'; r=$'\\xfe'; value=$r";
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry(); let execution = new DurableExecution(source, { fs, commands });
   try {
-    for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
+    for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot()); assert.deepEqual(state.variables.value, [254]); assert.deepEqual(state.variables.a.elements, [[[255], [254]]]);
   } finally { await fs.destroy(); }
@@ -97,7 +97,7 @@ test('an unresolved HOME reference keeps the existing portable tilde behavior wi
   const source = 'a=(/); declare -n HOME="a[0]"; resolved=~';
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry(); let execution = new DurableExecution(source, { fs, commands });
   try {
-    for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
+    for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) { await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(JSON.parse(execution.snapshot()).variables.resolved, '~');
   } finally { await fs.destroy(); }

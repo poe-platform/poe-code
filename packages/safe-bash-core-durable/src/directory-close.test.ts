@@ -51,7 +51,7 @@ for (const point of ['before-directory-close', 'directory-close-started', 'after
       if (point === 'directory-close-started') assert.throws(() => DurableExecution.restore(source, snapshot, { fs: recoveredFs, commands, directories }), /Missing directory close recovery/);
       let restored = DurableExecution.restore(source, snapshot, { fs: recoveredFs, commands, directories, directoryCloseRecoveries: new Map([[id, recovery]]) });
       for (let count = 0; count < 100 && restored.executionState !== 'finished'; count++) {
-        await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, directories: restored.directories, descriptorResolutions: restored.descriptorResolutions, invocations: restored.invocations });
+        await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, directories: restored.directories, directoryChecks: restored.directoryChecks, descriptorResolutions: restored.descriptorResolutions, invocations: restored.invocations });
       }
       assert.equal(restored.executionState, 'finished'); assert.equal(restored.directories.size, 0);
       assert.equal(JSON.parse(restored.snapshot()).pendingOperations, 0); assert.equal(JSON.parse(restored.snapshot()).pendingBytes, 0);
@@ -72,10 +72,10 @@ test('live directory close rejects stale snapshots and duplicate recoveries befo
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-directory-close') { reached = true; break; }
     assert.ok(reached); const prepared = execution.snapshot(); assert.equal((await execution.step()).kind, 'directory-close-started');
     const snapshot = execution.snapshot(), id = Object.keys(JSON.parse(snapshot).directories)[0]!;
-    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions }), /Incompatible directory close/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, directoryCloseRecoveries: new Map([[id, () => {}]]) }), /Incompatible directory close recovery/);
+    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions }), /Incompatible directory close/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, directoryCloseRecoveries: new Map([[id, () => {}]]) }), /Incompatible directory close recovery/);
     assert.equal(execution.snapshot(), snapshot);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions }); assert.throws(() => execution.snapshot(), /transferred/);
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions }); assert.throws(() => execution.snapshot(), /transferred/);
     await restored.run(); assert.equal(restored.directories.size, 0);
   } finally { await fs.destroy(); }
 });
@@ -122,12 +122,12 @@ test('KILL retains an in-flight directory close through restore and releases onc
     assert.ok(reached); execution.deliverSignal('KILL', '0'); let collected = false;
     for (let count = 0; count < 80; count++) {
       await execution.step(); const snapshot = execution.snapshot();
-      execution = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions });
+      execution = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions });
       if (JSON.parse(snapshot).closingDirectory !== null) { collected = true; break; }
     }
     assert.ok(collected); assert.equal(execution.executionState, 'paused'); finish.resolve();
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(releases, 1); assert.equal(calls, 0); assert.equal(execution.directories.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
@@ -142,7 +142,7 @@ test('a pending directory close lets a sibling pipeline command finish', async (
   const source = 'record /dir/* | record sibling'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 160 && calls.length === 0; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.deepEqual(calls, [['sibling']]); finish.resolve(); await execution.run(); assert.deepEqual(calls, [['sibling'], ['/dir/*']]);
     assert.equal(execution.directories.size, 0);
@@ -158,7 +158,7 @@ test('directory close rejects an invalid recovery result before dispatching the 
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-directory-close') { reached = true; break; }
     assert.ok(reached); const snapshot = execution.snapshot(), id = Object.keys(JSON.parse(snapshot).directories)[0]!;
     const recovery = (async (binding: DirectoryBinding) => { await binding.directory.release(); return 'closed'; }) as unknown as DirectoryCloseRecovery;
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, directoryCloseRecoveries: new Map([[id, recovery]]) });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, directoryCloseRecoveries: new Map([[id, recovery]]) });
     await assert.rejects(restored.run(), /Invalid directory close result/); assert.equal(calls, 0); assert.equal(restored.directories.size, 0);
   } finally { await fs.destroy(); }
 });

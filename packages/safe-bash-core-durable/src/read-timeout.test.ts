@@ -13,7 +13,7 @@ test('zero-timeout readiness preserves variables, input cursors and descriptor v
   let execution = new DurableExecution(source, { fs, commands, stdin: 'hi\n' });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['0', 'old'], ['0', 'old'], ['0', 'hi'], ['0', 'hi'], ['1', 'hi']]);
@@ -38,7 +38,7 @@ test('timeout operands retain Bash decimal grammar, errors and microsecond round
       const source = `x=old; read ${options}${options === '-t' ? '' : ' x'} <<<hi; record "$?" "$x"`;
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', source); assert.deepEqual(rows.splice(0), [[status, value]], source);
     }
@@ -53,7 +53,7 @@ for (const options of ['-t .9999999', '-t 0.9999995', '-t 1.0000004']) test('rou
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-read') break;
     const saved = JSON.parse(execution.snapshot()); assert.equal(saved.frames.at(-1).timeout, 1000); assert.equal(saved.frames.at(-1).deadline, 101_000);
     now = 101_000;
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     await execution.run(); assert.equal(execution.result.exitCode, 142); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
   } finally { await fs.destroy(); }
 });
@@ -74,7 +74,7 @@ for (const read of ['read -t1', 'TMOUT=1 read', 'TMOUT=bad read -t1']) test('par
       await execution.step();
       const saved = JSON.parse(execution.snapshot()) as Snapshot;
       if (!expired && Object.values(saved.tasks).some(task => task.frames.some(frame => frame.kind === 'read' && frame.bytes.length === 7))) { now += 1001; expired = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (rows.length) release();
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(expired, true); assert.equal(calls, 1);
@@ -91,7 +91,7 @@ test('regular-file reads ignore elapsed timeouts and preserve their open cursor 
   let execution = new DurableExecution(source, { fs, commands, files });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); now += 2000; execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); now += 2000; execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', 'first'], ['0', 'first'], ['0', 'second']]);
   } finally { await fs.destroy(); }
@@ -110,7 +110,7 @@ test('scheduler wakes a blocked timed reader and does not publish ALRM as a host
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'before-read') break;
     }
     let settled = false;
@@ -135,7 +135,7 @@ for (const input of ['', 'ready\n']) test('pipe readiness distinguishes blocked 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[input ? '0' : '1', 'old'], [input ? '0' : '1', input ? 'ready' : ''], ['0', '']]);
@@ -152,7 +152,7 @@ test('completed timed input retains success after the deadline while pending pol
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'before-read-assignment') now += 2000;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', 'old'], ['0', 'first'], ['0', 'second']]);
   } finally { await fs.destroy(); }
@@ -167,7 +167,7 @@ test('paused timed reads expire without consuming available bytes and preserve t
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'before-read') now += 2000;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 142);
     assert.deepEqual(rows, [['exit', '142', '']]); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
@@ -202,7 +202,7 @@ test('pause wakes a blocked reader without losing its deadline or retaining its 
     await execution.pause(); assert.equal((await step).kind, 'waiting');
     const checkpoint = execution.snapshot(); t.mock.timers.tick(2000);
     assert.equal(execution.snapshot(), checkpoint);
-    execution = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.equal((await execution.step()).kind, 'before-read-assignment');
     release(); await execution.run(); assert.equal(execution.result.exitCode, 142);
   } finally { release(); await fs.destroy(); }
@@ -221,7 +221,7 @@ for (const signal of ['USR1', 'STOP'] as const) test('timed read deadline surviv
       if (event.kind === 'signal' && event.signal === signal) {
         now += 2000; if (signal === 'STOP') execution.deliverSignal('CONT', '0');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [...(signal === 'USR1' ? [['handler']] : []), ['142', ''], ['0', 'remaining']]);
@@ -244,7 +244,7 @@ for (const read of ['read -a words', 'read "words[$(index)]"']) test('timeout as
       await execution.step();
       const saved = JSON.parse(execution.snapshot()) as Snapshot;
       if (!expired && Object.values(saved.tasks).some(task => task.frames.some(frame => frame.kind === 'read' && frame.bytes.length === 7))) { now += 2000; expired = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [read.includes('-a') ? ['142', 'one', 'two'] : ['142', 'old', 'keep', 'one two']]);
@@ -261,7 +261,7 @@ test('readiness rechecks a descriptor closed by a signal handler before the poll
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-read' && !sent) { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1', 'old']]);
     assert.match(new TextDecoder().decode(execution.result.stderr), /invalid file descriptor/);
@@ -275,7 +275,7 @@ for (const redirect of ['>', '>>', '<>']) test('zero-timeout polling accepts ope
   let execution = new DurableExecution(source, { fs, commands, files });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', 'old']]); assert.equal(execution.result.stderr.length, 0);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
@@ -296,7 +296,7 @@ for (const closed of [false, true]) test('zero-timeout polling of a pipe writer 
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-pipe-close' && event.descriptor.endsWith(':r')) release();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[closed ? '0' : '1', 'old']]); assert.equal(execution.result.stderr.length, 0);
   } finally { release(); await fs.destroy(); }
@@ -309,7 +309,7 @@ test('zero-timeout polling of captured output returns not ready without a read e
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1', 'old'], ['1', 'old'], ['1', 'old']]); assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }

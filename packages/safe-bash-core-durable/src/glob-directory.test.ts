@@ -33,7 +33,7 @@ for (const fixture of fixtures) test('glob keeps unreadable-directory behavior a
   let execution = new DurableExecution(fixture.source, { fs, commands, cwd: '/fixture' });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout);
@@ -64,7 +64,7 @@ for (const fixture of partialFixtures) test('glob retains successful pages befor
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout); assert.equal(execution.result.stderr.length, 0);
@@ -103,7 +103,7 @@ test('a saved denied open stays unmatched after access changes, while the next w
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-glob-directory') denied = false;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(opens, 2); assert.equal(closes, 1);
     assert.deepEqual(rows, [['closed/.*'], ['closed/x']]);
@@ -176,9 +176,9 @@ test('partial directory reads carry their entry usage through later expansions a
   const source = ': *; : *';
   let execution = new DurableExecution(source, { fs, commands, limits: { maxGlobEntries: 2 } });
   try {
-    while ((await execution.step()).kind !== 'after-command') execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    while ((await execution.step()).kind !== 'after-command') execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     const state = JSON.parse(execution.snapshot()) as Snapshot; assert.equal(state.globEntries, 2);
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, limits: { maxGlobEntries: 1000 }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, limits: { maxGlobEntries: 1000 }, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     await assert.rejects(execution.run(), reason => reason instanceof FsError && reason.code === 'EFBIG');
   } finally { await fs.destroy(); }
 });
@@ -202,7 +202,7 @@ test('snapshot validation rejects incompatible directory page evidence', async (
     for (const value of [false, null, 'yes']) {
       const state = JSON.parse(execution.snapshot()) as Snapshot;
       Object.assign(state.frames.at(-1)!, { readPage: value });
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
     }
   } finally { await fs.destroy(); }
 });

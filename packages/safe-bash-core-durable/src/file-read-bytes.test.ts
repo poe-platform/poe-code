@@ -49,7 +49,7 @@ test('reconciled Buffer bytes survive reuse before the completion boundary', asy
     const id = Object.keys(state.descriptions).find(id => state.descriptions[id].kind === 'file')!;
     fs.read = async () => { throw new Error('Reconciled read must not run again'); };
     let restored = DurableExecution.restore(source, checkpoint, {
-      fs, commands, files: original.files, fileOpenings: original.fileOpenings, descriptorResolutions: original.descriptorResolutions, globStats: original.globStats, directoryOpenings: original.directoryOpenings,
+      fs, commands, files: original.files, fileOpenings: original.fileOpenings, directoryChecks: original.directoryChecks, descriptorResolutions: original.descriptorResolutions, globStats: original.globStats, directoryOpenings: original.directoryOpenings,
       fileReadRecoveries: new Map([[state.descriptions[id].read.id, () => { recoveries++; return bytes; }]]),
     });
     assert.equal((await restored.step()).kind, 'file-read-started');
@@ -57,7 +57,7 @@ test('reconciled Buffer bytes survive reuse before the completion boundary', asy
     bytes[0] = 120;
     for (let count = 0; count < 50 && restored.executionState !== 'finished'; count++) {
       await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
+      restored = DurableExecution.restore(source, restored.snapshot(), { fs, commands, files: restored.files, fileOpenings: restored.fileOpenings, directoryChecks: restored.directoryChecks, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
     }
     assert.equal(restored.executionState, 'finished');
     assert.equal(JSON.parse(restored.snapshot()).variables.value, 'held');

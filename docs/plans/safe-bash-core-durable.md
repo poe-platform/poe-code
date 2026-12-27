@@ -12662,3 +12662,10 @@ caught an accepted string status in completed frames and changed cleanup-error
 precedence when authorization also failed; both are fixed. Final full checks,
 fresh-process verification and delivery remain pending. Continue the goal through
 **2026-12-28 04:51:24 UTC**.
+
+Directory-change final checks passed: **21,595 full-suite tests**, **67 focused
+Node / 67 Bun** checks, lint, both typechecks and build. Five fresh-process cases
+(logical parents, physical paths, pushd, popd and denied authorization) each use
+four launches. Every selected check runs once, including the logical parent's
+separate final-directory check; each case reconciles once and runs one final
+command. This increment is ready for delivery; publication remains to be verified.

@@ -16,7 +16,7 @@ test('printf subscript commands and count assignments run once across every boun
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       events.push((await execution.step()).kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -a a=([1]="a:b")\ndeclare -- n="1"\n');
@@ -32,7 +32,7 @@ test('signals cannot retarget a printf destination after its index has been sele
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-array-assignment' && event.name === 'a' && event.value === 'new') { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished');
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -a a=([0]="new")\ndeclare -- i="7"\ndeclare -n n="b"\n');
@@ -47,7 +47,7 @@ for (const modifier of ['', 'command ', 'builtin ']) test(`custom printf ownersh
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       assert.notEqual((await execution.step()).kind, 'before-printf-format');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.result.exitCode, 19); assert.deepEqual(calls, [['-v', 'x', '%n', 'y']]);
   } finally { await fs.destroy(); }
@@ -59,7 +59,7 @@ test('function lookup precedes official printf formatting and builtin bypasses t
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -- x="function"\ndeclare -- y="builtin"\n');
   } finally { await fs.destroy(); }
@@ -73,9 +73,9 @@ test('plugin width limits remain fixed after restoring with a more permissive fo
   try {
     while ((await execution.step()).kind !== 'before-printf-format') { /* reach formatter admission */ }
     commands.register(createPrintfCommand(), { replace: true });
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -- x="a"\ndeclare -- n="1"\n');
     assert.match(Buffer.from(execution.result.stderr).toString(), /format width or precision is too large/);
@@ -117,7 +117,7 @@ test('streaming printf drains through a tiny pipe without replay across snapshot
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(Buffer.from(execution.result.stdout).toString(), '<one><two><three>');
@@ -131,7 +131,7 @@ test('printf redirection is truncated once and committed prefixes are not rewrit
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(Buffer.from(await readFuseFile(fs, '/output')).toString(), 'firstsecond');
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -- n="5"\n');
@@ -145,7 +145,7 @@ test('captured printf output charges the retained budget including bytes after N
   try {
     await assert.rejects(async () => {
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /Printf assignment limit exceeded/);
   } finally { await fs.destroy(); }
@@ -159,7 +159,7 @@ test('printf capture cannot resume under a budget smaller than its retained byte
       const event = await execution.step();
       if (event.kind === 'before-printf-assignment') break;
     }
-    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxReadBytes: 2 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
+    assert.throws(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxReadBytes: 2 }, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
   } finally { await fs.destroy(); }
 });
 
@@ -170,7 +170,7 @@ test('printf shell-start timestamps remain stable across restores', async contex
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step(); context.mock.timers.tick(365 * 86400_000);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'declare -- x="1970"\n');
   } finally { await fs.destroy(); }
@@ -182,7 +182,7 @@ for (const expression of ['1/0', '@bad', 'missing']) test(`printf subscript fail
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.notEqual(execution.result.exitCode, 0);
     assert.equal(Buffer.from(execution.result.stdout).toString(), 'exit');

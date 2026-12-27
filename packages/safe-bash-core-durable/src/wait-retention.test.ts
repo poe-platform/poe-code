@@ -36,7 +36,7 @@ for (const fixture of fixtures) test('bare wait retains the unconsumed last comp
           const state = JSON.parse(execution.snapshot()) as Snapshot;
           assert.ok(state.jobs.every(job => job.status !== null), 'The completion barrier must precede wait');
         }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, fixture.rows);
       assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.stderr);
@@ -62,7 +62,7 @@ test('bare wait selects each running child separately and retains a later child 
       if (event.kind === 'background-leave' && event.task === '4') lastLeaving = true;
       if (frame?.kind === 'wait' && frame.all && frame.phase === 'wait' && frame.selected.includes('3')) waiting = true;
       if (waiting && lastLeaving) released.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(waiting, true); assert.equal(lastLeaving, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['127'], ['7']]);
@@ -86,6 +86,6 @@ test('restore rejects a bare wait selecting multiple live children at once', asy
     assert.ok(saved); const frame = saved.frames.at(-1)!; assert.equal(frame.kind, 'wait');
     if (frame.kind !== 'wait') throw new Error('Missing wait');
     assert.deepEqual(frame.selected, ['3']); frame.selected.push('4');
-    assert.throws(() => { restored = DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }, /Invalid/);
+    assert.throws(() => { restored = DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); }, /Invalid/);
   } finally { released.resolve(); await (restored ?? execution).run(); await fs.destroy(); }
 });

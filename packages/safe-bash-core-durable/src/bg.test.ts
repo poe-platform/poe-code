@@ -37,7 +37,7 @@ for (const fixture of fixtures) test('bg preserves shell control and selection a
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, fixture.rows);
     assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.error);
@@ -87,7 +87,7 @@ test('bg retains output backpressure before resuming a stopped child', async () 
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
       if (event.kind === 'before-shell-write') { writes++; assert.equal(calls, 0); }
       if (event.kind === 'before-job-resume') { assert.equal(calls, 0); continued = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(continued, true); assert.ok(writes > 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ child &\n');
@@ -110,7 +110,7 @@ for (const redirect of ['', ' >&-']) for (const pipeline of [false, true]) test(
       if (event.kind === 'before-dispatch' && ['left', 'right'].includes(String(event.args[0])) && !stopped.includes(event.task!)) { stopped.push(event.task!); execution.deliverSignal('STOP', event.task); }
       if (event.kind === 'after-command' && event.exitCode === 127) for (const task of stopped) execution.deliverSignal('CONT', task);
       if (event.kind === 'signal' && event.signal === 'CONT') resumed++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, pipeline ? 2 : 1);
     assert.deepEqual(rows, [['0', pipeline ? '4' : '3'], [pipeline ? '8' : '7']]);
@@ -136,7 +136,7 @@ test('bg checkpoints between distinct job resumptions', async () => {
         between = true; assert.equal(saved.tasks[children[1]!]!.stopped, 'STOP');
         assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]- child one &\n');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.equal(between, true);
   } finally { await fs.destroy(); }
@@ -160,7 +160,7 @@ for (const controlled of [false, true]) test('bg continues descendants in its pr
         assert.equal(saved.tasks[nested]?.stopped, controlled ? 'STOP' : undefined); checked = true;
         if (controlled) execution.deliverSignal('CONT', nested);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(checked, true);
     assert.equal(execution.result.exitCode, 7);
@@ -177,7 +177,7 @@ test('bg reports the launch directory after the controlling shell changes direct
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'background-started') execution.deliverSignal('STOP', event.child);
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ child &\t(wd: ~/start)\n');

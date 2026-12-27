@@ -32,14 +32,14 @@ for (const associative of [false, true]) for (const mode of ['expansion', 'let',
         const index = saved.frames.findLastIndex((frame: { kind: string }) => frame.kind === 'arithmetic-reference');
         assert.ok(index >= 0); assert.equal(saved.frames[index].arrayKind, associative ? 'associative' : 'indexed');
         const changed = structuredClone(saved); changed.frames[index].arrayKind = null;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations }), /snapshot/i);
         const unit = saved.sources.find((entry: { script: number }) => entry.script === saved.frames[index].reference);
         assert.equal(unit.indexed, associative ? undefined : true);
         const forged = structuredClone(saved);
         forged.sources.find((entry: { script: number }) => entry.script === unit.script).indexed = associative ? true : undefined;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(forged), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(forged), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations }), /snapshot/i);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(calls, 1); assert.ok(selected); assert.equal(execution.result.stderr.length, 0);
@@ -61,7 +61,7 @@ for (const associative of [false, true]) test(`nested arithmetic retains its sel
       if (!interrupted && event.kind === 'before-arithmetic-reference' && event.name === 'nested') {
         execution.deliverSignal('USR1'); interrupted = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(interrupted);
     assert.equal(execution.result.exitCode, associative ? 0 : 1);

@@ -53,7 +53,7 @@ for (const point of ['before-directory-read', 'directory-read-started', 'after-d
       ...(['before-directory-read', 'directory-read-started'].includes(point) ? { directoryReadRecoveries: new Map([[request.id, recovery]]) } : {}) });
     assert.equal(recoveries, 0);
     for (let count = 0; count < 100 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, directories: restored.directories, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, invocations: restored.invocations, fileOpenings: restored.fileOpenings, directoryOpenings: restored.directoryOpenings });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, directories: restored.directories, directoryChecks: restored.directoryChecks, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, invocations: restored.invocations, fileOpenings: restored.fileOpenings, directoryOpenings: restored.directoryOpenings });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(reads, 0); assert.equal(releases, 1);
     assert.equal(recoveries, ['before-directory-read', 'directory-read-started'].includes(point) ? 1 : 0);
@@ -77,7 +77,7 @@ for (const unavailable of [false, true]) test(`directory pagination retains acce
   const source = 'record /dir/*'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 2); assert.equal(releases, 1);
     assert.deepEqual(calls, [unavailable ? ['/dir/a'] : ['/dir/a', '/dir/b']]);
@@ -96,7 +96,7 @@ test('a directory read lets a sibling pipeline complete queued output', async ()
   const source = 'record /dir/* | supply'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['/dir/a']]); assert.equal(new TextDecoder().decode(execution.result.stdout), 'x');
   } finally { response.resolve(); await fs.destroy(); }
@@ -110,7 +110,7 @@ test('retained descriptor directory reads use the restored shell descriptor tabl
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
       if (!delivered && event.kind === 'before-directory-read') { delivered = true; execution.deliverSignal('USR1', '0'); }
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(delivered, true);
@@ -145,7 +145,7 @@ for (const child of ['(record child) &', 'record child | :', 'source <(record ch
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'directory-read-started') { execution.deliverSignal('USR1', '0'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(calls.toSorted(), [['/dir/a'], ['child']]); assert.equal(execution.directories.size, 0);
@@ -159,10 +159,10 @@ test('directory read ownership rejects stale and duplicated receipts before tran
     for (let count = 0; count < 40; count++) if ((await execution.step()).kind === 'before-directory-read') break;
     const prepared = execution.snapshot(); assert.equal((await execution.step()).kind, 'directory-read-started');
     const snapshot = execution.snapshot(), state = JSON.parse(snapshot), id = Object.keys(state.directories)[0]!, request = state.directories[id].read;
-    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Incompatible directory read/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, directoryReadRecoveries: new Map([[request.id, () => ({ entries: [], eof: true })]]) }), /Incompatible directory read recovery/);
+    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Incompatible directory read/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, directoryReadRecoveries: new Map([[request.id, () => ({ entries: [], eof: true })]]) }), /Incompatible directory read recovery/);
     assert.equal(execution.snapshot(), snapshot);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.throws(() => execution.snapshot(), /transferred/); await assert.rejects(execution.step(), /transferred/);
     await restored.run(); assert.equal(restored.directories.size, 0);
   } finally { await fs.destroy(); }
@@ -178,16 +178,16 @@ test('directory snapshots validate cookies, receipts, ownership and non-resettab
     assert.equal(state.pendingBytes, state.directories[id].read.bytes); assert.equal(state.pendingOperations, 1); assert.equal(reads, 0);
     for (const [key, value] of [['offset', '-1'], ['offset', '01'], ['anchor', '18446744073709551616'], ['power', '0'], ['power', '3'], ['distance', '1'], ['pageSize', 129], ['pageSize', '128'], ['phase', 'bad']] as const) {
       const bad = JSON.parse(snapshot); bad.directories[id][key] = value;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
     for (const [key, value] of [['offset', '1'], ['maximum', 129], ['bytes', 34], ['phase', 'bad'], ['id', ''], ['page', {}]] as const) {
       const bad = JSON.parse(snapshot); bad.directories[id].read[key] = value;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
     const bad = JSON.parse(snapshot); bad.pendingBytes = 0;
-    assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 1 } }), /Invalid/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
+    assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 1 } }), /Invalid/);
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
     await restored.run(); const final = JSON.parse(restored.snapshot());
     assert.equal(final.limits.maxPendingBytes, 64); assert.equal(final.pendingBytes, 0); assert.equal(final.pendingOperations, 0); assert.equal(reads, 1);
   } finally { await fs.destroy(); }
@@ -205,9 +205,9 @@ test('completed page receipts own their bytes and reject malformed saved entries
     name[0] = 98; assert.equal(execution.snapshot(), snapshot);
     for (const [key, value] of [['name', []], ['name', [46]], ['name', [46, 46]], ['name', [0]], ['name', [47]], ['name', [256]], ['nextOffset', '0'], ['nextOffset', '01'], ['extra', true]] as const) {
       const bad = JSON.parse(snapshot); bad.directories[id].read.page.entries[0][key] = value;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     await restored.run(); assert.deepEqual(calls, [['/dir/a']]);
   } finally { await fs.destroy(); }
 });
@@ -221,7 +221,7 @@ test('directory pagination cycle detection survives restoration between pages', 
   try {
     await assert.rejects(async () => {
       for (let count = 0; count < 80; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
     }, reason => reason instanceof FsError && reason.code === 'EIO');
     assert.equal(reads, 3); assert.equal(releases, 1); assert.equal(execution.directories.size, 0);
@@ -261,7 +261,7 @@ test('snapshot restore cannot reset directory cycle detection after an accepted 
       const snapshot = execution.snapshot(), id = Object.keys(state.directories)[0]!;
       for (const [key, value] of [['power', '1'], ['anchor', '0'], ['anchor', '2'], ['distance', '1']] as const) {
         const bad = JSON.parse(snapshot); bad.directories[id][key] = value;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
       }
       await execution.run(); return;
     }

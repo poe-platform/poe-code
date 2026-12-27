@@ -13,7 +13,7 @@ for (const enabled of [false, true]) test(`local inheritance uses the option aft
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-declaration' && event.name === 'local' && !sent) { sent = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(sent); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[enabled ? 'unset' : 'outer'], ['outer']]); assert.equal(execution.result.stderr.length, 0);

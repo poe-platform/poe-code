@@ -1,0 +1,24 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1253,8 +1253,8 @@
+     if ((small_data_size != 0) &&
+         ((size_t) ldblk*MATLAB_HDR.SizeY > small_data_size/z2/Frames))
+       goto MATLAB_KO;
+-    /* Image is gray when no complex flag is set and 2D Matrix */
+-    if ((MATLAB_HDR.DimFlag == 8) &&
++    /* Every single-channel frame without complex samples is grayscale. */
++    if ((z2 == 1) &&
+         ((MATLAB_HDR.StructureFlag & FLAG_COMPLEX) == 0))
+       {
+         image->type=GrayscaleType;
+@@ -1419,8 +1419,8 @@
+         }
+     }
+
+-      /* Image is gray when no complex flag is set and 2D Matrix AGAIN!!! */
+-    if ((MATLAB_HDR.DimFlag == 8) &&
++      /* Preserve the grayscale type after importing the frame. */
++    if ((z2 == 1) &&
+         ((MATLAB_HDR.StructureFlag & FLAG_COMPLEX) == 0))
+       image->type=GrayscaleType;
+     if (image->depth == 1)

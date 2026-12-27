@@ -1,4 +1,4 @@
-import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type FuseInode, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createCmpCommand } from "safe-bash-command-cmp";
@@ -43,6 +43,22 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
     const utility = createCmpCommand({ inputLabels: labels });
     const decoded = decodedContext(context, options, name => compressed.has(name)
       ? files.length === 1 ? "strict" : "auto" : "raw");
+    // GNU zcmp feeds decoded operands through pipes. Their scratch-file sizes
+    // must not narrow cmp's verbose offset column; raw files retain their sizes.
+    const paths = new Map<FuseInode, string>([[decoded.fs.root, ""]]);
+    const lookup = decoded.fs.lookup.bind(decoded.fs);
+    const getattr = decoded.fs.getattr.bind(decoded.fs);
+    decoded.fs.lookup = async (parent, name, settings) => {
+      const entry = await lookup(parent, name, settings);
+      const path = `${paths.get(parent)}/${new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name)}`;
+      paths.set(entry.ino, path);
+      return compressed.has(path) && entry.attr.type === "file"
+        ? { ...entry, attr: { ...entry.attr, type: "fifo" } } : entry;
+    };
+    decoded.fs.getattr = async (ino, fh, settings) => {
+      const attr = await getattr(ino, fh, settings);
+      return compressed.has(paths.get(ino)!) && attr.type === "file" ? { ...attr, type: "fifo" } : attr;
+    };
     try {
       const result = await utility.execute(decoded);
       if (result.exitCode === 0 && files.length === 2 && files.every(file => file === "-")) {

@@ -202,8 +202,13 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (arg === "-cropbox") {
       res.cropbox = true;
     } else if (arg === "-fixed") {
-      const val = Number.parseFloat(argv[++i] ?? "0");
-      if (Number.isFinite(val) && val > 0) {
+      const val = parseStrictFloatArg(argv[++i]);
+      if (val === undefined) {
+        res.error = "Command Line Error: Invalid numeric argument for -fixed\n";
+        res.errorExitCode = 99;
+        return res;
+      }
+      if (val > 0) {
         res.fixed = val;
         res.layout = true;
       }

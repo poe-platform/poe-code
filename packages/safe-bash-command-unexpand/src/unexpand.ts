@@ -141,7 +141,8 @@ export function createUnexpandWithSettings(limits: StreamFormatLimits): CommandD
           if (b) await b;
           if (byte === 10) { column = 0; initial = true; active = true; }
           else if (active) {
-            column = byte === 8 ? Math.max(0, column - 1) : column + 1;
+            if (byte === 8) column = Math.max(0, column - 1);
+            else if (byte !== 0) column++;
             session.check(column, Number.MAX_SAFE_INTEGER, "column");
             initial = false;
             if (!all) active = false;

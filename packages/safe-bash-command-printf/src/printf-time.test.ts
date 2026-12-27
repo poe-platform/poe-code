@@ -8,8 +8,15 @@ import { settings } from "safe-bash-calendar-engine/time-env/shared";
 import { createPrintfCommand } from "./index.js";
 import { printfTime } from "./printf-time.js";
 
-// Recorded Bash/glibc results at the Unix epoch in C.UTF-8 and UTC.
-for (const [format, expected, seconds = "0"] of [
+// Recorded Bash/glibc results in UTC, defaulting to the Unix epoch and C.UTF-8.
+for (const [format, expected, seconds = "0", locale = "C.UTF-8"] of [
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "January|Jan|Jan|January|Jan|Jan|01", "0", "C"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "January|Jan|Jan|January|Jan|Jan|01"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "styczeń|sty|sty|stycznia|sty|sty|01", "0", "pl_PL.UTF-8"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "Май|май|май|мая|мая|мая|01", "10368000", "ru_RU.UTF-8"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "gener|gen.|gen.|de gener|de gen.|de gen.|01", "0", "ca_ES.UTF-8"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "janvier|janv.|janv.|janvier|janv.|janv.|01", "0", "fr_FR.UTF-8"],
+  ["%OB|%Ob|%Oh|%B|%b|%h|%Od", "1月| 1月| 1月|1月| 1月| 1月|一", "0", "ja_JP.UTF-8"],
   ["%Y|%y|%C|%G|%g|%F", "0|00|0|-1|99|0-01-01", "-62167219200"],
   ["%Y|%y|%C|%G|%g|%F", "1|01|0|1|01|1-01-01", "-62135596800"],
   ["%Y|%y|%C|%G|%g|%F", "999|99|9|999|99|999-01-01", "-30641760000"],
@@ -43,7 +50,7 @@ for (const [format, expected, seconds = "0"] of [
   ["%E%Y|%O%Y", "%Y|%Y"],
 ] as const) {
   for (const carrier of ["string", "bytes"] as const) {
-    test(`timestamp preserves conversions in ${JSON.stringify(format)} at ${seconds} with ${carrier} arguments`, async () => {
+    test(`timestamp preserves conversions in ${JSON.stringify(format)} at ${seconds} in ${locale} with ${carrier} arguments`, async () => {
       const values = [`%(${format})T`, seconds];
       const argumentValues = createCommandArguments(carrier === "string" ? values
         : values.map(value => shellValueFromBytes(new TextEncoder().encode(value))));
@@ -52,7 +59,7 @@ for (const [format, expected, seconds = "0"] of [
       try {
         const result = await createPrintfCommand().execute({
           command: "printf", args: argumentValues.args, argumentValues, cwd: "/",
-          env: { LC_ALL: "C.UTF-8", TZ: "UTC0" }, fs,
+          env: { LC_ALL: locale, TZ: "UTC0" }, fs,
           stdin: toByteSource(new Uint8Array()), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } },

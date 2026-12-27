@@ -288,7 +288,9 @@ class Substitution {
       } else {
         const start = i;
         while (i < input.byteLength && isIdentPart(input[i]!) && this.work < 4096) { i++; this.work++; }
-        if (start !== i) this.pending += sharedDecoder.decode(input.subarray(start, i));
+        if (i - start <= 32) {
+          for (let j = start; j < i; j++) this.pending += String.fromCharCode(input[j]!);
+        } else this.pending += sharedDecoder.decode(input.subarray(start, i));
         if (i === input.byteLength || this.work >= 4096) continue;
         const braced = this.pending.startsWith("${");
         if (braced && input[i] === 125) { this.pending += "}"; i++; this.work++; }

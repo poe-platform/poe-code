@@ -14575,3 +14575,59 @@ next target: `exec 63<&0; cat /dev/fd/63 63<&0` keeps the explicit replacement,
 while self-duplication closes it. A duplicate of an original coprocess endpoint
 in fd 3 also closes on external invocation, although it remains usable for shell
 redirection to stdin. Descriptor identity alone cannot represent this flag.
+
+Monitored process ownership is local commit **0a1944ac0c83**, verified on remote
+main as **208790c0dc6469fac507b645f4df86768af08521**. Exact root CI
+**52154617564** passed; publisher **52154617580** is pending behind replacement
+publisher **52153471696**. The delivery checkout was removed.
+
+Downloaded **0.0.392** verifies SHA-512 and `gitHead` against
+**3d8d02cf166aa891cd17151379380fdf9dbcf3c6**. Its 105-file archive passes
+**1,848 Node / 1,848 Bun tests** and all selected fresh-process checks, including
+six background-list failure recoveries. The isolated consumer was removed.
+
+## Descriptor close-on-exec flags — in progress 2026-12-27
+
+A new 40-case reference matrix reproduces **20 failures**. Duplicating an
+original coprocess endpoint to fd 3 preserves its close-on-exec flag; an ordinary
+replacement clears it. Bash's exec cleanup also restores a previously flagged
+high descriptor after overwriting it, so `exec 63<<<replacement` retains the
+original coprocess reader. Native probes confirm these cases and upstream Bash
+5.2 redirection handling explains the flag propagation and exec undo behavior.
+
+The implementation now stores per-environment descriptor flags and saved flags
+in redirection/unwind frames, propagates flags on duplication, clears them on
+open/close, restores them during undo, and filters external invocation descriptors
+by their actual flags. Snapshot format 299 is under validation; no delivery of
+this flag change yet. The first direct cases pass; restore validation and the
+broader descriptor/exec suites are being checked.
+
+Flag propagation passes the initial 40 cases, then 92 expanded Node/Bun cases
+including exec's fd-10 threshold, scope undo and malformed flag receipts. Three
+older coprocess tests expected fd 3 to remain visible to external commands;
+native Bash confirms it closes, and those expectations were corrected. The full
+Node suite passed **29,854 tests** before the later matrix additions; the focused
+Bun suite passed **2,088 tests**. Four three-process flag recoveries pass.
+
+A one-byte-pipe audit then reproduced a further deadlock: a whole background
+external command retained a flagged writer lease while waiting for EOF on its
+input. Both direct and restored tests timed out; native Bash completes with `x`.
+Whole external commands now release excluded inherited endpoints at the existing
+`before-pipe-close` boundary before invocation. The existing exec close receipt
+validation also covers these whole-command boundaries. Both cases pass; final
+broader checks follow. Later shell commands must retain their descriptors, so
+compound-body controls were added too.
+
+The final 96-case flag/pipe matrix passes, including compound-body controls.
+The focused Bun run passes **2,140 tests**. Build passes; final full Node and
+lint/typechecks are finishing. Five three-process recoveries preserve flag
+aliases, explicit replacement, exec restoration, scope undo and the blocked
+writer-close checkpoint. The four monitored process-substitution recoveries
+also pass on the new format. Publisher **52153471696** succeeded with **0.0.393**;
+downloaded artifact checks are running.
+
+Final validation passes **29,910 Node tests**, **2,140 focused Bun tests**, build,
+lint and both typechecks. All five descriptor-flag fresh-process checks and the
+four monitored-process checks pass on format 299. The EOF regression completes
+in milliseconds after releasing the excluded task endpoint; the test retains a
+bounded timeout to catch recurrence of the deadlock.

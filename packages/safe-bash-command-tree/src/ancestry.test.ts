@@ -68,3 +68,47 @@ test("tree releases identity observations on provider failure and cancellation",
     assert.ok([...retained.values()].every(count => count === 0), JSON.stringify([...retained.values()]));
   });
 });
+
+test("tree retains the current inode until a cancelled identity provider settles", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+  const retained = new Map<unknown, number>();
+  const lookup = fs.lookup.bind(fs), forget = fs.forget.bind(fs);
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    retained.set(entry.ino, (retained.get(entry.ino) ?? 0) + 1);
+    return entry;
+  };
+  fs.forget = async (ino, count) => {
+    if (ino !== fs.root) retained.set(ino, (retained.get(ino) ?? 0) - count);
+    await forget(ino, count);
+  };
+  let enter!: (value: unknown) => void, settle!: (value: boolean) => void;
+  const entered = new Promise<unknown>(resolve => { enter = resolve; });
+  const provider = new Promise<boolean>(resolve => { settle = resolve; });
+  let comparisons = 0;
+  fs.sameInode = async left => {
+    if (++comparisons !== 3) return false;
+    enter(left);
+    return provider;
+  };
+  const controller = new AbortController();
+  const failure = new Error("cancel identity");
+  const execution = createTreeCommand().execute({
+    command: "tree", args: ["--noreport", "-i", "/a"], cwd: "/", env: {}, fs,
+    signal: controller.signal, stdin: (async function* () {})(),
+    stdout: { async write() {} }, stderr: { async write() {} },
+  });
+  const current = await entered;
+  const cancelled = assert.rejects(async () => execution, error => error === failure);
+  controller.abort(failure);
+  await cancelled;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  try { assert.ok((retained.get(current) ?? 0) > 0, "provider still owns an identity observation"); }
+  finally {
+    settle(false);
+    await new Promise<void>(resolve => setImmediate(resolve));
+  }
+  assert.ok([...retained.values()].every(count => count === 0));
+});

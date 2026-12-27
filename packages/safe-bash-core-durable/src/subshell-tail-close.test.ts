@@ -30,6 +30,8 @@ for (const body of [
 
 for (const [body, expected] of [
   ['(:; inspect)', true], ['( (:; inspect) )', true],
+  ['! (:; inspect)', true], ['! (inspect)', true],
+  ['( ! (:; inspect) )', false], ['( ! inspect)', false], ['! (:; inspect) && :', false],
   ['(:; (:; inspect))', false], ['(:; inspect) && :', false],
   ['{ (:; inspect); :; }', false], ['(:; inspect; :)', false],
   ['(:; inspect <&0)', false], ['(trap : EXIT; inspect)', false],

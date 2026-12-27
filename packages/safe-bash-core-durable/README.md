@@ -219,7 +219,8 @@ command while excluded inherited writers close. Replacement is selected before
 DEBUG runs; later shell commands and existing EXIT, ERR or signal handlers keep
 their leases. A final external command after a subshell prelude follows the same
 release rule when it has no redirections of its own and the subshell owns the
-remaining task.
+remaining task. Outer negation on a standalone background subshell preserves
+this release; inner negation retains the shell needed to invert its status.
 A terminal function retains the replacement decision selected at entry, even
 when its body later installs handlers. Its final external command replaces the
 process shell; RETURN and EXIT handlers from that shell do not run.

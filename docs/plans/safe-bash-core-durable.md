@@ -14894,3 +14894,41 @@ A modifier audit identified the next distinction: `! (:; cat) <&4` and
 Negating the inner simple command or timing the subshell retains the shell in
 both implementations. The existing traversal rejects an outer negation before
 checking its selected subshell; that remains a separate follow-up.
+
+
+The subshell-prelude fix is local commit **a7fbed779a32**, verified on remote
+main as **da66c3a712ab978bd315fcd18d6104f2c7ec7e1a**. Root CI **52165630226**
+and publisher **52165630174** are running. The delivery checkout was removed.
+Publisher **52164364672** passed with **0.0.399**, containing both DEBUG timing
+and nested-substitution fixes; downloaded artifact verification is running.
+
+
+## Outermost subshell negation — 2026-12-27
+
+Native probes and maintained tests reproduced ten timeouts for outer-negated
+standalone background subshells, including sole commands, own redirections and
+nested subshells. The traversal now leaves status handling with the outer job
+and only treats a nested inversion as requiring a waiting shell. Inner negation
+and later caller work remain explicit controls. The initial **117-test** matrix
+passes, including recorded background wait status zero. Snapshot format remains
+**303**; the same traversal validates pending endpoint closes. Broader targeted
+Node/Bun, build, lint/typecheck and fresh-process checks are running.
+
+
+Downloaded **0.0.399** verifies SHA-512 and archive `gitHead` against
+**ecdd82747af4769fa31ec28c5318556903069140**. Its 105-file package passes
+**2,197 Node / 2,197 Bun tests** and every selected fresh-process recovery,
+including DEBUG selection and nested endpoint ownership. The isolated consumer
+was removed. Root CI **52165630226** passed for the subshell-prelude change;
+publisher **52165630174** remains running.
+
+The outer-negation check passes **299 Node / 299 Bun tests** across thirteen
+relevant suites, covering background status/recovery, pipelines, explicit exec,
+subshell scopes, endpoint receipts and unwind. Build and typechecks are finishing.
+
+
+Build, lint and source/test typechecks pass for outer negation. Five four-process
+recoveries cover prelude, sole command, own redirection, nested subshell and
+DEBUG-installed EXIT. Each runs its earlier marker and consuming command once,
+emits `x:0` (including the recorded background wait status), exits zero and
+leaves no pipes. No further source change was required after the targeted matrix.

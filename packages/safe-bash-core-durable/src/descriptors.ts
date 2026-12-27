@@ -4,12 +4,14 @@ import type { Value } from './value.js';
 
 /** A sole external command replaces these explicit subshells without a waiting shell. */
 export function subshellReplacesCommand(program: Script[], outer: Command | undefined, command: Command): boolean {
-  while (outer?.kind === 'subshell' && !outer.negate) {
+  while (outer?.kind === 'subshell') {
     if (outer === command) return true;
     const body = program[outer.body];
     if (!body || body.lists.length !== 1 || body.lists[0]!.background || body.lists[0]!.commands.length !== 1) return false;
     outer = body.lists[0]!.commands[0];
     if (outer === command) return !command.negate;
+    // A nested inversion needs a waiting shell; the outer job already owns its status.
+    if (outer?.negate) return false;
   }
   return false;
 }

@@ -974,6 +974,8 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
       }
     } else if (options.nullInput) {
       await emitSyncOrAsync(null);
+      // Settle output before conversion can fail, cancel, or read more input.
+      await flushStdout();
       // XML frontends still parse their documents when jq receives null.
       if (convert) for await (const value of inputs(context, options, budget, onFileError, convert)) budget.value(value);
     }

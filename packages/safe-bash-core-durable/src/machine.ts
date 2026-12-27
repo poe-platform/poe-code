@@ -31,7 +31,7 @@ import { BytePath } from '@poe-code/safe-fs/contracts';
 import { ACCESS_MODES, compareFuseInodes, FsError, isErrnoCode, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, compareValues, quoteLiteral, type Value } from './value.js';
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type ShellValue, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
-import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
+import { expand, identifier, parse, IncompleteSource, GrammarError, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { killOptions, killNumber, killListing } from './kill.js';
 import { signalName, signalNumbers, signalNames, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 283;
+  version: 284;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -579,7 +579,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 283, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 284, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1564,7 +1564,10 @@ export class DurableExecution {
           const script = this.#program[frame.script]!;
           if (script.translation) return this.#translateUnit(frame);
           if (script.error && frame.list === 0) {
-            frame.list = 1; state.status = 2;
+            frame.list = 1;
+            const owner = state.frames.at(-2);
+            if (owner?.kind === 'source') delete owner.emptyStatus;
+            this.#syntaxFailure(owner?.kind === 'source' && script.grammarError === true, owner?.kind === 'source' ? owner : undefined);
             await this.#diagnostic(joinValues([script.error, '\n']));
             continue;
           }
@@ -5156,7 +5159,7 @@ export class DurableExecution {
           catch (reason) {
             if (reason instanceof IncompleteSource) { frame.phase = 'input'; return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
             if (!(reason instanceof SyntaxError)) throw reason;
-            await this.#diagnostic(`source: ${reason.message}\n`); state.status = 2; frame.phase = 'finish';
+            await this.#diagnostic(`source: ${reason.message}\n`); this.#syntaxFailure(reason instanceof GrammarError, frame); delete frame.emptyStatus; frame.phase = 'finish';
             return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
           }
           const pending = this.#program[body]!.translation;
@@ -5217,7 +5220,7 @@ export class DurableExecution {
             catch (reason) {
               if (!(reason instanceof SyntaxError)) throw reason;
               await this.#diagnostic(`${frame.kind}: ${reason.message}\n`);
-              state.status = 2;
+              this.#syntaxFailure(frame.kind === 'source' && reason instanceof GrammarError, frame.kind === 'source' ? frame : undefined);
               frame.phase = "finish";
               return frame.kind === "eval" ? { kind: "eval-leave", sequence: ++this.#state.sequence, offset: command.offset }
                 : { kind: "source-leave", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
@@ -7296,6 +7299,17 @@ export class DurableExecution {
     return { kind: 'trap-enter', sequence: ++this.#state.sequence, offset: this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!.offset, signal: 'DEBUG' };
   }
 
+  #syntaxFailure(grammar: boolean, source?: Extract<Frame, { kind: 'source' }>): void {
+    const state = this.#task;
+    if (source) source.returning = { status: 2, prior: grammar ? 257 : state.status || 2, handled: false };
+    state.status = grammar ? 257 : 2;
+    const previous = state.variables.PIPESTATUS;
+    if (grammar && (previous === undefined || isArrayVariable(previous) && previous.kind === 'indexed' && !previous.unassigned)) {
+      this.#patternWork(2);
+      Object.defineProperty(state.variables, 'PIPESTATUS', { value: { kind: 'indexed', elements: [['0', '257']] }, enumerable: true, writable: true, configurable: true });
+    }
+  }
+
   #startReturnTrap(frame: Extract<Frame, { kind: 'call' | 'source' }>): FrameBoundary | undefined {
     if (frame.kind === 'source') {
       this.#leaveCallStack(frame);
@@ -7304,6 +7318,7 @@ export class DurableExecution {
     if (frame.returning?.handled) return;
     const state = this.#task;
     frame.returning ??= { status: state.status, prior: frame.kind === "source" ? frame.emptyStatus ?? state.status : state.status, handled: false };
+    state.status = frame.returning.status;
     frame.returning.handled = true;
     const scope = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background');
     const trap = state.traps.RETURN;

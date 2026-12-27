@@ -67,7 +67,7 @@ test('timing checkpoints reject malformed clocks and unfinished report values', 
       const index = saved.frames.findIndex((frame: { kind: string }) => frame.kind === 'time');
       if (index >= 0) {
         const frame = saved.frames[index]; phases.add(frame.phase);
-        for (const [field, invalid] of [['startedAt', -1], ['elapsed', -1], ['status', 257], ['phase', 'unknown'], ['suppressed', false], ['suppressed', true]]) {
+        for (const [field, invalid] of [['startedAt', -1], ['elapsed', -1], ['status', 258], ['phase', 'unknown'], ['suppressed', false], ['suppressed', true]]) {
           const changed = structuredClone(saved); changed.frames[index][field as string] = invalid;
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands }), /snapshot/i);
         }

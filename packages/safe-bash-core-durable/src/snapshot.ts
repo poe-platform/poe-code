@@ -31,7 +31,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const invalid = (): never => { throw new TypeError("Invalid durable shell snapshot"); };
   const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
   const integer = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
-  const shellStatus = (value: unknown): value is number => value === -1 || integer(value) && value <= 256;
+  const shellStatus = (value: unknown): value is number => value === -1 || integer(value) && value <= 257;
   const number = (candidate: unknown): candidate is string => {
     if (typeof candidate !== 'string' || candidate.length === 0 || candidate.length > 20) return false;
     try { return String(BigInt.asIntN(64, BigInt(candidate))) === candidate; } catch { return false; }
@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 283 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 284 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -805,7 +805,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       }
     }
     if (frame.emptyStatus !== undefined && (frame.kind !== 'source' || !shellStatus(frame.emptyStatus))) return invalid();
-    if (frame.returning !== undefined && (frame.kind !== 'call' && frame.kind !== 'source' || frame.phase !== 'finish' || !record(frame.returning) ||
+    if (frame.returning !== undefined && (frame.kind !== 'call' && frame.kind !== 'source' || (frame.phase !== 'finish' && !(frame.kind === 'source' && frame.phase === 'body' && record(frame.returning) && frame.returning.handled === false && frame.returning.status === 2 &&
+      record(value.frames[index + 1]) && value.frames[index + 1].kind === 'script' && program[Number(value.frames[index + 1].script)]?.error !== undefined)) || !record(frame.returning) ||
       !shellStatus(frame.returning.status) || !shellStatus(frame.returning.prior) || typeof frame.returning.handled !== 'boolean')) return invalid();
     if (frame.returnStatus !== undefined && (frame.kind !== 'unwind' || frame.action !== 'return' || !shellStatus(frame.returnStatus))) return invalid();
     const localOptions = frame.localOptions;

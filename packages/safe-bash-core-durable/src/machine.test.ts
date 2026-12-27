@@ -112,7 +112,7 @@ test("validates snapshots and source before executing anything", async () => {
   for (const mutate of [
     (value: Record<string, unknown>) => { value.version = 999; },
     (value: Record<string, unknown>) => { value.frames = [{ kind: "script", list: -1 }]; },
-    (value: Record<string, unknown>) => { value.status = 257; },
+    (value: Record<string, unknown>) => { value.status = 258; },
     (value: Record<string, unknown>) => { value.stdout = [999]; },
   ]) {
     const value = JSON.parse(snapshot) as Record<string, unknown>;

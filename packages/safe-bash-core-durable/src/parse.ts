@@ -61,7 +61,7 @@ export interface AndOr {
   background?: true;
 }
 export interface Translation { literal: boolean; values: { message: Value; value: Value | null }[] }
-export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
+export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; grammarError?: true; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -124,6 +124,8 @@ export function expandTildes(parts: readonly WordPart[], assignment: string | nu
   }
   return expanded;
 }
+
+export class GrammarError extends SyntaxError {}
 
 export class IncompleteSource extends SyntaxError {
   override name = 'IncompleteSource';
@@ -262,7 +264,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const error = inputUnit?.partial && position >= source.length ? IncompleteSource : SyntaxError;
     throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
   };
-  const unsupported = (feature: string): never => { unmatchedQuote = undefined; throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
+  const grammar = (message: string): never => {
+    unmatchedQuote = undefined;
+    const error = inputUnit?.partial && position >= source.length ? IncompleteSource : GrammarError;
+    throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
+  };
+  const unsupported = (feature: string): never => { unmatchedQuote = undefined; throw new GrammarError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
   function substitutionDiagnostic(reason: SyntaxError, begin: number): Value {
     if (unmatchedQuote !== undefined) return `command substitution: unexpected EOF while looking for matching \`${unmatchedQuote}'`;
     if (position >= source.length && (reason.message.startsWith('Empty compound command body') || reason.message.startsWith('Unclosed command group') ||
@@ -523,7 +530,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
     }
     if (!translated && quote !== undefined) syntax("Unclosed delimiter quote");
-    if (position === start) syntax("Expected here-document delimiter");
+    if (position === start) grammar("Expected here-document delimiter");
     return { value: joinValues(pieces), quoted };
   }
 
@@ -705,7 +712,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         let body: number;
         try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
         finally { documents = pending; aliases = captured.aliases; enclosingLine = captured.enclosingLine; enclosingCallLine = captured.enclosingCallLine; enclosingPhysicalLine = captured.enclosingPhysicalLine; }
-        if (source[position] !== ')') syntax('Unclosed process substitution');
+        if (source[position] !== ')') grammar('Unclosed process substitution');
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
@@ -798,6 +805,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               continue;
             }
             if (expandingPrompt) { source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount; text('', true); continue; }
+            if (position === source.length) syntax('Unclosed arithmetic expansion');
             ({ source, position, offsets } = saved);
             scripts.length = scriptCount;
           }
@@ -821,7 +829,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             source = captured.source; offsets = captured.offsets; position = source.length;
           } finally { documents = pending; aliases = captured.aliases; }
           const unclosedPrompt = source[position] !== ')' && expandingPrompt;
-          if (source[position] !== ')' && !unclosedPrompt) syntax('Unclosed command substitution');
+          if (source[position] !== ')' && !unclosedPrompt) grammar('Unclosed command substitution');
           const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
             ...(warning === undefined ? {} : { prompt: true as const }),
@@ -1143,7 +1151,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         }
         whitespace(); expandAlias(true);
       }
-      if (token('|') || token('&&')) syntax('Expected timed command');
+      if (token('|') || token('&&')) grammar('Expected timed command');
       const empty = position === source.length || typeof source[position] === 'string' && ';\n&)'.includes(source[position] as string) ||
         ['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}'].some(keyword);
       const child = empty ? null : pipeline(depth + 1), body = scripts.length;
@@ -1198,7 +1206,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else if (!combined && character === ">" && source[position] === "|") { position = continued(position + 1); forced = true; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
-      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string) && !token("<(") && !token(">(")) syntax("Expected redirection target");
+      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string) && !token("<(") && !token(">(")) grammar("Expected redirection target");
       const begin = position, duplicate = operator === '>&' || operator === '<&';
       let target: Word, move = false;
       if (duplicate && source[position] === '-') {
@@ -1239,20 +1247,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     function definition(word: Word, start: number, end: number, parentheses: boolean): Command {
       let name = joinValues(spelling(start, end, true) as Value[]);
-      if (parentheses && word.assignment !== null) syntax("Assignment before function body");
+      if (parentheses && word.assignment !== null) grammar("Assignment before function body");
       const parts = rawWords.get(word)!;
       const invalidName = parts.some(part => part.kind !== 'text' && part.kind !== 'bytes' || 'quoted' in part && part.quoted) || indexValue(name, '$') >= 0;
       if (!invalidName) name = joinValues(parts.flatMap(part => part.kind === 'text' || part.kind === 'bytes' ? [part.value] : []));
-      if (redirects.length) syntax('Redirection before function body');
+      if (redirects.length) grammar('Redirection before function body');
       if (source[position] === "(") {
         const opening = position;
         position++; whitespace();
         if (source[position] === ")") { position++; whitespace(); }
-        else if (parentheses) syntax("Expected closing function parenthesis");
+        else if (parentheses) grammar("Expected closing function parenthesis");
         else position = opening;
       }
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (position === source.length) syntax('Expected function body');
+      if (position === source.length) grammar('Expected function body');
       if (source[position] !== '(' && !['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword)) unsupported("function body");
       const scope = command(depth);
       let body: number;
@@ -1267,7 +1275,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (keyword('coproc')) {
       position += keyword('coproc'); whitespace();
       while (source[position] === '\n') { newline(); whitespace(); }
-      if (position === source.length || keyword('!')) syntax('Expected coprocess command');
+      if (position === source.length || keyword('!')) grammar('Expected coprocess command');
       const words: Word[] = [];
       const compound = (): boolean => source[position] === '(' || ['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword);
       if (!compound()) {
@@ -1289,7 +1297,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       const spaces = (): void => { whitespace(); while (source[position] === '\n') { position++; whitespace(); } };
       const operand = (pattern?: 'pattern' | 'regex'): number => {
         spaces();
-        if (keyword(']]') || token('&&') || token('||') || source[position] === ')' || position === source.length) syntax('Expected conditional operand');
+        if (keyword(']]') || token('&&') || token('||') || source[position] === ')' || position === source.length) grammar('Expected conditional operand');
         const index = words.length; words.push(word(depth + 1, true, undefined, false, false, pattern === 'regex' ? 'conditional-regex' : pattern === 'pattern' ? 'conditional-pattern' : undefined)); spaces(); return index;
       };
       const expression = (minimum: number, nesting: number): number => {
@@ -1302,7 +1310,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           left = nodes.push({ kind: 'not', operand: child }) - 1;
         } else if (source[position] === '(') {
           position++; left = expression(1, nesting + 1); spaces();
-          if (source[position] !== ')') syntax('Expected closing conditional parenthesis');
+          if (source[position] !== ')') grammar('Expected closing conditional parenthesis');
           position++;
           nodes[left]!.parentheses = (nodes[left]!.parentheses ?? 0) + 1;
         } else {
@@ -1333,7 +1341,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         return left;
       };
       const root = expression(1, depth + 1); spaces();
-      if (!keyword(']]')) syntax('Expected closing conditional command');
+      if (!keyword(']]')) grammar('Expected closing conditional command');
       position += keyword(']]'); whitespace();
       return finish({ kind: 'conditional', words, nodes, root, offset, negate });
     }
@@ -1367,15 +1375,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       position++;
       const body = script(depth + 1, [")"]);
-      if (!scripts[body]!.lists.length) syntax("Empty subshell body");
-      if (source[position] !== ")") syntax("Unclosed subshell");
+      if (!scripts[body]!.lists.length) grammar("Empty subshell body");
+      if (source[position] !== ")") grammar("Unclosed subshell");
       position++; whitespace();
       return finish({ kind: "subshell", body, offset, negate });
     }
     if (keyword('{')) {
       position += keyword('{');
       const body = script(depth + 1, ["}"]);
-      if (source[position] !== "}") syntax("Unclosed command group");
+      if (source[position] !== "}") grammar("Unclosed command group");
       position++;
       whitespace();
       return finish({ kind: "group", body, offset, negate });
@@ -1399,12 +1407,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (source[position] === ';') { position++; whitespace(); }
         while (source[position] === '\n') { newline(); whitespace(); }
         const braces = keyword('{');
-        if (!braces && !keyword('do')) syntax('Expected arithmetic for body');
+        if (!braces && !keyword('do')) grammar('Expected arithmetic for body');
         position += braces || keyword('do');
         const closing = braces ? '}' : 'done';
         const body = script(depth + 1, [closing]);
-        if (!scripts[body]!.lists.length) syntax('Empty arithmetic for body');
-        if (!keyword(closing)) syntax(`Expected ${closing}`);
+        if (!scripts[body]!.lists.length) grammar('Empty arithmetic for body');
+        if (!keyword(closing)) grammar(`Expected ${closing}`);
         position += keyword(closing); whitespace();
         return finish({ kind: 'arithmetic-for', expressions, body, offset, negate });
       }
@@ -1423,15 +1431,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         }
       }
       if (words !== null || !keyword("do")) {
-        if (source[position] !== ";" && source[position] !== "\n") syntax(`Expected ${kind}-loop separator`);
+        if (source[position] !== ";" && source[position] !== "\n") grammar(`Expected ${kind}-loop separator`);
         if (source[position] === "\n") newline(); else position++;
       }
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (!keyword("do")) syntax("Expected do");
+      if (!keyword("do")) grammar("Expected do");
       position += keyword('do');
       const body = script(depth + 1, ["done"]);
-      if (!keyword("done")) syntax("Expected done");
+      if (!keyword("done")) grammar("Expected done");
       position += keyword('done');
       whitespace();
       return finish({ kind, name: name!, words, body, offset, negate });
@@ -1442,7 +1450,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       const words = [word(depth, true)];
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (!keyword("in")) syntax("Expected case in");
+      if (!keyword("in")) grammar("Expected case in");
       position += keyword('in');
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
@@ -1458,18 +1466,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           position++; whitespace();
           while (source[position] === "\n") { newline(); whitespace(); }
         }
-        if (source[position] !== ")") syntax("Expected case pattern closing parenthesis");
+        if (source[position] !== ")") grammar("Expected case pattern closing parenthesis");
         position++;
         const body = script(depth + 1, [";;", ";&", ";;&", "esac"]);
         const ending = token(';;&') ? ";;&" : token(';&') ? ";&" : ";;";
         clauses.push({ patterns, body, ending });
         if (keyword("esac")) break;
-        if (!token(ending)) syntax("Expected case clause terminator");
+        if (!token(ending)) grammar("Expected case clause terminator");
         position += token(ending);
         whitespace();
         while (source[position] === "\n") { newline(); whitespace(); }
       }
-      if (!keyword("esac")) syntax("Expected esac");
+      if (!keyword("esac")) grammar("Expected esac");
       position += keyword('esac'); whitespace();
       return finish({ kind: "case", words, clauses, offset, negate });
     }
@@ -1479,7 +1487,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       let otherwise: number | null = null;
       while (true) {
         const condition = script(depth + 1, ["then"]);
-        if (!keyword("then")) syntax("Expected then");
+        if (!keyword("then")) grammar("Expected then");
         position += keyword('then');
         const body = script(depth + 1, ["elif", "else", "fi"]);
         branches.push({ condition, body });
@@ -1490,7 +1498,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position += keyword('else');
         otherwise = script(depth + 1, ["fi"]);
       }
-      if (!keyword("fi")) syntax("Expected fi");
+      if (!keyword("fi")) grammar("Expected fi");
       position += keyword('fi');
       whitespace();
       return finish({ kind: "if", branches, otherwise, offset, negate });
@@ -1499,10 +1507,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       const kind = keyword("while") ? "while" : "until";
       position += keyword(kind);
       const condition = script(depth + 1, ["do"]);
-      if (!keyword("do")) syntax("Expected do");
+      if (!keyword("do")) grammar("Expected do");
       position += keyword('do');
       const body = script(depth + 1, ["done"]);
-      if (!keyword("done")) syntax("Expected done");
+      if (!keyword("done")) grammar("Expected done");
       position += keyword('done');
       whitespace();
       return finish({ kind, condition, body, offset, negate });
@@ -1633,10 +1641,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         whitespace();
       }
     }
-    if (!words.length && !redirects.length) syntax("Expected command");
+    if (!words.length && !redirects.length) grammar("Expected command");
     if (words.length === 1 && source[position] === "(") return definition(words[0]!, functionStart, functionEnd, true);
     const reserved = words[0]?.plain ?? null;
-    if (reserved === '}') syntax("Unexpected closing brace");
+    if (reserved === '}') grammar("Unexpected closing brace");
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[["].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (typeof source[position] === 'string' && "<>(".includes(source[position] as string)) unsupported("redirection or compound command");
     if (simpleLine !== line) {
@@ -1730,7 +1738,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       while (source[position] === "\n") { newline(); whitespace(); }
       expandAlias(true);
     }
-    if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
+    if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) grammar("Empty compound command body");
     if (depth === 0 && inputUnit && !reference) {
       if (inputUnit.partial && (!complete || position === source.length && source.at(-1) !== '\n')) throw new IncompleteSource('Incomplete source input unit');
       scripts[id]!.next = offsets[position]!;
@@ -1748,7 +1756,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   catch (reason) {
     scripts.length = start;
     if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
-    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message }); }
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message, ...(reason instanceof GrammarError ? { grammarError: true as const } : {}) }); }
     else throw reason;
   }
   if (requestedTranslation) { scripts.length = start; scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }

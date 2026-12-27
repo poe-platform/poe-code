@@ -604,7 +604,7 @@ test('ERR checkpoints reject a changed failure owner before invoking the handler
       if (mutation === 'owner') trap.failure.list = 0;
       if (mutation === 'command') trap.failure.command = 99;
       if (mutation === 'status') trap.status = 0;
-      if (mutation === 'statuses') trap.failure.statuses = [257];
+      if (mutation === 'statuses') trap.failure.statuses = [258];
       if (mutation === 'signal') trap.signal = 'TERM';
       if (mutation === 'source') trap.failure.script = 99;
       if (mutation === 'option') snapshot.errtrace = 'yes';

@@ -13685,3 +13685,51 @@ typechecks. Two four-process recovery cases preserve independent source identity
 and argument lifetimes for empty and nonempty files. Completed body and handler
 effects run only in their designated processes; source arguments are removed
 before execution continues in the caller.
+
+
+Source-finish publication **0.0.374** is verified from its downloaded artifact:
+registry revision **3f37d72f6a4653a2a9af41e855f105cbea959d8d**, SHA-512,
+103 packed files, **385 installed Node and 385 installed Bun tests**, and two
+four-process recovery cases. Publisher **52124154098** passed; the temporary
+consumer was removed.
+
+Source-stack commit **cf5e7a04c11** is verified on remote main as
+**59e38f8e8970b4344b51c8e372877e4ef1fd2aba**. Root **52125374229**, Pages
+**52125374039**, and publisher **52125374142** passed. The registry identifies
+its publication as **0.0.375**. Its downloaded artifact passed revision and
+SHA-512 checks, inspection of 103 packed files, **381 installed Node and 381
+installed Bun tests**, and two four-process recoveries. The consumer was removed.
+
+## Source syntax failure status — 2026-12-27
+
+Recorded comparisons reproduced **14 initial failures** across regular and
+streamed sources, with and without restoration. Grammar failures expose Bash's
+internal **257** status and PIPESTATUS to RETURN handlers, while the completed
+source command returns **2**. Lexical failures preserve a preceding nonzero
+status for RETURN, or expose **2** when that preceding status is zero; their
+PIPESTATUS remains unchanged. A streamed parse failure must not retain the
+empty-source status.
+
+Format **284** classifies grammar errors in the parser and retains that
+classification for deferred input-unit errors. Source failure continuations
+store the final status separately from the handler's prior status. Snapshots
+accept internal status **257** while rejecting **258** and completed exit codes
+above 255. The unfinished arithmetic-expansion path retains lexical failure
+classification instead of falling through to the subshell grammar failure.
+
+**176 new tests** cover grammar and lexical failures, regular and streamed
+sources, deferred input units, caller and negation contexts, explicit handler
+returns, restoration at every step, invalid snapshots, host signals, STOP/CONT,
+KILL, and cancellation. Four four-process recovery cases cover immediate and
+later grammar/lexical failures, with body and handler effects executed only by
+their designated processes. All **24,382 full Node tests**, **1,447 focused Bun
+tests**, lint, both typechecks, build and the four fresh-process checks pass.
+Seven existing invalid-status probes now use **258** instead of the newly valid
+internal **257**; explicit completed-status validation still rejects **257**.
+
+The expanded audit separately reproduces fatal source syntax cleanup under
+`set -e`: native Bash skips RETURN and ERR and preserves the preceding
+PIPESTATUS for EXIT. This is the next atomic correction. Unfinished compound
+array input, missing here-document delimiters, trailing escapes and sourced NUL
+handling remain recorded parser/source follow-ups; they are not claimed fixed
+by the status correction.

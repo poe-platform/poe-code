@@ -3641,9 +3641,13 @@ function getPropertyValue(
   if (proxyBoundary !== undefined)
     return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, services,undefined,progress);
   if (descriptor !== undefined) {
-    if (progress !== undefined && descriptor.get !== undefined)
-      return sandboxGetProperty(typeof target === "object" ? target : createSandboxBox(target),property,receiver,context.budget,services,undefined,progress);
-    return readPropertyDescriptor(descriptor, receiver, services, true);
+    return readPropertyDescriptor(descriptor, receiver, progress === undefined ? services : {
+      ...services, invokeClosure: (getter, args, thisValue) => {
+        progress.result = getter;
+        progress.phase = "accessor";
+        return invokeBuiltinClosure(getter, args, context.budget, services, thisValue);
+      }
+    }, true);
   }
   if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
   if (typeof target === "symbol" || typeof target === "bigint") {

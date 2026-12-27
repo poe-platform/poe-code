@@ -140,6 +140,7 @@ export type GuestHeapNode<T> =
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
       iterator?: {done: boolean; close?: IteratorSnapshot<T>}; call?: SavedCall<T>;
+      settlement?: {status: "fulfilled" | "rejected"; value: T};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
   | { kind: "guest-boxed"; value: T; state: GuestObjectState<T> }
@@ -468,7 +469,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const resolution = continuation?.kind === "capability" && continuation.state.settled ? continuation.resolution : undefined;
     const recorded = promiseStates.get(value);
     // Primitive resolution is already determined even before the native bookkeeping reaction runs.
-    const settlement = recorded?.status === "pending" && resolution !== undefined &&
+    const settlement = continuation?.kind === "reaction" && continuation.phase === "completed"
+      ? {status: "fulfilled" as const, value: undefined}
+      : recorded?.status === "pending" && resolution !== undefined &&
       (resolution.status === "rejected" || resolution.value === null || typeof resolution.value !== "object")
       ? resolution : recorded;
     if (settlement !== undefined && settlement.status !== "pending")
@@ -534,6 +537,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (continuation?.kind === "reaction" && (continuation.phase === "waiting" || continuation.phase === "checkpoint"))
       return {kind: "promise-reaction", source: encode(continuation.source),
         ...(continuation.call === undefined ? {} : {call: mapSavedCall(continuation.call, encode)}),
+        ...(continuation.settlement === undefined ? {} : {settlement: {status: continuation.settlement.status, value: encode(continuation.settlement.value)}}),
         ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close
@@ -965,6 +969,7 @@ export function capturePrivateElements<T>(elements: Map<PrivateName, PrivateElem
 
 function retainedReaction(promise: import("../interp/values.js").SandboxPromise): boolean {
   const continuation = promiseContinuations.get(promise);
+  if (continuation?.kind === "reaction" && continuation.phase === "completed") return false;
   if (continuation?.kind !== "reaction" || continuation.phase !== "running") return true;
   const handler = isSandboxClosure(continuation.onFulfilled)
     ? asyncFunctionHandlers.get(continuation.onFulfilled) ?? asyncGeneratorHandlers.get(continuation.onFulfilled) : undefined;

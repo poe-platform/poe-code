@@ -1956,6 +1956,7 @@ function measureSandboxDataWithSeen(
             visit(continuation.resolution.frame as unknown as SandboxValue, depth + 1);
           }
           else if (continuation?.kind === "reaction") {
+            visit(continuation.settlement?.value, depth + 1);
             if (continuation.call !== undefined) {
               visit(continuation.call.callee, depth + 1); visit(continuation.call.thisValue, depth + 1);
               visit(continuation.call.args, depth + 1); visit(continuation.call.frame, depth + 1);

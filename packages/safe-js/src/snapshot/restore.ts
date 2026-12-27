@@ -263,7 +263,7 @@ type RestoreState = {
   moduleFunctions: ModuleEnvironment;
   thenableBridges: Map<number, ReturnType<typeof createThenableBridge>>;
   constructionEnvironments: Map<number, NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]>>;
-  promiseReactionRecords: Map<SandboxPromise, {queuedOrder?: number; source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
+  promiseReactionRecords: Map<SandboxPromise, {settlement?: Extract<PromiseContinuation, {kind: "reaction"}>["settlement"]; queuedOrder?: number; source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
     iterator?: Extract<PromiseContinuation, {kind: "reaction"}>["iterator"];
     call?: Extract<PromiseContinuation, {kind: "reaction"}>["call"];
     aggregate?: SandboxPromise;
@@ -465,6 +465,7 @@ export function restore(
         ...(record.queuedOrder === undefined ? {} : {queuedOrder: record.queuedOrder}),
         ...(record.iterator === undefined ? {} : {iterator: record.iterator}),
         ...(record.call === undefined ? {} : {call: record.call}),
+        ...(record.settlement === undefined ? {} : {settlement: record.settlement}),
         ...(record.reactionCapability === undefined ? {} : {capability: record.reactionCapability})});
       if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
     }
@@ -521,7 +522,7 @@ export function restore(
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
           if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
-          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator, record.call);
+          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator, record.call, record.settlement);
           if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
         }});
         jobs.sort((left, right) => left.order - right.order);
@@ -1787,11 +1788,14 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         }
         if (serialized.kind === "pending-promise" && serialized.resolution !== undefined) {
           const frame = deserializeValue(serialized.resolution, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame;
+          const savedFrame = state.heap[String((serialized.resolution as SerializedReferenceValue).id)];
+          if (savedFrame?.kind !== "reflection-frame") throw new TypeError("Invalid promise resolution frame.");
+          const progress = deserializeValue(savedFrame.state!, state) as {value: SandboxValue};
           state.initializeIterators.push(() => {
             const continuation = promiseContinuations.get(capability.promise);
             if (continuation?.kind !== "capability") throw new TypeError("Invalid promise resolution continuation.");
             continuation.state.settled = true;
-            continuation.resolution = {status: "fulfilled", value: (frame.state as {value: SandboxValue}).value, frame};
+            continuation.resolution = {status: "fulfilled", value: progress.value, frame};
           });
         }
         if (serialized.kind === "pending-promise" && serialized.asyncOwner !== undefined)
@@ -1817,6 +1821,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const aggregate = serialized.aggregate === undefined ? undefined : deserializeValue(serialized.aggregate, state);
           if (aggregate !== undefined && !isSandboxPromise(aggregate)) throw new TypeError("Invalid promise aggregate result.");
           state.promiseReactionRecords.set(capability.promise, {source, capability,
+            ...(serialized.settlement === undefined ? {} : {settlement: {status: serialized.settlement.status, value: deserializeValue(serialized.settlement.value, state) as SandboxValue}}),
             ...(serialized.call === undefined ? {} : {call: mapSavedCall(serialized.call, (value, field) => restoreContinuationValue(value, state, field))}),
             ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,

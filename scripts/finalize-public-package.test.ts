@@ -144,6 +144,38 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching" && condition !== "different write mode");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching" && condition !== "different write mode");
   });
+  it("omits the unused combined locale file after comparing complete calendar packages", () => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
+    for (const parent of [modules, nested]) vol.fromJSON({
+      [parent + "/moment/package.json"]: JSON.stringify({ name: "moment", version: "2.31.0", main: "moment.js", "jsnext:main": "dist/moment.js", typings: "moment.d.ts" }),
+      [parent + "/moment/moment.js"]: "CommonJS runtime",
+      [parent + "/moment/dist/moment.js"]: "ES module runtime",
+      [parent + "/moment/min/locales.js"]: "unused combined locale distribution",
+      [parent + "/moment/min/moment-with-locales.js"]: "browser runtime with locales",
+      [parent + "/moment/locale/fr.js"]: "French locale",
+      [parent + "/moment/moment.d.ts"]: "Moment declarations",
+      [parent + "/moment/LICENSE"]: "Moment license",
+      [parent + "/moment-timezone/package.json"]: JSON.stringify({ name: "moment-timezone", version: "0.6.6", main: "index.js", dependencies: { moment: "^2.29.4" }, jspm: { main: "builds/moment-timezone-with-data" } }),
+      [parent + "/moment-timezone/index.js"]: "timezone runtime",
+      [parent + "/moment-timezone/data/packed/latest.json"]: "historic and future timezone data",
+      [parent + "/moment-timezone/builds/moment-timezone-with-data.js"]: "browser runtime with timezone data",
+      [parent + "/moment-timezone/index.d.ts"]: "timezone declarations",
+      [parent + "/moment-timezone/LICENSE"]: "timezone license"
+    });
+    const expected = vol.toJSON();
+    for (const filename of Object.keys(expected)) {
+      if (filename.startsWith(nested + "/")) delete expected[filename];
+    }
+    delete expected[modules + "/moment/min/locales.js"];
+    expected[nested] = null;
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+  });
   it.each(["matching", "different dependency", "shadowed dependency", "missing dependency"])("shares the MCP dependency closure only when runtime resolution agrees (%s)", condition => {
     const root = "/package", modules = root + "/dist/node_modules";
     const nested = modules + "/@poe-code/safe-js/dist/node_modules";

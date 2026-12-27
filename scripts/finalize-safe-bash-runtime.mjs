@@ -35,15 +35,6 @@ export function finalizeBundledRuntime(directory) {
     }
   }
 
-  // Retain each package's main, module, unpkg, types and licenses.
-  for (const filename of [
-    "pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock",
-    "pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
-    "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js",
-    "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js"
-  ]) {
-    fs.rmSync(path.join(modules, filename), { force: true });
-  }
   for (const group of [
     [["@modelcontextprotocol/sdk", "1.32.3"], ["ajv", "8.20.0"]],
     [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
@@ -104,6 +95,17 @@ export function finalizeBundledRuntime(directory) {
           || original.isFile() && canonical.isFile() && fs.readFileSync(left).equals(fs.readFileSync(right)));
       });
     })) for (const { nested } of copies) fs.rmSync(nested, { recursive: true, force: true });
+  }
+  // Compare complete packages before pruning unused alternative distributions.
+  // Retain each package's main, module, unpkg, types and licenses.
+  for (const filename of [
+    "pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock",
+    "pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
+    "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js",
+    "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js",
+    "moment/min/locales.js"
+  ]) {
+    fs.rmSync(path.join(modules, filename), { force: true });
   }
   // These internal engine subpaths contain test vectors, never runtime imports
   // or Safe Bash public exports. Leave independently published engines unchanged.

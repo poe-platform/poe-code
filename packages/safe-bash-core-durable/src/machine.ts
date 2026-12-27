@@ -111,7 +111,7 @@ type WordFrame = { script: number; list: number; command: number; word: number; 
 type CatalogueLoad = { descriptor: string; bytes: number[]; phase: 'input' | 'release' };
 
 export type Frame = (
-  | { kind: 'prompt'; script: number; list: number; command: number; phase: 'decode' | 'read' | 'expand' | 'value'; cursor: number; now: number | null; identity: { passwd?: Value | null; hostname?: Value | null }; reading?: '/etc/passwd' | '/etc/hostname'; loading?: { descriptor: string; bytes: number[]; phase: 'input' | 'release'; unavailable?: true }; values: Value[]; source: Value | null; reference?: number; value: Value; status: number; pipelineStatus: Variable | null }
+  | { kind: 'prompt'; opening?: { id: string }; script: number; list: number; command: number; phase: 'decode' | 'read' | 'expand' | 'value'; cursor: number; now: number | null; identity: { passwd?: Value | null; hostname?: Value | null }; reading?: '/etc/passwd' | '/etc/hostname'; loading?: { descriptor: string; bytes: number[]; phase: 'input' | 'release'; unavailable?: true }; values: Value[]; source: Value | null; reference?: number; value: Value; status: number; pipelineStatus: Variable | null }
 
   | { kind: 'alias'; script: number; list: number; command: number; phase: 'list' | 'apply' | 'finish'; args: Value[]; options: AliasOptions; rows: Alias[]; index: number; status: number }
   | { kind: 'enable'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: EnableOptions; names: { name: string; disabled: boolean }[] | null; index: number; status: number }
@@ -206,7 +206,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 248;
+  version: 249;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -520,7 +520,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 248, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 249, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -919,7 +919,7 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
-        const deferHandler = publishingCoprocess || state.frames.some(entry => entry.kind === 'redirect' && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const deferHandler = publishingCoprocess || state.frames.some(entry => (entry.kind === 'redirect' || entry.kind === 'prompt') && entry.opening || entry.kind === 'source' && entry.search) || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
@@ -1051,7 +1051,7 @@ export class DurableExecution {
           if (pending.kind === 'and-or') {
             const event = this.#releaseProcesses(pending); if (event) return event;
           }
-          if (pending.kind === 'source' && pending.opening) {
+          if ((pending.kind === 'source' || pending.kind === 'prompt') && pending.opening) {
             const event = this.#cancelFileOpen(pending); if (event === false) return; if (event) return event;
           }
           if (pending.kind === "redirect") {
@@ -3356,17 +3356,14 @@ export class DurableExecution {
             const path = frame.reading!;
             let value: Value | null = null;
             if (!frame.loading) {
-              const fs = this.#options.fs, cleanupFailures: unknown[] = [];
               try {
-                const file = await openFuseFile(fs, path, { flag: 'r', ...(this.#options.signal ? { signal: this.#options.signal } : {}), cleanupFailures });
-                const id = crypto.randomUUID(), binding = { fs, file };
-                this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
-                this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
+                const id = this.#advanceFileOpen(frame, { path, mode: 'r', permissions: 0o666 & ~state.umask, exclusive: false, descriptor: null });
+                if (typeof id !== 'string') return id;
                 frame.loading = { descriptor: id, bytes: [], phase: 'input' };
-                if (file.attr.type === 'directory') throw new FsError('EISDIR', { syscall: 'readFile', path });
+                if (this.#file(id).file.attr.type === 'directory') throw new FsError('EISDIR', { syscall: 'readFile', path });
               } catch (reason) {
+                if (this.#failure) throw this.#failure.reason;
                 this.#options.signal?.throwIfAborted();
-                if (cleanupFailures.length) throw new AggregateError([reason, ...cleanupFailures], 'Prompt identity acquisition and cleanup failed');
                 if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
               }
             }
@@ -8108,7 +8105,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
       if (inherited.kind === 'read') delete inherited.probe;
-      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.opening;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8171,7 +8168,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
       if (inherited.kind === 'read') delete inherited.probe;
-      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.opening;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8233,7 +8230,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
       if (inherited.kind === 'read') delete inherited.probe;
-      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.opening;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -8292,7 +8289,7 @@ export class DurableExecution {
       if (inherited.kind === 'prompt') delete inherited.loading;
       if (inherited.kind === 'glob') delete inherited.directory;
       if (inherited.kind === 'read') delete inherited.probe;
-      if (inherited.kind === 'redirect' || inherited.kind === 'source') delete inherited.opening;
+      if (inherited.kind === 'redirect' || inherited.kind === 'source' || inherited.kind === 'prompt') delete inherited.opening;
       if (inherited.kind === 'script') delete inherited.catalogue;
       if (inherited.kind === 'source' && inherited.stream?.translationRequest) delete inherited.stream.translationRequest.catalogue;
     }
@@ -9673,7 +9670,7 @@ export class DurableExecution {
     return this.#failure.reason;
   }
 
-  #cancelFileOpen(frame: Extract<Frame, { kind: 'redirect' | 'source' }>): FrameBoundary | false | undefined {
+  #cancelFileOpen(frame: Extract<Frame, { kind: 'redirect' | 'source' | 'prompt' }>): FrameBoundary | false | undefined {
     if (frame.opening) {
       const id = frame.opening.id, pending = this.#state.openings[id]!;
       if (pending.phase === 'started') {
@@ -9870,7 +9867,7 @@ export class DurableExecution {
     for (const byte of bytes) output.push(byte);
   }
 
-  #advanceFileOpen(frame: Extract<Frame, { kind: 'redirect' | 'source' }>, request: Omit<FileOpenCheckpoint, 'phase' | 'error' | 'cancelled'>, fd?: number, occupied?: number): string | FrameBoundary | undefined {
+  #advanceFileOpen(frame: Extract<Frame, { kind: 'redirect' | 'source' | 'prompt' }>, request: Omit<FileOpenCheckpoint, 'phase' | 'error' | 'cancelled'>, fd?: number, occupied?: number): string | FrameBoundary | undefined {
     if (!frame.opening) {
       this.#admitPending(valueBytes(request.path).length);
       const id = crypto.randomUUID();
@@ -9934,10 +9931,11 @@ export class DurableExecution {
       if (opening.failure?.fatal) throw opening.failure.reason;
       if (!opening.failure && !opening.result) continue;
       const frame = [this.#state, ...Object.values(this.#state.tasks)].flatMap(task => task.frames.slice(('scope' in task ? task.scope : -1) + 1))
-        .find((frame): frame is Extract<Frame, { kind: 'redirect' | 'source' }> => (frame.kind === 'redirect' || frame.kind === 'source') && frame.opening?.id === id);
+        .find((frame): frame is Extract<Frame, { kind: 'redirect' | 'source' | 'prompt' }> => (frame.kind === 'redirect' || frame.kind === 'source' || frame.kind === 'prompt') && frame.opening?.id === id);
       if (!frame) throw new Error(`Missing file opening owner: ${id}`);
-      if (frame.kind === 'source' && opening.failure && !(opening.failure.reason instanceof FsError) &&
-        !(pending.cancelled && opening.controller.signal.reason === opening.failure.reason)) throw opening.failure.reason;
+      if (opening.failure && !(pending.cancelled && opening.controller.signal.reason === opening.failure.reason) &&
+        (frame.kind === 'source' && !(opening.failure.reason instanceof FsError) || frame.kind === 'prompt' &&
+          (!(opening.failure.reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(opening.failure.reason.code)))) throw opening.failure.reason;
       if (opening.result) {
         const acquired = { fs: binding.fs, file: opening.result };
         this.files.set(id, acquired); DurableExecution.#owners.set(acquired, this.#owner); DurableExecution.#fileHosts.set(acquired, this);

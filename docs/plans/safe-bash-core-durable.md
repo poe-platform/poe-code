@@ -12436,3 +12436,56 @@ Two further failures reproduced blocked prompt identity opens (`/etc/hostname`
 and `/etc/passwd`). Their uncommitted acquisition change now passes the initial
 **201-test** focused group. It is not delivered. The goal remains active through
 **2026-12-28 04:51:24 UTC**.
+
+
+## Source and prompt acquisition releases verified — 2026-12-27
+
+Source-acquisition release **0.0.338** is now downloaded and qualified. Its
+`gitHead` is **53b0947e7decdae3f24a2b5fb3a17beb4395aa6c**, its SHA-512 matches,
+and its **87-file payload** contains only the expected runtime distribution.
+The exact artifact passes **100 installed Node / 100 installed Bun** checks and
+seven background recovery checks. Its source, dot and PATH fresh-process records
+match the local build exactly. Publisher **52075735401**, root **52075736696**
+and Pages **52075735355** passed.
+
+Prompt identity acquisition for `/etc/hostname` and `/etc/passwd` now uses the
+same prepared/started/done receipts, `fileOpenings` live authority and explicit
+`fileOpenRecoveries`. KILL cancels acquisition before the enclosing command;
+unavailable results retain fallback selection and unexpected backend failures
+remain fatal. Format **249**. The full suite passed **21,411 tests**. The focused
+**214 Node / 214 Bun** group includes **15 new tests**, and lint, both typechecks
+and build passed. Two fresh-process identity cases each pass with **four launches /
+one acquisition / one reconciliation / one release / one command** and exact
+expanded values.
+
+Local prompt source **79a47c7d2e319b05f3d562122eda7019f4003682** is verified on
+remote main as **1e53c1cfbfc326e5f15df9cf01dd8513ecb33262**. Publisher
+**52076403525** and root **52076403647** passed; Pages **52076403534** was
+cancelled. Downloaded release **0.0.339** matches the source commit and SHA-512,
+has the expected **87-file payload**, and passes **214 installed Node / 214
+installed Bun** checks plus seven background recovery checks. Its two fresh
+identity records exactly match the local build.
+
+Verification commit **1f6336aceb8177724601ae7eb27167870f7b1db9** is verified on
+remote main as **03567b0102a4b298ae27460f56429c472071de95**; root **52076014589**
+and Pages **52076014500** passed.
+
+Catalogue acquisition is committed locally as
+**89ed42c53546fbf52c805f0feb6985bad4fb5167**, verified on remote main as
+**7572d4449efb4d37a6963166aa08857bbf152dbc**. Format **250** retains locale-selected
+opening ownership in ordinary scripts and streamed source frames. The full run
+passed **21,427 tests**, followed by four fallback/late-handle cases; **20 new
+tests** are included in **274 Node / 274 Bun** focused checks. Lint, both
+typechecks, build and two four-process checks passed. Each fresh process sequence
+performs one acquisition, reconciliation, release and translated command.
+Publisher **52077109793** is still running; root **52077109762** passed. No
+catalogue release is yet qualified.
+
+Directory acquisition has two reproduced pause failures, during lookup and
+opendir. An uncommitted format-251 implementation now passes its initial pause,
+explicit recovery, cancellation, late-handle, validation and quota cases. It
+adds borrowed `directoryOpenings` and explicit `directoryOpenRecoveries`, and
+migrates live-restore fixtures to pass the new authority. The first full run found
+two missed fixture authorities and one insufficient step bound; those are fixed
+and a second full run is underway. Do not treat this increment as delivered.
+The goal remains active through **2026-12-28 04:51:24 UTC**.

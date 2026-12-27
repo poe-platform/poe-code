@@ -861,7 +861,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "object" ? { kind: "object", value: encode(expression.value), index: expression.index,
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}) }
             : expression.kind === "array" ? { kind: "array", values: encode(expression.values), index: expression.index }
-            : expression.kind === "array-call" ? { kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
+            : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
             : { ...(expression.tail ? {tail: true as const} : {}),
                 ...(expression.constructThis === undefined ? {} : {constructThis: encode(expression.constructThis)}),
                 ...(expression.construction === undefined ? {} : {construction: encode(expression.construction)}),

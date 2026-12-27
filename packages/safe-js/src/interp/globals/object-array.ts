@@ -1,4 +1,4 @@
-import {reflectionKey} from "../reflection-frame.js";
+import {reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
@@ -644,7 +644,7 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         return callArrayMethod(context?.thisValue, name, args, {
           budget, context,
-          hasProperty: (value, key) => sandboxHasProperty(value, key, budget, context),
+          hasProperty: (value, key, progress) => sandboxHasProperty(value, key, budget, context, progress),
           deleteProperty: (value, key) => sandboxDeleteProperty(value, String(key), budget, context),
           setProperty: (value, key, entry) => setSandboxProperty(value, key, entry, budget, true, context),
           callClosure: (closure, values, _stack, receiver) => invokeBuiltinClosure(closure, values, budget, context, receiver)
@@ -652,6 +652,8 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
       }
     });
     if (name === "join") nativeStringMethods.set(method, "array-join");
+    const operation = `Array.${name}`;
+    if (Object.hasOwn(reflectionPaths, operation)) reflectionMethods.set(method, operation as ReflectionOperation);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
   }
   Object.defineProperty(prototype, "toString", {

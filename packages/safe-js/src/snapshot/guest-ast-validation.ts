@@ -205,7 +205,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
-          : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
+          : {kind: node.type === "NewExpression" ? "new" : "call", member: (node.callee as Record<string, unknown>).type === "MemberExpression", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
               directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
       if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
@@ -417,7 +417,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const frameId = (invocation.frame as {id: number}).id;
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
-        if (!(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
+        if (!(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
+            !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as ReflectionOperation] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||
             Number(id) !== record.yieldNodeId || (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true))
           throw new TypeError("Invalid native conversion frame owner.");
@@ -427,7 +428,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
       const constructor = classNode === undefined ? undefined : classConstructorNode(classNode);
       const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.nodeId;
-      if ((invocation.constructThis !== undefined || invocation.construction !== undefined) &&
+      const nativeConstruction = invocation !== rootInvocation && invocation.construct === true;
+      if ((invocation.constructThis !== undefined || invocation.construction !== undefined) && !nativeConstruction &&
           expected?.kind !== "new" && !(expected?.kind === "call" && expected.superCall === true))
         throw new TypeError("Unexpected tail construction adapter.");
       if (classNode !== undefined && invocation.tail === true) throw new TypeError("Tail calls cannot construct classes.");
@@ -520,7 +522,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
             (invocation.tail !== true && !("conversion" in expected && expected.conversion === true) && !(expected.kind === "binary" && expected.operation === "instanceof") && expected.kind !== "binding" && !(expected.kind === "identifier-assignment" && expected.operation === "Reflect.set") && expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "array-pattern" && expected.kind !== "iterator-acquire") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
           evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || (invocation.tail !== true && expected.kind !== "call") :
-            (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
+            (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (!nativeConstruction && expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
             (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id) ||
           (!generatorFrame && child.realm !== callee.realm))

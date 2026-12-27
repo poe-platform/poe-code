@@ -2484,7 +2484,7 @@ function restoreGuestGenerator(
         : expression.kind === "object" ? { kind: "object", value: deserializeValue(expression.value, state) as SandboxValue, index: expression.index,
           ...(Object.hasOwn(expression, "key") ? { key: deserializeValue(expression.key!, state) as SandboxValue } : {}) }
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index }
-        : expression.kind === "array-call" ? { kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
+        : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}), kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
         : { ...(expression.tail ? {tail: true as const} : {}),
             ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),

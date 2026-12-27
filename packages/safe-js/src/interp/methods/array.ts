@@ -1,3 +1,6 @@
+import {reflectionPaths} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
 import { createTrackedProxy } from "../../platform/types.js";
 import { Budget } from "../budget.js";
 import { createSandboxBox } from "../boxed.js";
@@ -30,39 +33,52 @@ import { isNumericTypedArray } from "../typed-array.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { getIntrinsicIdentity } from "../intrinsics.js";
 
-async function arraySpeciesCreate(value: ArrayLikeValue, length: number, options: ArrayMethodOptions): Promise<SandboxValue & object> {
+type ArraySpeciesState = {
+  phase: "constructor" | "species" | "construct"; array?: boolean; candidate?: SandboxValue; property: PropertyOperationState;
+};
+
+async function arraySpeciesCreate(value: ArrayLikeValue, length: number, options: ArrayMethodOptions,
+  state: ArraySpeciesState = {phase: "constructor", property: {phase: "init"}}): Promise<SandboxValue & object> {
   const receiver = arrayLikeSources.get(value) ?? value;
   const read = (target: SandboxValue, key: PropertyKey) => options.context?.getProperty !== undefined
-    ? options.context.getProperty(target, key)
+    ? options.context.getProperty(target, key, options.context.sourceReference, state.property)
     : readPropertyDescriptor(getSandboxPropertyDescriptor(target, key, options.budget) ?? { value: undefined }, target, options.context);
-  let constructor: SandboxValue;
-  if (sandboxIsArray(receiver, options.budget)) {
-    constructor = await read(receiver, "constructor");
-    if (isSandboxClosure(constructor) && constructor.construct !== undefined) {
-      const prototype = getFunctionRealmPrototype(constructor, "Array", undefined);
-      if (prototype !== getSandboxPrototype([], options.budget) && getIntrinsicIdentity(constructor) === '["Array"]')
-        constructor = undefined;
+  state.array ??= sandboxIsArray(receiver, options.budget);
+  if (state.array) {
+    if (state.phase === "constructor") {
+      state.candidate = await read(receiver, "constructor");
+      if (isSandboxClosure(state.candidate) && state.candidate.construct !== undefined) {
+        const prototype = getFunctionRealmPrototype(state.candidate, "Array", undefined);
+        if (prototype !== getSandboxPrototype([], options.budget) && getIntrinsicIdentity(state.candidate) === '["Array"]')
+          state.candidate = undefined;
+      }
+      state.property = {phase: "init"};
+      state.phase = "species";
     }
-    if (typeof constructor === "object" && constructor !== null) {
-      constructor = await read(constructor, Symbol.species);
-      if (constructor === null) constructor = undefined;
+    if (state.phase === "species") {
+      if (typeof state.candidate === "object" && state.candidate !== null) {
+        state.candidate = await read(state.candidate, Symbol.species);
+        if (state.candidate === null) state.candidate = undefined;
+      }
+      state.property = {phase: "init"};
+      state.phase = "construct";
     }
-    if (constructor !== undefined) {
-      if (!isSandboxClosure(constructor) || constructor.construct === undefined)
+    if (state.candidate !== undefined) {
+      if (!isSandboxClosure(state.candidate) || state.candidate.construct === undefined)
         throw new TypeError("Array species must be a constructor.");
-      return await invokeBuiltinClosure(constructor, [length], options.budget, options.context, undefined, true) as SandboxValue & object;
+      return await invokeBuiltinClosure(state.candidate, [length], options.budget, options.context, undefined, true) as SandboxValue & object;
     }
   }
   return createDefaultArray(length, options.budget);
 }
 
-async function defineArrayResult(result: SandboxValue & object, index: number, value: SandboxValue, options: ArrayMethodOptions): Promise<void> {
+async function defineArrayResult(result: SandboxValue & object, index: number, value: SandboxValue, options: ArrayMethodOptions, progress?: PropertyOperationState): Promise<void> {
   if (index >= Number.MAX_SAFE_INTEGER) throw new TypeError("Array result exceeds the safe integer limit.");
   if (Array.isArray(result)) options.budget.allocateArrayLength(index + 1);
   if (guestProxyStates.has(result) || isNumericTypedArray(result)) {
     await defineDataProperty(result, String(index), {
       value, writable: true, enumerable: true, configurable: true
-    }, options.budget, options.context);
+    }, options.budget, options.context, true, progress);
   } else {
     defineOwnDataProperty(objectProperties(result, true), String(index), value);
   }
@@ -114,7 +130,7 @@ export type ArrayMethodName =
 export type ArrayMethodOptions = {
   budget: Budget;
   context?: SandboxCallContext;
-  hasProperty?: (value: SandboxValue, property: string) => boolean | Promise<boolean>;
+  hasProperty?: (value: SandboxValue, property: string, progress?: PropertyOperationState) => boolean | Promise<boolean>;
   setProperty?: (
     value: SandboxValue,
     property: string,
@@ -205,17 +221,28 @@ export async function callArrayMethod(
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
+  const iterating = Object.hasOwn(reflectionPaths, `Array.${methodName}`);
+  const frame = iterating && options.context?.reflectionFrame?.operation === `Array.${methodName}` ? options.context.reflectionFrame : undefined;
+  const state: ArrayCallbackState | undefined = !iterating ? undefined
+    : frame?.state as unknown as ArrayCallbackState | undefined ?? {
+      receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0, targetIndex: 0
+    };
+  if (state !== undefined) {
+    if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+    receiver = state.receiver;
+  }
   if (receiver === null || receiver === undefined)
     throw new TypeError("Array method requires a receiver.");
   if (typeof receiver !== "object") {
     receiver = createSandboxBox(receiver);
     options.budget.chargeDataUsage(measureSandboxData([receiver]));
   }
+  if (state?.phase === "init") { state.receiver = receiver; state.phase = "length"; }
   const retainedReceiver = {};
   options.budget.setRetainedValues(retainedReceiver, () => [receiver]);
   try {
     const value =
-      Array.isArray(receiver) || methodName === "concat"
+      state !== undefined || Array.isArray(receiver) || methodName === "concat"
         ? (receiver as ArrayLikeValue)
         : await arrayLikeView(receiver, options);
     if (isMutatingArrayMethod(methodName)) {
@@ -230,7 +257,8 @@ export async function callArrayMethod(
       }
       callbackState.depth += 1;
       try {
-        const result = await callArrayMethodUnlocked(value, methodName, args, options, stack);
+        const result = state === undefined ? await callArrayMethodUnlocked(value, methodName, args, options, stack)
+          : await iterateArrayCallback(state, methodName, args, options, stack);
         return result === value ? receiver : result;
       } finally {
         callbackState.depth -= 1;
@@ -329,102 +357,6 @@ async function callArrayMethodUnlocked(
         localeArrays.delete(receiver);
       }
     }
-    case "map":
-      return budgetProducedValue(
-        await mapArray(value, getRequiredCallback(methodName, args[0]), options, stack, args[1]),
-        options.budget
-      );
-    case "filter":
-      return budgetProducedValue(
-        await filterArray(value, getRequiredCallback(methodName, args[0]), options, stack, args[1]),
-        options.budget
-      );
-    case "find":
-      return budgetProducedValue(
-        await findInArray(value, getRequiredCallback(methodName, args[0]), options, stack, args[1]),
-        options.budget
-      );
-    case "findIndex":
-      return await findIndexInArray(
-        value,
-        getRequiredCallback(methodName, args[0]),
-        options,
-        stack,
-        args[1]
-      );
-    case "findLast":
-      return budgetProducedValue(
-        await findLastInArray(
-          value,
-          getRequiredCallback(methodName, args[0]),
-          options,
-          stack,
-          args[1]
-        ),
-        options.budget
-      );
-    case "findLastIndex":
-      return await findLastIndexInArray(
-        value,
-        getRequiredCallback(methodName, args[0]),
-        options,
-        stack,
-        args[1]
-      );
-    case "some":
-      return await someInArray(
-        value,
-        getRequiredCallback(methodName, args[0]),
-        options,
-        stack,
-        args[1]
-      );
-    case "every":
-      return await everyInArray(
-        value,
-        getRequiredCallback(methodName, args[0]),
-        options,
-        stack,
-        args[1]
-      );
-    case "reduce":
-      return budgetProducedValue(
-        await reduceArray(
-          value,
-          getRequiredCallback(methodName, args[0]),
-          args.length > 1,
-          args[1],
-          options,
-          stack
-        ),
-        options.budget
-      );
-    case "reduceRight":
-      return budgetProducedValue(
-        await reduceRightArray(
-          value,
-          getRequiredCallback(methodName, args[0]),
-          args.length > 1,
-          args[1],
-          options,
-          stack
-        ),
-        options.budget
-      );
-    case "forEach":
-      await forEachArray(value, getRequiredCallback(methodName, args[0]), options, stack, args[1]);
-      return undefined;
-    case "flatMap":
-      return budgetProducedValue(
-        await flatMapArray(
-          value,
-          getRequiredCallback(methodName, args[0]),
-          options,
-          stack,
-          args[1]
-        ),
-        options.budget
-      );
     case "flat": {
       const length = value.length;
       return budgetProducedValue(
@@ -894,9 +826,9 @@ function getRequiredCallback(
   return value;
 }
 
-function hasArrayElement(value: ArrayLikeValue, index: number, options: ArrayMethodOptions): boolean | Promise<boolean> {
+function hasArrayElement(value: ArrayLikeValue, index: number, options: ArrayMethodOptions, progress?: PropertyOperationState): boolean | Promise<boolean> {
   const receiver = arrayLikeSources.get(value) ?? value;
-  return options.hasProperty === undefined ? index in value : options.hasProperty(receiver, String(index));
+  return options.hasProperty === undefined ? index in value : options.hasProperty(receiver, String(index), progress);
 }
 
 function readArrayElement(
@@ -953,432 +885,131 @@ async function moveArrayElement(
   else await deleteArrayElement(value, to, options);
 }
 
-async function mapArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue & object> {
-  const length = value.length;
-  const result = await arraySpeciesCreate(value, length, options);
-  options.budget.setRetainedValues(result, () => [result]);
+type ArrayCallbackState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "species" | "loop" | "has" | "get" | "call" | "result" | "define" | "next" |
+    "flat-length" | "flat-length-number" | "flat-loop" | "flat-has" | "flat-get" | "flat-define";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; species?: ArraySpeciesState;
+  length: number; index: number; targetIndex: number; raw?: SandboxValue; current?: SandboxValue; mapped?: SandboxValue;
+  result?: SandboxValue & object; accumulator?: SandboxValue; initialized?: boolean; flatLength?: number; flatIndex?: number; flatEntry?: SandboxValue;
+};
 
+async function iterateArrayCallback(state: ArrayCallbackState, method: ArrayMethodName, args: readonly SandboxValue[],
+  options: ArrayMethodOptions, stack: readonly string[]): Promise<SandboxValue> {
+  const receiver = state.receiver as ArrayLikeValue;
+  const reverse = method === "findLast" || method === "findLastIndex" || method === "reduceRight";
+  const direction = reverse ? -1 : 1;
+  const finding = method === "find" || method === "findIndex" || method === "findLast" || method === "findLastIndex";
+  const reducing = method === "reduce" || method === "reduceRight";
+  const producing = method === "map" || method === "filter" || method === "flatMap";
+  const read = (object: SandboxValue, key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(object, key, options.budget)
+    : options.context.getProperty(object, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.result, ...(method === "filter" || finding ? [state.current] : []), state.mapped,
+    state.accumulator, state.flatEntry, state.raw, state.conversion?.hook, state.species?.candidate]);
   try {
-    for (let index = 0; index < length; index += 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
-      }
-
-      await defineArrayResult(result, index, await callArrayCallback(
-        callback,
-        await readArrayElement(value, index, options),
-        index,
-        value,
-        options,
-        stack,
-        thisValue
-      ), options);
+    if (state.phase === "length") {
+      state.raw = await read(receiver, "length");
+      state.property = {phase: "init"};
+      state.phase = "length-number";
     }
-
-    return result;
-  } finally {
-    options.budget.setRetainedValues(result, undefined);
-  }
-}
-
-async function filterArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue & object> {
-  const length = value.length;
-  const result = await arraySpeciesCreate(value, 0, options);
-  let targetIndex = 0;
-  options.budget.setRetainedValues(result, () => [result]);
-
-  try {
-    for (let index = 0; index < length; index += 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
-      }
-
-      const entry = await readArrayElement(value, index, options);
-      if (await callArrayCallback(callback, entry, index, value, options, stack, thisValue)) {
-        await defineArrayResult(result, targetIndex++, entry, options);
-      }
+    if (state.phase === "length-number") {
+      const number = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion;
+      getRequiredCallback(method, args[0]);
+      state.initialized = args.length > 1;
+      if (reducing && state.initialized) state.accumulator = args[1];
+      state.index = reverse ? state.length - 1 : 0;
+      state.phase = producing ? "species" : "loop";
     }
-
-    return result;
-  } finally {
-    options.budget.setRetainedValues(result, undefined);
-  }
-}
-
-async function findInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue> {
-  const length = value.length;
-
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    const entry = await readArrayElement(value, index, options);
-    if (await callArrayCallback(callback, entry, index, value, options, stack, thisValue)) {
-      return entry;
+    if (state.phase === "species") {
+      state.result = await arraySpeciesCreate(receiver, method === "map" ? state.length : 0, options,
+        state.species ??= {phase: "constructor", property: {phase: "init"}});
+      delete state.species;
+      state.phase = "loop";
     }
-  }
-
-  return undefined;
-}
-
-async function findIndexInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<number> {
-  const length = value.length;
-
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    const entry = await readArrayElement(value, index, options);
-    if (await callArrayCallback(callback, entry, index, value, options, stack, thisValue)) {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
-async function findLastInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue> {
-  const length = value.length;
-
-  for (let index = length - 1; index >= 0; index -= 1) {
-    options.budget.visitNode();
-    const entry = await readArrayElement(value, index, options);
-    if (await callArrayCallback(callback, entry, index, value, options, stack, thisValue)) {
-      return entry;
-    }
-  }
-
-  return undefined;
-}
-
-async function findLastIndexInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<number> {
-  const length = value.length;
-
-  for (let index = length - 1; index >= 0; index -= 1) {
-    options.budget.visitNode();
-    const entry = await readArrayElement(value, index, options);
-    if (await callArrayCallback(callback, entry, index, value, options, stack, thisValue)) {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
-async function someInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<boolean> {
-  const length = value.length;
-
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    if (!await hasArrayElement(value, index, options)) {
-      continue;
-    }
-
-    if (
-      await callArrayCallback(
-        callback,
-        await readArrayElement(value, index, options),
-        index,
-        value,
-        options,
-        stack,
-        thisValue
-      )
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-async function everyInArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<boolean> {
-  const length = value.length;
-
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    if (!await hasArrayElement(value, index, options)) {
-      continue;
-    }
-
-    if (
-      !(await callArrayCallback(
-        callback,
-        await readArrayElement(value, index, options),
-        index,
-        value,
-        options,
-        stack,
-        thisValue
-      ))
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-async function reduceArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  hasInitialValue: boolean,
-  initialValue: SandboxValue | undefined,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<SandboxValue> {
-  const length = value.length;
-
-  if (hasInitialValue) {
-    return reduceFromLeft(value, callback, initialValue, 0, length, options, stack);
-  }
-
-  const start = await findNextDefinedIndex(value, 0, 1, length, options);
-  if (start < 0) {
-    throw new TypeError("Reduce of empty array with no initial value.");
-  }
-
-  return reduceFromLeft(
-    value,
-    callback,
-    await readArrayElement(value, start, options),
-    start + 1,
-    length,
-    options,
-    stack
-  );
-}
-
-async function reduceRightArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  hasInitialValue: boolean,
-  initialValue: SandboxValue | undefined,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<SandboxValue> {
-  const length = value.length;
-
-  if (hasInitialValue) {
-    return reduceFromRight(value, callback, initialValue, length - 1, length, options, stack);
-  }
-
-  const start = await findNextDefinedIndex(value, length - 1, -1, length, options);
-  if (start < 0) {
-    throw new TypeError("Reduce of empty array with no initial value.");
-  }
-
-  return reduceFromRight(
-    value,
-    callback,
-    await readArrayElement(value, start, options),
-    start - 1,
-    length,
-    options,
-    stack
-  );
-}
-
-async function reduceFromLeft(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  accumulator: SandboxValue,
-  startIndex: number,
-  length: number,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<SandboxValue> {
-  let current = accumulator;
-  const retainedAccumulator = {};
-  options.budget.setRetainedValues(retainedAccumulator, () => [current]);
-
-  try {
-    for (let index = startIndex; index < length; index += 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
-      }
-
-      current = await options.callClosure(
-        callback,
-        [
-          current,
-          await readArrayElement(value, index, options),
-          index,
-          arrayLikeSources.get(value) ?? value
-        ],
-        stack
-      );
-    }
-
-    return current;
-  } finally {
-    options.budget.setRetainedValues(retainedAccumulator, undefined);
-  }
-}
-
-async function reduceFromRight(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  accumulator: SandboxValue,
-  startIndex: number,
-  length: number,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<SandboxValue> {
-  let current = accumulator;
-  const retainedAccumulator = {};
-  options.budget.setRetainedValues(retainedAccumulator, () => [current]);
-
-  try {
-    for (let index = Math.min(startIndex, length - 1); index >= 0; index -= 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
-      }
-
-      current = await options.callClosure(
-        callback,
-        [
-          current,
-          await readArrayElement(value, index, options),
-          index,
-          arrayLikeSources.get(value) ?? value
-        ],
-        stack
-      );
-    }
-
-    return current;
-  } finally {
-    options.budget.setRetainedValues(retainedAccumulator, undefined);
-  }
-}
-
-async function forEachArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<void> {
-  const length = value.length;
-
-  for (let index = 0; index < length; index += 1) {
-    options.budget.visitNode();
-    if (!await hasArrayElement(value, index, options)) {
-      continue;
-    }
-
-    await callArrayCallback(
-      callback,
-      await readArrayElement(value, index, options),
-      index,
-      value,
-      options,
-      stack,
-      thisValue
-    );
-  }
-}
-
-async function flatMapArray(
-  value: ArrayLikeValue,
-  callback: SandboxClosure,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue & object> {
-  const length = value.length;
-  const result = await arraySpeciesCreate(value, 0, options);
-  let targetIndex = 0;
-  let mapped: SandboxValue;
-  options.budget.setRetainedValues(result, () => [result, mapped]);
-
-  try {
-    for (let index = 0; index < length; index += 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
-      }
-
-      mapped = await callArrayCallback(
-        callback,
-        await readArrayElement(value, index, options),
-        index,
-        value,
-        options,
-        stack,
-        thisValue
-      );
-      if (sandboxIsArray(mapped, options.budget)) {
-        const source = Array.isArray(mapped) ? mapped : await arrayLikeView(mapped as SandboxValue & object, options);
-        const mappedLength = source.length;
-        for (let mappedIndex = 0; mappedIndex < mappedLength; mappedIndex += 1) {
-          options.budget.visitNode();
-          if (!await hasArrayElement(source, mappedIndex, options)) {
-            continue;
+    for (;;) {
+      if (state.phase === "loop") {
+        if (state.index < 0 || state.index >= state.length) {
+          if (producing) return budgetProducedValue(state.result, options.budget);
+          if (reducing) {
+            if (!state.initialized) throw new TypeError("Reduce of empty array with no initial value.");
+            return budgetProducedValue(state.accumulator, options.budget);
           }
-
-          await defineArrayResult(result, targetIndex++, await readArrayElement(source, mappedIndex, options), options);
+          return method === "some" ? false : method === "every" ? true : method === "findIndex" || method === "findLastIndex" ? -1 : undefined;
         }
-
-        continue;
+        options.budget.visitNode();
+        state.phase = finding ? "get" : "has";
       }
-
-      await defineArrayResult(result, targetIndex++, mapped, options);
+      if (state.phase === "has") {
+        const present = await hasArrayElement(receiver, state.index, options, state.property);
+        state.property = {phase: "init"};
+        state.phase = present ? "get" : "next";
+      }
+      if (state.phase === "get") {
+        state.current = await read(receiver, state.index);
+        state.property = {phase: "init"};
+        if (reducing && !state.initialized) {
+          state.initialized = true; state.accumulator = state.current; state.phase = "next";
+        } else state.phase = "call";
+      }
+      if (state.phase === "call") {
+        state.mapped = await options.callClosure(args[0] as SandboxClosure, reducing
+          ? [state.accumulator, state.current, state.index, receiver] : [state.current, state.index, receiver], stack,
+          reducing ? undefined : args[1]);
+        state.phase = "result";
+      }
+      if (state.phase === "result") {
+        if (finding && state.mapped) return method === "findIndex" || method === "findLastIndex" ? state.index : budgetProducedValue(state.current, options.budget);
+        if (method === "some" && state.mapped) return true;
+        if (method === "every" && !state.mapped) return false;
+        if (reducing) state.accumulator = state.mapped;
+        state.phase = method === "map" || method === "filter" && state.mapped ? "define"
+          : method === "flatMap" ? sandboxIsArray(state.mapped, options.budget) ? "flat-length" : "define" : "next";
+      }
+      if (state.phase === "define") {
+        await defineArrayResult(state.result!, method === "map" ? state.index : state.targetIndex,
+          method === "filter" ? state.current : state.mapped, options, state.property);
+        state.property = {phase: "init"}; state.targetIndex++; state.phase = "next";
+      }
+      if (state.phase === "flat-length") {
+        state.raw = await read(state.mapped, "length");
+        state.property = {phase: "init"}; state.phase = "flat-length-number";
+      }
+      if (state.phase === "flat-length-number") {
+        const number = await sandboxNumber(state.raw, options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.flatLength = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+        delete state.raw; delete state.conversion;
+        state.flatIndex = 0; state.phase = "flat-loop";
+      }
+      if (state.phase === "flat-loop") {
+        if (state.flatIndex! >= state.flatLength!) state.phase = "next";
+        else { options.budget.visitNode(); state.phase = "flat-has"; }
+      }
+      if (state.phase === "flat-has") {
+        const present = await hasArrayElement(state.mapped as ArrayLikeValue, state.flatIndex!, options, state.property);
+        state.property = {phase: "init"};
+        if (present) state.phase = "flat-get";
+        else { state.flatIndex!++; state.phase = "flat-loop"; }
+      }
+      if (state.phase === "flat-get") {
+        state.flatEntry = await read(state.mapped, state.flatIndex!);
+        state.property = {phase: "init"}; state.phase = "flat-define";
+      }
+      if (state.phase === "flat-define") {
+        await defineArrayResult(state.result!, state.targetIndex, state.flatEntry, options, state.property);
+        state.property = {phase: "init"}; state.targetIndex++; state.flatIndex!++;
+        delete state.flatEntry; state.phase = "flat-loop";
+      }
+      if (state.phase === "next") {
+        state.index += direction;
+        delete state.current; delete state.mapped;
+        state.phase = "loop";
+      }
     }
-
-    return result;
-  } finally {
-    options.budget.setRetainedValues(result, undefined);
-  }
+  } finally { release(); }
 }
 
 async function flattenArray(
@@ -1516,40 +1147,6 @@ async function compareEntries(
     options.context
   );
   return Number.isNaN(result) ? 0 : result;
-}
-
-async function callArrayCallback(
-  callback: SandboxClosure,
-  value: SandboxValue,
-  index: number,
-  array: ArrayLikeValue,
-  options: ArrayMethodOptions,
-  stack: readonly string[],
-  thisValue: SandboxValue
-): Promise<SandboxValue> {
-  return options.callClosure(
-    callback,
-    [value, index, arrayLikeSources.get(array) ?? array],
-    stack,
-    thisValue
-  );
-}
-
-async function findNextDefinedIndex(
-  value: ArrayLikeValue,
-  startIndex: number,
-  direction: 1 | -1,
-  length: number,
-  options: ArrayMethodOptions
-): Promise<number> {
-  for (let index = startIndex; direction > 0 ? index < length : index >= 0; index += direction) {
-    options.budget.visitNode();
-    if (await hasArrayElement(value, index, options)) {
-      return index;
-    }
-  }
-
-  return -1;
 }
 
 function createDefaultArray(length: number, budget: Budget): SandboxArray {

@@ -1,5 +1,5 @@
 import type {PropertyOperationState} from "./property-operation-state.js";
-import {createReflectionFrame, reflectionKey, reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
+import {createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
@@ -4425,7 +4425,8 @@ async function evaluateArrayMethodCall(
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && (restored.kind !== "array-call" || !Array.isArray(restored.args)))
     throw new TypeError("Invalid array call continuation.");
-  const state = { kind: "array-call" as const, target, method: methodName,
+  const state: Extract<GeneratorExpressionState, {kind: "array-call"}> & {args: SandboxValue[]} = { kind: "array-call", target, method: methodName,
+    frame: restored?.frame,
     args: restored?.kind === "array-call" ? restored.args as SandboxValue[] : [],
     index: restored?.kind === "array-call" ? restored.index : 0 };
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
@@ -4436,6 +4437,12 @@ async function evaluateArrayMethodCall(
     return args.result;
   }
 
+  const operation = `Array.${methodName}`;
+  const frame = Object.hasOwn(reflectionPaths, operation)
+    ? (state.frame ??= createReflectionFrame(operation as ReflectionOperation) as unknown as SandboxValue) as unknown as ReflectionFrame : undefined;
+  const callContext = {...createCoercionContext(context), ...(frame === undefined ? {} : {reflectionFrame: frame}),
+    ...(frame !== undefined && context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+      ? createNativeCallContext(node, frame, context, context.callStack) : {})};
   const leaveCall = context.budget.enterCall();
 
   try {
@@ -4446,7 +4453,7 @@ async function evaluateArrayMethodCall(
         target,
         methodName,
         args.value,
-        createArrayMethodOptions(context),
+        createArrayMethodOptions(context, callContext),
         context.callStack
       )
     };
@@ -5224,12 +5231,11 @@ async function evaluateNumberMethodCall(
   }
 }
 
-function createArrayMethodOptions(context: EvaluationContext): ArrayMethodOptions {
-  const callContext = createCoercionContext(context);
+function createArrayMethodOptions(context: EvaluationContext, callContext = createCoercionContext(context)): ArrayMethodOptions {
   return {
     budget: context.budget,
     context: callContext,
-    hasProperty: (value, property) => sandboxHasProperty(value, property, context.budget, callContext),
+    hasProperty: (value, property, progress) => sandboxHasProperty(value, property, context.budget, callContext, progress),
     setProperty: (value, property, entry) => setSandboxProperty(value, property, entry, context.budget, true, callContext),
     deleteProperty: (value, property) => sandboxDeleteProperty(value, String(property), context.budget, callContext),
     callClosure: (
@@ -5237,7 +5243,8 @@ function createArrayMethodOptions(context: EvaluationContext): ArrayMethodOption
       args: readonly SandboxValue[],
       stack: readonly string[],
       thisValue?: SandboxValue
-    ) => invokeSandboxClosure(closure, args, context, stack, undefined, thisValue)
+    ) => callContext.invokeClosure === undefined ? invokeSandboxClosure(closure, args, context, stack, undefined, thisValue)
+      : invokeBuiltinClosure(closure, args, context.budget, callContext, thisValue)
   };
 }
 
@@ -5436,7 +5443,7 @@ function createNativeCallContext(
       ...(getter || property !== undefined ? {getter:true as const} : {}), ...(property === undefined ? {} : {property:property as unknown as SandboxValue}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator consumer invocation.");
     state.call = call;
-    const callNode = call.construct && node.type === "CallExpression" ? {...node,type:"NewExpression" as const} : node;
+    const callNode = call.construct && node.type === "CallExpression" ? {...node,type:"NewExpression" as const,nodeId:node.nodeId} : node;
     try {
       return await invokeSandboxClosure(call.callee, call.args, context, [...stack, formatStackFrame(node, call.callee.name)],
         node.span, call.thisValue, call.construct, call.newTarget as SandboxClosure | undefined, false,

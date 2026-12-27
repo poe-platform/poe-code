@@ -2143,7 +2143,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.args, ["array", "guest-array"]);
         } else if (expression.kind === "array-call") {
-          fields(expression, ["kind", "target", "method", "args", "index"]);
+          fields(expression, ["kind", "target", "method", "args", "index"], ["frame"]);
+          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== `Array.${String(expression.method)}`)
+            throw new TypeError("Invalid array callback frame.");
           if (typeof expression.method !== "string") throw new TypeError("Invalid array method.");
           integer(expression.index);
           reference(expression.args, ["array", "guest-array"]);

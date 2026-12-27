@@ -73,6 +73,7 @@ for (const [directory, name] of [['psi', 'iapi.h'], ['psi', 'ierrors.h'], ['base
 }
 const directory = join(root, 'ImageMagick-7.1.2-38');
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-channel-names.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-luminance.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-inclusive-window.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-part-selection.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dds-channel-masks.patch')]);

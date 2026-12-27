@@ -1,0 +1,20 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -332,7 +332,16 @@
+         value=*(float *) p;
+       pixel_channel=pixel_channels[c];
+       if (pixel_channel == IndexPixelChannel)
+-        SetPixelGray(image,ClampToQuantum((double) QuantumRange*value),q);
++        {
++          Quantum
++            gray;
++
++          gray=ClampToQuantum((double) QuantumRange*value);
++          /* Alpha and meta channels can leave Y in an RGB pixel layout. */
++          SetPixelRed(image,gray,q);
++          SetPixelGreen(image,gray,q);
++          SetPixelBlue(image,gray,q);
++        }
+       else
+         SetPixelChannel(image,pixel_channel,ClampToQuantum(
+           (double) QuantumRange*value),q);

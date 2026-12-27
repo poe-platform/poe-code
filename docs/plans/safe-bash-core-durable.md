@@ -12586,3 +12586,36 @@ file-close tests** pass, including KILL, detached recovery, stale owners, invali
 reconciliation and fatal release without retry. Final broad checks, fresh-process
 verification and delivery remain outstanding. The 96-hour goal remains active
 through **2026-12-28 04:51:24 UTC**.
+
+## File release verified — 2026-12-27
+
+File release now exposes `before-close`, `file-close-started` and
+`after-file-close`, retaining started/done receipts and explicit
+`fileCloseRecoveries` through pause and cancellation. Accepted closes restore
+without file handles or repeated release. Retained global cleanup preserves
+command ordering; stage-owned cleanup permits sibling pipeline progress. Snapshot
+format **254** validates release ownership, including streamed catalogue handles.
+
+The final full run passed **21,504 tests**. The focused group passed **162 Node /
+162 Bun** checks; lint, both typechecks and build passed. Five fresh-process cases
+(redirection, source, prompt, catalogue and streamed catalogue) each use four
+launches, one release, one reconciliation and one final command. Local source
+**9f311cb6dc36dd0367f84cf8d86341eebe8f4bbd** is verified on remote main as
+**10f6a5784e98dc2c21c5819098fd67db1685eba6**. Publisher **52082729966**, root
+**52082730048** and Pages **52082729867** passed. Downloaded release **0.0.344**
+matches that revision and SHA-512, contains **95 runtime payload files**, and
+passes **162 installed Node / 162 installed Bun** checks plus seven background
+recovery checks. All five installed fresh-process records match the local build.
+The preceding verification-doc delivery **95a2f429c4c401827530ba052b04a73c9beba260**
+also has passing root **52082538512** and Pages **52082538505** checks.
+
+Descriptor resolution is the next increment. Four held lookup/forget regressions
+reproduced blocked pause before redirection and source acquisition. Format **255**
+now retains prepared/started/accepted resolution receipts, canonical path bytes,
+explicit detached recovery, quotas and cancellation cleanup. A prepared-copy
+regression exposed swallowed stale-ownership errors; these now remain fatal.
+The initial corrected full run passed **21,538 tests**. The final focused group
+passes **90 Node / 90 Bun** checks, including six subsequent ownership, quota and
+signal cases. Four fresh-process cases pass. Final checks and delivery remain
+pending; this increment is not yet released. Continue the 96-hour goal through
+**2026-12-28 04:51:24 UTC**.

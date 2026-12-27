@@ -1037,12 +1037,15 @@ export function enqueueThenableInvocation(
     const invocation=bridge.state.invocation ??= {phase:"running",order:queued!.order,importGroup:queued!.importGroup,
       call:{callee:then,thisValue:bridge.state.source,args:[...bridge.resolvers]}};
     delete bridge.state.queued;
+    const budget=options.budget ?? new Budget();
     try {
-      const value=await invokeJobCall(invocation,options.budget ?? new Budget(),options.context,options.signal);
+      const value=await invokeJobCall(invocation,budget,options.context,options.signal);
       bridge.invocation.fulfilled();
       return {value};
     } catch(error) {
-      bridge.invocation.rejected((isCapturedException(error) ? error.reason : error) as SandboxValue);
+      const reason=isCapturedException(error)?error.reason:error;
+      if(isFatalSandboxError(reason))throw reason;
+      bridge.invocation.rejected(createThrowCompletion(error,budget,options.context?.stack ?? []).value);
       return {value:undefined};
     } finally {delete bridge.state.invocation;}
   });

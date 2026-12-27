@@ -423,7 +423,7 @@ export class Evaluator {
     } finally { active.delete(base.node); }
   }
 
-  async entries(input: Candidate, depth = 0): Promise<Map<string, Candidate>> {
+  async entries(input: Candidate, depth = 0, selectedKey?: string): Promise<Map<string, Candidate>> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
     const base = dereference(input, this.yaml, this.work);
@@ -452,7 +452,13 @@ export class Evaluator {
           await this.warnMerge();
           if (this.yaml.isNode(pair.value)) await merge(pair.value);
         }
-      } else if (this.yaml.isScalar(pair.key) && this.yaml.isNode(pair.value)) entries.set(String(pair.key.value), this.child(pair.value, base, node, slot));
+      } else if (this.yaml.isScalar(pair.key) && this.yaml.isNode(pair.value)) {
+        const key = String(pair.key.value);
+        // Field lookup still charges every candidate, without allocating unrelated ones.
+        // Merge sources retain their full entries and existing precedence/accounting.
+        if (selectedKey === undefined || key === selectedKey) entries.set(key, this.child(pair.value, base, node, slot));
+        else this.work.node();
+      }
     }
     return entries;
   }
@@ -472,7 +478,7 @@ export class Evaluator {
         const pair = node.items[slot]!;
         if (this.yaml.isScalar(pair.key) && String(pair.key.value) === String(key)) return [this.child(pair.value as Node, base, node, slot)];
       }
-      const existing = (await this.entries(base)).get(String(key));
+      const existing = (await this.entries(base, 0, String(key))).get(String(key));
       if (existing) return [existing];
       if (create) {
         this.work.node(2);

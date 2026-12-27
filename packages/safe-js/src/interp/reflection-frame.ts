@@ -7,6 +7,8 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
   "Promise.create": ["Promise"],
+  "Map.create": ["Map"],
+  "Set.create": ["Set"],
   "Promise.all": ["Promise", "all"],
   "Promise.allSettled": ["Promise", "allSettled"],
   "Promise.any": ["Promise", "any"],

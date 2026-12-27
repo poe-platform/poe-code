@@ -65,7 +65,7 @@ test('double-quoted parameter words parse decoded ANSI-C text while unquoted wor
     assert.deepEqual(rows, [['$x $(emit)', 'value called', 'ab', '\x041', 'abc', '$x'], ['called'], ['yes']]);
     assert.equal(effects, 2);
     assert.deepEqual(offsets, [source.indexOf('$(emit)', source.indexOf('"${missing')) + 2, source.indexOf('\\x65')]);
-    for (const bad of ["record \"${missing:-$'a\\0b'}\"", "record \"${missing:?$'\\x00'}\"", "record \"${missing:-$'\\\"'}\""]) {
+    for (const bad of ["record \"${missing:-$'a\\0b'}\"", "record \"${missing:?$'\\x00'}\""]) {
       assert.throws(() => new DurableExecution(bad, { commands, fs }), SyntaxError, bad);
     }
   } finally { await fs.destroy(); }

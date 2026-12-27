@@ -15213,3 +15213,121 @@ pass across reference, process-substitution, coprocess, snapshot and streaming
 pipeline suites. Build, lint and source/test typechecks pass. Text and byte-source
 three-process recoveries retain the pending printf write and execute each marker
 once. The quoted-process parser work remains separate and uncommitted.
+
+
+### Quoted process operands — 2026-12-27
+
+Recorded Bash comparisons reproduced literal process-body formatting differences
+inside quoted parameter operands: `${missing:-<(printf a >&2)}` remains text,
+but its command body is parsed and printed as `printf a 1>&2`. Ordinary quoted
+text, escaped process markers and explicitly quoted operands preserve spelling.
+Nested command/arithmetic/parameter expansions still execute when selected;
+malformed process bodies reject even when the fallback is not selected.
+
+The parser expands the printed body in an isolated word buffer, retaining source
+addresses without shifting enclosing array assignments or input-unit boundaries.
+Literal braces in process groups and single-quoted fallback text no longer end
+the surrounding parameter early. Snapshot format **309** binds the changed
+compiled script inventory; older snapshots reject before resumed effects.
+
+The regression passes **102 Node / 102 Bun tests**, covering compound commands,
+redirect formatting, nested processes, arrays, multiple operands, selected and
+unselected effects, raw source/output bytes, depth and cumulative command quotas,
+and cancellation before a nested effect. Two four-process recoveries preserve
+invalid bytes and execute before/child/after markers once. The **31,066-test full
+Node suite** passed before the final six coverage additions; final focused Node
+coverage passes **2,535 tests**. Expanded Bun coverage passes **2,534 tests**, with
+the final cancellation case also passing in the 102-case Bun regression. Build,
+lint and source/test typechecks pass. A separate 91-case recorded comparison
+matches Bash after the reference child source fix.
+
+Reference-source local **7f77f399ba54** is verified on remote main as
+**6f3afbce34594836885f95750a157141878a4cdb**. Root **52176952992** passed.
+Publisher **52176952850** failed while parsing a truncated registry metadata
+response, before package checks/publication; its failed job was restarted.
+Sole-negation publisher **52175380818** passed with **0.0.407**. The downloaded
+artifact verifies SHA-512 and gitHead against
+**85a6d85beb3c255c64300fbda01bab103594b795**, contains 105 payload files,
+and passes **3,493 Node / 3,493 Bun tests** and selected fresh-process recoveries.
+Its isolated consumer was removed.
+
+
+### Quoted fallback lexical extents — 2026-12-27
+
+The next recorded audit reproduced **22 failures / 72 tests**. Bash first matches
+quoted fallback operands using lexical quote boundaries, then expands their
+contents. Quotes inside literal single-quoted text can therefore select a shorter
+operand than recursive expansion alone would find. Unselected malformed nested
+substitutions must remain inert; selected ones fail at an expansion boundary.
+
+The parser now matches that extent before compiling the quoted operand. It keeps
+ANSI-C decoded source positions, original word spelling and the set of lexically
+parsed process markers. Literal/escaped/decoded process markers remain text.
+Nested command parsing starts with its own lexical context. Selected malformed
+parameter/command substitutions retain a deferred diagnostic; genuine source
+syntax errors still reject at parsing. Snapshot format **310** binds the changed
+compiled source inventory.
+
+The regression passes **284 Node tests** across six default/alternate/assignment
+operators, selected/unselected branches, literal quotes/braces, process markers,
+malformed nested expansions and multiline input. Signal tests preserve the
+already-selected fatal decision despite changing the variable, reject forged
+sources and prior-format snapshots, preserve raw diagnostic bytes and never run
+commands inside malformed source. **734 focused Bun tests**, **2,888 focused
+Node tests**, and the full **31,356 Node tests** pass. Three four-process
+recoveries preserve parameter/command failures and invalid bytes through signal
+entry and fatal unwind, with each admitted external marker executed once.
+
+Quoted-process local **c0b87cc52f67** is verified on remote main as
+**bd6b474607130fc14a1753685edb90638c96f9f7**. Root **52177495113** passed;
+publisher **52177495215** is still running. Reference-source publisher
+**52176952850** passed on retry with **0.0.408**; downloaded verification is
+running against **6f3afbce34594836885f95750a157141878a4cdb**.
+
+A separate ANSI-C audit validated the next follow-up: six cases with an unpaired
+decoded double quote currently throw during construction, while Bash runs earlier
+commands then raises a bad-substitution error, even for an unselected fallback.
+The 16-case evidence is in the temporary audit output. This is not claimed fixed
+by the lexical-extent change.
+
+
+### Decoded double-quote failures — 2026-12-27
+
+The ANSI-C regression reproduced **12 failures / 32 tests**: an unpaired decoded
+double quote caused construction to fail, losing earlier observable commands.
+Bash instead fails at expansion, including when the fallback is unselected.
+Recorded comparisons also established the different operand spelling for prefix
+assignments versus declaration arguments, compound-array diagnostics, canonical
+nested command spelling and propagation through nested command substitutions.
+
+The parser retains these errors as bad-substitution words after recovering the
+original lexical boundary without re-expanding decoded text. Earlier arguments
+still expand, while commands inside malformed words do not execute. Nested
+substitution failures propagate to the enclosing substitution. Discarded parser
+nodes are rendered to text before their script inventory is released. An old
+ANSI-C test's construction-time exception expectation was replaced by recorded
+runtime behavior; NUL rejection checks remain.
+
+Snapshot format **311** binds the changed AST. The final regression passes
+**122 Node tests**, covering scalar/array assignments, declarations, redirects,
+functions, conditions, negation, pipelines, selected/unselected fallbacks and
+nested substitutions. Signal tests retain fatal selection after changing the
+variable, reject forged source and old-format snapshots, and preserve prior
+external effects and invalid diagnostic bytes. Four four-process recoveries
+cover scalar, substitution, array and raw-byte failures, each marker exactly once.
+The full **31,478 Node tests**, **906 focused Bun tests**, build, lint and both
+source/test typechecks pass. Earlier focused Node coverage passed **5,381 tests**.
+
+Lexical-extent local **4e7d58d7295e** is verified on remote main as
+**4f8305e12fd45f856eaa81fb617e99975d3cd191**. Root **52178884394** passed;
+publisher **52178884407** is still running. Quoted-process publisher
+**52177495215** passed with **0.0.409**; downloaded verification is running.
+Downloaded **0.0.408** verifies SHA-512 and gitHead against
+**6f3afbce34594836885f95750a157141878a4cdb**, contains 105 files, and passes
+**3,505 Node / 3,505 Bun tests** plus selected fresh-process recovery checks.
+Its isolated consumer was removed.
+
+The next 14-case decoded-delimiter audit reproduces 12 failures for single
+quotes, backticks, trailing backslashes and incomplete parameter/command
+substitutions. These still reject too early and remain the next validated
+follow-up, separate from this double-quote change.

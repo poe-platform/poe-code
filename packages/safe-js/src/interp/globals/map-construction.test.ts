@@ -46,7 +46,7 @@ describe("Map iterable construction", () => {
     const source = "function* entries(){yield ['a',{value:'x'.repeat(2000)}];const temporary='y'.repeat(2000);yield ['b',{value:'z'.repeat(2000)}]}return new Map(entries()).get('b').value.length";
     await expect(run(source, { budget: new Budget({ dataSize: 5000 }) }))
       .rejects.toMatchObject({ code: "budgetExceeded", budget: "dataSize" });
-    expect(await run(source, { budget: new Budget({ dataSize: 7000 }) }))
+    expect(await run(source, { budget: new Budget({ dataSize: 8000 }) }))
       .toMatchObject({ ok: true, returnValue: 2000 });
   });
 

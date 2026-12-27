@@ -2427,7 +2427,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             let protocol = false;
             while (iterator.kind === "async-from-sync") {
               if (++depth > 1) throw new TypeError("Invalid nested async iterator adapter.");
-              fields(iterator, ["kind", "inner"], ["read", "cleanup"]);
+              fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare"]);
+              if (iterator.prepare !== undefined) {
+                const preparation = record(iterator.prepare);
+                fields(preparation, ["value", "done"]);
+                const awaiting = record(expression.awaitState);
+                if (iterator.read !== undefined || iterator.cleanup !== undefined || expression.frame === undefined ||
+                    (expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") ||
+                    (expression.kind === "yield-delegate" && expression.phase === "close") ||
+                    typeof preparation.done !== "boolean" || awaiting.kind !== "value" || awaiting.done !== preparation.done || awaiting.result !== true)
+                  throw new TypeError("Invalid async-from-sync value preparation.");
+                if (!Object.is(preparation.value, expression.awaited)) {
+                  const actual = record(preparation.value), expected = record(expression.awaited);
+                  if (Object.keys(actual).length !== Object.keys(expected).length ||
+                      Object.entries(expected).some(([key, value]) => !Object.is(actual[key], value)))
+                    throw new TypeError("Invalid async-from-sync preparation operand.");
+                }
+              }
               if (iterator.cleanup !== undefined) {
                 const cleanup = record(iterator.cleanup);
                 fields(cleanup, ["reason", "callee"], ["getter"]);

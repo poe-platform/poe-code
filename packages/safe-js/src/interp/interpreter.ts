@@ -115,6 +115,7 @@ import {
   suspendAsyncFunctionValue,
   suspendAwaitedExpression,
   suspendIteratorValue,
+  prepareIteratorValue,
   createInterpretedClosure,
   normalizeClosureResult,
   type AsyncEvaluationContext,
@@ -2486,6 +2487,11 @@ async function evaluateForOfIterator(
       };
     }
     if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
+      iterator.prepareValue = async (value, awaitState) => {
+        step.awaitState = awaitState;
+        try {return await prepareIteratorValue(value, node, callContext, step);}
+        finally {delete step.awaitState;}
+      };
       iterator.awaitValue = (awaited, awaitState) => {
         step.awaitState = awaitState;
         return suspendIteratorValue(awaited, node, callContext, step);
@@ -2498,7 +2504,7 @@ async function evaluateForOfIterator(
     createIteratorCallContinuation("next");
     try {
       if (iterator.awaitValue !== undefined && iterator.resumeAwait !== undefined) {
-        if (resumeNext && saved?.call === undefined) {
+        if (resumeNext && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
           resumeNext = false;
           if (saved?.awaitState === undefined) throw new TypeError("Missing iterator await continuation.");
           return await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
@@ -2515,6 +2521,7 @@ async function evaluateForOfIterator(
     } finally {
       delete iterator.invokeOperation;
       delete iterator.awaitValue;
+      delete iterator.prepareValue;
     }
   };
 
@@ -2533,7 +2540,8 @@ async function evaluateForOfIterator(
     const closeCompletion = {...metadata, ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]})};
     createIteratorCallContinuation("close", closeCompletion);
     try {
-      if (saved?.phase === "close" && saved.call === undefined && context.generatorResume?.completed !== true) {
+      if (saved?.phase === "close" && saved.call === undefined && context.generatorResume?.completed !== true &&
+          !("kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
         if (saved.awaitState === undefined || iterator.resumeAwait === undefined || iterator.awaitValue === undefined)
           throw new TypeError("Missing iterator close continuation.");
         await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
@@ -2543,6 +2551,7 @@ async function evaluateForOfIterator(
     } finally {
       delete iterator.invokeOperation;
       delete iterator.awaitValue;
+      delete iterator.prepareValue;
     }
   };
   try {
@@ -3307,11 +3316,17 @@ async function evaluateYieldDelegate(
           false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
       } finally {delete state.call;}
     };
-  if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined)
+  if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined) {
+    iterator.prepareValue = async (value, awaitState) => {
+      state.awaitState = awaitState;
+      try {return await prepareIteratorValue(value, node, context, state);}
+      finally {delete state.awaitState;}
+    };
     iterator.awaitValue = (value, awaitState) => {
       state.awaitState = awaitState;
       return suspendIteratorValue(value, node, context, state);
     };
+  }
   const releaseIterator = retainValues(context.budget, () => [
     argument.value,
     iterator.retainedValue,
@@ -3340,7 +3355,7 @@ async function evaluateYieldDelegate(
       if (resumeOperation && saved?.phase === "read") {
         resumeOperation = false;
         result = saved.iteration as unknown as IteratorResult<SandboxValue>;
-      } else if (resumeOperation && saved?.call === undefined) {
+      } else if (resumeOperation && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
         resumeOperation = false;
         if (iterator.resumeAwait === undefined || iterator.awaitValue === undefined || saved?.awaitState === undefined)
           throw new TypeError("Missing delegated iterator await continuation.");
@@ -3422,6 +3437,7 @@ async function evaluateYieldDelegate(
   } finally {
     delete iterator.invokeOperation;
     delete iterator.awaitValue;
+    delete iterator.prepareValue;
     releaseIterator();
   }
 }

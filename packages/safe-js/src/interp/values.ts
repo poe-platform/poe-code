@@ -1906,6 +1906,7 @@ function measureSandboxDataWithSeen(
                   if (!("kind" in expression.iterator)) visit(expression.iterator.retainedValue, depth + 1);
                   while (iterator?.kind === "async-from-sync") {
                     visit(iterator.read?.iteration, depth + 1);
+                    visit(iterator.prepare?.value, depth + 1);
                     visit(iterator.read?.getter, depth + 1);
                     visit(iterator.read?.proxyTarget, depth + 1);
                     visit(iterator.cleanup?.reason, depth + 1);

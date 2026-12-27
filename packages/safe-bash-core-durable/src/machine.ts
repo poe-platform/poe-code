@@ -178,6 +178,7 @@ export type Frame = (
       phase: 'key' | 'value' | 'finish'; key: Value | null; value: Value }
   | { kind: 'array-assignment'; reference?: number; script: number; list: number; command: number; word: number;
       phase: 'target-error' | 'nameref-error' | 'values' | 'value' | 'expand-key' | 'key-warning' | 'retype' | 'reset' | 'key' | 'subscript' | 'evaluate' | 'write' | 'warning' | 'conversion' | 'error' | 'invalid' | 'finish';
+      entry?: { key: Value | null; value: Value; append: boolean };
       arrayKind: 'indexed' | 'associative' | null; scope?: 'local' | 'visible' | 'global'; conversion?: 'indexed' | 'associative'; braceexpand?: boolean;
       values: Value[][]; keys: (Value | null)[]; index: number; field: number; next: string; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
   | { kind: 'conditional'; predicate?: string; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'reference' | 'numeric' | 'captures' | 'error' | 'result';
@@ -228,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 317;
+  version: 318;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -583,7 +584,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 317, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 318, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3233,6 +3234,7 @@ export class DurableExecution {
             return element.subscript === null ? value : joinValues(['[', frame.keys[index]!, element.append ? ']+=' : ']=', value]);
           };
           const emptySubscript = (): boolean => {
+            if (frame.entry) return frame.entry.key !== null && frame.entry.key.length === 0;
             const element = array.elements[frame.index];
             return element?.subscript !== null && element?.subscript !== undefined && !array.words[element.subscript]!.parts.length;
           };
@@ -3427,6 +3429,10 @@ export class DurableExecution {
             if (frame.index === array.elements.length) { frame.phase = 'finish'; continue; }
             const element = array.elements[frame.index]!;
             if (frame.field === frame.values[frame.index]!.length) { frame.index++; frame.field = 0; if (incremental) frame.phase = 'values'; continue; }
+            if (kind === 'indexed' && array.compound && element.subscript !== null && frame.field === 0) {
+              const spelling = entry(frame.index), operand = expandedElement(spelling, '');
+              frame.entry = operand ?? { key: null, value: spelling, append: false };
+            }
             if (array.compound && emptySubscript()) {
               frame.key = ''; frame.phase = 'warning';
               return { kind: 'before-array-error', sequence: ++this.#state.sequence, offset: command.offset, name, message: warning() };
@@ -3439,8 +3445,8 @@ export class DurableExecution {
               frame.phase = 'warning';
               return { kind: 'before-array-error', sequence: ++this.#state.sequence, offset: command.offset, name, message: warning() };
             }
-            if (element.subscript !== null && frame.field === 0) {
-              if (array.compound) { frame.expression = frame.keys[frame.index]!; frame.phase = 'evaluate'; continue; }
+            if (element.subscript !== null && frame.field === 0 && frame.entry?.key !== null) {
+              if (array.compound) { frame.expression = frame.entry?.key ?? frame.keys[frame.index]!; frame.phase = 'evaluate'; continue; }
               if (parent.kind === 'declaration' && frame.reference === undefined) {
                 frame.expression = parent.arrays.find(entry => entry.word === frame.word && entry.argument === parent.index)!.key!; frame.phase = 'evaluate'; continue;
               }
@@ -3451,7 +3457,7 @@ export class DurableExecution {
               continue;
             }
             frame.key = frame.next; frame.phase = 'write';
-            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: frame.key, value: frame.values[frame.index]![frame.field]! };
+            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: frame.key, value: frame.entry?.value ?? frame.values[frame.index]![frame.field]! };
           }
           if (frame.phase === 'evaluate') {
             if (kind === 'associative') frame.key = frame.expression;
@@ -3478,12 +3484,12 @@ export class DurableExecution {
               frame.key = String(key);
             }
             frame.phase = 'write';
-            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: frame.key, value: frame.values[frame.index]![frame.field]! };
+            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: frame.key, value: frame.entry?.value ?? frame.values[frame.index]![frame.field]! };
           }
           if (frame.phase === 'warning' || frame.phase === 'invalid') {
             await this.#diagnostic(frame.phase === 'invalid' ? joinValues([entry(frame.index), ': bad array subscript\n']) : warning());
             frame.index = Math.min(array.elements.length, frame.index + (paired ? 2 : 1));
-            frame.field = 0; frame.key = null; frame.expression = ''; frame.evaluation = null; frame.phase = incremental ? 'values' : 'key'; continue;
+            frame.field = 0; delete frame.entry; frame.key = null; frame.expression = ''; frame.evaluation = null; frame.phase = incremental ? 'values' : 'key'; continue;
           }
           if (frame.phase === 'write') {
             if (associative && !frame.key?.length) {
@@ -3501,9 +3507,9 @@ export class DurableExecution {
               await this.#readonlyExit(frame, name); continue;
             }
             const element = array.elements[frame.index]!, current = assignments[name];
-            const base = !paired && (parent.kind === 'declaration' ? (frame.reference === undefined ? parent.arrays.find(entry => entry.argument === parent.index)?.append : expandedElement(parent.args[parent.index]!, name)?.append) ?? element.append : element.append) ? isArrayVariable(current)
+            const base = !paired && (frame.entry?.append ?? (parent.kind === 'declaration' ? (frame.reference === undefined ? parent.arrays.find(entry => entry.argument === parent.index)?.append : expandedElement(parent.args[parent.index]!, name)?.append) ?? element.append : element.append)) ? isArrayVariable(current)
               ? readElement(current, frame.key, amount => this.#patternWork(amount)) ?? '' : frame.key === '0' && (typeof current === 'string' || Array.isArray(current)) ? current : '' : '';
-            const value = this.#integerValue(frame, name, paired ? entry(frame.index + 1) : frame.values[frame.index]![frame.field]!, base === '' ? undefined : base);
+            const value = this.#integerValue(frame, name, paired ? entry(frame.index + 1) : frame.entry?.value ?? frame.values[frame.index]![frame.field]!, base === '' ? undefined : base);
             if (value === null) continue;
             this.#writeElement(assignments, name, frame.key, value, kind, amount => this.#patternWork(amount));
             if (frame.scope === 'global') this.#writeGlobal(name, assignments[name]!);
@@ -3512,7 +3518,7 @@ export class DurableExecution {
             if (paired) frame.index = Math.min(array.elements.length, frame.index + 2);
             else if (incremental) frame.index++;
             else frame.field++;
-            frame.phase = incremental ? 'values' : 'key'; frame.key = null; frame.expression = ''; frame.evaluation = null; continue;
+            frame.phase = incremental ? 'values' : 'key'; delete frame.entry; frame.key = null; frame.expression = ''; frame.evaluation = null; continue;
           }
           if (frame.phase === 'error') {
             await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n']));

@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 317 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 318 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1101,7 +1101,19 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.phase === 'key-warning' && (!associative || paired || parent.kind !== 'simple' || frame.scope !== undefined || frame.keys[frame.values.length] !== (array.elements[frame.values.length]?.subscript === null ? null : '') || frame.evaluation !== null || frame.key !== null)) return invalid();
       if (paired && frame.index < array.elements.length && frame.index % 2 !== 0) return invalid();
       const element = integer(frame.index) ? array.elements[frame.index] : undefined;
-      const emptySubscript = element?.subscript !== null && element?.subscript !== undefined && !array.words[element.subscript]!.parts.length;
+      const selectedEntry = frame.arrayKind === 'indexed' && array.compound && element?.subscript !== null && element?.subscript !== undefined && frame.field === 0 && ['evaluate', 'write', 'warning', 'error', 'invalid'].includes(String(frame.phase));
+      if (selectedEntry !== (frame.entry !== undefined)) return invalid();
+      if (frame.entry !== undefined) {
+        if (!record(frame.entry) || !shellValue(frame.entry.value) || frame.entry.key !== null && !shellValue(frame.entry.key) || typeof frame.entry.append !== 'boolean') return invalid();
+        const spelling = joinValues(['[', frame.keys[frame.index] as Value, element!.append ? ']+=' : ']=', frame.values[frame.index]![0]!]);
+        const operand = expandedElement(spelling, '');
+        if (frame.entry.append !== (operand?.append ?? false) || !equalValues(frame.entry.value, operand?.value ?? spelling) ||
+          (operand ? frame.entry.key === null || !equalValues(frame.entry.key, operand.key) : frame.entry.key !== null)) return invalid();
+        if (frame.entry.key === null && (frame.phase !== 'write' || frame.key !== frame.next || frame.expression !== '' || frame.evaluation !== null)) return invalid();
+        if (frame.entry.key !== null && frame.entry.key.length && !equalValues(frame.expression as Value, frame.entry.key)) return invalid();
+      }
+      const emptySubscript = record(frame.entry) ? frame.entry.key !== null && shellValue(frame.entry.key) && frame.entry.key.length === 0
+        : element?.subscript !== null && element?.subscript !== undefined && !array.words[element.subscript]!.parts.length;
       if (associative && !paired && element?.subscript === null && ['subscript', 'evaluate', 'write', 'error', 'invalid'].includes(String(frame.phase))) return invalid();
       if (frame.phase === 'warning' && ((!associative && !(array.compound && emptySubscript)) || frame.evaluation !== null || frame.key !== (paired || array.elements[frame.index]?.subscript !== null ? '' : null))) return invalid();
       if (frame.phase === 'value' || frame.phase === 'expand-key' || frame.phase === 'key-warning' ? frame.values.length >= end || !incremental && frame.index !== 0 || frame.field !== 0

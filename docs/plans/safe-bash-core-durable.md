@@ -15529,3 +15529,32 @@ this prerequisite is delivered, then will be restored as a separate change.
 A bounded parser probe also confirms that 500 bytes of nested quoted-array source
 can eagerly produce a 262,144-character control-byte literal. Allocation must be
 charged before expansion; this resource-accounting follow-up remains open.
+
+
+### Expanded indexed-entry selection — 2026-12-27
+
+The initial 52-case reference matrix reproduced **72 failures / 104 tests**.
+An expanded key can end the subscript early, become empty, change the append
+operator or make the whole entry an ordinary word. The runtime previously passed
+the original key to arithmetic regardless of the resulting assignment spelling.
+
+Each indexed compound entry now retains its selected key, value and append
+operation before arithmetic or writing. Ordinary words use the next implicit
+index; empty selected keys diagnose the completed operand and advance without a
+write. Snapshot format **318** validates the selected fields against the original
+expanded operand, including raw bytes and signal interruption.
+
+The final **246-test regression**, **704 surrounding Node tests** before its two
+pipeline additions, full **33,326 Node tests**, **987 focused Bun tests**, lint,
+source/test typechecks and build pass. Pipelines with capacities one and three
+preserve the selected append operation through every snapshot. Eight four-process
+recoveries retain empty-key rejection, ordinary words, replacement and append
+selection across signals without repeating the value command. The earlier integer
+append diagnostic failures now pass with the separately delivered prerequisite.
+
+Integer local **01b07d368b74a** is verified on remote main as
+**4964922d79d95e3da73ce5da8195ff8a145902ac**. Publisher **52188292567** is running;
+root **52188292625** is pending. Bracket publisher **52187249698** passed with
+**0.0.415**; downloaded verification has passed **5,632 Node tests** and continues
+with Bun and fresh-process checks. Root **52187249765** was cancelled by the
+shared queue. No success is claimed for cancelled root runs.

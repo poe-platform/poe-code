@@ -1,4 +1,5 @@
 import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
+import {isCapturedException} from "./exceptions.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
@@ -362,30 +363,38 @@ const rawClosureOperations = new WeakMap<ClosureOperation, ClosureOperation>();
 export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false, budget?: Budget): InvocationResult | Promise<InvocationResult> {
   const operation = construct ? closure.construct : closure.call;
   if (operation === undefined) throw new TypeError("Value is not a constructor.");
+  const intrinsic = closure.sandbox === true ? getIntrinsicIdentity(closure) : undefined;
   if (context?.execution === undefined && budget !== undefined) {
     const realm = getFunctionRealm(closure);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner !== undefined) {
       const executionBudget = owner.budget.forExecution(budget);
-      const callerRealm = activeFunctionRealmPrototypes.get(budget.realm);
-      const caller = callerRealm === undefined ? undefined : intrinsicRealmContexts.get(callerRealm);
-      const compilation = context?.compilation ?? caller?.compilation ?? (executionBudget === owner.budget ? owner.compilation : undefined);
-      context = {stack: [], thisValue: undefined, ...context, compilation,
-        execution: {...owner, budget: executionBudget, compilation}};
+      // A direct native adapter already owns its realm and synchronous path.
+      // Tail hops and calls borrowing another budget need execution services.
+      if (context !== undefined || intrinsic === undefined || executionBudget !== owner.budget) {
+        const callerRealm = activeFunctionRealmPrototypes.get(budget.realm);
+        const caller = callerRealm === undefined ? undefined : intrinsicRealmContexts.get(callerRealm);
+        const compilation = context?.compilation ?? caller?.compilation ?? (executionBudget === owner.budget ? owner.compilation : undefined);
+        context = {stack: [], thisValue: undefined, ...context, compilation,
+          execution: {...owner, budget: executionBudget, compilation}};
+      }
     }
   }
   // Public calls can enter a tail intrinsic after its guest caller has unwound.
   // Recover interpreter services from the intrinsic's global realm, while
   // preserving supplied services (including direct eval) and caller budgets.
-  if (closure.sandbox === true && (context?.evaluateEval === undefined || context.createDynamicFunction === undefined)
-      && realmScopeIntrinsics.has(getIntrinsicIdentity(closure) ?? "")) {
+  if (intrinsic !== undefined && (context !== undefined || realmScopeIntrinsics.has(intrinsic)) &&
+      (context?.evaluateEval === undefined || context.createDynamicFunction === undefined ||
+      context.getProperty === undefined || context.invokeClosure === undefined)) {
     const realm = functionRealms.get(closure);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner !== undefined) {
       const services = createCoercionContext(inheritExecution(owner, context?.execution));
       context = {...services, ...context,
         evaluateEval: context?.evaluateEval ?? services.evaluateEval,
-        createDynamicFunction: context?.createDynamicFunction ?? services.createDynamicFunction};
+        createDynamicFunction: context?.createDynamicFunction ?? services.createDynamicFunction,
+        getProperty: context?.getProperty ?? services.getProperty,
+        invokeClosure: context?.invokeClosure ?? services.invokeClosure};
     }
   }
   return (rawClosureOperations.get(operation) ?? operation)(args, context);
@@ -412,17 +421,26 @@ export function createSandboxClosure(input: {
   properties?: SandboxObject | ((closure: SandboxClosure) => SandboxObject);
   retainedValues?: () => Iterable<SandboxValue>;
 }): SandboxClosure {
-  const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) =>
-    runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop, executionBudget) => {
-      const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
-        newTarget: undefined, executeSyncFrame: undefined};
-      if (guestProxyStates.has(target.callee)) {
-        const realm = getFunctionRealm(target.callee);
-        const budget = executionBudget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
-        return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
-      }
-      return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct, executionBudget);
-    }, context?.execution?.budget);
+  const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) => {
+    try {
+      const result = runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop, executionBudget) => {
+        const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
+          newTarget: undefined, executeSyncFrame: undefined};
+        if (guestProxyStates.has(target.callee)) {
+          const realm = getFunctionRealm(target.callee);
+          const budget = executionBudget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
+          return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
+        }
+        return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct, executionBudget);
+      }, context?.execution?.budget);
+      // Public callers receive the thrown value. Raw interpreter invocations
+      // retain diagnostic records until their enclosing completion handles them.
+      return result instanceof Promise
+        ? result.catch(error => {throw isCapturedException(error) ? error.reason : error;}) : result;
+    } catch (error) {
+      throw isCapturedException(error) ? error.reason : error;
+    }
+  };
   const closure = {
     kind: "fn" as const,
     call: (args: readonly SandboxValue[], context?: SandboxCallContext) => invoke(args, context),

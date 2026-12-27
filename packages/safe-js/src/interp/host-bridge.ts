@@ -50,7 +50,7 @@ import {
   typedArrayStorage,
   isNumericTypedArray
 } from "./typed-array.js";
-import { coerceThrownValue, createSubsetErrorValue } from "./exceptions.js";
+import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException } from "./exceptions.js";
 import { bindOtelSpan, getBoundOtelSpan } from "../observability/otel.js";
 import {
   readRegisteredPendingHostCallPolicy,
@@ -1094,7 +1094,8 @@ function wrapSandboxClosureForHost(
           SandboxJobQueue.trackSynchronousPrefix(result);
           result = await result;
         }
-      } catch (error) {
+      } catch (caught) {
+        const error = isCapturedException(caught) ? createThrowCompletion(caught, budget, stackFrames).value : caught;
         if (isSandboxLikeValue(error)) {
           capture("rejected", error);
           throw deepCopyFromSandbox(error, {

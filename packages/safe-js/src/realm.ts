@@ -1,6 +1,6 @@
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
-import {coerceThrownValue} from "./interp/exceptions.js";
+import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
 import {createInputPromiseBinding, prepareReplayInputs, reconnectEntryInputPromises} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
@@ -902,7 +902,8 @@ class RealmState {
           } catch (error) {
             if (error instanceof SandboxError || this.controller.signal.aborted && error === this.controller.signal.reason) throw error;
             status = "rejected";
-            settled = coerceThrownValue(error, this.budget, []);
+            settled = isCapturedException(error) ? createThrowCompletion(error, this.budget, []).value
+              : coerceThrownValue(error, this.budget, []);
           }
           const outcome = capture(status, settled);
           const callbackIds: number[] = [];

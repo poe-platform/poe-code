@@ -214,7 +214,10 @@ does not make it inheritable.
 When a process substitution finishes with an external command, it releases
 excluded inherited pipe endpoints at `before-pipe-close` before invocation.
 This lets connected readers observe EOF after the other writers close.
-Later shell commands and active EXIT, ERR or signal handlers keep their leases.
+Nested input/output process substitutions retain the endpoints used by the
+command while excluded inherited writers close. Replacement is selected before
+DEBUG runs; later shell commands and existing EXIT, ERR or signal handlers keep
+their leases.
 A terminal function retains the replacement decision selected at entry, even
 when its body later installs handlers. Its final external command replaces the
 process shell; RETURN and EXIT handlers from that shell do not run.

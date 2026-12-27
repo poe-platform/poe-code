@@ -137,7 +137,7 @@ test('sourced here-strings retain their program and pipeline input through nouns
     { name: 'copy', execute: async context => { for await (const bytes of context.stdin!) await context.stdout.write(bytes); return { exitCode: 0 }; } },
     { name: 'record', execute: async context => { await context.stdout.write(new TextEncoder().encode(context.args.join('|') + '\n')); return { exitCode: 0 }; } },
   ]);
-  const body = 'copy <<<$(emit seed) | while read line; do record "$line"; done; set -u; trap \'record exit "$?"\' EXIT; copy <<<$missing; record wrong';
+  const body = 'copy <<<$(emit seed) | while read line; do record "$line"; done; set -u; trap \'record exit "$?"\' EXIT; copy <<<$missing; record after';
   const source = 'source /program';
   await writeFuseFile(fs, '/program', new TextEncoder().encode(body));
   try {
@@ -150,9 +150,9 @@ test('sourced here-strings retain their program and pipeline input through nouns
       execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
-    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(retained, true); assert.equal(offsets, 1); assert.deepEqual(effects, ['seed']);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'seed\nexit|127\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'seed\nafter\nexit|0\n');
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.inputBytes, new TextEncoder().encode(body).length + 10);

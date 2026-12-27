@@ -14110,3 +14110,42 @@ job has been retried. Downloaded artifact verification remains pending.
 Rerunning the parameter-error audit against format 293 leaves **84 mismatches
 in 256 cases**, recorded in `out/durable-parameter-routing-audit.json`: external
 redirection recovery and malformed command-substitution fatal status remain.
+
+
+Fatal cleanup local commit **027384dc8cc2** is verified on remote main as
+**ca1069e7f617ceab965a08f85549f12ea658117f** with identical package/plan trees.
+Root CI **52140344413** passed. Publisher **52140344222** remains queued behind
+the retried substring publisher; downloaded artifact verification is pending.
+
+## External redirection parameter recovery — 2026-12-27
+
+The native matrix reproduced **320 failures in 512 direct/restore tests**.
+Format **294** routes external-command nounset, required-parameter, invalid
+transform and arithmetic missing-name expansion errors through the existing
+command discard continuation. It selects status 1 before cleanup, never dispatches
+the receiving command, and preserves list operators, ERR/errexit and scope cleanup.
+Builtin and function redirections keep their separate fatal semantics.
+
+The extended native audit adds 256 cases for child shells, substitutions,
+pipelines, background jobs, EXIT scope, ordinary file redirects and here strings.
+These all match after the fix. Snapshot validation checks matching redirect and
+command ownership; it rejects a nounset unwind forged onto a retained parameter
+error. The regression file contains 1,024 native-recorded direct/restore cases
+and 24 retained-effect, STOP/CONT, KILL and cancellation cases.
+
+The broad run exposed one old sourced-here-string assertion that expected fatal
+status 127 for an external receiving command. A native run with external cat
+confirms the remaining command runs and EXIT sees status 0; the test now records
+that result. Evidence: `out/durable-here-string-recovery-native.json`.
+The focused **1,386 Node / 2,783 Bun checks** pass, as do three four-process
+recoveries covering nounset, invalid transforms and raw-byte source input.
+
+A separate malformed-substitution audit records **204 mismatches in 336 cases**
+(`out/durable-malformed-routing-audit.json`). A targeted status check shows that
+malformed `$(...)` in an external redirect reports 1 normally but 2 with errexit,
+including the status observed by `||`. Unterminated backticks, parameters and
+arithmetic delimiters keep status 1. Keep this parser classification correction
+separate from the parameter recovery change.
+
+The final full run passes **28,123 Node tests**. Build, lint and both typechecks
+pass; the fresh-process checks above were run against the completed build.

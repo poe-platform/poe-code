@@ -1,0 +1,11 @@
+--- a/coders/miff.c
++++ b/coders/miff.c
+@@ -2937,7 +2937,7 @@
+           lzma_info.avail_out=packet_size*image->columns;
+           code=(int) lzma_code(&lzma_info,LZMA_FINISH);
+           length=(size_t) (lzma_info.next_out-compress_pixels);
+-          if (length > 6)
++          if (length != 0)
+             {
+               (void) WriteBlobMSBLong(image,(unsigned int) length);
+               (void) WriteBlob(image,length,compress_pixels);

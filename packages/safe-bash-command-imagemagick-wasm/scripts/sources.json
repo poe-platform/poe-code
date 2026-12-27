@@ -17,6 +17,11 @@
     "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"
   },
   {
+    "directory": "xz-5.8.2",
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.2/xz-5.8.2.tar.gz",
+    "sha256": "ce09c50a5962786b83e5da389c90dd2c15ecd0980a258dd01f70f9e7ce58a8f1"
+  },
+  {
     "directory": "libpng-1.6.53",
     "url": "https://download.sourceforge.net/libpng/libpng-1.6.53.tar.xz",
     "archive": "libpng-1.6.53.tar.xz",

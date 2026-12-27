@@ -9,28 +9,28 @@ export type ColLimits = StreamInspectionLimits;
 type Cell = { bytes: Uint8Array; width: number; alternate: boolean };
 
 // Ordered maps need no heap. Admit each scan, copy and comparison, and yield
-// incrementally so both paths preserve cancellation and output backpressure.
-async function* orderedEntries<T>(entries: Map<number, T>, session: Session) {
+// checkpoint promises only when work must yield. Entries themselves stay synchronous.
+function* orderedEntries<T>(entries: Map<number, T>, session: Session) {
   let previous = -Infinity, ordered = true;
   for (const position of entries.keys()) {
-    const step = session.step(); if (step) await step;
+    const step = session.step(); if (step) yield step;
     if (position < previous) { ordered = false; break; }
     previous = position;
   }
   if (ordered) {
     for (const entry of entries) {
-      const step = session.step(); if (step) await step;
+      const step = session.step(); if (step) yield step;
       yield entry;
     }
     return;
   }
   const heap: [number, T][] = [];
   for (const entry of entries) {
-    const step = session.step(); if (step) await step;
+    const step = session.step(); if (step) yield step;
     let index = heap.length;
     heap.push(entry);
     while (index > 0) {
-      const step = session.step(); if (step) await step;
+      const step = session.step(); if (step) yield step;
       const parent = Math.floor((index - 1) / 2);
       if (heap[parent]![0] <= entry[0]) break;
       heap[index] = heap[parent]!;
@@ -39,16 +39,16 @@ async function* orderedEntries<T>(entries: Map<number, T>, session: Session) {
     heap[index] = entry;
   }
   while (heap.length) {
-    const step = session.step(); if (step) await step;
+    const step = session.step(); if (step) yield step;
     const entry = heap[0]!;
     const last = heap.pop()!;
     if (heap.length) {
       let index = 0;
       while (index * 2 + 1 < heap.length) {
-        const step = session.step(); if (step) await step;
+        const step = session.step(); if (step) yield step;
         let child = index * 2 + 1;
         if (child + 1 < heap.length && heap[child + 1]![0] < heap[child]![0]) child++;
-        const compare = session.step(); if (compare) await compare;
+        const compare = session.step(); if (compare) yield compare;
         if (last[0] <= heap[child]![0]) break;
         heap[index] = heap[child]!;
         index = child;
@@ -151,7 +151,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     let outputLine = 0, outputAlternate = false, started = false;
     const flush = async (before: number) => {
       if (!started) { outputLine = firstLine; started = true; }
-      for await (const [lineNumber, line] of orderedEntries(rows, session)) {
+      for (const entry of orderedEntries(rows, session)) {
+        if (!Array.isArray(entry)) { await entry; continue; }
+        const [lineNumber, line] = entry;
         if (lineNumber >= before) break;
         const step = session.step(); if (step) await step;
         await advance(lineNumber - outputLine);
@@ -180,7 +182,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           }
           await plainOutput!.flush();
         } else {
-          for await (const [position, cells] of orderedEntries(line.cells, session)) {
+          for (const entry of orderedEntries(line.cells, session)) {
+            if (!Array.isArray(entry)) { await entry; continue; }
+            const [position, cells] = entry;
             if (noBackspaces && position < outputColumn) break;
             while (outputColumn < position) {
               const step = session.step(); if (step) await step;

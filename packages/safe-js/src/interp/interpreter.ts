@@ -716,7 +716,7 @@ export async function evaluateNode(
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate" || resumedExpression.kind === "spread")
+  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "iterator-acquire" || resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate" || resumedExpression.kind === "spread")
     ? resumedExpression.call?.frame !== undefined : "frame" in resumedExpression && resumedExpression.frame !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
@@ -2261,8 +2261,8 @@ async function evaluateForOfStatement(
 ): Promise<EvaluationResult> {
   const saved = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  if (saved !== undefined && saved.kind !== "for-of-array" && saved.kind !== "for-of-iterator") throw new TypeError("Invalid for-of continuation.");
-  if (saved?.kind === "for-of-iterator") return evaluateForOfIterator(node, saved.value, context);
+  if (saved !== undefined && saved.kind !== "for-of-array" && saved.kind !== "for-of-iterator" && saved.kind !== "iterator-acquire") throw new TypeError("Invalid for-of continuation.");
+  if (saved?.kind === "for-of-iterator" || saved?.kind === "iterator-acquire") return evaluateForOfIterator(node, saved.value, context);
   const restoredIteration = context.restoredLoopIterations.get(node.nodeId ?? -1);
   let restoredEntry: IteratorResult<SandboxValue> | undefined;
   if (typeof restoredIteration === "object" && typeof restoredIteration.values[0] === "string") {
@@ -2341,14 +2341,15 @@ async function evaluateForOfIterator(
   context: EvaluationContext,
   restoredEntry?: IteratorResult<SandboxValue>
 ): Promise<EvaluationResult> {
-  const saved = context.generatorResume === undefined || node.nodeId === undefined
+  const resumed = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
   if (saved !== undefined && saved.kind !== "for-of-iterator") throw new TypeError("Invalid iterator continuation.");
   let resumeCurrent = saved !== undefined && saved.phase !== "next";
   let resumeNext = saved?.phase === "next";
   let index = saved?.index ?? consumeRestoredLoopIterationIndex(node, context);
   const iterator = saved === undefined
-    ? await acquireSandboxIterator(value, context.budget, createCoercionContext(context), node.await, context.signal)
+    ? await acquireIterator(node, value, context, node.await)
     : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
         saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee} : undefined) : saved.iterator;
   if (iterator === undefined) {
@@ -3119,23 +3120,18 @@ async function evaluateYieldDelegate(
   node: YieldExpression,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const saved = context.generatorResume === undefined || node.nodeId === undefined
+  const resumed = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  if (saved !== undefined && saved.kind !== "yield-delegate") throw new TypeError("Invalid delegated yield continuation.");
-  const argument = saved === undefined ? await evaluateNode(node.argument!, context)
-    : { kind: "normal" as const, hasValue: true as const, value: saved.value };
+  if (resumed !== undefined && resumed.kind !== "yield-delegate" && resumed.kind !== "iterator-acquire") throw new TypeError("Invalid delegated yield continuation.");
+  const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
+  const argument = resumed === undefined ? await evaluateNode(node.argument!, context)
+    : { kind: "normal" as const, hasValue: true as const, value: resumed.value };
   if (argument.kind !== "normal") {
     return argument;
   }
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
   const savedMethod = saved?.phase === "close" ? "return" : saved?.completion?.type;
-  const iterator = saved === undefined ? await acquireSandboxIterator(
-    argument.value,
-    context.budget,
-    createCoercionContext(context),
-    context.asyncGenerator,
-    context.signal
-  ) : "kind" in saved.iterator
+  const iterator = saved === undefined ? await acquireIterator(node, argument.value, context, context.asyncGenerator) : "kind" in saved.iterator
     ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
         saved.call !== undefined && (savedMethod === "return" || savedMethod === "throw")
           ? {method: savedMethod, callee: saved.call.callee} : undefined)
@@ -3598,6 +3594,7 @@ export function createPatternContext(
     restoredPatternState: id => context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(id),
     withPatternState: (id, state) => context.generatorYield === undefined ? createPatternContext(context, scope, evaluate)
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
+    acquireIterator: (node, value) => acquireIterator(node, value, evaluationContext),
     invokeIterator: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
       : async (node, state, callee, receiver, args) => {
         const call = state.call === undefined ? {callee, thisValue: receiver, args: [...args]} : {...state.call};
@@ -5342,19 +5339,57 @@ async function evaluateCallArguments(
   }
 }
 
+async function acquireIterator(
+  node: ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  value: SandboxValue,
+  context: EvaluationContext,
+  asyncProtocol = false
+): Promise<import("./iteration.js").SandboxIterator | undefined> {
+  if (context.checkpointRoot === undefined || context.generatorYield === undefined || node.nodeId === undefined)
+    return acquireSandboxIterator(value, context.budget, createCoercionContext(context), asyncProtocol, context.signal);
+  const saved = context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (saved !== undefined && saved.kind !== "iterator-acquire") throw new TypeError("Invalid iterator acquisition continuation.");
+  const state: Extract<GeneratorExpressionState, {kind: "iterator-acquire"}> = saved === undefined
+    ? {kind: "iterator-acquire", value, async: asyncProtocol} : {...saved};
+  const invocation = {...context, generatorExpressionStates: new Map([
+    ...(context.generatorExpressionStates ?? []), [node.nodeId, state]
+  ])};
+  const base = createCoercionContext(context);
+  const callContext = {...base};
+  callContext.invokeClosure = async (callee, args, receiver) => {
+    const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver} : {...state.call};
+    if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator factory call.");
+    state.call = call;
+    try {
+      return await invokeSandboxClosure(call.callee, call.args, invocation,
+        [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
+        false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
+    } finally {delete state.call;}
+  };
+  const release = retainValues(context.budget, () => [state.value, state.factory]);
+  try {return await acquireSandboxIterator(state.value, context.budget, callContext, asyncProtocol, context.signal, state);}
+  finally {
+    // Iterators retain this context for later protocol and Promise operations.
+    callContext.invokeClosure = base.invokeClosure;
+    release();
+  }
+}
+
 async function evaluateSpreadElement(
   node: SpreadElement,
   context: EvaluationContext
 ): Promise<HelperResult<SandboxValue[]>> {
-  const saved = context.generatorResume === undefined || node.nodeId === undefined
+  const resumed = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  if (saved !== undefined && (saved.kind !== "spread" || !Array.isArray(saved.values))) throw new TypeError("Invalid spread continuation.");
-  const value = saved === undefined ? await evaluateNode(node.argument, context)
-    : {kind: "normal" as const, value: saved.value};
+  if (resumed !== undefined && resumed.kind !== "spread" && resumed.kind !== "iterator-acquire") throw new TypeError("Invalid spread continuation.");
+  const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
+  if (saved !== undefined && !Array.isArray(saved.values)) throw new TypeError("Invalid spread continuation.");
+  const value = resumed === undefined ? await evaluateNode(node.argument, context)
+    : {kind: "normal" as const, value: resumed.value};
   if (value.kind !== "normal") return {ok: false, result: value};
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
   const iterator = saved === undefined
-    ? await acquireSandboxIterator(value.value, context.budget, createCoercionContext(context))
+    ? await acquireIterator(node, value.value, context)
     : "kind" in saved.iterator
       ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal)
       : saved.iterator;

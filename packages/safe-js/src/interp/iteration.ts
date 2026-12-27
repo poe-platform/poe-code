@@ -96,8 +96,14 @@ export async function acquireSandboxIterator(
   budget: Budget,
   context: SandboxCallContext,
   asyncProtocol = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  acquisition?: {factory?: SandboxValue; fromSync?: true}
 ): Promise<SandboxIterator | undefined> {
+  if (acquisition?.factory !== undefined) {
+    const iterator = await getSandboxIteratorFromMethod(value, acquisition.factory, budget, context,
+      asyncProtocol && acquisition.fromSync !== true, signal);
+    return asyncProtocol && acquisition.fromSync ? asyncFromSyncIterator(iterator, budget, signal, context) : iterator;
+  }
   const key = asyncProtocol ? Symbol.asyncIterator : Symbol.iterator;
   if (context.getProperty === undefined || isGuestHostObject(value))
     return asyncProtocol
@@ -121,7 +127,8 @@ export async function acquireSandboxIterator(
     if (!asyncProtocol) return getSandboxIterator(value, budget, context);
     if (isSandboxGenerator(value) && value.async && !hasExplicitSandboxPrototype(value))
       return getSandboxAsyncIterator(value, budget, context, signal);
-    const iterator = await acquireSandboxIterator(value, budget, context);
+    if (acquisition !== undefined) acquisition.fromSync = true;
+    const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
     return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
   }
   const factory = await context.getProperty(value, key);
@@ -135,9 +142,11 @@ export async function acquireSandboxIterator(
   }
   if (factory === null || factory === undefined) {
     if (!asyncProtocol) return undefined;
-    const iterator = await acquireSandboxIterator(value, budget, context);
+    if (acquisition !== undefined) acquisition.fromSync = true;
+    const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
     return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
   }
+  if (acquisition !== undefined) acquisition.factory = factory;
   return getSandboxIteratorFromMethod(value, factory, budget, context, asyncProtocol, signal);
 }
 

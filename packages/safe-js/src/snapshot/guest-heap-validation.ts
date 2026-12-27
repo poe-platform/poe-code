@@ -1488,6 +1488,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           for (const key of array(expression.excludedKeys)) if (typeof key !== "string") reference(key, ["symbol"]);
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
+        } else if (expression.kind === "iterator-acquire") {
+          fields(expression, ["kind", "value", "async", "factory", "call"], ["fromSync"]);
+          if (typeof expression.async !== "boolean" || (expression.fromSync !== undefined && (expression.fromSync !== true || expression.async !== true)) || node.yieldNodeId !== Number(id))
+            throw new TypeError("Invalid iterator acquisition protocol.");
+          callable(expression.factory);
+          const call = record(expression.call);
+          fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+          if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
+          callable(call.callee);
+          if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
+          const frame = reference(call.frame, ["guest-generator"]);
+          if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+            throw new TypeError("Invalid iterator factory frame.");
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate" || expression.kind === "spread") {
           if (expression.kind === "spread") {
             fields(expression, ["kind", "value", "values", "iterator", "call"]);
@@ -1901,7 +1914,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
+      const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

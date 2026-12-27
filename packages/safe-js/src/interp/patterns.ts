@@ -44,6 +44,7 @@ export type PatternContext = {
   unresolvableAssignmentTarget?: SandboxObject;
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
+  acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
   invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[]): Promise<SandboxValue>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
     { ok: true; reference: AssignmentReference } | { ok: false; result: AsyncEvaluationResult }
@@ -220,10 +221,12 @@ async function bindArrayPattern(
   context: PatternContext
 ): Promise<BindPatternResult> {
   const budget = context.budget ?? new Budget();
-  const saved = pattern.nodeId === undefined ? undefined : context.restoredPatternState?.(pattern.nodeId);
+  const resumed = pattern.nodeId === undefined ? undefined : context.restoredPatternState?.(pattern.nodeId);
+  const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
   if (saved !== undefined && saved.kind !== "array-pattern") throw new TypeError("Invalid array pattern continuation.");
   const callContext = context.callContext ?? { stack: [], thisValue: undefined, getProperty: context.getProperty };
-  const iterator = saved === undefined ? await acquireSandboxIterator(value, budget, callContext)
+  const iterator = saved === undefined ? context.acquireIterator === undefined
+    ? await acquireSandboxIterator(value, budget, callContext) : await context.acquireIterator(pattern, value)
     : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, budget, callContext, undefined,
       saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee} : undefined) : saved.iterator;
   if (iterator === undefined) throw new TypeError("Array destructuring requires an iterable.");

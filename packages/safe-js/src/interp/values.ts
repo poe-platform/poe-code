@@ -1847,13 +1847,14 @@ function measureSandboxDataWithSeen(
                 if ("referenceKey" in expression) visit(expression.referenceKey, depth + 1);
                 if ("superReceiver" in expression) visit(expression.superReceiver, depth + 1);
                 if ("prefix" in expression) visit(expression.prefix, depth + 1);
+                if ("factory" in expression) visit(expression.factory, depth + 1);
                 if ("callee" in expression) visit(expression.callee, depth + 1);
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
-                if ((expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
+                if ((expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);

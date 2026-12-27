@@ -54,6 +54,9 @@ const codecFormats = ["yaml", "json", "xml", "props", "csv", "tsv"];
 const aliases: Readonly<Record<string, string>> = Object.fromEntries([
   ...codecFormats.flatMap(format => [[`to${format}`, `to_${format}`], [`from${format}`, `from_${format}`], [`@${format}d`, `from_${format}`]]),
   ["to_string", "tostring"], ["iskey", "is_key"],
+  ["headComment", "head_comment"], ["headcomment", "head_comment"],
+  ["lineComment", "line_comment"], ["linecomment", "line_comment"],
+  ["footComment", "foot_comment"], ["footcomment", "foot_comment"],
   ["splitDoc", "split_doc"], ["splitdoc", "split_doc"], ["fromunix", "from_unix"], ["tounix", "to_unix"],
   ["loadstr", "load_str"], ["strload", "load_str"], ["str_load", "load_str"],
   ["loadxml", "load_xml"], ["xmlload", "load_xml"], ["xml_load", "load_xml"], ["loadprops", "load_props"], ["loadbase64", "load_base64"],
@@ -307,8 +310,10 @@ export function compileExpression(source: string, security: { readonly disableEn
         }
         continue;
       }
-      if ((["tag", "style", "anchor"].includes(peek().text) || ["alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(peek().text) && ["=", "|="].includes(tokens[position + 1]?.text ?? "")) && minimum <= 3) {
-        result = { kind: "pipe", operator: "|", left: result, right: { kind: "call", name: take().text, args: [] } }; continue;
+      const metadataName = Object.hasOwn(aliases, peek().text) ? aliases[peek().text]! : peek().text;
+      if ((["tag", "style", "anchor"].includes(metadataName) || ["alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(metadataName) && ["=", "|="].includes(tokens[position + 1]?.text ?? "")) && minimum <= 3) {
+        take();
+        result = { kind: "pipe", operator: "|", left: result, right: { kind: "call", name: metadataName, args: [] } }; continue;
       }
       if (peek().text === "as" && minimum <= 3) {
         take(); expect("$");

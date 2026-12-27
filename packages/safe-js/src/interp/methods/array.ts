@@ -219,6 +219,8 @@ export async function callArrayMethod(
   stack: readonly string[] = []
 ): Promise<SandboxValue> {
   if (methodName === "join") return arrayJoin(receiver, args[0], options.budget, options.context);
+  if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
+    return searchArray(receiver, methodName, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -374,33 +376,6 @@ async function callArrayMethodUnlocked(
         ),
         options.budget
       );
-    }
-    case "includes":
-    case "indexOf":
-    case "lastIndexOf": {
-      const length = value.length;
-      if (length === 0) return methodName === "includes" ? false : -1;
-      const reverse = methodName === "lastIndexOf";
-      const start =
-        reverse && args.length < 2
-          ? length - 1
-          : toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context));
-      let index = reverse
-        ? Math.min(start < 0 ? length + start : start, length - 1)
-        : start < 0
-          ? Math.max(length + start, 0)
-          : start;
-      for (; index >= 0 && index < length; index += reverse ? -1 : 1) {
-        options.budget.visitNode();
-        if (methodName !== "includes" && !await hasArrayElement(value, index, options)) continue;
-        const entry = await readArrayElement(value, index, options);
-        if (
-          entry === args[0] ||
-          (methodName === "includes" && Number.isNaN(entry) && Number.isNaN(args[0]))
-        )
-          return methodName === "includes" ? true : index;
-      }
-      return methodName === "includes" ? false : -1;
     }
     case "slice": {
       const length = value.length;
@@ -859,6 +834,69 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArraySearchState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "start" | "loop" | "has" | "get";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
+  length: number; index: number;
+};
+
+async function searchArray(receiver: SandboxValue, method: "includes" | "indexOf" | "lastIndexOf",
+  args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === `Array.${method}` ? options.context.reflectionFrame : undefined;
+  const state: ArraySearchState = frame?.state as unknown as ArraySearchState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.conversion?.hook]);
+  const reverse = method === "lastIndexOf", includes = method === "includes";
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion; state.phase = "start";
+    }
+    if (state.length === 0) return includes ? false : -1;
+    if (state.phase === "start") {
+      const start = reverse && args.length < 2 ? state.length - 1
+        : toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      state.index = reverse ? Math.min(start < 0 ? state.length + start : start, state.length - 1)
+        : start < 0 ? Math.max(state.length + start, 0) : start;
+      delete state.conversion; state.phase = "loop";
+    }
+    while (state.index >= 0 && state.index < state.length) {
+      if (state.phase === "loop") {
+        options.budget.visitNode(); state.phase = includes ? "get" : "has";
+      }
+      if (state.phase === "has") {
+        const present = await hasArrayElement(state.receiver as ArrayLikeValue, state.index, options, state.property);
+        state.property = {phase: "init"};
+        if (!present) { state.index += reverse ? -1 : 1; state.phase = "loop"; continue; }
+        state.phase = "get";
+      }
+      const entry = await read(state.index);
+      state.property = {phase: "init"};
+      if (entry === args[0] || includes && Number.isNaN(entry) && Number.isNaN(args[0])) return includes ? true : state.index;
+      state.index += reverse ? -1 : 1; state.phase = "loop";
+    }
+    return includes ? false : -1;
+  } finally { release(); }
 }
 
 type ArrayCallbackState = {

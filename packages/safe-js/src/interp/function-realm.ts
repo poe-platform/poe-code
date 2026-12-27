@@ -5,7 +5,7 @@ import { guestProxyStates, requireActiveGuestProxy } from "./guest-proxy.js";
 import type { SandboxValue } from "./values.js";
 
 export const intrinsicRealmContexts = new WeakMap<object, AsyncEvaluationContext>();
-export const realmScopeIntrinsics = new Set(["eval", "Function", "%AsyncFunction%", "%GeneratorFunction%", "%AsyncGeneratorFunction%"].map(name => JSON.stringify([name])));
+export const realmScopeIntrinsics = new Set(["eval", "Function", "AsyncFunction", "GeneratorFunction", "AsyncGeneratorFunction"].map(name => JSON.stringify([name])));
 
 export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncEvaluationContext | undefined): AsyncEvaluationContext {
   return caller === undefined ? context : {...context,

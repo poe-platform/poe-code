@@ -25,7 +25,8 @@ import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-a
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, dataViewGetters, isSandboxDataView } from "./data-view.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { getIntrinsicIdentity, getRealmGlobalObject } from "./intrinsics.js";
-import { functionRealms, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
+import { functionRealms, inheritExecution, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
+import { createCoercionContext } from "./interpreter.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js";
 import { getCollectionProperties, collectionGuestProperties, copyCollectionPropertiesOperation } from "./collection-properties.js";
@@ -361,6 +362,20 @@ const rawClosureOperations = new WeakMap<ClosureOperation, ClosureOperation>();
 export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false): InvocationResult | Promise<InvocationResult> {
   const operation = construct ? closure.construct : closure.call;
   if (operation === undefined) throw new TypeError("Value is not a constructor.");
+  // Public calls can enter a tail intrinsic after its guest caller has unwound.
+  // Recover interpreter services from the intrinsic's global realm, while
+  // preserving supplied services (including direct eval) and caller budgets.
+  if (closure.sandbox === true && (context?.evaluateEval === undefined || context.createDynamicFunction === undefined)
+      && realmScopeIntrinsics.has(getIntrinsicIdentity(closure) ?? "")) {
+    const realm = functionRealms.get(closure);
+    const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+    if (owner !== undefined) {
+      const services = createCoercionContext(inheritExecution(owner, context?.execution));
+      context = {...services, ...context,
+        evaluateEval: context?.evaluateEval ?? services.evaluateEval,
+        createDynamicFunction: context?.createDynamicFunction ?? services.createDynamicFunction};
+    }
+  }
   return (rawClosureOperations.get(operation) ?? operation)(args, context);
 }
 

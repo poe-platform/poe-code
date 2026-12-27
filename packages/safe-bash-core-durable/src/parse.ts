@@ -138,7 +138,7 @@ class SubscriptParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -560,6 +560,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let quotedContent = false;
     let plain = true;
     let parentheses = 0;
+    let indexQuote = false;
     let patternParentheses = 0;
     let brackets = 0;
     let conditionals = 0;
@@ -603,7 +604,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     while (position < (operandEnd ?? source.length)) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
-        if (character === '[') {
+        if (operandEnd !== undefined && character === "'") indexQuote = !indexQuote;
+        if (character === '[' && !indexQuote) {
           text('[', false); position++;
           if (source[position] === ']') { text(']', false); position++; continue; }
           const subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
@@ -619,7 +621,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           else if (character === ':') conditionals--;
         }
         if (arithmetic === 'clause' && character === ';' && parentheses === 0) break;
-        if (character === ')' && parentheses === 0 && arithmetic !== 'offset' && arithmetic !== 'length') break;
+        if (character === ')' && parentheses === 0 && arithmetic !== 'offset' && arithmetic !== 'length' && operandEnd === undefined) break;
         if (character === '(') parentheses++;
         else if (character === ')' && parentheses > 0) parentheses--;
       }
@@ -742,6 +744,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               throw reason;
             } finally { ({ source, offsets, position } = original); }
           }
+          continue;
+        }
+        if (arithmetic && operandEnd !== undefined && !expandedReference && quote === undefined && source[position] === "'") {
+          const decoded = ansiQuote(false), original = { source, offsets, position };
+          const inserted = units(quoteLiteral(decoded.value)), addresses = inserted.map(() => address++), endAddress = address++;
+          for (let index = 0; index < inserted.length; index++) {
+            raw.set(addresses[index]!, { value: inserted[index]!, next: addresses[index + 1] ?? endAddress });
+            locations.set(addresses[index]!, locations.get(original.offsets[dollar]!) ?? original.offsets[dollar]!);
+          }
+          source = inserted; offsets = [...addresses, endAddress]; position = 0;
+          try { parts.push(...word(depth + 1, true, undefined, false, 'expression', undefined, new Set(), true, undefined, inserted.length).parts); }
+          finally { ({ source, offsets, position } = original); }
           continue;
         }
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
@@ -1521,7 +1535,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               const index = children.length, start = position;
               if (reference && depth === 0 && source[position] === ']') syntax('Empty array subscript');
               children.push(source[position] === ']' ? { parts: [], assignment: null, plain: '' }
-                : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
+                : inputUnit?.indexed && depth === 0
+                  ? word(depth + 1, true, undefined, false, 'expression', undefined, new Set(), reference, undefined, closing - 1)
+                  : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
               if (source[position] !== ']') syntax('Unclosed array subscript');
               spans.push({ start, end: position, index }); position++; return index;
             };

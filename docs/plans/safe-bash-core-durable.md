@@ -10928,3 +10928,30 @@ probe for the next implementation pass. Package source and dist are clean at
 format **229**; no maintained test is failing. The nine quoted-index mismatches
 remain validated follow-up work, and the 96-hour goal remains active through
 2026-12-28 04:51:24 UTC. No existing consumer was connected to this package.
+
+
+### Indexed descriptor quoting and recovery (2026-12-27)
+
+The recorded Bash matrix initially failed **24/120 checks**. Descriptor targets
+now choose indexed arithmetic or associative shell quoting before subscript
+expansion, retaining that choice across command recovery and signal handlers.
+Direct, global-reference and local-reference targets preserve indexed single
+quotes/backslashes, expand substitutions inside those quotes, and handle
+nested array lookups and direct ANSI-C quotes. Associative quoting stays intact.
+Dynamic source identity and validation retain the indexed parsing mode;
+format **230** rejects missing/forged mode flags and inconsistent owners.
+
+The expanded recorded matrix has **96 scripts / 192 uninterrupted and restored
+checks**, plus **13 recovery tests** covering host effects, single truncation,
+mode tampering and signal-driven type changes. All **17,485 package tests**,
+lint, both typechecks and build passed. The **108-case format-230 source
+fresh-process sweep** is active in three ranges; dist must stay unchanged until
+it finishes. The same harness will qualify the downloaded published artifact.
+
+The next independent lexical probe confirmed direct descriptor syntax absorbs
+unquoted spaces and shell operators that Bash treats as word/command boundaries.
+For example, `{arr[1 + 1]}` must remain ordinary arguments, and `{arr[(1+1)]}`
+is a shell syntax error. Global/local name references allow the parenthesized
+arithmetic form. A separate nested indexed-subscript quoting discrepancy also
+remains: `arr[nested['(1+1)']]` loses quotes while Bash rejects the arithmetic.
+Keep these follow-ups separate from the delivered top-level quoting change.

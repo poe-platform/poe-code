@@ -153,3 +153,19 @@ test.each([["-w"], ["-w", ""], ["--width="]])("preserves missing-value diagnosti
   expect(result).toMatchObject({ exitCode: 1, stdout: [] });
   expect(result.stderr).toContain("missing value for");
 });
+
+// Recorded librsvg geometry: outer viewport/ancestor scales do not affect extraction.
+test.each([
+  ['width="40" height="30" viewBox="0 0 20 15"', ""],
+  ['width="40" height="30"', "scale(2 3)"],
+  ['width="40" height="30" viewBox="0 0 20 10" preserveAspectRatio="none"', "scale(2 3)"]
+])("extracts identity geometry from %s / %s before CLI sizing", async (viewport, transform) => {
+  const source = `<svg ${viewport}><g transform="${transform}" fill="red"><rect id="chosen" x="4" y="3" width="8" height="4"/></g></svg>`;
+  for (const [args, width, height] of [[[], 8, 4], [["--zoom=2"], 16, 8], [["--width=16"], 16, 8]] as const) {
+    const result = await run(["--export-id=chosen", ...args], source);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const image = decodePng(result.stdout[0]!);
+    expect([image.width, image.height]).toEqual([width, height]);
+    expect([...image.data]).toEqual(Array.from({ length: width * height }, () => [255, 0, 0, 255]).flat());
+  }
+});

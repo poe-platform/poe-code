@@ -1,0 +1,21 @@
+--- a/coders/dds.c
++++ b/coders/dds.c
+@@ -3147,6 +3147,18 @@
+       dds_info.ddscaps1 &= ~((size_t) DDSCAPS_MIPMAP);
+     }
+ 
++  if (dds_info.extDimension == DDSEXT_DIMENSION_TEX2D)
++    {
++      /*
++        DX10 stores each array element's complete mip chain in order.
++        Each cube has six faces, irrespective of the legacy face flags.
++      */
++      num_images=(dds_info.extFlags & DDSEXTFLAGS_CUBEMAP) ? 6 : 1;
++      if (dds_info.extArraySize > SIZE_MAX/num_images)
++        ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++      num_images*=dds_info.extArraySize;
++    }
++
+   if ((dds_info.width == 0) || (dds_info.height == 0))
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+ 

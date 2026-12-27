@@ -1,0 +1,24 @@
+--- a/MagickCore/quantum-import.c
++++ b/MagickCore/quantum-import.c
+@@ -2383,6 +2383,21 @@
+     }
+     case 64:
+     {
++      if ((quantum_info->format == UndefinedQuantumFormat) ||
++          (quantum_info->format == UnsignedQuantumFormat))
++        {
++          MagickSizeType
++            pixel;
++
++          for (x=0; x < (ssize_t) number_pixels; x++)
++          {
++            p=PushLongLongPixel(quantum_info->endian,p,&pixel);
++            SetPixelGray(image,ScaleLongLongToQuantum(pixel),q);
++            p+=(ptrdiff_t) quantum_info->pad;
++            q+=(ptrdiff_t) GetPixelChannels(image);
++          }
++          break;
++        }
+       if (quantum_info->format == FloatingPointQuantumFormat)
+         {
+           double

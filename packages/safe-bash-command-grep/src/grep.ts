@@ -700,7 +700,7 @@ inspect the resulting state before repeating the action.
       };
       // ASCII patterns and subjects have identical byte and UTF-8 semantics.
       // Keep finite-budget and third-party providers on their original descriptor.
-      const asciiDescriptor = !vmMatcher && descriptor.unicode && !descriptor.fixed &&
+      const asciiDescriptor = !vmMatcher && descriptor.unicode &&
         unlimitedRegexProviders.has(session.executor.provider) && effectivePatterns.every(pattern => {
           for (let i = 0; i < pattern.length; i++) if (pattern.charCodeAt(i) >= 128) return false;
           return true;

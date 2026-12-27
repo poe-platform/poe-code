@@ -1,0 +1,13 @@
+--- a/coders/dpx.c
++++ b/coders/dpx.c
+@@ -1322,6 +1322,10 @@
+       sync=SyncAuthenticPixels(image,exception);
+       if (sync == MagickFalse)
+         break;
++      if ((dpx.image.image_element[n].end_of_line_padding != ~0U) &&
++          (DiscardBlobBytes(image,dpx.image.image_element[n].end_of_line_padding)
++           == MagickFalse))
++        break;
+     }
+     quantum_info=DestroyQuantumInfo(quantum_info);
+     if (y < (ssize_t) image->rows)

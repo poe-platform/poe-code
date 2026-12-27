@@ -5,7 +5,8 @@ import { pathOf } from "safe-bash-io-engine/internal";
 import { dirname, joinPath, resolvePath } from "safe-bash-contracts/path";
 import { escapeText, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { Budget, copyObject, JqHalt, JqError, JqLimitError, object, put, resolveJqLimits, truth, wellFormed, type InputLocation, type JqLimits, type Json, type StructuredCommandsOptions } from "safe-bash-query-engine/limits";
-import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "safe-bash-query-engine/input";
+import { jsonFragments, jsonValues, parseJson, rawValues, renderJsonFragment, stringify, type JsonFormat } from "safe-bash-query-engine/input";
+import { isNumber, numberText } from "safe-bash-query-engine/numbers";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { moduleMetadata, moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
 import { equal, sortObjectKeys } from "safe-bash-query-engine/values";
@@ -726,8 +727,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
   let outPos = 0;
   const releaseOutBuf = (): void => {
     if (usingSharedOutBuf) {
-      // Cancellation can finish writeBytes while the sink still borrows this buffer.
-      sharedJqOutBuf = null;
+      outBuf!.fill(0, 0, outPos);
       usingSharedOutBuf = false;
       sharedJqOutBufInUse = false;
       outBuf = null;
@@ -737,6 +737,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     if (outPos > 0 && outBuf) {
       // Sinks may retain admitted bytes after write settles; the staging slab is reusable.
       const slice = new Uint8Array(outBuf.subarray(0, outPos));
+      outBuf.fill(0, 0, outPos);
       outPos = 0;
       try {
         const pending = writeBytes(context.stdout, slice, context.signal);
@@ -823,17 +824,35 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     const suffix = options.rawOutput0 ? "\0" : options.joinOutput ? "" : "\n";
     const isPlainFormat = !options.format.ascii && !options.format.color && !options.sequence && !options.rawOutput0;
     const tryPublishSync = (result: Json): boolean => {
-      if (options.unbuffered || !isPlainFormat || budget.needsYield() || !options.raw || typeof result !== "string") return false;
-      const chunkLen = result.length + suffix.length;
+      if (options.unbuffered || !isPlainFormat || budget.needsYield()) return false;
+      const rawString = options.raw && typeof result === "string";
+      let text: string;
+      if (rawString) text = result;
+      else if (!options.sortKeys && (result === null || typeof result === "boolean" || isNumber(result))) {
+        text = isNumber(result) ? numberText(result) : String(result);
+        // One scalar fragment bounds synchronous formatting between yield checks.
+        if (text.length > 32) return false;
+      } else return false;
+      const chunkLen = text.length + suffix.length;
       // Probe before charging: a declined publication is accounted by publishResult.
       if (chunkLen === 0 || outPos + chunkLen > OUT_BUF_SIZE) return false;
-      for (let i = 0; i < result.length; i++) {
-        if (result.charCodeAt(i) >= 0x80) return false;
+      for (let i = 0; i < text.length; i++) {
+        if (text.charCodeAt(i) >= 0x80) return false;
       }
       // Keep the same limit precedence as the general publication path.
       budget.step();
       budget.value(result);
       if (++budget.results > limits.maxResults) throw new JqLimitError("maxResults");
+      if (!rawString) {
+        // Use the general formatter's admission and work charges, including
+        // Decimal spelling, negative zero, and non-finite numbers.
+        for (const fragment of jsonFragments(result, budget, options.format)) {
+          if (fragment.bytes > Math.max(0, limits.maxOutputBytes - budget.outputBytes - suffix.length)) throw new JqLimitError("maxOutputBytes");
+          text = renderJsonFragment(fragment, budget);
+          budget.step();
+        }
+        budget.step(text.length);
+      }
       if (chunkLen > limits.maxOutputBytes - budget.outputBytes) throw new JqLimitError("maxOutputBytes");
       if (!outBuf) {
         if (!sharedJqOutBufInUse) {
@@ -843,7 +862,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
         } else outBuf = new Uint8Array(OUT_BUF_SIZE);
       }
       budget.outputBytes += chunkLen;
-      for (let i = 0; i < result.length; i++) outBuf[outPos++] = result.charCodeAt(i);
+      for (let i = 0; i < text.length; i++) outBuf[outPos++] = text.charCodeAt(i);
       for (let i = 0; i < suffix.length; i++) outBuf[outPos++] = suffix.charCodeAt(i);
       return true;
     };

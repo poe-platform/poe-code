@@ -1,0 +1,57 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2897,9 +2897,26 @@
+             pixel_value;
+ 
+           if (info->bytes_per_pixel == 1)
+-            pixel_value=info->polarity != MagickFalse ?
+-              ((int) info->max_value-ReadDCMByte(stream_info,image)) :
+-              ReadDCMByte(stream_info,image);
++            {
++              pixel_value=ReadDCMByte(stream_info,image);
++              if (stream_info->segment_count > 1)
++                {
++                  /* Preserve the first byte until the complete sample exists. */
++                  if (first_segment != MagickFalse)
++                    {
++                      SetPixelIndex(image,(Quantum) pixel_value,q);
++                      q+=(ptrdiff_t) GetPixelChannels(image);
++                      continue;
++                    }
++                  if (endian == LSBEndian)
++                    pixel_value|=((int) GetPixelIndex(image,q)) << 8;
++                  else
++                    pixel_value=(pixel_value << 8) |
++                      (int) GetPixelIndex(image,q);
++                }
++              if (info->polarity != MagickFalse)
++                pixel_value=(int) info->max_value-pixel_value;
++            }
+           else
+             if ((info->bits_allocated != 12) || (info->significant_bits != 12))
+               {
+@@ -2961,14 +2978,7 @@
+             }
+           index&=(ssize_t) info->mask;
+           index=(int) ConstrainColormapIndex(image,(ssize_t) index,exception);
+-          if (first_segment != MagickFalse)
+-            SetPixelIndex(image,(Quantum) index,q);
+-          else if (endian == LSBEndian)
+-            SetPixelIndex(image,(Quantum) (((size_t) index) |
+-              (((size_t) GetPixelIndex(image,q)) << 8)),q);
+-          else
+-            SetPixelIndex(image,(Quantum) ((((size_t) index) << 8) |
+-              (size_t) GetPixelIndex(image,q)),q);
++          SetPixelIndex(image,(Quantum) index,q);
+           pixel.red=(unsigned int) image->colormap[index].red;
+           pixel.green=(unsigned int) image->colormap[index].green;
+           pixel.blue=(unsigned int) image->colormap[index].blue;
+@@ -3014,7 +3024,7 @@
+                 pixel.blue=(unsigned int) info->scale[pixel.blue];
+             }
+         }
+-      if (first_segment != MagickFalse)
++      if ((first_segment != MagickFalse) || (info->samples_per_pixel == 1))
+         {
+           SetPixelRed(image,(Quantum) pixel.red,q);
+           SetPixelGreen(image,(Quantum) pixel.green,q);

@@ -12240,3 +12240,19 @@ CI **52064182033** passed; its publisher is still running.
 Directory and file handles have distinct SafeFS brands. The directory audit must
 preserve that distinction, with retained directory authority and explicit page
 recovery, rather than pretending directory handles are file handles.
+
+### Prompt artifact verification — 2026-12-27 06:09 UTC
+
+Downloaded prompt-loading release **0.0.333** matches exact revision
+**cdb4e2f29befcb10aa474d37fb645b496150e0ea**, its SHA-512 and the expected
+**77-file payload**. **236 Node**, **236 Bun**, seven background-recovery checks,
+and exact matches with all three fresh-process prompt records passed. Publisher
+**52064181998**, root CI **52064182033** and Pages **52064181988** passed.
+Receipt revision **df17a37c0d12d7dcbc90e10dd26248058c1429fd** also has passing
+root CI **52064500257** and Pages **52064500203**. Prompt-loading consumers,
+runners and logs are purged after this record.
+
+Directory page scheduling is implemented locally and undergoing final validation.
+The held-read pause regression, explicit recovery, descriptor-table ownership,
+cleanup error priority and cycle-cursor tampering have concrete regressions.
+The 96-hour window remains active through **2026-12-28 04:51:24 UTC**.

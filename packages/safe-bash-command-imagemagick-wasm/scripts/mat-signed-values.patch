@@ -1,11 +1,36 @@
 --- a/coders/mat.c
 +++ b/coders/mat.c
-@@ -1381,2 +1381,14 @@
+@@ -423,21 +423,6 @@
+     }
+   }
+   (void) SeekBlob(image, (MagickOffsetType) filepos, SEEK_SET);
+-}
+-
+-
+-static void FixSignedValues(const Image *image,Quantum *q, ssize_t y)
+-{
+-  while(y-->0)
+-  {
+-     /* Please note that negative values will overflow
+-        Q=8; QuantumRange=255: <0;127> + 127+1 = <128; 255>
+-           <-1;-128> + 127+1 = <0; 127> */
+-    SetPixelRed(image,GetPixelRed(image,q)+QuantumRange/2+1,q);
+-    SetPixelGreen(image,GetPixelGreen(image,q)+QuantumRange/2+1,q);
+-    SetPixelBlue(image,GetPixelBlue(image,q)+QuantumRange/2+1,q);
+-    q+=(ptrdiff_t) GetPixelChannels(image);
+-  }
+ }
+
+
+@@ -1370,13 +1355,23 @@
+         }
+         else
          {
 +          /* Bias two's-complement samples before unsigned quantum import.
 +             Flipping the sign bit maps [-2^(n-1),2^(n-1)-1] to [0,2^n-1]
 +             without quantum overflow or touching previously imported channels. */
-+          if (CellType==miINT8 || CellType==miINT16 || CellType==miINT32)
++          if (CellType==miINT8 || CellType==miINT16 ||
++              CellType==miINT32 || CellType==miINT64)
 +            {
 +              size_t offset;
 +              const size_t bytes=sample_size/8;
@@ -15,8 +40,12 @@
 +                BImgBuff[offset]^=0x80;
 +            }
            if(ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,z2qtype[z],BImgBuff,exception) <= 0)
-@@ -1386,3 +1398,3 @@
-           if (z<=1 &&       /* fix only during a last pass z==0 || z==1 */
+             goto ImportQuantumPixelsFailed;
+
+
+-          if (z<=1 &&       /* fix only during a last pass z==0 || z==1 */
 -             (CellType==miINT8 || CellType==miINT16 || CellType==miINT32 || CellType==miINT64))
-+             (CellType==miINT64))
-             FixSignedValues(image,q,MATLAB_HDR.SizeX);
+-            FixSignedValues(image,q,MATLAB_HDR.SizeX);
+         }
+
+         if (!SyncAuthenticPixels(image,exception))

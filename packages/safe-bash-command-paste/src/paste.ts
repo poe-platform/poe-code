@@ -190,18 +190,26 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
         }
       }
       for (const error of directoryErrors) await diagnostic(context, error);
+      const row = new Array<Uint8Array>(readers.length * 2);
+      for (let index = 0; index < readers.length; index++) {
+        row[index * 2] = empty;
+        row[index * 2 + 1] = index + 1 === readers.length ? terminator : list[index % list.length]!;
+      }
       while (true) {
-        const row: Uint8Array[] = [];
         let present = false;
         for (let index = 0; index < readers.length; index++) {
-          const record = await readers[index]?.next();
+          const pending = readers[index]?.next();
+          const record = pending instanceof Promise ? await pending : pending;
           present ||= record !== undefined;
-          if (index) row.push(list[(index - 1) % list.length]!);
-          row.push(record ?? empty);
+          row[index * 2] = record ?? empty;
         }
         if (!present) break;
-        row.push(terminator); await budget.output(row);
-        for (let index = 0; index < row.length - 1; index += 2) budget.releaseBytes(row[index]!);
+        const pending = budget.output(row);
+        if (pending) await pending;
+        for (let index = 0; index < row.length - 1; index += 2) {
+          budget.releaseBytes(row[index]!);
+          row[index] = empty;
+        }
       }
       return { exitCode: directoryErrors.length ? 1 : status };
     } finally {

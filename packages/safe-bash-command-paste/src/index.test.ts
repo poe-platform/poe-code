@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
+import { RecordReader } from "safe-bash-table-text-engine/table-text/internal";
 
 test("paste help works through the standalone portable factory", async () => {
  const values = createCommandArguments(["--help"]);
@@ -249,4 +250,48 @@ test("paste ignores an invalid delimiter list overridden by a valid list", async
  assert.equal(result.exitCode, 0);
  assert.equal(result.stdout, "A:1\nB:2\nC:\n");
  assert.equal(result.stderr, "");
+});
+
+
+test("paste consumes buffered columns without scheduling each read", async t => {
+ const next = RecordReader.prototype.next;
+ let bufferedRead = false, consecutive = 0;
+ t.mock.method(RecordReader.prototype, "next", function(this: RecordReader) {
+  const result = next.call(this);
+  if (result instanceof Uint8Array) {
+   if (bufferedRead) consecutive++;
+   bufferedRead = true;
+   queueMicrotask(() => { bufferedRead = false; });
+  }
+  return result;
+ });
+ const result = await run(["/a", "/b"], { "/a": "a\nb\nc\n", "/b": "1\n2\n3\n" });
+ assert.equal(result.exitCode, 0, result.stderr);
+ assert.equal(result.stdout, "a\t1\nb\t2\nc\t3\n");
+ assert.equal(result.stderr, "");
+ assert.ok(consecutive > 0, "buffered columns should not need a microtask per read");
+});
+
+test("paste waits for stdout before consuming another buffered row", async t => {
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/a", new TextEncoder().encode("a\nb\nc\n"));
+ await writeFuseFile(fs, "/b", new TextEncoder().encode("1\n2\n3\n"));
+ const values = createCommandArguments(["/a", "/b"]);
+ let begin!: () => void, drain!: () => void;
+ const writing = new Promise<void>(resolve => { begin = resolve; });
+ const blocked = new Promise<void>(resolve => { drain = resolve; });
+ let reads = 0, stdout = "";
+ const next = RecordReader.prototype.next;
+ t.mock.method(RecordReader.prototype, "next", function(this: RecordReader) { reads++; return next.call(this); });
+ const execution = createPasteCommand().execute({
+  command: "paste", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  stdin: toByteSource(""), signal: new AbortController().signal,
+  stdout: { async write(bytes) { begin(); await blocked; stdout += new TextDecoder().decode(bytes); } },
+  stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+ });
+ await writing;
+ try { assert.equal(reads, 2); }
+ finally { drain(); }
+ assert.equal((await execution).exitCode, 0);
+ assert.equal(stdout, "a\t1\nb\t2\nc\t3\n");
 });

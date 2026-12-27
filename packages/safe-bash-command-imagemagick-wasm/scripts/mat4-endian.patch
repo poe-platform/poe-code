@@ -1,0 +1,34 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -659,7 +659,8 @@
+     *pixels;
+
+   unsigned int
+-    depth;
++    depth,
++    mopt;
+
+   quantum_info=(QuantumInfo *) NULL;
+   (void) SeekBlob(image,0,SEEK_SET);
+@@ -669,10 +670,18 @@
+     /*
+      Object parser loop.
+     */
+-    ldblk=ReadBlobLSBLong(image);
++    mopt=ReadBlobLSBLong(image);
+     if(EOFBlob(image)) break;
+-    if ((ldblk > 9999) || (ldblk < 0))
+-      break;
++    /* IEEE little-endian headers have M=0. Otherwise decode the word as
++       big-endian and require M=1; other machine formats are unsupported. */
++    if (mopt > 999)
++      {
++        mopt=((mopt & 0xff) << 24) | ((mopt & 0xff00) << 8) |
++          ((mopt >> 8) & 0xff00) | ((mopt >> 24) & 0xff);
++        if ((mopt < 1000) || (mopt > 1999))
++          break;
++      }
++    ldblk=(ssize_t) mopt;
+     HDR.Type[3]=(unsigned char) (ldblk % 10); ldblk /= 10;  /* T digit */
+     HDR.Type[2]=(unsigned char) (ldblk % 10); ldblk /= 10;  /* P digit */
+     HDR.Type[1]=(unsigned char) (ldblk % 10); ldblk /= 10;  /* O digit */

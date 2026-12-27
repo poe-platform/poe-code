@@ -117,11 +117,7 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
     if (kind !== 0) await index.set(`node:${pointer}`, pointer);
     return pointer;
   }
-  async function* characters(value: XmlRange) {
-    const decoder = new TextDecoder();
-    for await (const bytes of xml.read(value)) for (const character of decoder.decode(bytes, { stream: true })) yield character;
-    for (const character of decoder.decode()) yield character;
-  }
+  async function* characters(value: XmlRange) { yield* streamCharacters(xml.read(value)); }
   async function qualified(value: XmlRange, plain = false): Promise<{ prefix: XmlRange; local: XmlRange }> {
     let position = value.start, local = value.start, first = true, colon = false;
     for await (const character of characters(value)) {

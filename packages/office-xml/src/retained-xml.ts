@@ -115,7 +115,7 @@ export async function openRetainedXml(source: ByteSource, settings: RetainedPack
   }
   return Object.freeze({ encoding, bom, byteLength: length, close, read,
     async *value(range: XmlRange, attribute = false, entities = true) {
-      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       let output = "", entity = "", mode = 0, point = 0, digits = false, carriage = false, brackets = 0;
       const predefined: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
       const character = (value: string) => {

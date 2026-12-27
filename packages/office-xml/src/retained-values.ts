@@ -39,7 +39,7 @@ export async function digest(...sources: ByteSource[]): Promise<string> {
   } finally { hash.destroy(); }
 }
 export async function* characters(source: ByteSource): AsyncGenerator<string> {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   for await (const bytes of source) for (const character of decoder.decode(bytes, { stream: true })) yield character;
   yield* decoder.decode();
 }

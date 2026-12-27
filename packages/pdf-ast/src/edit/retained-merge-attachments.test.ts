@@ -104,3 +104,49 @@ it.each([65536, 262144])("streams %i generated attachment bytes through bounded 
   } finally { await pending.close(); await target.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+it.each(["direct", "indirect", "absent"])("preserves %s attachment metadata after closing source documents", async mode => {
+  const { cosNumber } = await import("../ast.js");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = { fs, directory: "/scratch" };
+  async function* sources() {
+    for (const name of ["first", "second"]) {
+      const original = PdfDocument.create(); original.addPage(); attach(original, [{ name, text: name }]);
+      const cos = original.cos, catalog = cos.resolveDict(cos.rootRef)!;
+      const tree = cos.resolveDict(dictGet(cos.resolveDict(dictGet(catalog, "Names"))!, "EmbeddedFiles"))!;
+      const spec = cos.resolveDict(cos.resolveArray(dictGet(tree, "Names"))!.items[1])!;
+      const stream = cos.resolve(dictGet(cos.resolveDict(dictGet(spec, "EF"))!, "F"))!;
+      if (stream.kind !== "stream") throw new Error("Missing attachment");
+      const value = (node: PdfCosNode) => mode === "indirect" ? cos.allocateObject(node) : node;
+      if (mode !== "absent") {
+        dictSet(spec, "Desc", value(cosString(`Description ${name}`)));
+        dictSet(stream.dict, "Subtype", value(cosName("text/plain")));
+        dictSet(stream.dict, "Params", value(cosDict({ Size: value(cosNumber(name.length)), CreationDate: value(cosString("D:20260101000000Z")) })));
+      }
+      await writeFuseFile(fs, "/input", original.save());
+      const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+      try { yield { document, indices: [0] }; } finally { await document.close(); await source.close(); }
+    }
+  }
+  const chunks = []; for await (const bytes of copyRetainedPagesChunks(sources(), storage, { includeAttachments: true })) chunks.push(bytes);
+  const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks))), cos = output.cos;
+  const catalog = cos.resolveDict(cos.rootRef)!, tree = cos.resolveDict(dictGet(cos.resolveDict(dictGet(catalog, "Names"))!, "EmbeddedFiles"))!;
+  const pairs = cos.resolveArray(dictGet(tree, "Names"))!.items;
+  for (let index = 0; index < 2; index++) {
+    const name = ["first", "second"][index]!, spec = cos.resolveDict(pairs[index * 2 + 1])!;
+    const stream = cos.resolve(dictGet(cos.resolveDict(dictGet(spec, "EF"))!, "F"))!;
+    if (stream.kind !== "stream") throw new Error("Missing attachment");
+    expect(new TextDecoder().decode(cos.decodeStream(stream))).toBe(name);
+    const description = cos.resolve(dictGet(spec, "Desc")), subtype = cos.resolve(dictGet(stream.dict, "Subtype"));
+    const params = cos.resolveDict(dictGet(stream.dict, "Params"));
+    if (mode === "absent") { expect(description).toBeUndefined(); expect(subtype).toBeUndefined(); expect(params).toBeUndefined(); }
+    else {
+      expect(description?.kind === "string" && description.bytes).toEqual(cosString(`Description ${name}`).bytes);
+      expect(subtype?.kind === "name" && subtype.decoded).toBe("text/plain");
+      const date = cos.resolve(dictGet(params!, "CreationDate")), size = cos.resolve(dictGet(params!, "Size"));
+      expect(date?.kind === "string" && date.bytes).toEqual(cosString("D:20260101000000Z").bytes);
+      expect(size?.kind === "number" && size.value).toBe(name.length);
+    }
+  }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

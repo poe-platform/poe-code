@@ -1,5 +1,8 @@
 import { FsError, type CommandContext, type openFuseFile } from 'safe-bash-contracts';
 
+const byteArrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+const byteArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
+
 export interface FileReadRequest { id: string; position: string; size: number; deadline?: number }
 export type FileReadRecovery = (
   context: { fs: CommandContext['fs']; file: Pick<Awaited<ReturnType<typeof openFuseFile>>, 'ino' | 'fh' | 'attr' | 'release'>; signal: AbortSignal },
@@ -30,8 +33,8 @@ export class FileRead {
       try {
         if (request.deadline !== undefined) expire();
         const result = await execute(this.controller.signal);
-        if (result === null ? request.deadline === undefined : !(result instanceof Uint8Array) || result.length > request.size) throw new FsError('EIO');
-        this.result = result === null ? null : result.slice();
+        if (result === null ? request.deadline === undefined : byteArrayType.call(result) !== 'Uint8Array' || byteArrayLength.call(result) > request.size) throw new FsError('EIO');
+        this.result = result === null ? null : Uint8Array.from(Uint8Array.prototype.values.call(result));
       } catch (reason) {
         if (this.controller.signal.aborted && reason === timeout) this.result = null;
         else this.failure = { reason };

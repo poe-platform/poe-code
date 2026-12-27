@@ -11788,3 +11788,41 @@ and exec-replacement completion; their results are being collected separately.
 Reentry **0.0.322** matches its expected revision/SHA-512 and **77-file** payload;
 its **81 installed Node checks** and seven background recovery checks passed.
 Bun and full fresh-process installed comparison are next.
+
+### Completion delivery and file-read byte ownership — 2026-12-27
+
+Command-result local commit **4b4024139023** is verified on remote main as
+**98e3fca953cc53e6bfbed5cffb663ce61bf85cb3**. Publisher **52055461402**, root CI
+**52055461437**, and Pages **52055461329** are monitored. Its four fresh-process
+source cases completed **55 restarts / 4 invocations / 6 recovery acknowledgements**,
+retaining exactly one observation of status/launch metadata. The byte-admission
+publisher **52055080486** was cancelled while pending, superseded by this newer
+revision; downloaded qualification must cover both improvements in a containing
+release instead of assuming a byte-admission-only version exists.
+
+File-read results used `result.slice()`, which returns an alias for Node Buffers.
+Reusing a Buffer after the backend completed could change bytes before the
+completion checkpoint. The same admission path trusted shadowed length/slice
+properties and rejected legitimate foreign-realm views. **Five of six new
+checks failed** before the fix, including a public `FileReadRecovery` Buffer
+case. Accepted reads now validate intrinsic view size and copy native byte
+contents into owned Uint8Array storage. **37 focused checks** and **six Bun
+checks** pass; full tests, lint/typechecks and the isolated build are running.
+No checkpoint fields changed; format stays 240.
+
+File-read byte ownership passed all **21,179 package tests**, lint, both
+typechecks and its isolated build. Its fresh-process Buffer recovery scenario
+is running; the initial harness count included its own filesystem capture reads,
+so that harness was corrected to count execution reads only. No production
+change was needed for that counting error.
+
+Reentry **0.0.322** qualification is complete: **81 Node**, **81 Bun**, seven
+background recovery checks, and an exact source/artifact match across **38 cases /
+978 restarts / 4 invocations / 12 recovery acknowledgements**.
+
+The corrected file-read fresh-process harness passed **18 restarts**, with
+**one backend invocation / one recovery acknowledgement**, retaining `held`
+after the returned Buffer was reused. Running that harness against the preceding
+build reproduced changed input, so it detects the original ownership bug.
+Abort-listener publisher **52054468323** passed; exact artifact qualification
+remains pending.

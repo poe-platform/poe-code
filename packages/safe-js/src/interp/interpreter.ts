@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import {createReflectionFrame, reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
@@ -5292,12 +5293,12 @@ async function invokeSandboxClosure(
 
 function createNativeCallContext(
   node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
-  state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[]
+  state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
     const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver,
-      ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
+      ...(getter || property !== undefined ? {getter:true as const} : {}), ...(property === undefined ? {} : {property:property as unknown as SandboxValue}), ...(proxyTarget === undefined ? {} : {proxyTarget}), ...(construct ? {construct:true as const,newTarget}: {})} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator consumer invocation.");
     state.call = call;
     const callNode = call.construct && node.type === "CallExpression" ? {...node,type:"NewExpression" as const} : node;
@@ -5312,18 +5313,20 @@ function createNativeCallContext(
     getProperty: async (target, key, sourceReference, progress) => {
       if (progress !== undefined) {
         const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};
-        const services = lookup === context ? native : createNativeCallContext(node, state, lookup, stack);
+        const services = lookup === context ? native : createNativeCallContext(node, state, lookup, stack, property);
         return sandboxGetProperty(target, key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, progress);
       }
       const saved = state.call;
-      if (saved !== undefined) {
+      if (saved !== undefined && saved.property === undefined) {
         if (!saved.getter || !isSandboxClosure(saved.callee) || !Array.isArray(saved.args)) throw new TypeError("Invalid iterator consumer getter.");
         const result = await invoke(saved.callee, saved.args, saved.thisValue, true, saved.proxyTarget);
         return saved.proxyTarget === undefined ? result : finishProxyGet(saved.proxyTarget, key, result, context.budget, base);
       }
-      return readIteratorProperty(target, key, context.budget, base,
-        (callee, args, receiver) => invoke(callee, args, receiver, true),
-        (callee, args, receiver) => invoke(callee, args, receiver, true, target));
+      const read = saved?.property as unknown as PropertyOperationState | undefined ?? {phase:"init"};
+      const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};
+      const services = createNativeCallContext(node, state, lookup, stack, read);
+      return sandboxGetProperty(target !== null && target !== undefined && typeof target !== "object" ? createSandboxBox(target) : target,
+        key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, read);
     }
   };
   return native;

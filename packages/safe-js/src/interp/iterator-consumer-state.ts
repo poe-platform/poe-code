@@ -1,12 +1,13 @@
 import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxClosure, SandboxValue} from "./values.js";
 
-export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
+export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
 export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T)=>U):SavedCall<U> {
   return {callee:map(call.callee),thisValue:map(call.thisValue),args:map(call.args),
     ...(call.tail ? {tail:true as const}:{}),...(call.getter ? {getter:true as const}:{}),...(call.construct ? {construct:true as const}:{}),
     ...(call.frame === undefined ? {}:{frame:map(call.frame)}),
     ...(call.consumer === undefined ? {}:{consumer:map(call.consumer)}),
+    ...(call.property === undefined ? {}:{property:map(call.property)}),
     ...(call.proxyTarget === undefined ? {}:{proxyTarget:map(call.proxyTarget)}),
     ...(call.newTarget === undefined ? {}:{newTarget:map(call.newTarget)}),
     ...(call.constructThis === undefined ? {}:{constructThis:map(call.constructThis)}),

@@ -166,7 +166,7 @@ import { createPendingPromiseCapability, getPromiseMember } from "./promise.js";
 import { importModuleNamespace } from "../modules/registry.js";
 import { acquireSandboxIterator, closeIterator, readIteratorProperty, readIteratorResult, restoreSandboxIterator } from "./iteration.js";
 import { createIteratorResult } from "./iterator-result.js";
-import type { GeneratorExpressionState } from "./generator-expression-state.js";
+import type { BinaryConversionState, GeneratorExpressionState } from "./generator-expression-state.js";
 import { assertCollectionMutable } from "./running-state.js";
 import { getGeneratorMember } from "./methods/generator.js";
 import { getGeneratorProperties } from "./generator-properties.js";
@@ -1268,7 +1268,7 @@ async function evaluateBinaryExpression(
     return left;
   }
 
-  let leftValue = left.value;
+  const leftValue = left.value;
   const state: Extract<GeneratorExpressionState, {kind: "binary"}> = {...restored, kind: "binary", left: leftValue};
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
@@ -1297,33 +1297,7 @@ async function evaluateBinaryExpression(
       return {kind: "normal", hasValue: true, value: await sandboxHasProperty(rightValue, key, context.budget,
         callContext, frame.property as PropertyOperationState)};
     }
-    if (!["instanceof", "===", "!=="].includes(node.operator) &&
-        (leftValue !== null && typeof leftValue === "object" || rightValue !== null && typeof rightValue === "object")) {
-      state.right = rightValue;
-      state.phase ??= "left";
-      const callContext = {...createCoercionContext(context),
-        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
-          ? createNativeCallContext(node, state, context, context.callStack) : {})};
-      const equality = node.operator === "==" || node.operator === "!=";
-      const hint = equality || node.operator === "+" ? "default" : "number";
-      if (state.phase === "left") {
-        if (leftValue !== null && typeof leftValue === "object" && (!equality || (rightValue !== null && rightValue !== undefined && typeof rightValue !== "object")))
-          leftValue = await toNumericPrimitive(leftValue, context, hint, callContext,
-            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-        state.value = leftValue;
-        state.phase = "right";
-        delete state.conversion;
-      } else leftValue = state.value;
-      // Symbol is the only primitive whose ToNumeric conversion throws. Observe
-      // that abrupt completion before invoking the right operand's conversion.
-      if (typeof leftValue === "symbol" && ["**", "*", "/", "%", "-", "<<", ">>", ">>>", "&", "|", "^"].includes(node.operator))
-        throw new TypeError("Cannot convert a Symbol value to a number");
-      if (rightValue !== null && typeof rightValue === "object" && (!equality || (left.value !== null && left.value !== undefined && typeof left.value !== "object")))
-        rightValue = await toNumericPrimitive(rightValue, context, hint, callContext,
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    }
-    const operation = applyBinaryOperator(node, leftValue, rightValue, context);
-    const value = operation instanceof Promise ? await operation : operation;
+    const value = await evaluateBinaryOperation(node, leftValue, rightValue, context, state);
 
     return {
       kind: "normal",
@@ -1422,29 +1396,27 @@ async function evaluateAssignmentExpression(
     };
   }
 
+  const state: Extract<GeneratorExpressionState, {kind: "identifier-assignment"}> = {
+    ...restored, kind: "identifier-assignment", current, referenceKind: reference.kind,
+    ...(reference.kind === "object" ? {referenceObject: reference.object} : {}),
+    ...(reference.kind === "binding" ? {referenceScope: reference.scope} : {}) };
   if (context.generatorYield !== undefined && node.nodeId !== undefined) {
-    context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
-      [node.nodeId, { kind: "identifier-assignment", current, referenceKind: reference.kind,
-        ...(reference.kind === "object" ? {referenceObject: reference.object} : {}),
-        ...(reference.kind === "binding" ? {referenceScope: reference.scope} : {}) }]]) };
+    context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
   }
-  const release = retainValues(context.budget, () => [current,
+  let value: SandboxValue;
+  const release = retainValues(context.budget, () => [current, value,
     ...(reference.kind === "object" ? [reference.object] : reference.kind === "binding" ? reference.scope.retainedDataRoots() : [])]);
   try {
-    const right = await evaluateNode(node.right, {
+    const right = state.phase === undefined ? await evaluateNode(node.right, {
       ...context, inferredName: node.parenthesizedLeft ? undefined : node.left.name
-    });
+    }) : {kind: "normal" as const, value: state.right};
     if (right.kind !== "normal") {
       return right;
     }
 
-    const value =
-      node.operator === "=" ||
-      node.operator === "&&=" ||
-      node.operator === "||=" ||
-      node.operator === "??="
-        ? right.value
-        : await applyCompoundAssignmentOperator(node.operator, current, right.value, context);
+    value = right.value;
+    if (node.operator !== "=" && node.operator !== "&&=" && node.operator !== "||=" && node.operator !== "??=")
+      value = await evaluateBinaryOperation(node, current, value, context, state);
 
     if (reference.kind === "unresolvable" && context.strict === false) {
       const global = getRealmGlobalObject(context.budget);
@@ -1532,11 +1504,14 @@ async function evaluateMemberAssignmentExpression(
     const release = retainValues(context.budget, () => operands);
     try {
       if (state.frame === undefined) {
-        const right = await evaluateNode(node.right, context);
+        const right = state.phase === undefined ? await evaluateNode(node.right, context) : {kind: "normal" as const, value: state.right};
         if (right.kind !== "normal") return right;
         operands.push(right.value);
         state.value = node.operator === "=" || node.operator === "&&=" || node.operator === "||=" || node.operator === "??="
-          ? right.value : await applyCompoundAssignmentOperator(node.operator, current, right.value, context);
+          ? right.value : await evaluateBinaryOperation(node, current, right.value, context, state);
+        delete state.phase;
+        delete state.right;
+        delete state.conversion;
         state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
       }
       const value = state.value;
@@ -4493,17 +4468,17 @@ function isTruthy(value: InterpreterValue): boolean {
 }
 
 function applyBinaryOperator(
-  node: BinaryExpression,
+  operator: BinaryExpression["operator"],
   left: InterpreterValue,
   right: InterpreterValue,
   context: EvaluationContext
 ): InterpreterValue | Promise<InterpreterValue> {
   if ((typeof left === "bigint" || typeof right === "bigint") &&
-      ["-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"].includes(node.operator)) {
+      ["-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"].includes(operator)) {
     if (typeof left !== "bigint" || typeof right !== "bigint") throw new TypeError("Cannot mix BigInt and other numeric types.");
-    return bigIntOperation(node.operator as BigIntOperator, left, right, context.budget);
+    return bigIntOperation(operator as BigIntOperator, left, right, context.budget);
   }
-  switch (node.operator) {
+  switch (operator) {
     case "+":
       return applyAdditionOperator(left, right, context);
     case "-":
@@ -4576,54 +4551,46 @@ export function createCoercionContext(context: EvaluationContext): SandboxCallCo
   };
 }
 
-async function applyCompoundAssignmentOperator(
-  operator: Exclude<AssignmentExpression["operator"], "=" | "&&=" | "||=" | "??=">,
-  left: InterpreterValue,
-  right: InterpreterValue,
-  context: EvaluationContext
-): Promise<InterpreterValue> {
-  const convertingObject = typeof left === "object" && left !== null;
-  let convertedLeft: InterpreterValue;
-  const release = retainValues(context.budget, () => [convertedLeft]);
+async function evaluateBinaryOperation(
+  node: BinaryExpression | AssignmentExpression, leftValue: SandboxValue, rightValue: SandboxValue,
+  context: EvaluationContext, state: BinaryConversionState
+): Promise<SandboxValue> {
+  const operator = node.type === "AssignmentExpression" ? node.operator.slice(0, -1) as BinaryExpression["operator"] : node.operator;
+  const originalLeft = leftValue;
+  const originalRight = rightValue;
+  const release = retainValues(context.budget, () => [
+    typeof originalLeft === "object" ? leftValue : undefined,
+    typeof originalRight === "object" ? rightValue : undefined
+  ]);
   try {
-    left = await toNumericPrimitive(left, context, operator === "+=" ? "default" : "number");
-    if (convertingObject) convertedLeft = left;
-    if (operator !== "+=" && typeof left === "symbol")
-      throw new TypeError("Cannot convert a Symbol value to a number");
-    right = await toNumericPrimitive(right, context, operator === "+=" ? "default" : "number");
-    if (operator !== "+=" && (typeof left === "bigint" || typeof right === "bigint")) {
-      if (typeof left !== "bigint" || typeof right !== "bigint") throw new TypeError("Cannot mix BigInt and other numeric types.");
-      return bigIntOperation(operator.slice(0, -1) as BigIntOperator, left, right, context.budget);
+    if (!["instanceof", "===", "!=="].includes(operator) &&
+        (leftValue !== null && typeof leftValue === "object" || rightValue !== null && typeof rightValue === "object")) {
+      state.right = rightValue;
+      state.phase ??= "left";
+      const callContext = {...createCoercionContext(context),
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, state, context, context.callStack) : {})};
+      const equality = operator === "==" || operator === "!=";
+      const hint = equality || operator === "+" ? "default" : "number";
+      if (state.phase === "left") {
+        if (leftValue !== null && typeof leftValue === "object" && (!equality || (rightValue !== null && rightValue !== undefined && typeof rightValue !== "object")))
+          leftValue = await toNumericPrimitive(leftValue, context, hint, callContext,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.value = leftValue;
+        state.phase = "right";
+        delete state.conversion;
+      } else leftValue = state.value;
+      // Symbol is the only primitive whose ToNumeric conversion throws. Observe
+      // that abrupt completion before invoking the right operand's conversion.
+      if (typeof leftValue === "symbol" && ["**", "*", "/", "%", "-", "<<", ">>", ">>>", "&", "|", "^"].includes(operator))
+        throw new TypeError("Cannot convert a Symbol value to a number");
+      if (rightValue !== null && typeof rightValue === "object" && (!equality || (originalLeft !== null && originalLeft !== undefined && typeof originalLeft !== "object")))
+        rightValue = await toNumericPrimitive(rightValue, context, hint, callContext,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     }
-    switch (operator) {
-      case "+=":
-        return applyAdditionOperator(left, right, context);
-      case "-=":
-        return toNumber(left) - toNumber(right);
-      case "*=":
-        return toNumber(left) * toNumber(right);
-      case "/=":
-        return toNumber(left) / toNumber(right);
-      case "%=":
-        return toNumber(left) % toNumber(right);
-      case "**=":
-        return toNumber(left) ** toNumber(right);
-      case "&=":
-        return toNumber(left) & toNumber(right);
-      case "|=":
-        return toNumber(left) | toNumber(right);
-      case "^=":
-        return toNumber(left) ^ toNumber(right);
-      case "<<=":
-        return toNumber(left) << toNumber(right);
-      case ">>=":
-        return toNumber(left) >> toNumber(right);
-      case ">>>=":
-        return toNumber(left) >>> toNumber(right);
-    }
-  } finally {
-    release();
-  }
+
+    return await applyBinaryOperator(operator, leftValue, rightValue, context);
+  } finally { release(); }
 }
 
 function applyAdditionOperator(

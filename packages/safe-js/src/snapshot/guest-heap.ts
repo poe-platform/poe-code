@@ -1,3 +1,4 @@
+import {mapBinaryConversionState} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -763,10 +764,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         expressionStates: Object.fromEntries([...origin.expressionStates].map(([id, expression]) => [String(id),
           expression.kind === "binary" ? { kind: "binary", left: encode(expression.left),
             ...(expression.frame === undefined ? {} : {right: encode(expression.right), frame: encode(expression.frame)}),
-            ...(expression.phase === undefined ? {} : {phase: expression.phase, right: encode(expression.right),
-              ...(expression.phase === "right" ? {value: encode(expression.value)} : {}),
-              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: encode(expression.conversion.hook)}}),
-              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}) }
+            ...mapBinaryConversionState(expression, encode) }
             : expression.kind === "class" ? { ...expression, scope: encode(expression.scope), parent: encode(expression.parent),
               prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode) }
             : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:encode(expression.source)}
@@ -840,10 +838,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "for-in" ? { ...expression, keys: [...expression.keys], object: encode(expression.object), scope: encode(expression.scope) }
             : expression.kind === "for" ? { kind: "for", phase: expression.phase, loopScope: encode(expression.loopScope), activeScope: encode(expression.activeScope) }
             : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: encode(expression.current),
+              ...mapBinaryConversionState(expression, encode),
               ...(expression.referenceKind === undefined ? {} : {referenceKind: expression.referenceKind}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceKind !== "object" ? {} : {referenceObject: encode(expression.referenceObject)}) }
             : expression.kind === "member-assignment" ? { kind: "member-assignment", object: encode(expression.object), property: encode(expression.property), current: encode(expression.current),
+              ...mapBinaryConversionState(expression, encode),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), value: encode(expression.value)}),
               ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}),

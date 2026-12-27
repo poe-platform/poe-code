@@ -321,7 +321,7 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
-      : role === "expression" && (record.kind === "binary" || record.kind === "iterator-acquire" || record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread" || record.kind === "array-pattern") && key === "call" ? "continuation-call"
+      : role === "expression" && (record.kind === "identifier-assignment" || record.kind === "member-assignment" || record.kind === "binary" || record.kind === "iterator-acquire" || record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread" || record.kind === "array-pattern") && key === "call" ? "continuation-call"
       : role === "heap-node" && ["promise-reaction", "thenable-state", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (

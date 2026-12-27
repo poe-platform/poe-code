@@ -1,3 +1,4 @@
+import {mapBinaryConversionState} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -2370,10 +2371,7 @@ function restoreGuestGenerator(
       expressions.set(Number(id), expression.kind === "binary"
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
-          ...(expression.phase === undefined ? {} : {phase: expression.phase, right: deserializeValue(expression.right!, state) as SandboxValue,
-            ...(expression.phase === "right" ? {value: deserializeValue(expression.value!, state) as SandboxValue} : {}),
-            ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue}}),
-            ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)})}) }
+          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue) }
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
@@ -2458,12 +2456,14 @@ function restoreGuestGenerator(
           loopScope: state.guestScopes.get((expression.loopScope as SerializedReferenceValue).id)!,
           activeScope: state.guestScopes.get((expression.activeScope as SerializedReferenceValue).id)! }
         : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: deserializeValue(expression.current, state) as SandboxValue,
+          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue),
           ...(expression.referenceKind === undefined ? {} : {referenceKind: expression.referenceKind}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceKind !== "object" ? {} : {referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue}) }
         : expression.kind === "member-assignment" ? { kind: "member-assignment", object: deserializeValue(expression.object, state) as SandboxValue,
+          ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, value: deserializeValue(expression.value!, state) as SandboxValue}),
-              ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
+          ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
           property: deserializeValue(expression.property, state) as SandboxValue, current: deserializeValue(expression.current, state) as SandboxValue,
           ...(Object.hasOwn(expression, "key") ? { key: deserializeValue(expression.key!, state) as SandboxValue } : {}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }

@@ -1,9 +1,19 @@
-import type {SavedCall} from "./iterator-consumer-state.js";
+import {mapSavedCall, type SavedCall} from "./iterator-consumer-state.js";
 import type {PrimitiveConversionState} from "./string-coercion.js";
 import type { SandboxValue } from "./values.js";
 import type { Scope } from "./scope.js";
 import type { CompletionResult } from "./exceptions.js";
 import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcquisition } from "./iteration.js";
+
+export type BinaryConversionState<T = SandboxValue> = {
+  right?: T; phase?: "left" | "right"; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>;
+};
+export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, map: (value: T) => U): BinaryConversionState<U> {
+  return state.phase === undefined ? {} : {phase: state.phase, right: map(state.right!),
+    ...(state.phase === "right" ? {value: map(state.value!)} : {}),
+    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
+    ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
+}
 
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
@@ -27,11 +37,11 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }
   | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }
   | { kind: "for"; phase: "init" | "test" | "body" | "update" | "dispose"; loopScope: S; activeScope: S }
-  | { kind: "binary"; left: T; right?: T; frame?: T; phase?: "left" | "right"; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T> }
+  | ({ kind: "binary"; left: T; frame?: T } & BinaryConversionState<T>)
   | { kind: "dynamic-import"; source: T }
-  | { kind: "identifier-assignment"; current: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T }
+  | ({ kind: "identifier-assignment"; current: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T } & BinaryConversionState<T>)
   | { kind: "member"; object: T; superReceiver?: T; property?: T; frame?: T }
-  | { kind: "member-assignment"; object: T; property: T; current: T; value?: T; frame?: T; key?: T; superReceiver?: T; privateName?: string }
+  | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
   | { kind: "template"; prefix: string; index: number }
   | { kind: "object"; value: T; index: number; key?: T }
   | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T }

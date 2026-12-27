@@ -497,6 +497,7 @@ export class Pattern {
     readonly ascii: Uint8Array;
   } | undefined;
   private chainMatch: ChainMatch | undefined;
+  private initialCharacters: Extract<Instruction, { kind: "character" }>[] | null | undefined;
   private backreferences = false;
   private trailingNewlineAnchor = false;
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
@@ -1739,6 +1740,33 @@ export class Pattern {
       }
       return undefined;
     }
+    // Finite profiles keep their original traversal and exact logical charges.
+    let initialCharacters: typeof this.initialCharacters;
+    if (!this.anchored && !this.backreferences && budget instanceof Budget && (budget.options.maxSteps ?? Infinity) === Infinity && budget.maxBufferBytes === Infinity) {
+      if (this.initialCharacters === undefined) {
+        const pending = [0];
+        const visited = new Set<number>();
+        const characters: Extract<Instruction, { kind: "character" }>[] = [];
+        let nullable = false;
+        while (pending.length) {
+          const checked = work();
+          if (checked) await checked;
+          const pc = pending.pop()!;
+          if (visited.has(pc)) continue;
+          visited.add(pc);
+          const instruction = this.code[pc]!;
+          if (instruction.kind === "character") characters.push(instruction);
+          else if (instruction.kind === "split") pending.push(instruction.first, instruction.second);
+          else if (instruction.kind === "jump") pending.push(instruction.target);
+          else if (instruction.kind === "save" || instruction.kind === "begin" || instruction.kind === "end" || instruction.kind === "boundary") pending.push(pc + 1);
+          else { nullable = true; break; }
+        }
+        // Only program-owned instruction references survive discovery. A path
+        // to match (or an unknown operation) must still try every input cursor.
+        this.initialCharacters = nullable ? null : characters;
+      }
+      initialCharacters = this.initialCharacters;
+    }
     interface Thread { pc: number; start: number; captures: number[]; bytes: number }
     const storage = new NfaStorage(budget);
     const positionDigits = String(text.length).length;
@@ -1762,6 +1790,16 @@ export class Pattern {
       while (position <= text.length) {
         const advanced = work();
         if (advanced) await advanced;
+        if (initialCharacters && bestStart === undefined && !positions.size && position < text.length) {
+          const character = String.fromCodePoint(text.codePointAt(position)!);
+          let accepted = false;
+          for (const instruction of initialCharacters) {
+            const checked = work();
+            if (checked) await checked;
+            if (instruction.accepts(character)) { accepted = true; break; }
+          }
+          if (!accepted) { position += character.length; continue; }
+        }
         let pending = positions.get(position);
         if (bestStart === undefined && (!this.anchored || position === 0) && (!this.backreferences || position === nextStart)) {
           storage.reserve(72 + (pending ? 0 : 64));

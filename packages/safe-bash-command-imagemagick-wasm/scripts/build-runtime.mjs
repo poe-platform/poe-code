@@ -76,6 +76,7 @@ for (const [directory, name] of [['psi', 'iapi.h'], ['psi', 'ierrors.h'], ['base
   await copyFile(join(ghostscript, directory, name), join(prefix, 'include/ghostscript', name));
 }
 const directory = join(root, 'ImageMagick-7.1.2-38');
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dcm-planar.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cin-endian.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cin-gray.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/heif-sequence-alpha.patch')]);

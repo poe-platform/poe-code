@@ -1,0 +1,49 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -4288,29 +4288,35 @@
+                 break;
+               for (x=0; x < (ssize_t) image->columns; x++)
+               {
++                unsigned int
++                  sample;
++
++                Quantum
++                  value;
++
++                if (info.bytes_per_pixel == 1)
++                  sample=(unsigned char) ReadDCMByte(stream_info,image);
++                else if (image->compression == RLECompression)
++                  sample=ReadDCMShort(stream_info,image);
++                else
++                  sample=ReadBlobShort(image);
++                value=ScaleAnyToQuantum(sample & info.mask,
++                  GetQuantumRange(info.depth));
+                 switch ((int) i)
+                 {
+                   case 0:
+                   {
+-                    SetPixelRed(image,ScaleCharToQuantum((unsigned char)
+-                      ReadDCMByte(stream_info,image)),q);
++                    SetPixelRed(image,value,q);
+                     break;
+                   }
+                   case 1:
+                   {
+-                    SetPixelGreen(image,ScaleCharToQuantum((unsigned char)
+-                      ReadDCMByte(stream_info,image)),q);
++                    SetPixelGreen(image,value,q);
+                     break;
+                   }
+                   case 2:
+                   {
+-                    SetPixelBlue(image,ScaleCharToQuantum((unsigned char)
+-                      ReadDCMByte(stream_info,image)),q);
+-                    break;
+-                  }
+-                  case 3:
+-                  {
+-                    (void) ReadDCMByte(stream_info,image);
++                    SetPixelBlue(image,value,q);
+                     break;
+                   }
+                   default:

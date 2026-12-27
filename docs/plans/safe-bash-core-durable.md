@@ -14149,3 +14149,46 @@ separate from the parameter recovery change.
 
 The final full run passes **28,123 Node tests**. Build, lint and both typechecks
 pass; the fresh-process checks above were run against the completed build.
+
+
+External parameter recovery local commit **af8f86a3ef0** is verified on remote
+main as **f45ecbd114f8730a5f9e9c9b94514e1f43e22fb9** with matching package/plan
+trees. Root CI **52141297573** passed. The release queue replaced the older pending
+fatal-cleanup run **52140344222** with publisher **52141297562**, which includes
+both changes; that publication remains pending. The substring publisher retry
+**52138770618** has now passed. Downloaded artifact verification follows.
+
+## Malformed substitution redirection recovery — 2026-12-27
+
+The initial native-recorded matrix reproduced **408 failures in 672 tests**.
+Format **295** gives malformed command substitutions their parser-selected
+fatal status under errexit. This is retained in the bad-substitution AST/frame
+and validated against recompiled source. Errors propagated through a parameter
+operand keep the same classification without replacing their original parser
+error type. Unterminated backticks, ordinary bad parameters and incomplete
+arithmetic delimiters retain status 1.
+
+External redirection failures use the existing command discard continuation,
+including status 2 when selected; OR lists and ERR traps observe that status.
+Builtin input-reader recovery and callback failures keep their separate rules.
+An added 192-case nested audit matches native Bash, including operand parsing,
+unselected defaults, arithmetic nesting, prior effects and closed backticks.
+The regression file has 1,056 direct/restore cases and two source-bound status
+validation cases. Full checks and fresh-process recovery are running.
+
+Final checks pass **29,181 full Node tests**, **1,629 focused Bun tests**, build,
+lint and both typechecks. Three four-process recoveries preserve earlier effects
+and status 1/2 through the malformed expression, command cleanup and OR branch,
+including raw-byte sourced input. No source file is recreated after launch zero.
+
+Substring publication **0.0.384** is verified: gitHead and SHA-512 match
+**55196a1ea59a49a7cc704efccd181296cb135f12**. Its 105-file downloaded archive
+passes **1,650 Node / 1,650 Bun tests** and three four-process recoveries. The
+installed consumer was removed. The owning publisher retry passed; the later
+external-parameter publisher **52141297562** is now running.
+
+The refreshed NUL audit records **11 remaining mismatches in 24 cases**, all in
+streamed source input (`out/durable-stream-nul-audit.json`). Regular sourced
+files already match. A streamed correction must retain incremental reads and
+raw source addresses, and distinguish a removable isolated NUL from adjacent
+NUL termination. Streamed input does not use regular-file binary rejection.

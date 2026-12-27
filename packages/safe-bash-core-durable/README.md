@@ -1316,7 +1316,11 @@ them unevaluated.
 Missing subscript brackets retain Bash's quote-extraction order: earlier
 substitutions in the same quoted word do not run, while earlier arguments do.
 A bad substitution discards the current input unit; the next line can continue
-unless errexit requires an exit. Here-documents follow that same discard rule.
+unless errexit requires an exit. In external-command redirections, the failure
+belongs to that command, so its following list and ERR handler can run. Malformed
+`$(...)` uses status 2 with errexit and status 1 otherwise; unterminated backticks
+and parameters retain status 1. These decisions survive restoration before or
+after the diagnostic.
 Fatal transform and nounset errors keep their distinct exit behavior.
 
 `${value@a}` reads the binding's attributes: `a` for indexed arrays, `A` for

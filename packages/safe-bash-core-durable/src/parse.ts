@@ -8,7 +8,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean; warning?: Value }
   | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
-  | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value }
+  | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value; errexitStatus?: 2 }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
   | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; label?: Value; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@P" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
@@ -266,6 +266,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     printed.set(offsets[index]!, { end: offsets[index + 2]!, value: '' });
   }
   const warnings: NonNullable<Script['warnings']> = [];
+  const substitutionErrors = new WeakSet<SyntaxError>();
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
   let unmatchedQuote: string | undefined;
@@ -813,7 +814,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             catch (reason) {
               if ((!expandingPrompt && !here) || !(reason instanceof SyntaxError)) throw reason;
               source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount;
-              if (here && !expandingPrompt) parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), diagnostic: reason.message, quoted: true });
+              if (here && !expandingPrompt) parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), diagnostic: reason.message, quoted: true, ...(substitutionErrors.has(reason) ? { errexitStatus: 2 } : {}) });
               else text('', true);
               continue;
             }
@@ -845,7 +846,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           try {
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
+            if (!here && !expandingPrompt && source[position] !== ')') grammar('Unclosed command substitution');
           } catch (reason) {
+            if (reason instanceof SyntaxError) substitutionErrors.add(reason);
             if ((!expandingPrompt && !here) || !(reason instanceof SyntaxError)) throw reason;
             warning = substitutionDiagnostic(reason, captured.position);
             scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
@@ -854,7 +857,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (here && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
             scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; printed = captured.printed!;
             enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
-            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true,
+            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, errexitStatus: 2,
               diagnostic: warning ?? "command substitution: unexpected EOF while looking for matching `)'" });
             continue;
           }
@@ -1029,7 +1032,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (!saved || !(reason instanceof SyntaxError)) throw reason;
             ({ source, offsets, printed, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
             scripts.length = saved.count; position = source.length;
-            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, diagnostic: reason.message });
+            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, diagnostic: reason.message, ...(substitutionErrors.has(reason) ? { errexitStatus: 2 } : {}) });
             continue;
           }
         } else if (typeof source[position] === 'string' && "!?#@*-$0123456789".includes(source[position] as string)) { name = source[position] as string; position = advance(position + 1); }

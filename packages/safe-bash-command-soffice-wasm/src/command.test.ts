@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createSofficeCommand, createSofficeCommands, preloadSofficeWasm } from '../dist/index.js';
 
 before(() => preloadSofficeWasm(new URL('../dist/runtime/', import.meta.url)));
@@ -45,6 +45,51 @@ async function execute(args: string[], options: Parameters<typeof createSofficeC
     return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
   } finally { if (!changes.fs) await fs.destroy(); }
 }
+
+for (const name of ['report', 'annual report', 'résumé', 'draft -> final', 'a -> b -> c', 'line\nbreak', 'line\nError: filename']) {
+  test(`conversion preserves filename ${JSON.stringify(name)} and finishes after writing output`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const input = new TextEncoder().encode('{\\rtf1\\ansi Audit hello.}');
+    try {
+      await mkdirFusePath(fs, '/work');
+      await writeFuseFile(fs, `/work/${name}.rtf`, input);
+      const result = await execute(['--convert-to', 'txt:Text', `${name}.rtf`],
+        { limits: { timeoutMs: 8000 } }, { fs, env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } });
+      // Native LibreOffice writes a UTF-8 BOM and a trailing newline.
+      assert.deepEqual(await readFuseFile(fs, `/work/${name}.txt`), new TextEncoder().encode('\uFEFFAudit hello.\n'));
+      assert.deepEqual(await readFuseFile(fs, `/work/${name}.rtf`), input);
+      assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => new TextDecoder().decode(entry.name)).sort(),
+        [`${name}.rtf`, `${name}.txt`].sort());
+      assert.equal(result.exitCode, 0, result.stderr);
+    } finally { await fs.destroy(); }
+  });
+}
+
+test('separator filenames preserve batch overwrites, output directories and missing-input failures', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const directory = '/work/out -> final\nrésumé';
+  const inputs = ['a/shared -> final.rtf', 'line\nbreak.rtf', 'b/shared -> final.rtf'];
+  try {
+    for (const path of ['/work/a', '/work/b', directory]) await mkdirFusePath(fs, path, { recursive: true });
+    for (const [index, name] of inputs.entries()) {
+      await writeFuseFile(fs, '/work/' + name, new TextEncoder().encode(`{\\rtf1\\ansi Document ${index}.}`));
+    }
+    for (const operands of [inputs, ['missing.rtf', ...inputs], [...inputs, 'missing.rtf']]) {
+      await writeFuseFile(fs, directory + '/shared -> final.txt', new TextEncoder().encode('old output'));
+      const result = await execute(['--convert-to', 'txt:Text', '--outdir', directory, ...operands],
+        { limits: { timeoutMs: 8000 } }, { fs, env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } });
+      assert.deepEqual(await readFuseFile(fs, directory + '/shared -> final.txt'), new TextEncoder().encode('\uFEFFDocument 2.\n'));
+      assert.deepEqual(await readFuseFile(fs, directory + '/line\nbreak.txt'), new TextEncoder().encode('\uFEFFDocument 1.\n'));
+      assert.equal(result.exitCode, operands.includes('missing.rtf') ? 1 : 0, result.stderr);
+      assert.ok(!result.stderr.includes('deadline'), result.stderr);
+      assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => new TextDecoder().decode(entry.name)).sort(),
+        ['a', 'b', 'line\nbreak.rtf', 'out -> final\nrésumé']);
+      for (const [index, name] of inputs.entries()) {
+        assert.deepEqual(await readFuseFile(fs, '/work/' + name), new TextEncoder().encode(`{\\rtf1\\ansi Document ${index}.}`));
+      }
+    }
+  } finally { await fs.destroy(); }
+});
 
 test('native version and help exit without a conversion', async () => {
   const version = await execute(['--version'], { limits: { timeoutMs: 2000 } });
@@ -103,11 +148,81 @@ test('Calc imports SpreadsheetML stylesheets and preserves XLSX cells', async ()
   } finally { await fs.destroy(); }
 });
 
+for (const selection of [0, -1, 2]) {
+  for (const inputs of [['book.ods'], ['book.ods', 'other.ods'], ['missing.ods', 'book.ods', 'other.ods']]) {
+    test(`CSV sheet selection ${selection} completes for ${inputs.join(', ')}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      const book = zipSync({
+        mimetype: strToU8('application/vnd.oasis.opendocument.spreadsheet'),
+        'content.xml': strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">
+  <office:body><office:spreadsheet>
+    <table:table table:name="First"><table:table-row>
+      <table:table-cell office:value-type="string"><text:p>Alpha</text:p></table:table-cell>
+      <table:table-cell office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell>
+    </table:table-row></table:table>
+    <table:table table:name="Second"><table:table-row>
+      <table:table-cell office:value-type="string"><text:p>Beta</text:p></table:table-cell>
+      <table:table-cell office:value-type="float" office:value="34"><text:p>34</text:p></table:table-cell>
+    </table:table-row></table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>`),
+        'META-INF/manifest.xml': strToU8(`<?xml version="1.0"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+</manifest:manifest>`),
+      }, { level: 0 });
+      try {
+        await mkdirFusePath(fs, '/work');
+        const present = inputs.filter(input => input !== 'missing.ods');
+        for (const input of present) await writeFuseFile(fs, '/work/' + input, book);
+        const result = await execute(['--convert-to',
+          `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,${selection}`, ...inputs],
+        { limits: { timeoutMs: 8000 } }, { fs, env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } });
+        const expected = [...present];
+        for (const input of present) {
+          assert.deepEqual(await readFuseFile(fs, '/work/' + input), book, 'input unchanged');
+          const outputs = selection === 0 ? [['.csv', 'Alpha,12\n']]
+            : selection === 2 ? [['-Second.csv', 'Beta,34\n']]
+            : [['-First.csv', 'Alpha,12\n'], ['-Second.csv', 'Beta,34\n']];
+          for (const [suffix, contents] of outputs) {
+            const name = input.slice(0, -4) + suffix;
+            expected.push(name);
+            assert.equal(strFromU8(await readFuseFile(fs, '/work/' + name)), contents);
+          }
+        }
+        assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => strFromU8(entry.name)).sort(), expected.sort(), 'all outputs present and scratch retired');
+        assert.equal(result.exitCode, inputs.includes('missing.ods') ? 1 : 0, result.stderr);
+        assert.ok(!result.stderr.includes('deadline'), result.stderr);
+        if (inputs.includes('missing.ods')) assert.match(result.stderr, /source file could not be loaded/);
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
 test('missing input fails promptly', async () => {
   const missing = await execute(['--convert-to', 'pdf', 'missing.rtf'], { limits: { timeoutMs: 3000 } });
   assert.equal(missing.exitCode, 1);
   assert.ok(missing.stderr.includes('source file could not be loaded'), missing.stderr);
   assert.ok(!missing.stderr.includes('deadline'), missing.stderr);
+});
+
+test('CSV export errors finish without waiting for unwritten targets', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/work/table.csv', strToU8('Alpha,12\n'));
+    await writeFuseFile(fs, '/work/blocked', strToU8('not a directory'));
+    const result = await execute(['--convert-to', 'csv', '--outdir', 'blocked', 'table.csv'],
+      { limits: { timeoutMs: 3000 } }, { fs });
+    assert.equal(result.exitCode, 1, result.stderr);
+    assert.match(result.stderr, /Error: Please verify input parameters/);
+    assert.ok(!result.stderr.includes('deadline'), result.stderr);
+    assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => strFromU8(entry.name)).sort(), ['blocked', 'table.csv']);
+  } finally { await fs.destroy(); }
 });
 
 test('memory admission and cancellation preserve caller failures and release reservations', async () => {

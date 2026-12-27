@@ -113,18 +113,13 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
   }
   const realms = new Set<CoopWorker>();
   const main = realm();
-  const targets: string[] = []; let errors = 0, settled = 0, finished = false;
-  function observe(text: string) {
-    const arrow = text.indexOf(' -> '), filter = text.lastIndexOf(' using filter');
-    if (text.startsWith('convert ') && arrow >= 0 && filter > arrow) targets.push(text.slice(arrow + 4, filter));
-    if (text.startsWith('Error:')) {
-      errors++;
-      const index = targets.findIndex(target => text.includes('file://' + target));
-      if (index >= 0) targets.splice(index, 1);
-    }
+  let converting = false, failed = false, settled = 0, finished = false;
+  function observe(op: string, text: string) {
+    if (op === 'stdout' && text.startsWith('convert ')) converting = true;
+    if (op === 'stderr' && text.startsWith('Error:')) failed = true;
   }
   function line(op: string, text: string) {
-    observe(text);
+    observe(op, text);
     const bytes = new TextEncoder().encode(text + '\n');
     for (let offset = 0; offset < bytes.length; offset += 65536) request(op, bytes.subarray(offset, offset + 65536));
   }
@@ -165,7 +160,7 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
         const bytes = Uint8Array.from(buffer.subarray(offset, offset + Math.min(length, 65536)));
         pending += decoder.decode(bytes, { stream: true });
         let newline: number;
-        while ((newline = pending.indexOf('\n')) >= 0) { observe(pending.slice(0, newline)); pending = pending.slice(newline + 1); }
+        while ((newline = pending.indexOf('\n')) >= 0) { observe(op, pending.slice(0, newline)); pending = pending.slice(newline + 1); }
         if (pending.length > 65536) pending = pending.slice(-65536);
         return request(op, bytes);
       } };
@@ -176,16 +171,19 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
     maxTransferBytes: 65536, errno, synchronizationFlags: 1052672, runtimeModule: main });
   const args = ['--headless', '-env:UserInstallation=file://' + start.scratch + '/profile', ...start.args];
   try { main.callMain(args); } catch (error) { fail(error); return; }
-  // The upstream WASM CLI keeps its event loop alive after conversion. A job is
-  // complete only after every native conversion/error line and closed output.
+  // The upstream WASM CLI keeps its event loop alive after conversion.
+  // DispatchWatcher processes the entire input batch in one native event-loop
+  // callback, including all sheets and document disposal. Wait for that callback
+  // to return and all writable document streams to close. Progress paths are
+  // unescaped text, so filenames and job counts cannot be parsed from its lines.
   setInterval(() => {
     try {
-      const quiet = inputs > 0 && targets.length + errors >= inputs
-        && targets.every(path => { try { return FS.stat(path).size > 0; } catch { return false; } })
-        && !FS.streams.some((stream: any) => stream && targets.includes(stream.path))
+      const quiet = (converting || failed)
+        && !FS.streams.some((stream: any) => stream && stream.fd > 2 && (stream.flags & 3) !== 0
+          && !stream.path.startsWith(start.scratch + '/'))
         && [...realms].every(worker => !worker.scope.__coopLoopBusy);
       settled = quiet ? settled + 1 : 0;
-      if (settled >= 2) finish(errors ? 1 : 0);
+      if (settled >= 2) finish(failed ? 1 : 0);
     } catch (error) { fail(error); }
   }, 25);
  } catch (error) { port.postMessage({ error: error instanceof Error ? error.message : String(error) }); port.close(); }

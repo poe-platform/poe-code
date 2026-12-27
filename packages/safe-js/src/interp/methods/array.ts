@@ -406,7 +406,7 @@ async function callArrayMethodUnlocked(
                 ),
                 length - first
               );
-      const nextLength = length + inserted - deleted;
+      const nextLength = length - deleted + inserted;
       if (nextLength > Number.MAX_SAFE_INTEGER)
         throw new TypeError("Array-like length exceeds the safe integer limit.");
       const removed = await arraySpeciesCreate(value, deleted, options);
@@ -931,7 +931,7 @@ async function copyArray(receiver: SandboxValue, method: "toReversed" | "toSplic
       delete state.conversion; state.phase = "create";
     }
     if (state.phase === "create") {
-      const length = state.length + inserted - state.deleted;
+      const length = state.length - state.deleted + inserted;
       if (length > Number.MAX_SAFE_INTEGER) throw new TypeError("Array-like length exceeds the safe integer limit.");
       state.result = createDefaultArray(length, options.budget); state.phase = "loop";
     }

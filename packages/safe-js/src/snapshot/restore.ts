@@ -257,6 +257,7 @@ type RestoreState = {
   constructionEnvironments: Map<number, NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]>>;
   promiseReactionRecords: Map<SandboxPromise, {queuedOrder?: number; source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
     iterator?: Extract<PromiseContinuation, {kind: "reaction"}>["iterator"];
+    call?: Extract<PromiseContinuation, {kind: "reaction"}>["call"];
     aggregate?: SandboxPromise;
     reactionCapability?: Extract<PromiseContinuation, {kind: "reaction"}>["capability"]}>;
   promiseReactionOrders: Map<SandboxPromise, SandboxPromise[]>;
@@ -455,6 +456,7 @@ export function restore(
         source: record.source, onFulfilled: record.onFulfilled, onRejected: record.onRejected,
         ...(record.queuedOrder === undefined ? {} : {queuedOrder: record.queuedOrder}),
         ...(record.iterator === undefined ? {} : {iterator: record.iterator}),
+        ...(record.call === undefined ? {} : {call: record.call}),
         ...(record.reactionCapability === undefined ? {} : {capability: record.reactionCapability})});
       if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
     }
@@ -503,7 +505,7 @@ export function restore(
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
           if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
-          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
+          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator, record.call);
           if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
         }});
         jobs.sort((left, right) => left.order - right.order);
@@ -1738,6 +1740,12 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const aggregate = serialized.aggregate === undefined ? undefined : deserializeValue(serialized.aggregate, state);
           if (aggregate !== undefined && !isSandboxPromise(aggregate)) throw new TypeError("Invalid promise aggregate result.");
           state.promiseReactionRecords.set(capability.promise, {source, capability,
+            ...(serialized.call === undefined ? {} : {call: {callee: deserializeValue(serialized.call.callee, state) as SandboxClosure,
+              thisValue: deserializeValue(serialized.call.thisValue, state) as SandboxValue,
+              args: deserializeValue(serialized.call.args, state) as SandboxValue[],
+              frame: deserializeValue(serialized.call.frame, state) as SandboxGenerator,
+              ...(serialized.call.tail ? {tail: true as const} : {}),
+              ...(serialized.call.getter ? {getter: true as const} : {})}}),
             ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
               ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,

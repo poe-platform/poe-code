@@ -147,3 +147,12 @@ it("keeps budget exhaustion fatal in custom species reactions", async () => {
     name: "SandboxError", code: "budgetExceeded", budget: "steps"
   });
 });
+
+it.each([false,true])("preserves a species getter's thrown object during adoption (deferred=%s)",async deferred=>{
+  const source=`const marker={},thenable=Promise.resolve();let resolve;
+    thenable.constructor={};Object.defineProperty(thenable.constructor,Symbol.species,{get(){throw marker}});
+    const promise=new Promise(finish=>{${deferred?'resolve=finish':'finish(thenable)'}});
+    const result=promise.then(()=>false,error=>error===marker);
+    ${deferred?'resolve(thenable);':''}return await result`;
+  expect(await run(source)).toMatchObject({ok:true,returnValue:true});
+});

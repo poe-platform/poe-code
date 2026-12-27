@@ -548,7 +548,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call"]);
     if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
     if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
@@ -622,6 +622,45 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (reference(bridge.owner, ["pending-promise"]) !== node) throw new TypeError("Invalid promise adoption owner.");
     }
     if (node.kind === "promise-reaction") {
+      if (node.call !== undefined) {
+        const call = record(node.call);
+        fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+        if (call.getter !== undefined && call.getter !== true) throw new TypeError("Invalid promise cleanup getter.");
+        if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid promise callback tail call.");
+        const callee = reference(call.callee, ["guest-function"]);
+        const frame = reference(call.frame, ["guest-generator"]);
+        reference(call.args, ["array"]);
+        if (frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
+            reference(frame.closureScope) !== reference(callee.scope) ||
+            (frame.dynamicSource === undefined ? callee.dynamicSource !== undefined : reference(frame.dynamicSource) !== reference(callee.dynamicSource)))
+          throw new TypeError("Invalid promise callback frame owner.");
+        const source = reference(node.source, ["guest-promise"]);
+        const args = array(reference(call.args, ["array"]).items);
+        if (node.iterator !== undefined) {
+          const iterator = record(node.iterator);
+          if (source.status !== "rejected" || iterator.close === undefined)
+            throw new TypeError("Invalid promise iterator cleanup invocation.");
+          if (call.tail !== true && (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
+            throw new TypeError("Invalid promise iterator cleanup arguments.");
+        } else {
+          if (call.getter !== undefined) throw new TypeError("Unexpected promise callback getter.");
+          const handler = reference(source.status === "fulfilled" ? node.onFulfilled : node.onRejected);
+          const finallyHandler = handler.kind === "finally-handler" ? record(handler.handler) : undefined;
+          if (finallyHandler !== undefined && finallyHandler.kind !== "callback") throw new TypeError("Invalid finally callback invocation.");
+          if (call.tail !== true) {
+            if (callee !== (finallyHandler === undefined ? handler : reference(finallyHandler.callback)) || !absent(call.thisValue) ||
+                args.length !== (finallyHandler === undefined ? 1 : 0))
+              throw new TypeError("Invalid promise callback invocation.");
+            if (finallyHandler === undefined && !Object.is(args[0], source.value)) {
+              const actual = record(args[0]);
+              const expected = record(source.value);
+              const entries = Object.entries(expected);
+              if (entries.length !== Object.keys(actual).length || entries.some(([key, value]) => !Object.is(actual[key], value)))
+                throw new TypeError("Invalid promise callback argument.");
+            }
+          }
+        }
+      }
       if (Object.hasOwn(node, "queuedOrder")) integer(node.queuedOrder);
       if (Object.hasOwn(node, "aggregate")) {
         const aggregate = reference(node.aggregate, ["pending-promise", "guest-promise", "promise-reaction"]);
@@ -1958,6 +1997,11 @@ export function validateGuestHeapGraphs(
   const callParents = new Map<string, string>();
   for (const [id, raw] of Object.entries(heap)) {
     const node = record(raw);
+    if (node.kind === "promise-reaction" && node.call !== undefined) {
+      const child = String(record(record(node.call).frame).id);
+      if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
+      callParents.set(child, id);
+    }
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {

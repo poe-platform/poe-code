@@ -1,4 +1,4 @@
-import type { SandboxClosure, SandboxObject, SandboxPromise, SandboxValue } from "./values.js";
+import type { SandboxClosure, SandboxObject, SandboxGenerator, SandboxPromise, SandboxValue } from "./values.js";
 
 export type ThenableContinuation = {
   source: SandboxValue;
@@ -62,7 +62,7 @@ export const promiseAdoptionResolvers = new WeakMap<SandboxClosure, {
 export type PromiseContinuation =
   | { kind: "capability"; state: {promise: SandboxPromise; settled: boolean};
       resolution?: {status: "fulfilled" | "rejected"; value: SandboxValue} }
-  | { kind: "reaction"; phase: "waiting" | "running"; queuedOrder?: number; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
+  | { kind: "reaction"; phase: "waiting" | "running" | "checkpoint"; call?: {callee: SandboxClosure; thisValue: SandboxValue; args: readonly SandboxValue[]; frame?: SandboxGenerator; tail?: true; getter?: true}; queuedOrder?: number; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
       iterator?: {done: boolean; close?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot};
       aggregate?: SandboxPromise;
       capability?: {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure} };

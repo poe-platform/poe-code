@@ -22,6 +22,7 @@ export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   checkpoint?: true;
   executionRoot?: {strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
   realmIdentity?: object;
+  signal?: AbortSignal;
   resultPrototype?: object | null;
   asyncFunction?: boolean;
   awaitPhase?: "await" | "yield" | "return" | "resume-return";
@@ -56,7 +57,7 @@ export function getClosureOrigin(value: object): ClosureOrigin | undefined {
 
 export function registerGeneratorOrigin(generator: SandboxGenerator, node: GeneratorOrigin["node"], scope: Scope, context: AsyncEvaluationContext): GeneratorOrigin {
   const prototype = getSandboxPrototype({}, context.budget);
-  const origin = { node, scope, closureScope: context.scope, environment: context.functionEnvironment,
+  const origin = { node, scope, closureScope: context.scope, environment: context.functionEnvironment, signal: context.signal,
     realmIdentity: prototype === null ? undefined : getIntrinsicRealmIdentity(prototype),
     ...(generator.async === true && "generator" in node && node.generator && node.async
       ? {resultPrototype: getSandboxPrototype({}, context.budget)} : {}) };

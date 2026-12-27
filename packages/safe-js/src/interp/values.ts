@@ -1927,6 +1927,10 @@ function measureSandboxDataWithSeen(
           if (continuation?.kind === "capability" && continuation.resolution !== undefined)
             visit(continuation.resolution.value, depth + 1);
           else if (continuation?.kind === "reaction") {
+            if (continuation.call !== undefined) {
+              visit(continuation.call.callee, depth + 1); visit(continuation.call.thisValue, depth + 1);
+              visit(continuation.call.args, depth + 1); visit(continuation.call.frame, depth + 1);
+            }
             visit(continuation.source, depth + 1);
             visit(continuation.onFulfilled, depth + 1);
             visit(continuation.onRejected, depth + 1);

@@ -38,6 +38,13 @@ export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandD
     };
     const pager = (context.env.PAGER || "more").split(/[ \t\n]+/u).filter(Boolean);
     if (pager.length === 1 && pager[0] === "more") {
+      if (operands.args.length <= 2) {
+        // The wrapper gives more stdin for a single file, without a filename heading.
+        const pagerArgs = createCommandArguments([]);
+        return createPagerCommand("more", {}, () => input(operands.args[1] ?? "-")).execute({
+          ...context, args: pagerArgs.args, argumentValues: pagerArgs,
+        });
+      }
       return createPagerCommand("more", {}, input).execute({ ...context, args: operands.args, argumentValues: operands });
     }
     if (!context.invoke) {

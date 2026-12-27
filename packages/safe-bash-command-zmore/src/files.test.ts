@@ -6,12 +6,15 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createZmoreCommand } from "./index.js";
 
-// Each operand gets a 14-colon heading, including a single redirected file.
+// GNU zmore adds 14-colon headings only when there are multiple operands.
 for (const [files, expected] of [
   [["a.gz", "b.gz"], "::::::::::::::\na.gz\n::::::::::::::\nfirst\n::::::::::::::\nb.gz\n::::::::::::::\nsecond"],
   [["empty.gz", "plain"], "::::::::::::::\nempty.gz\n::::::::::::::\n::::::::::::::\nplain\n::::::::::::::\nplain\n"],
   [["b.gz", "a.gz"], "::::::::::::::\nb.gz\n::::::::::::::\nsecond::::::::::::::\na.gz\n::::::::::::::\nfirst\n"],
-  [["a.gz"], "::::::::::::::\na.gz\n::::::::::::::\nfirst\n"],
+  [["a.gz"], "first\n"],
+  [["b.gz"], "second"],
+  [["empty.gz"], ""],
+  [["plain"], "plain\n"],
 ] satisfies [string[], string][]) {
   test(`zmore preserves operand identities: ${files.join(" ")}`, async t => {
     const fs = createMemoryFuseFileSystem();

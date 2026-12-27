@@ -1,0 +1,30 @@
+--- a/coders/heic.c
++++ b/coders/heic.c
+@@ -2257,6 +2257,9 @@
+     const StringInfo
+       *profile;
+ 
++    double
++      frame_duration;
++
+     uint32_t
+       duration;
+ 
+@@ -2328,12 +2331,14 @@
+         break;
+       }
+     /*
+-      Set frame duration and encode into the track.
++      Convert each frame's delay to the track clock before encoding.
+     */
+-    if (image->delay > (size_t) UINT32_MAX)
++    frame_duration=(double) image->delay*timescale/
++      (image->ticks_per_second > 0 ? image->ticks_per_second : 100);
++    if (frame_duration >= (double) UINT32_MAX)
+       duration=UINT32_MAX;
+     else
+-      duration=(uint32_t) image->delay;
++      duration=(uint32_t) floor(frame_duration+0.5);
+     if (duration == 0)
+       duration=timescale/10;
+     heif_image_set_duration(heif_image,duration);

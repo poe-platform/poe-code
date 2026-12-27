@@ -2018,7 +2018,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "member") {
           fields(expression, ["kind", "object"], ["superReceiver", "frame", "property"]);
           if ((expression.frame !== undefined) !== Object.hasOwn(expression,"property")) throw new TypeError("Invalid member read progress.");
-          if (expression.frame !== undefined && reference(expression.frame,["reflection-frame"]).operation !== "Reflect.get")
+          if (expression.frame !== undefined && !["Reflect.get", "Reflect.deleteProperty"].includes(String(reference(expression.frame,["reflection-frame"]).operation)))
             throw new TypeError("Invalid member read frame.");
         } else if (expression.kind === "template") {
           fields(expression, ["kind", "prefix", "index"]);

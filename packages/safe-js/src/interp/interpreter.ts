@@ -1188,7 +1188,7 @@ async function evaluateTaggedTemplateExpression(
   const tagNode = node.tag;
   if (tagNode.type === "MemberExpression") return evaluateMemberAccess(tagNode, context, async member => {
     if (member.kind === "nullish") throw new TypeError("Tagged template tag must be a function.");
-    const read = createMemberReadContinuation(tagNode, member, context);
+    const read = createMemberOperationContinuation(tagNode, member, context);
     if (member.privateName !== undefined) return invokeTag(await readPrivateValue(member.object, member.privateName, read.context, read.callContext), member.object);
     const key = await reflectionKey(member.property, context.budget, read.callContext);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
@@ -3432,7 +3432,8 @@ async function evaluateDeleteExpression(
     );
   }
 
-  return evaluateMemberAccess(node.argument, context, async member => {
+  const memberNode = node.argument;
+  return evaluateMemberAccess(memberNode, context, async member => {
     if (member.kind === "resolved" && member.superReceiver !== undefined)
       throw new ReferenceError("Cannot delete a super property.");
     if (member.kind === "nullish" || member.object === null || member.object === undefined) {
@@ -3451,9 +3452,10 @@ async function evaluateDeleteExpression(
       throw new TypeError("Unary operator 'delete' requires a sandbox object property.");
     }
 
-    const property = await toPropertyKey(member.property, context.budget, createCoercionContext(context));
+    const operation = createMemberOperationContinuation(memberNode, member, context, "Reflect.deleteProperty");
+    const property = await reflectionKey(member.property, context.budget, operation.callContext);
     const deleted = typeof member.object === "object" && guestProxyStates.has(member.object)
-      ? await sandboxDeleteProperty(member.object, property, context.budget, createCoercionContext(context))
+      ? await sandboxDeleteProperty(member.object, property, context.budget, operation.callContext, operation.frame.property as PropertyOperationState)
       : deleteSandboxProperty(member.object, property, context.strict !== false);
     if (!deleted && context.strict !== false) throw new TypeError("Cannot delete property.");
 
@@ -3558,7 +3560,7 @@ async function evaluateMemberExpression(
       if (member.kind === "nullish") return { kind: "normal", hasValue: true, value: undefined, optionalChainShortCircuited: true };
       throw new TypeError("Cannot read properties of null or undefined.");
     }
-    const read = createMemberReadContinuation(node, member, context);
+    const read = createMemberOperationContinuation(node, member, context);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
     const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,read.context, read.callContext)
       : await getPropertyValue(member.object,await reflectionKey(member.property,context.budget,read.callContext),read.context,
@@ -3567,13 +3569,14 @@ async function evaluateMemberExpression(
   });
 }
 
-function createMemberReadContinuation(
-  node: MemberExpression, member: Extract<MemberReference, {kind: "resolved"}>, context: EvaluationContext
+function createMemberOperationContinuation(
+  node: MemberExpression, member: Extract<MemberReference, {kind: "resolved"}>, context: EvaluationContext,
+  operation: "Reflect.get" | "Reflect.deleteProperty" = "Reflect.get"
 ) {
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const frame = (restored?.kind === "member" ? restored.frame : undefined) as unknown as ReflectionFrame | undefined
-    ?? createReflectionFrame("Reflect.get");
+    ?? createReflectionFrame(operation);
   const state: Extract<GeneratorExpressionState, {kind: "member"}> = {
     kind: "member", object: member.object, property: member.property, frame: frame as unknown as SandboxValue,
     ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value})
@@ -4091,7 +4094,7 @@ async function evaluateMemberCallExpression(
       throw new TypeError("Cannot read properties of null or undefined.");
     }
 
-    const read = createMemberReadContinuation(memberNode, reference, context);
+    const read = createMemberOperationContinuation(memberNode, reference, context);
     if (reference.privateName !== undefined)
       return evaluateResolvedCallExpression(node, await readPrivateValue(reference.object, reference.privateName, read.context, read.callContext), context, reference.object);
     const member = {

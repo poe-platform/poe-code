@@ -135,12 +135,21 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
     const comments = objects.children.filter(n => n.name === "CellComment" || n.name === "GnmCellComment");
     const authors = [...new Set(comments.flatMap(n => n.attributes.Author === undefined ? [] : [n.attributes.Author]))];
     const originalComments = child(records.find(r => r.record.kind === "comments")?.node, "commentList");
+    let originalIndexes: Map<string, number> | undefined;
     const commentText = (comment: MetadataNode): string => {
       const value = comment.attributes.Text ?? "";
       if (comment.attributes.TextFormat === undefined) {
-        const original = originalComments?.children.find(node => {
-          charge(); return node.attributes.ref === (comment.attributes.ObjectBound?.split(":")[0] ?? "A1");
-        });
+        if (!originalIndexes && originalComments) {
+          originalIndexes = new Map();
+          for (const [index, node] of originalComments.children.entries()) {
+            const ref = node.attributes.ref;
+            if (ref !== undefined && !originalIndexes.has(ref)) originalIndexes.set(ref, index);
+          }
+        }
+        const index = originalIndexes?.get(comment.attributes.ObjectBound?.split(":")[0] ?? "A1");
+        // Preserve first-match semantics and the original search's operation charge.
+        charge(index === undefined ? originalComments?.children.length ?? 0 : index + 1);
+        const original = index === undefined ? undefined : originalComments!.children[index];
         const text = child(original, "text"); let decoded = "", requiresOriginal = false;
         for (const portion of text?.children ?? []) {
           charge();

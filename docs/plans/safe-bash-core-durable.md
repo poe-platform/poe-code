@@ -13069,3 +13069,45 @@ audits match all **36 quoted/expanded subscript cases** and **14 arithmetic
 context cases** (expansion, let, conditionals, integer declarations and loops).
 Three fresh processes preserve the two distinct warning emissions and leave the
 readonly array `[3, 4]` unchanged. Format **265** is ready for scoped delivery.
+
+
+## Nested-root release verified and diagnostic selection — 2026-12-27
+
+Publisher **52096999423**, root **52096999483** and Pages **52096999359** passed.
+Downloaded release **0.0.355** matches remote source
+**b9d52aec386fe508276930497001f158c9b6d640**, SHA-512 and **103 runtime payload
+files**. **583 installed Node / 583 installed Bun** tests, seven background
+recovery checks and the three-launch nested-root check passed.
+
+Whole-array warning commit **04cb0ba8165** is verified on remote main as
+**1b3a3088e760414a3cc6958c49d6e48a20c34882**. Root **52097991813** passed;
+publisher **52097991778** and Pages **52097991630** remain under observation.
+Downloaded-artifact verification is pending.
+
+A diagnostic audit found 16 differences across 48 cases. The current increment
+addresses invalid-subscript diagnostics: invalid roots no longer supply a fake
+scalar length for negative indexing, and a rejected key emits its subscript error
+without a second name-reference error. The initial **80-test** suite reproduced
+**16 failures**. Expanded checks pass **540 focused tests** and **99 final
+diagnostic tests**, including dynamic negative indices, nounset and TERM/KILL
+after the completed increment. Format **266** full checks, lint/build, Bun and
+fresh-process verification are running.
+
+The remaining audit differences concern circular warning counts. Keep them as a
+separate next increment; their recorded reproduction is in
+`out/durable-nested-root-diagnostic-audit.log` and the expanded scope audit is
+`out/durable-circular-root-warning-audit.log`.
+
+
+Diagnostic selection passes **22,845 full-suite tests**, **561 focused Bun** tests
+and build. Final lint and both typechecks passed. Three fresh processes preserve
+one negative-index command, the original subscript diagnostic and `[3, 4]`.
+Format **266** is ready for delivery. The follow-up warning audit reproduces
+**12 differences in 24 cases**.
+A six-case signal audit further validates a behavioral distinction: `read` must
+resolve the root again after subscript effects, while arithmetic retains its
+original rejected destination. A USR1 handler replacing the root with an array
+allows `read` to assign the new array in Bash; the current durable core still
+rejects or uses the old hidden binding. See
+`out/durable-root-signal-resolution-audit.log`. Preserve the matching arithmetic
+behavior while fixing the read destination and warning order next.

@@ -124,7 +124,15 @@ export async function expressions(text: string, header: RecordRow | undefined, n
   const functions: Record<string, { min: number; max: number; call: (args: Value[]) => Value }> = {
     upper: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 6); return s.toUpperCase(); } },
     lower: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 6); return s.toLowerCase(); } },
-    trim: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 2); return s.trim(); } },
+    trim: { min: 1, max: 1, call: ([a]) => {
+      const s = string(a!); budget.work(s.length); hold(s.length * 2);
+      // Rust str::trim uses Unicode White_Space, unlike JavaScript trim.
+      const whitespace = /\p{White_Space}/u;
+      let start = 0, end = s.length;
+      while (start < end && whitespace.test(s[start]!)) start++;
+      while (end > start && whitespace.test(s[end - 1]!)) end--;
+      return s.slice(start, end);
+    } },
     len: { min: 1, max: 1, call: ([a]) => BigInt(sequence(a!).length) },
     abs: { min: 1, max: 1, call: ([a]) => { const n = numeric(a!); return numericResult(n < 0 ? -n : n); } },
     sqrt: { min: 1, max: 1, call: ([a]) => numeric(Math.sqrt(Number(numeric(a!)))) },

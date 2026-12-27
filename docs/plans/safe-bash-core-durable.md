@@ -10877,3 +10877,54 @@ both typechecks and build. The original 30-script matrix failed **50/60 checks**
 the expanded 46-script matrix and four recovery checks now pass. The 49-case
 format-229 source fresh-process sweep is active in three ranges (0:17, 17:34,
 34:49). Keep dist unchanged until these source workers finish.
+
+Published **0.0.306** also passed **57 cases / 2,134 installed fresh-process
+restarts**, matching source, with both host-key scenarios invoking once across
+three recovery handoffs. The installed consumer and completed conversion
+verification output were purged after recording the receipt.
+Circular-destination commit `ceb4d947d749` is verified on remote main as
+`329fb787e90de33375e7c42b193f13e11b6064b8`. Root CI **52031701378**, publisher
+**52031701389** and Pages **52031701339** are being monitored.
+
+The circular-destination source sweep passed **49 cases / 1,568 restarts**,
+including two host-key calls (one invocation and three recovery handoffs each)
+and the readonly signal replacement. Dist is now format **229**.
+
+The next quoting probe compared 48 direct/global/local descriptor cases against
+Bash and found **nine mismatches**: single-quoted numeric indices, single-quoted
+parameter references and a backslash before a numeric index. All are indexed
+arrays; the corresponding associative cases match. The issue also affects name
+references, not only direct descriptor syntax. Retained evidence:
+`out/durable-descriptor-quoting-probe.mjs` and its JSON-line output. The existing
+subscript word parser removes shell quoting before deciding whether the target
+is indexed, while Bash retains single quotes/backslashes in indexed arithmetic.
+Do not globally change associative subscript expansion when fixing this.
+
+Published **0.0.307** is fully qualified: publisher **52030808088** passed,
+source revision `859d59cd653d3ccf227a604e3e6cdadbd2028eb6` and SHA-512 matched,
+payload/install checks passed, **78 installed Node tests**, the same **78 Bun
+tests**, seven background-recovery cases, and **32 cases / 1,285 installed
+fresh-process restarts** passed. SHA-512:
+`4qI2TnZRq21gvQcoFl9Erg8dwVrm9PKYYOtjYhrhh5Z8g3Jdn8pS3eyVdf8fvECnOrZvUl8Fnc5ZCiBynY6SkQ==`.
+The consumer and completed wildcard evidence were removed after recording
+results. Circular publisher **52031701389** remains active; root CI
+**52031701378** passed. No package source changes are pending.
+
+Publisher **52031701389** and Pages **52031701339** passed. Downloaded
+**0.0.308** matched source `329fb787e90de33375e7c42b193f13e11b6064b8` and SHA-512,
+passed payload/install checks, **117 installed Node tests**, the same **117 Bun
+tests**, and seven background-recovery scenarios. Its 49-case installed
+fresh-process sweep is active. SHA-512:
+`cGiF8mXEcDHuMELThrb/OHn82hWbWoEKR6rM99DZtTpVAX11wF3JIEics0QJyjC/2eKab4mKC0FXEXO5TZmNzQ==`.
+
+Published **0.0.308** passed **49 cases / 1,568 installed fresh-process
+restarts**, matching source. Both host-key cases invoked once across three
+recovery handoffs, and file markers survived. This completes artifact
+qualification for all three changes in this continuation and the pending
+0.0.305 verification inherited from the prior continuation. Completed logs,
+receipts and installed consumers were purged. Retained the format-229
+`out/durable-circular-descriptor-fresh.mjs` harness and the nine-mismatch quoting
+probe for the next implementation pass. Package source and dist are clean at
+format **229**; no maintained test is failing. The nine quoted-index mismatches
+remain validated follow-up work, and the 96-hour goal remains active through
+2026-12-28 04:51:24 UTC. No existing consumer was connected to this package.

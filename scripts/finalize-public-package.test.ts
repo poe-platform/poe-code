@@ -244,7 +244,7 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
-  it("omits unused PDF distribution variants while retaining declared runtime entries", () => {
+  it("omits unused distribution variants while retaining declared runtime entries", () => {
     const root = "/package", modules = root + "/dist/node_modules";
     const packages = [
       { name: "pdf-lib", main: "cjs/index.js", module: "es/index.js", unpkg: "dist/pdf-lib.min.js", types: "cjs/index.d.ts" },
@@ -252,7 +252,15 @@ describe("standalone public npm artifacts", () => {
       { name: "@pdf-lib/standard-fonts", main: "lib/index.js", module: "es/index.js", unpkg: "dist/standard-fonts.min.js", types: "lib/index.d.ts" }
     ];
     const retained = { [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
-      [modules + "/other/dist/pdf-lib.js"]: "unqualified runtime" };
+      [modules + "/other/dist/pdf-lib.js"]: "unqualified runtime",
+      [modules + "/other/dist/index.umd.min.js"]: "unrelated browser runtime",
+      [modules + "/tldts/package.json"]: JSON.stringify({ name: "tldts", version: "7.6.10", main: "dist/cjs/index.js", module: "dist/es6/index.js", types: "dist/types/index.d.ts" }),
+      [modules + "/tldts/dist/cjs/index.js"]: "CommonJS runtime",
+      [modules + "/tldts/dist/es6/index.js"]: "ES module runtime",
+      [modules + "/tldts/dist/es6/src/data/trie.js"]: "public suffix runtime data",
+      [modules + "/tldts/dist/types/index.d.ts"]: "public declarations",
+      [modules + "/tldts/src/data/trie.ts"]: "original source",
+      [modules + "/tldts/LICENSE"]: "MIT license" };
     for (const manifest of packages) Object.assign(retained, {
       [modules + "/" + manifest.name + "/package.json"]: JSON.stringify(manifest),
       [modules + "/" + manifest.name + "/LICENSE.md"]: "MIT license",
@@ -260,7 +268,8 @@ describe("standalone public npm artifacts", () => {
     });
     vol.reset(); vol.fromJSON(retained);
     for (const file of ["pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
-      "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js"]) {
+      "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js",
+      "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js"]) {
       vol.fromJSON({ [modules + "/" + file]: "unused standalone bundle" });
     }
     removeDevelopmentArtifacts(root);

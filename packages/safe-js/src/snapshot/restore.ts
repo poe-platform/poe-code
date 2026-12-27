@@ -1,3 +1,4 @@
+import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
 import {tailCallPositions} from "../interp/tail-call.js";
 import {importGroupContext, promiseImportGroups} from "../interp/import-group.js";
@@ -465,6 +466,10 @@ export function restore(
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
         const callerFrames = new Set<SandboxGenerator>();
         for (const value of state.heapValueById.values()) {
+          if (value !== null && typeof value === "object" && iteratorConsumerStates.has(value)) {
+            const frame = (value as unknown as IteratorConsumerState).call?.frame;
+            if (isSandboxGenerator(frame)) callerFrames.add(frame);
+          }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
             const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
@@ -1382,6 +1387,14 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       set.values.add(deserializeValue(entry, state) as SandboxValue);
     }
     return set;
+  }
+
+  if (serialized.kind === "iterator-consumer") {
+    const consumer = {} as IteratorConsumerState;
+    iteratorConsumerStates.add(consumer);
+    state.heapValueById.set(id, consumer as unknown as SandboxValue);
+    state.initializeIterators.push(() => Object.assign(consumer, mapIteratorConsumerState(serialized, entry => deserializeValue(entry, state) as SandboxValue)));
+    return consumer as unknown as SandboxValue;
   }
 
   if (serialized.kind === "scope-frame") throw new TypeError("Internal scopes cannot be guest data.");
@@ -2319,7 +2332,8 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.tail ? {tail: true as const} : {}),
-            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
+            ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
+              ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
         : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           values: deserializeValue(expression.values, state) as SandboxValue,
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
@@ -2328,7 +2342,8 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
-            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+            ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
+              ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
@@ -2338,7 +2353,8 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
-            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+            ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
+              ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           current: deserializeValue(expression.current, state) as SandboxValue,
           ...(expression.completion === undefined ? {} : {completion: {...expression.completion, value: deserializeValue(expression.completion.value, state) as SandboxValue}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue) }
@@ -2358,7 +2374,8 @@ function restoreGuestGenerator(
           ...(expression.call === undefined ? {} : {call: {callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue, args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
-            ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}), ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+            ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}), ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
+              ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
@@ -2377,7 +2394,8 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
-            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+            ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
+              ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue) }
@@ -2406,6 +2424,7 @@ function restoreGuestGenerator(
         : { ...(expression.tail ? {tail: true as const} : {}),
             ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),
             ...(expression.construction === undefined ? {} : {construction: restoreConstructionEnvironment(expression.construction, state) as unknown as SandboxValue}),
+            ...(expression.consumer === undefined ? {} : {consumer: deserializeValue(expression.consumer, state) as SandboxValue}),
             ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
           kind: expression.kind, callee: deserializeValue(expression.callee, state) as SandboxValue,
           thisValue: deserializeValue(expression.thisValue, state) as SandboxValue,

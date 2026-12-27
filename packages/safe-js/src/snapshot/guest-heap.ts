@@ -1,3 +1,4 @@
+import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import { getClosureOrigin, getGeneratorOrigin, getGeneratorSourceReference } from "../interp/closure-origin.js";
@@ -95,6 +96,7 @@ export type PrivateElementData<T> = { name: T } & (
 );
 
 export type GuestHeapNode<T> =
+  | ({kind: "iterator-consumer"} & IteratorConsumerState<T>)
   | ({kind: "source-module-graph"} & SourceModuleGraphSnapshot<T>)
   | {kind: "guest-proxy"; target: T; handler: T; callable: boolean; constructible: boolean; privateElements?: PrivateElementData<T>[]}
   | {kind: "guest-proxy-revoker"; proxy: T; state: GuestObjectState<T>}
@@ -367,6 +369,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
       state: captureObjectState(value, encode)!};
   }
+  if (iteratorConsumerStates.has(value)) return {kind: "iterator-consumer", ...mapIteratorConsumerState(value as IteratorConsumerState, encode)};
   const construction = constructionStates.get(value);
   if (construction !== undefined) {
     if ((construction.activeCalls !== 0 && (construction.activeCalls !== 1 || constructionFrames.get(construction)?.state !== "suspended")) || construction.thisScope === undefined)
@@ -752,6 +755,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}),
+                ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}})}
             : expression.kind === "spread" ? {kind: expression.kind, value: encode(expression.value), values: encode(expression.values),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
@@ -759,6 +763,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
+                ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
@@ -767,6 +772,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
+                ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               ...(expression.phase === undefined ? {} : {phase: expression.phase}),
               ...(expression.awaitState === undefined ? {} : {awaitState: expression.awaitState}),
@@ -785,7 +791,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.values === undefined ? {} : {values: encode(expression.values)}),
                 ...(expression.call === undefined ? {} : {call: {callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                   ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
-                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}), ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}), ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
+                ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
                 ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: encode(expression.closeCompletion.value)}}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
@@ -800,6 +807,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
+                ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               ...(expression.awaitState === undefined ? {} : {awaitState: expression.awaitState}),
               value: encode(expression.value), current: encode(expression.current), scope: encode(expression.scope),
@@ -825,6 +833,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : { ...(expression.tail ? {tail: true as const} : {}),
                 ...(expression.constructThis === undefined ? {} : {constructThis: encode(expression.constructThis)}),
                 ...(expression.construction === undefined ? {} : {construction: encode(expression.construction)}),
+                ...(expression.consumer === undefined ? {} : {consumer: encode(expression.consumer)}),
                 ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: expression.kind, callee: encode(expression.callee), thisValue: encode(expression.thisValue), args: encode(expression.args), index: expression.index }]))
       }),
       sent: (value.state === "done" ? [] : channel.sent).map(completion => ({ type: completion.type, value: encode(completion.value) })),

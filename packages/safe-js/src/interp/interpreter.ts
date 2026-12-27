@@ -1,3 +1,4 @@
+import {createIteratorConsumerState, iteratorConsumerMethods, type IteratorConsumerState} from "./iterator-consumer-state.js";
 import {classConstructorNode, implicitConstructorCalls} from "../parse/class-constructor.js";
 import {invokeRawClosure} from "./values.js";
 import {TailCallHandoff, runCallTrampoline, type InvocationResult} from "./tail-call.js";
@@ -717,7 +718,8 @@ export async function evaluateNode(
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "iterator-acquire" || resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate" || resumedExpression.kind === "spread")
-    ? resumedExpression.call?.frame !== undefined : "frame" in resumedExpression && resumedExpression.frame !== undefined);
+    ? resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined
+    : "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
@@ -5132,7 +5134,7 @@ async function invokeSandboxClosure(
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
   callNode?: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
-  callState?: {callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
+  callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
@@ -5154,6 +5156,14 @@ async function invokeSandboxClosure(
             ? constructGuestProxy(callee, args, context.budget, callContext, newTarget ?? callee)
             : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
         }
+        const consumerMethod = iteratorConsumerMethods.get(callee);
+        const consumer = consumerMethod === undefined || callState === undefined || callNode === undefined ? undefined
+          : (callState.consumer ??= createIteratorConsumerState(consumerMethod, thisValue, args) as unknown as SandboxValue);
+        if (consumer !== undefined && callNode !== undefined && callState !== undefined &&
+            (callNode.type === "CallExpression" || callNode.type === "NewExpression" || callNode.type === "TaggedTemplateExpression"))
+          callState.index = callNode.type === "TaggedTemplateExpression" ? callNode.quasi.expressions.length : callNode.arguments.length;
+        const consumerContext = consumer === undefined ? undefined
+          : createIteratorConsumerContext(callNode!, consumer as unknown as IteratorConsumerState, context, stack);
         let result = frame === undefined ? invokeRawClosure(callee, args,
           {
             execution: context,
@@ -5180,6 +5190,7 @@ async function invokeSandboxClosure(
             ) => {
               return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
             },
+            ...(consumerContext === undefined ? {} : {...consumerContext, iteratorConsumer: consumer}),
             ...(span === undefined ? {} : { span })
           }, constructing) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
           ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
@@ -5217,6 +5228,7 @@ async function invokeSandboxClosure(
         if (constructThis !== undefined) callState.constructThis = constructThis;
         if (construction !== undefined) callState.construction = construction;
         delete callState.frame;
+        delete callState.consumer;
         executeSyncFrame = createCallFrameExecutor(callNode, next.callee, context, callState);
       } else executeSyncFrame = undefined;
     });
@@ -5229,6 +5241,39 @@ async function invokeSandboxClosure(
     releaseScope?.();
     leaveCall();
   }
+}
+
+
+function createIteratorConsumerContext(
+  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  state: IteratorConsumerState, context: EvaluationContext, stack: readonly string[]
+): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
+  const base = createCoercionContext(context);
+  const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue) => {
+    const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver,
+      ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...state.call};
+    if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator consumer invocation.");
+    state.call = call;
+    try {
+      return await invokeSandboxClosure(call.callee, call.args, context, [...stack, formatStackFrame(node, call.callee.name)],
+        node.span, call.thisValue, false, undefined, false,
+        createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
+    } finally {delete state.call;}
+  };
+  return {
+    invokeClosure: (callee, args, receiver) => invoke(callee, args, receiver),
+    getProperty: async (target, key) => {
+      const saved = state.call;
+      if (saved !== undefined) {
+        if (!saved.getter || !isSandboxClosure(saved.callee) || !Array.isArray(saved.args)) throw new TypeError("Invalid iterator consumer getter.");
+        const result = await invoke(saved.callee, saved.args, saved.thisValue, true, saved.proxyTarget);
+        return saved.proxyTarget === undefined ? result : finishProxyGet(saved.proxyTarget, key, result, context.budget, base);
+      }
+      return readIteratorProperty(target, key, context.budget, base,
+        (callee, args, receiver) => invoke(callee, args, receiver, true),
+        (callee, args, receiver) => invoke(callee, args, receiver, true, target));
+    }
+  };
 }
 
 function createCallContinuation(

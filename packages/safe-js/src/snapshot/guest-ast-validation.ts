@@ -111,7 +111,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
-      (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
+      ((record.expressionStates as Record<string, {frame?: unknown; consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined ||
+       (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined);
     const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
       (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
@@ -339,7 +340,21 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid completed static class key.");
       }
     }
-    const invocation = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
+    const rootInvocation = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
+    const invocations = rootInvocation === undefined ? [] : [rootInvocation];
+    const consumers = new Set<number>();
+    for (const invocation of invocations) {
+      if (invocation.consumer !== undefined) {
+        const consumerId = (invocation.consumer as {id: number}).id;
+        if (consumers.has(consumerId)) throw new TypeError("Cyclic iterator consumer invocation.");
+        consumers.add(consumerId);
+        const consumer = heap[String(consumerId)] as Record<string, unknown>;
+        const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown>;
+        if (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(["%IteratorPrototype%", consumer.method]) ||
+            (invocation.thisValue as {id?: number})?.id !== (consumer.receiver as {id?: number})?.id)
+          throw new TypeError("Invalid iterator consumer owner.");
+        if (consumer.call !== undefined) invocations.push(consumer.call as Record<string, unknown>);
+      }
     if (invocation?.frame !== undefined) {
       const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
@@ -371,7 +386,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const parameters = (child.syncFrame as {parameters?: {args: {id: number}}} | undefined)?.parameters;
       if (parameters !== undefined) {
         const caller = invocation.args as {id: number};
-        if (expected?.kind === "tagged" && invocation.tail !== true) {
+        if (invocation === rootInvocation && expected?.kind === "tagged" && invocation.tail !== true) {
           const args = (heap[String(parameters.args.id)] as {items: unknown[]}).items;
           const substitutions = (heap[String(caller.id)] as {items: unknown[]}).items;
           const template = heap[String((args[0] as {id?: number})?.id)] as {templateNodeId?: number} | undefined;
@@ -404,7 +419,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             : parent.globalEnvironment !== true && parent.parent?.id !== undefined))
           throw new TypeError("Invalid eval frame scope.");
       }
-      if (expected?.kind === "iterator-acquire") {
+      if (invocation === rootInvocation && expected?.kind === "iterator-acquire") {
         const sameValue = (left: unknown, right: unknown) => {
           if (left === right) return true;
           if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
@@ -416,7 +431,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             ((expression.phase === undefined && !sameValue(invocation.callee, expression.factory)) || !sameValue(invocation.thisValue, receiver) || evalFrame)))
           throw new TypeError("Invalid iterator factory frame owner.");
       }
-      if (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern") {
+      if (invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern")) {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
         const adapted = iterator.kind === "async-from-sync" ? iterator as unknown as {
           read?: {iteration: {id: number}; getter: {id: number}}; cleanup?: {callee: {id: number}}
@@ -444,6 +459,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id) ||
           (!generatorFrame && child.realm !== callee.realm))
         throw new TypeError("Invalid synchronous call frame ownership.");
+    }
     }
     const compatibleKind = expected?.kind === expression.kind ||
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||

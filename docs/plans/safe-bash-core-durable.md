@@ -11567,3 +11567,28 @@ host-command recovery cases) is running against `out/durable-increment-build`.
 The new token-context mutation checks passed after the full-suite run. No
 negative-exponent or missing-parenthesis production fix is included in this
 increment-token change.
+
+### Increment-token delivery and skipped-exponent follow-up — 2026-12-27
+
+Increment-token source commit **0c84131d52e8** is verified on remote main as
+**46d704c9ee32a17f5d215f20b56eaabe63fff1d7**. Root CI **52051300870** passed;
+publisher **52051300855** and Pages **52051300880** are monitored. Downloaded
+artifact qualification has not started for this revision.
+
+The next maintained matrix records **108 scripts / 216 checks** for negative
+exponents inside skipped branches and grouped exponent error positions. It
+reproduced **156 failures** before the fix. Bash suppresses variable reads and
+writes in skipped arithmetic, while still computing numeric operands; zero
+divisors are replaced for those computations, and a negative exponent remains
+an error. The evaluator now follows those rules and retains the current error
+token after grouped powers. All **245 targeted exponent/error-token/arithmetic
+checks** pass, and the 1,200-case generated comparison is down to one mismatch:
+the missing-parenthesis diagnostic. No snapshot shape changed; format stays 239.
+Full checks and an isolated `out/durable-exponent-build` build are running.
+
+The skipped-exponent follow-up passed the full **20,531-test** package suite,
+lint, both typechecks and the isolated build. A **110-case** fresh-process
+harness (108 recorded scripts and two host-call cases) is running against that
+fixed build. The host cases distinguish a completed selected-branch mutation
+from an entirely skipped subscript command. All earlier source/artifact restart
+runs remain in progress against their original builds.

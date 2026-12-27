@@ -604,8 +604,11 @@ Invalid entries inside a compound assignment warn and leave other entries intact
 
 `$((…))` evaluates signed 64-bit integers with wrapping, shell operator precedence,
 decimal/octal/hex/base literals, assignments and increments. Variable values can
-contain arithmetic expressions. Logical and conditional operators skip unselected
-operands; shell substitutions expand before arithmetic evaluation begins.
+contain arithmetic expressions. Logical and conditional operators suppress variable
+reads and mutations in unselected operands; numeric syntax and exponent checks
+still apply. Negative exponents report an error even in a skipped branch, while
+division by zero there is suppressed. Shell substitutions expand before
+arithmetic evaluation begins.
 
 `arithmetic-enter` precedes that expansion, `before-arithmetic` includes the expanded
 expression, and `arithmetic-leave` retains its completed value. Each assignment or

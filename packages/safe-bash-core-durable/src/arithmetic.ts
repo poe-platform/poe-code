@@ -318,12 +318,18 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       if (frame.phase === 'right') {
         const operator = frame.operator!;
         let result: bigint | string;
-        if (frame.skip) result = 0n;
-        else if (operator === ',' || operator === '=') result = BigInt(state.value);
+        if (operator === ',' || operator === '=') result = BigInt(state.value);
         else if (operator === '&&') result = BigInt(frame.left !== '0' && state.value !== '0');
         else if (operator === '||') result = BigInt(frame.left !== '0' || state.value !== '0');
-        else result = binary(precedence[operator] === 2 ? operator.slice(0, -1) : operator, BigInt(frame.left), BigInt(state.value), options.work);
-        if (typeof result === 'string') return syntax(result, precedence[operator] === 2 || operator === '**' ? program.previous : frame.offset);
+        else {
+          const operation = precedence[operator] === 2 ? operator.slice(0, -1) : operator;
+          // Skipped operands suppress reads and writes, but still calculate
+          // numeric values. Only a zero divisor is substituted in this mode;
+          // negative exponents remain errors, even in an unselected branch.
+          const right = frame.skip && state.value === '0' && (operation === '/' || operation === '%') ? 1n : BigInt(state.value);
+          result = binary(operation, BigInt(frame.left), right, options.work);
+        }
+        if (typeof result === 'string') return syntax(result, precedence[operator] === 2 || operator === '**' ? token.kind === 'end' ? program.previous : token.start : frame.offset);
         if (precedence[operator] === 2) { const event = beginWrite(frame, result); if (event) return event; continue; }
         frame.left = String(BigInt.asIntN(64, result)); frame.selected = null; frame.target = null; frame.operator = null; frame.phase = 'loop';
       }

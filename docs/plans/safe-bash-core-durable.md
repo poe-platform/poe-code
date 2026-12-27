@@ -12984,3 +12984,62 @@ cycles can also convert the root; nested/circular element unset can delete the
 reference itself. Recorded comparisons are in
 `out/durable-nested-array-root-audit.log`. Reproduce in committed regression tests
 and fix as the next atomic increment after scalar cleanup delivery.
+
+
+## Global-root release verified and nested-root recovery — 2026-12-27
+
+Publisher **52094486482**, root **52094486518** and Pages **52094486446** passed.
+Downloaded release **0.0.353** matches remote source
+**b1a02c26c2c55ff33a9b713fb2a2d7e20aa88e14** and SHA-512, contains **103 runtime
+payload files**, and passes **565 installed Node / 565 installed Bun** tests plus
+seven background recovery checks. Four fresh processes preserve both subscript
+commands exactly once and retain the original and converted arrays.
+
+Scalar cleanup commit **6c7e8e399b2** is verified on remote main as
+**e60f4dd7231eeed76a402ceff7c8d300132cd48a**. Root **52095276712** and Pages
+**52095276727** passed. Publisher **52095276690** remains in progress; downloaded
+artifact verification is pending.
+
+Nested-root regressions reproduced **12 initial failures**. Expanded fixtures
+cover reads, writes, declarations, nounset, circular roots and subscript effects.
+Bash evaluates a rejected assignment subscript before reporting its invalid root;
+unset skips that subscript. The AST reference frame now retains the rejected root
+through expansion and recovery, preserving effects without converting/deleting
+the reference. Rejected arithmetic reads yield zero or the nounset error.
+
+The first full run caught two direct-reference regressions and three KILL unwind
+validation failures. Direct syntax retains its existing resolution; terminal
+signal unwinds can remove the reference child while retaining the interrupted
+frame. TERM reproduced the same validation gap and is covered too. Format **264**
+is in progress. Final full checks, lint/build, Bun and fresh-process verification
+remain pending.
+
+
+The corrected nested-root suite passed **22,493 full tests**, then a 32-case
+declaration audit reproduced a remaining readonly status mismatch. Rejected
+readonly assignments now retain subscript effects and failure status; circular
+readonly roots keep their no-op result. The expanded focused suite and final
+broad checks are running. Three fresh processes already preserve one subscript
+command and the untouched array `[3, 4]`; this will be repeated on the final build.
+Publisher **52095276690** passed; release **0.0.354** artifact verification is
+running.
+
+
+Release **0.0.354** is verified against source
+**e60f4dd7231eeed76a402ceff7c8d300132cd48a**, SHA-512 and **103 runtime payload
+files**. Installed checks pass **422 Node / 422 Bun** tests, seven background
+recovery checks, and both three-launch scalar cleanup scenarios (`new`, `OLD`).
+All three owning/root/Pages workflows passed.
+
+Final nested-root focused checks pass **275 Node** tests and **769 Bun** tests.
+A separate 48-case audit found eight differences for `@`/`*` arithmetic subscripts
+through nested/circular roots: the runtime exits the shell where Bash keeps
+executing. Recorded comparisons are in
+`out/durable-nested-root-subscript-audit.log`. Keep this as the next test-first
+increment after the current ordinary-root fix is delivered.
+
+
+Format **264** passes **22,559 full-suite tests**, **275 focused Node tests**,
+**769 focused Bun tests**, lint, both typechecks and build. Three fresh processes
+retain the rejected root, invoke its subscript command once, and preserve `[3, 4]`.
+The increment is ready for scoped delivery.

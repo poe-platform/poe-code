@@ -1,0 +1,48 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -4427,6 +4427,45 @@
+                 endian,exception);
+             }
+         }
++      if ((info.samples_per_pixel == 3) &&
++          (LocaleCompare(photometric,"YBR_FULL") == 0))
++        {
++          double
++            center;
++
++          Quantum
++            *q;
++
++          ssize_t
++            x,
++            y;
++
++          /* DICOM full-range chroma is centered at 2^(BitsStored-1),
++             not halfway between the minimum and maximum sample codes. */
++          center=ScaleAnyToQuantum((MagickSizeType) 1 << (info.depth-1),
++            GetQuantumRange(info.depth));
++          for (y=0; y < (ssize_t) image->rows; y++)
++          {
++            q=GetAuthenticPixels(image,0,y,image->columns,1,exception);
++            if (q == (Quantum *) NULL)
++              ThrowDCMException(ResourceLimitError,"MemoryAllocationFailed")
++            for (x=0; x < (ssize_t) image->columns; x++)
++            {
++              double
++                luma=GetPixelRed(image,q),
++                cb=GetPixelGreen(image,q)-center,
++                cr=GetPixelBlue(image,q)-center;
++
++              SetPixelRed(image,ClampPixel(luma+1.402*cr),q);
++              SetPixelGreen(image,ClampPixel(luma-0.344136*cb-
++                0.714136*cr),q);
++              SetPixelBlue(image,ClampPixel(luma+1.772*cb),q);
++              q+=(ptrdiff_t) GetPixelChannels(image);
++            }
++            if (SyncAuthenticPixels(image,exception) == MagickFalse)
++              ThrowDCMException(ResourceLimitError,"MemoryAllocationFailed")
++          }
++        }
+       if (IdentifyImageCoderGray(image,exception) != MagickFalse)
+         (void) SetImageColorspace(image,GRAYColorspace,exception);
+       if (EOFBlob(image) != MagickFalse)

@@ -131,7 +131,7 @@ export class Invocation {
   }
 
   begin(id: number): void {
-    if (!this.#waiting.has(id) || this.#active.has(id)) throw new Error('Unknown or active command IO request');
+    if (!this.#waiting.has(id)) throw new Error('Unknown command IO request');
     this.#active.add(id);
   }
 

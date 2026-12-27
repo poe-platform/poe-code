@@ -360,7 +360,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
   const directoryError = (candidate: unknown): boolean => record(candidate) && Object.keys(candidate).every(key => ['code', 'message'].includes(key)) &&
     ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(candidate.code)) && typeof candidate.message === 'string';
-  const fileReads = new Set<string>();
+  const fileOperations = new Set<string>();
   for (const [id, directory] of Object.entries(value.directories)) {
     if (!id || !record(directory) || Object.keys(directory).some(key => !['offset', 'anchor', 'distance', 'power', 'pageSize', 'phase', 'read', 'error'].includes(key)) ||
       !cookie(directory.offset) || !cookie(directory.anchor) || !cookie(directory.distance) || !cookie(directory.power) || BigInt(directory.power) === 0n ||
@@ -372,11 +372,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (directory.read !== undefined) {
       const read = directory.read;
       if (!record(read) || Object.keys(read).some(key => !['id', 'offset', 'maximum', 'bytes', 'phase', 'page', 'error'].includes(key)) ||
-        typeof read.id !== 'string' || !read.id.length || fileReads.has(read.id) || read.offset !== directory.offset ||
+        typeof read.id !== 'string' || !read.id.length || fileOperations.has(read.id) || read.offset !== directory.offset ||
         !integer(read.maximum) || read.maximum === 0 || read.maximum > Number(directory.pageSize) || read.maximum > Number(value.limits.maxGlobEntries) + 1 ||
         !integer(read.bytes) || read.bytes === 0 || read.bytes > Number(value.limits.maxGlobBytes) + 1 ||
         !['prepared', 'started', 'done'].includes(String(read.phase))) return invalid();
-      fileReads.add(read.id);
+      fileOperations.add(read.id);
       if (read.phase === 'done') {
         if (read.page === null) { if (!directoryError(read.error)) return invalid(); }
         else {
@@ -419,21 +419,37 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !(description.position === null && description.mode === "a" || typeof description.position === "string" && decimal(description.position) && BigInt(description.position) <= 9223372036854775807n && BigInt(description.position) >= BigInt(description.cursor))) return invalid();
       if (description.read !== undefined) {
         const read = description.read;
-        if (!record(read) || typeof read.id !== 'string' || !read.id.length || fileReads.has(read.id) ||
+        if (!record(read) || typeof read.id !== 'string' || !read.id.length || fileOperations.has(read.id) ||
           !['prepared', 'started', 'done'].includes(String(read.phase)) || read.position !== description.position ||
           description.mode !== 'r' && description.mode !== 'rw' || (description.bytes as number[]).length !== 0 ||
           !integer(read.size) || read.size === 0 || read.size > 65536 ||
           read.deadline !== undefined && (typeof read.deadline !== 'number' || !Number.isFinite(read.deadline) || read.deadline < 0 || read.deadline > Number.MAX_SAFE_INTEGER) ||
           Object.keys(read).some(key => !['id', 'position', 'size', 'phase', 'deadline', 'bytes'].includes(key)) ||
           (read.phase === 'done' ? read.bytes === null ? read.deadline === undefined : !bytes(read.bytes) || (read.bytes as number[]).length > read.size : read.bytes !== undefined)) return invalid();
-        fileReads.add(read.id);
+        fileOperations.add(read.id);
+      }
+      if (description.write !== undefined) {
+        const write = description.write;
+        if (!record(write) || typeof write.id !== 'string' || !write.id.length || fileOperations.has(write.id) || typeof write.owner !== 'string' || !write.owner.length ||
+          Object.keys(write).some(key => !['id', 'owner', 'position', 'append', 'bytes', 'phase', 'result'].includes(key)) ||
+          !['prepared', 'started', 'done'].includes(String(write.phase)) || !bytes(write.bytes) || !write.bytes.length || write.bytes.length > 65536 ||
+          description.mode === 'r' || write.append !== (description.mode === 'a') || description.read !== undefined ||
+          !(write.position === null && write.append || typeof write.position === 'string' && write.position.length <= 19 && decimal(write.position) && String(BigInt(write.position)) === write.position && BigInt(write.position) <= 9223372036854775807n)) return invalid();
+        fileOperations.add(write.id);
+        if (write.phase === 'done') {
+          const result = write.result;
+          if (!record(result) || Object.keys(result).some(key => !['count', 'position'].includes(key)) || !integer(result.count) || !result.count || result.count > write.bytes.length ||
+            result.position !== undefined && (!write.append || typeof result.position !== 'string' || result.position.length > 19 || !decimal(result.position) || String(BigInt(result.position)) !== result.position || BigInt(result.position) > 9223372036854775807n) ||
+            (description.bytes as number[]).length !== 0 || description.cursor !== 0 ||
+            description.position !== (write.append ? result.position ?? null : String(BigInt(String(write.position)) + BigInt(result.count)))) return invalid();
+        } else if (write.result !== undefined || description.position !== write.position) return invalid();
       }
     } else if (id !== "stdin" && id !== "stdout" && id !== "stderr" || description.kind !== (id === "stdin" ? "empty" : id)) return invalid();
   }
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 244 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 245 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -504,12 +520,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     processEndpoints.add(entry.owner + ':' + entry.descriptor);
     endpoints.set(entry.descriptor, (endpoints.get(entry.descriptor) ?? 0) + 1);
   }
+  const writeOwners = new Map<string, { descriptor: string; bytes: number[]; offset: number; ready: boolean }>();
   let pendingBytes = 0, pendingOperations = 0;
   for (const directory of Object.values(value.directories)) if (record(directory) && record(directory.read)) {
     pendingBytes += Number(directory.read.bytes); pendingOperations++;
   }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.read)) {
     pendingBytes += Number(description.read.size); pendingOperations++;
+  }
+  for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.write)) {
+    pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
@@ -529,7 +549,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const description = descriptions[write.descriptor];
       if (!record(description) || (description.kind === 'file' ? !['w', 'a', 'rw'].includes(String(description.mode)) : description.kind !== 'pipe' || description.mode === 'r') ||
         !(shellValue(write.source) || bytes(write.source)) || !equalValues(write.source, source) && !sources.has(JSON.stringify(write.source)) && !prompts.has(JSON.stringify(write.source)) ||
-        !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || description.kind === 'file' && write.offset !== 0 || typeof write.announced !== 'boolean') return invalid();
+        !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || typeof write.announced !== 'boolean' || !write.announced && write.offset !== 0 ||
+        (description.kind === 'file' ? typeof write.id !== 'string' || !write.id.length || write.id.includes(':') || writeOwners.has(write.id) : write.id !== undefined)) return invalid();
+      if (description.kind === 'file') writeOwners.set(String(write.id), { descriptor: write.descriptor, bytes: write.bytes as number[], offset: write.offset as number, ready: write.announced === true });
       pendingBytes += (write.bytes as number[]).length; pendingOperations++;
     }
     let scope = 0;
@@ -2374,6 +2396,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
                 if (handle ? handle.mode === 'r' : !integer(request.fd)) return invalid();
                 if (!bytes(request.bytes) || !integer(request.offset) || request.offset > (request.bytes as number[]).length ||
                   typeof request.charged !== 'boolean' || !request.charged && request.offset !== 0) return invalid();
+                const descriptor = context.fds[String(handle?.fd ?? request.fd)], description = descriptions[descriptor!];
+                if (record(description) && description.kind === 'file') {
+                  const owner = String(invocation.id) + ':' + request.id;
+                  if (writeOwners.has(owner)) return invalid();
+                  writeOwners.set(owner, { descriptor: descriptor!, bytes: request.bytes as number[], offset: request.offset as number, ready: request.charged === true });
+                }
                 pendingBytes += (request.bytes as number[]).length;
               } else if (request.kind === 'read') {
                 if (handle ? handle.mode === 'w' || !integer(request.size) : (request.fd !== undefined || request.size !== undefined) && (!integer(request.fd) || !integer(request.size))) return invalid();
@@ -2494,6 +2522,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (result.inherited ? !retained || (['script', 'list', 'command', 'number', 'controlled'] as const).some(key => result[key] !== retained[key])
       : retained && (result.stopped ? ['script', 'list', 'command', 'number', 'controlled'] as const : ['script', 'list', 'command', 'number', 'controlled', 'status', 'completed'] as const).some(key => result[key] !== retained[key])) return invalid();
     if (retained && result.processes?.some((process, index) => process.id !== retained.processes?.[index]?.id || !result.inherited && !result.stopped && process.status !== retained.processes?.[index]?.status)) return invalid();
+  }
+  for (const [id, description] of Object.entries(descriptions)) if (record(description) && description.kind === 'file' && record(description.write)) {
+    const pending = description.write, owner = writeOwners.get(String(pending.owner));
+    if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
+      !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
   for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {

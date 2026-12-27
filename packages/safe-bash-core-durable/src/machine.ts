@@ -42,6 +42,7 @@ import { advanceArithmetic, createArithmetic, type ArithmeticState, type Arithme
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
 import { DirectoryRead, type DirectoryBinding, type DirectoryState, type DirectoryReadRecovery } from './directory-read.js';
+import { FileWrite, type FileWriteCheckpoint, type FileWriteRecovery } from './file-write.js';
 import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 import { mapfileOptions, type MapfileOptions } from './mapfile.js';
 import { advancePrintf, printfCommandLimits, type PrintfState, type PrintfLimits } from 'safe-bash-command-printf';
@@ -78,7 +79,7 @@ export type Description = ({ kind: "empty" | "stdout" | "stderr" }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
   | { kind: "pipe"; pipe: string; mode: "r" | "w" | "rw" }) & { stat: StreamStat }
-  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint };
+  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint; write?: FileWriteCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -95,6 +96,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
+  fileWriteRecoveries?: ReadonlyMap<string, FileWriteRecovery>;
 }
 type Environment = Pick<Snapshot, "random" | "seconds" | "argv0" | "diagnosticName" | "currentCommand" | "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "tracedVariables" | "caseAttributes" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extdebug" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "arithmeticExpanded" | "assoc_expand_once" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
@@ -198,7 +200,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 244;
+  version: 245;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -305,7 +307,7 @@ export interface Snapshot {
   cursor: string;
   pendingBytes: number;
   pendingOperations: number;
-  writes: { descriptor: string; bytes: number[]; offset: number; announced: boolean; source: Value }[];
+  writes: { id?: string; descriptor: string; bytes: number[]; offset: number; announced: boolean; source: Value }[];
   boundary: Boundary | null;
 }
 type FrameBoundary = (
@@ -352,6 +354,7 @@ type FrameBoundary = (
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
   | { kind: 'before-directory-read' | 'directory-read-started' | 'after-directory-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-directory-close'; sequence: number; binding: string }
+  | { kind: 'before-file-write' | 'file-write-started' | 'after-file-write'; sequence: number; binding: string; operation: string }
   | { kind: 'before-file-read' | 'file-read-started' | 'after-file-read'; sequence: number; binding: string; operation: string }
   | { kind: 'before-mapfile' | 'before-mapfile-callback' | 'mapfile-callback-leave'; sequence: number; offset: number; name: string }
   | { kind: "before-directory-stack"; sequence: number; offset: number; name: "pushd" | "popd" | "dirs"; args: readonly Value[] }
@@ -417,6 +420,7 @@ export class DurableExecution {
   static readonly #owners = new WeakMap<FileBinding | DirectoryBinding | InvocationBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
   static readonly #released = new WeakSet<FileBinding | DirectoryBinding>();
+  static readonly #fileWrites = new WeakMap<FileBinding, FileWrite>();
   static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
   static readonly #fileHosts = new WeakMap<FileBinding, DurableExecution>();
   static readonly #directoryReads = new WeakMap<DirectoryBinding, DirectoryRead>();
@@ -451,6 +455,7 @@ export class DurableExecution {
   #failure: { reason: unknown } | undefined;
   #transferred = false;
   readonly #recoveries = new Map<string, InvocationContinuation>();
+  readonly #fileWriteRecoveries = new Map<string, FileWriteRecovery>();
   readonly #fileReadRecoveries = new Map<string, FileReadRecovery>();
 
   constructor(input: string | Uint8Array, options: ExecutionOptions) {
@@ -500,7 +505,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 244, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 245, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -541,6 +546,13 @@ export class DurableExecution {
         if (read || pending!.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible file read recovery: ${id}`);
         execution.#fileReadRecoveries.set(pending!.id, recovery);
       } else if (pending?.phase === 'started' && !read) throw new Error(`Missing file read recovery: ${pending.id}`);
+      const write = DurableExecution.#fileWrites.get(binding), writing = description.write;
+      const writeRecovery = writing && options.fileWriteRecoveries?.get(writing.id);
+      if (write && (!writing || writing.phase !== 'started' || !write.matches(writing))) throw new Error(`Incompatible file write: ${id}`);
+      if (writeRecovery !== undefined) {
+        if (write || writing!.phase === 'done' || typeof writeRecovery !== 'function') throw new Error(`Incompatible file write recovery: ${id}`);
+        execution.#fileWriteRecoveries.set(writing!.id, writeRecovery);
+      } else if (writing?.phase === 'started' && !write) throw new Error(`Missing file write recovery: ${writing.id}`);
       return binding;
     });
     const directories = Object.entries(execution.#state.directories).map(([id, directory]) => {
@@ -734,6 +746,8 @@ export class DurableExecution {
         this.#options.signal?.throwIfAborted();
         const directoryEvent = this.#finishDirectoryRead();
         if (directoryEvent) return directoryEvent;
+        const writeEvent = this.#finishFileWrite();
+        if (writeEvent) return writeEvent;
         const fileEvent = this.#finishFileRead();
         if (fileEvent) return fileEvent;
         const generation = this.#wakeVersion;
@@ -812,9 +826,11 @@ export class DurableExecution {
         }
         const description = this.#state.descriptions[write.descriptor];
         if (description?.kind === 'file' && description.mode !== 'r') {
-          if (description.read?.phase === 'started') return this.#fileReadRecoveries.has(description.read.id) ? this.#startFileRead(write.descriptor) : undefined;
-          await this.#writeFile(write.descriptor, Uint8Array.from(write.bytes));
-          state.writes.shift(); this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--;
+          const written = this.#writeFile(write.descriptor, write.bytes, write.offset, write.id!);
+          if (typeof written !== 'number') return written;
+          if (written < 0) return;
+          write.offset += written;
+          if (write.offset === write.bytes.length) { state.writes.shift(); this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--; }
           return { kind: 'after-shell-write', sequence: ++this.#state.sequence, descriptor: write.descriptor };
         }
         if (description?.kind !== 'pipe' || description.mode === 'r') throw new Error('Invalid shell write descriptor');
@@ -5880,7 +5896,7 @@ export class DurableExecution {
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
                 if (description.kind === 'file' && description.cursor === description.bytes.length) {
-                  ready = description.read ? description.read.phase === 'done' && description.read.bytes !== null : await this.#enqueue(id!, async () => {
+                  ready = description.write ? false : description.read ? description.read.phase === 'done' && description.read.bytes !== null : await this.#enqueue(id!, async () => {
                     const { fs, file } = this.#file(id!);
                     if (fs.probeRead) {
                       try {
@@ -9158,7 +9174,8 @@ export class DurableExecution {
       }
     } else if (pending.started) {
       const binding = this.invocations.get(pending.id)!;
-      binding.controller.abort(new Error('Command interrupted'));
+      const reason = new Error('Command interrupted'); binding.controller.abort(reason);
+      for (const request of [...binding.invocation.requests]) binding.invocation.settle(request.id, { ok: false, reason });
       for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); }
       finally { this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding); }
@@ -9346,7 +9363,7 @@ export class DurableExecution {
     if (!binding || binding.fs !== this.#options.fs || DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Missing or transferred invocation: ${pending.id}`);
     const invocation = binding.invocation;
     let failure = invocation.failure;
-    if (failure) throw failure.reason;
+    if (failure && !invocation.requests.length) throw failure.reason;
     if (invocation.result) {
       if (frame.external) this.#notifyCompletedJobs();
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
@@ -9426,12 +9443,26 @@ export class DurableExecution {
               pending.checkpoint = invocation.checkpoint();
               return { kind: 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
             }
-          } else {
-            if (description?.kind === 'file' && description.read?.phase === 'started') {
-              invocation.defer(request.id);
-              if (this.#fileReadRecoveries.has(description.read.id)) return this.#startFileRead(id!);
+          } else if (description?.kind === 'file') {
+            if (description.mode === 'r') throw new FsError('EBADF');
+            if (!request.charged) { this.#chargeOutput(request.bytes.length); request.charged = true; }
+            const written = this.#writeFile(id!, request.bytes, request.offset, pending.id + ':' + request.id);
+            if (typeof written !== 'number') {
+              if (written.kind !== 'file-write-started') invocation.defer(request.id);
+              if (!invocation.failure) pending.checkpoint = invocation.checkpoint();
+              return written;
+            }
+            if (written < 0) {
+              if (description.write?.owner !== pending.id + ':' + request.id || description.write.phase !== 'started') invocation.defer(request.id);
               blocked.add(id!); continue;
             }
+            request.offset += written;
+            if (request.offset !== request.bytes.length) {
+              invocation.defer(request.id);
+              if (!invocation.failure) pending.checkpoint = invocation.checkpoint();
+              return { kind: 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
+            }
+          } else {
             await this.#write(id, Uint8Array.from(request.bytes));
             request.charged = true; request.offset = request.bytes.length;
           }
@@ -9449,7 +9480,7 @@ export class DurableExecution {
       pending.checkpoint = invocation.checkpoint();
       return { kind: `after-command-${request.kind}`, sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
     }
-    pending.checkpoint = invocation.checkpoint();
+    if (!invocation.failure) pending.checkpoint = invocation.checkpoint();
   }
 
   async #diagnostic(message: Value): Promise<void> {
@@ -9560,20 +9591,27 @@ export class DurableExecution {
   async #release(id: string): Promise<void> {
     const binding = this.#file(id);
     const read = DurableExecution.#fileReads.get(binding);
-    const cancelled = new Error('File read closed');
-    if (read) { read.controller.abort(cancelled); await read.finished; }
+    const write = DurableExecution.#fileWrites.get(binding);
+    const cancelled = new Error('File IO closed');
+    read?.controller.abort(cancelled); write?.controller.abort(cancelled);
+    await Promise.all([read?.finished, write?.finished]);
     const description = this.#state.descriptions[id];
     if (description?.kind === 'file' && description.read) {
       this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--;
       this.#fileReadRecoveries.delete(description.read.id);
     }
-    DurableExecution.#fileReads.delete(binding); DurableExecution.#fileHosts.delete(binding);
+    if (description?.kind === 'file' && description.write) {
+      this.#state.pendingBytes -= description.write.bytes.length; this.#state.pendingOperations--;
+      this.#fileWriteRecoveries.delete(description.write.id);
+    }
+    DurableExecution.#fileWrites.delete(binding); DurableExecution.#fileReads.delete(binding); DurableExecution.#fileHosts.delete(binding);
     this.files.delete(id);
     delete this.#state.descriptions[id];
     DurableExecution.#released.add(binding);
     DurableExecution.#owners.delete(binding);
     await binding.file.release();
     if (read?.failure && read.failure.reason !== cancelled && read.failure.reason !== this.#failure?.reason) throw read.failure.reason;
+    if (write?.failure && write.failure.reason !== cancelled && write.failure.reason !== this.#failure?.reason) throw write.failure.reason;
   }
 
   async #fail(reason: unknown): Promise<unknown> {
@@ -9582,11 +9620,12 @@ export class DurableExecution {
     const errors = [reason];
     for (const [id, binding] of this.invocations) if (DurableExecution.#owners.get(binding) === this.#owner) {
       binding.controller.abort(reason);
+      for (const request of [...binding.invocation.requests]) binding.invocation.settle(request.id, { ok: false, reason });
       for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); } catch (cleanup) { errors.push(cleanup); }
       this.invocations.delete(id); DurableExecution.#owners.delete(binding);
     }
-    for (const binding of this.files.values()) if (DurableExecution.#owners.get(binding) === this.#owner) DurableExecution.#fileReads.get(binding)?.controller.abort(reason);
+    for (const binding of this.files.values()) if (DurableExecution.#owners.get(binding) === this.#owner) { DurableExecution.#fileReads.get(binding)?.controller.abort(reason); DurableExecution.#fileWrites.get(binding)?.controller.abort(reason); }
     for (const binding of this.directories.values()) if (DurableExecution.#owners.get(binding) === this.#owner) DurableExecution.#directoryReads.get(binding)?.controller.abort(reason);
     await Promise.all(this.#io.values());
     for (const [id, binding] of this.directories) if (DurableExecution.#owners.get(binding) === this.#owner) {
@@ -9688,6 +9727,7 @@ export class DurableExecution {
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
       description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w") throw new FsError("EBADF");
+    if (description.kind === 'file' && description.write) return -1;
     if (description.kind === 'file' && description.cursor === description.bytes.length) {
       if (description.position === null) throw new FsError('EBADF');
       const pending = description.read;
@@ -9770,49 +9810,84 @@ export class DurableExecution {
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input") throw new FsError("EBADF");
     if (description.kind === "file") {
       if (description.mode === "r") throw new FsError("EBADF");
-      if (description.read?.phase !== 'started') return this.#writeFile(id!, bytes);
     }
     if (description.kind === "pipe" || description.kind === 'file') {
       if (description.kind === 'pipe' && description.mode === "r") throw new FsError("EBADF");
       this.#admitPending(bytes.length);
-      state.writes.push({ descriptor: id!, bytes: Array.from(bytes), offset: 0, announced: false, source: this.#eventSource });
+      state.writes.push({ ...(description.kind === 'file' ? { id: crypto.randomUUID() } : {}), descriptor: id!, bytes: Array.from(bytes), offset: 0, announced: false, source: this.#eventSource });
       this.#notify(); return;
     }
     const output = description.kind === "capture" ? description.bytes : this.#state[description.kind];
     for (const byte of bytes) output.push(byte);
   }
 
-  async #writeFile(id: string, bytes: Uint8Array): Promise<void> {
+  #writeFile(id: string, bytes: readonly number[], offset: number, owner: string): number | FrameBoundary {
     const description = this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>;
+    const pending = description.write;
+    if (pending) {
+      if (pending.owner !== owner) return -1;
+      if (pending.phase === 'done') {
+        delete description.write; this.#state.pendingBytes -= pending.bytes.length; this.#state.pendingOperations--;
+        return pending.result.count;
+      }
+      if (DurableExecution.#fileWrites.has(this.#file(id))) return -1;
+      return this.#startFileWrite(id);
+    }
+    if (offset === bytes.length) return 0;
+    if (description.read?.phase === 'started') return this.#fileReadRecoveries.has(description.read.id) ? this.#startFileRead(id) : -1;
     if (description.read) {
-      if (description.read.phase === 'started') throw new Error('File read is still pending');
       this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--;
       this.#fileReadRecoveries.delete(description.read.id); delete description.read;
     }
-    return this.#enqueue(id, async () => {
-      const { fs, file } = this.#file(id!);
-      let written = 0;
-      while (written < bytes.length) {
-        this.#options.signal?.throwIfAborted();
-        const options = this.#options.signal ? { signal: this.#options.signal } : {};
-        let count: number;
-        if (description.mode === "a") {
-          if (!fs.append) throw new FsError("ENOTSUP");
-          const result = await fs.append(file.ino, file.fh, bytes.subarray(written), options);
-          count = result.count;
-          if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
-          const position = result.position;
-          if (position !== undefined && (typeof position !== 'bigint' || position < 0n || position > 9223372036854775807n)) throw new FsError('EIO');
-          description.position = position === undefined ? null : String(position);
-        } else {
-          if (!fs.write || description.position === null) throw new FsError("ENOTSUP");
-          count = await fs.write(file.ino, file.fh, BigInt(description.position), bytes.subarray(written), options);
-          if (Number.isSafeInteger(count) && count > 0) description.position = String(BigInt(description.position) + BigInt(count));
-        }
-        if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
-        description.bytes = []; description.cursor = 0;
-        written += count;
+    if (description.mode !== 'a' && description.position === null) throw new FsError('ENOTSUP');
+    const chunk = bytes.slice(offset, offset + 65536);
+    this.#admitPending(chunk.length);
+    const operation = crypto.randomUUID();
+    description.write = { id: operation, owner, position: description.position, append: description.mode === 'a', bytes: chunk, phase: 'prepared' };
+    return { kind: 'before-file-write', sequence: ++this.#state.sequence, binding: id, operation };
+  }
+
+  #startFileWrite(id: string): FrameBoundary {
+    const binding = this.#file(id), pending = (this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>).write!;
+    const recovery = this.#fileWriteRecoveries.get(pending.id);
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing file write recovery: ${pending.id}`);
+    DurableExecution.#fileHosts.set(binding, this);
+    const { fs, file } = binding;
+    const write = new FileWrite(pending, async signal => {
+      if (recovery) return recovery({ fs, file, signal }, { id: pending.id, position: pending.position === null ? null : BigInt(pending.position), append: pending.append, bytes: Uint8Array.from(pending.bytes) });
+      signal.throwIfAborted();
+      if (pending.append) {
+        if (!fs.append) throw new FsError('ENOTSUP');
+        return fs.append(file.ino, file.fh, Uint8Array.from(pending.bytes), { signal });
       }
-    });
+      if (!fs.write) throw new FsError('ENOTSUP');
+      return fs.write(file.ino, file.fh, BigInt(pending.position!), Uint8Array.from(pending.bytes), { signal });
+    }, () => { const host = DurableExecution.#fileHosts.get(binding); if (host) host.#notify(); });
+    DurableExecution.#fileWrites.set(binding, write); pending.phase = 'started'; this.#fileWriteRecoveries.delete(pending.id);
+    return { kind: 'file-write-started', sequence: ++this.#state.sequence, binding: id, operation: pending.id };
+  }
+
+  #finishFileWrite(): FrameBoundary | undefined {
+    for (const [id, description] of Object.entries(this.#state.descriptions)) {
+      if (description.kind !== 'file' || !description.write) continue;
+      const pending = description.write;
+      if (pending.phase === 'started') {
+        const binding = this.#file(id), write = DurableExecution.#fileWrites.get(binding);
+        if (!write) return this.#startFileWrite(id);
+        if (write.failure) throw write.failure.reason;
+        if (!write.result) continue;
+        description.position = pending.append ? write.result.position ?? null : String(BigInt(pending.position!) + BigInt(write.result.count));
+        description.bytes = []; description.cursor = 0;
+        description.write = { ...pending, phase: 'done', result: write.result };
+        DurableExecution.#fileWrites.delete(binding); this.#eventSource = this.#state.source;
+        return { kind: 'after-file-write', sequence: ++this.#state.sequence, binding: id, operation: pending.id };
+      }
+      const owned = [this.#state, ...Object.values(this.#state.tasks)].some(task => task.writes.some(write => write.id === pending.owner) ||
+        task.frames.slice(('scope' in task ? task.scope : -1) + 1).some(frame => frame.kind === 'simple' && frame.invocation &&
+          (this.invocations.get(frame.invocation.id)?.invocation.requests ?? frame.invocation.checkpoint.requests).some(request => request.kind === 'write' && frame.invocation!.id + ':' + request.id === pending.owner)));
+      if (!owned) {
+        delete description.write; this.#state.pendingBytes -= pending.bytes.length; this.#state.pendingOperations--; this.#fileWriteRecoveries.delete(pending.id);
+      }
+    }
   }
 }

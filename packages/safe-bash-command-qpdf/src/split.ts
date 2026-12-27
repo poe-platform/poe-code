@@ -1,3 +1,4 @@
+import { saveDeterministicRetainedDocumentChunks } from "./deterministic-id.js";
 import { setRetainedPdfVersion } from "./pdf-version.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { iterateQpdfPageRange } from "./page-range.js";
@@ -15,7 +16,7 @@ export function formatSplitName(template: string, total: number, group: number, 
 }
 
 export async function* splitPageOutputs(document: PdfRetainedDocument, storage: PdfIndexStorage, target: string, group: number,
-  edits: RetainedQpdfOptions["rotateSpecs"], signal: AbortSignal, decodeLevel: RetainedQpdfOptions["decodeLevel"], normalizeContent = false, linearize = false, objectStreams: RetainedQpdfOptions["objectStreamsMode"] = "preserve", qdf = false, streamDataMode: RetainedQpdfOptions["streamDataMode"] = "preserve", version?: string, compressionLevel?: number): AsyncGenerator<PdfOutputEntry> {
+  edits: RetainedQpdfOptions["rotateSpecs"], signal: AbortSignal, decodeLevel: RetainedQpdfOptions["decodeLevel"], normalizeContent = false, linearize = false, objectStreams: RetainedQpdfOptions["objectStreamsMode"] = "preserve", qdf = false, streamDataMode: RetainedQpdfOptions["streamDataMode"] = "preserve", version?: string, compressionLevel?: number, deterministicId = false): AsyncGenerator<PdfOutputEntry> {
   const backing = edits.length ? new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }) : undefined;
   const rotations = backing ? new IntegerTable(backing) : undefined;
   let failed = false;
@@ -51,12 +52,13 @@ export async function* splitPageOutputs(document: PdfRetainedDocument, storage: 
       function* indices() { for (let index = start; index < end; index++) yield index; }
       const configured = { ...(version ? { version: version.slice(0, 3) } : {}), metadata, signal, compressionLevel, selectPageLabels: true, normalizeContent, decodeLevel, compressStreams: streamDataMode === "compress", uncompressStreams: streamDataMode === "uncompress", linearize, objectStreams, qdf, ...(pageRotation ? { pageRotation } : {}) };
       async function* chunks() {
-        if (!Number(version?.split(".")[2] ?? 0)) { yield* copyRetainedPagesChunks(document, indices(), storage, configured); return; }
+        if (!deterministicId && !Number(version?.split(".")[2] ?? 0)) { yield* copyRetainedPagesChunks(document, indices(), storage, configured); return; }
         const copy = await createRetainedPageCopy([{ document, indices: indices() }], storage, { ...configured, normalizeContent: false, uncompressStreams: false });
         let versioned: Awaited<ReturnType<typeof setRetainedPdfVersion>> | undefined;
         try {
-          versioned = await setRetainedPdfVersion(await copy.openDocument(), storage, version!, signal);
-          yield* saveRetainedDocumentChunks(versioned.document, storage, { ...configured, ...(streamDataMode === "uncompress" ? { streamMode: "uncompress" as const } : {}) });
+          const copied = await copy.openDocument();
+          if (Number(version?.split(".")[2] ?? 0)) versioned = await setRetainedPdfVersion(copied, storage, version!, signal);
+          yield* (deterministicId ? saveDeterministicRetainedDocumentChunks : saveRetainedDocumentChunks)(versioned?.document ?? copied, storage, { ...configured, ...(streamDataMode === "uncompress" ? { streamMode: "uncompress" as const } : {}) });
         } finally { try { await versioned?.close(); } finally { await copy.close(); } }
       }
       yield { name: formatSplitName(target, count, group, start + 1, end), chunks: chunks() };

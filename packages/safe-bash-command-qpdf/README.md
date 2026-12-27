@@ -4,6 +4,8 @@ Check a PDF before handing it to another tool, or rewrite its structure for the 
 
 Use it to validate an incoming file, decrypt a document with its password, or select and reorganize pages while controlling the output structure. An ordinary rewrite accepts one input and one output filename; extra filenames are rejected before any output is written.
 
+Use `qpdf --deterministic-id in.pdf out.pdf` for repeatable unencrypted output suitable for caching and fixtures. The generated ID depends on rewritten content, not the invocation time or output filename. An existing first document ID is preserved; the revision ID is regenerated. Output bytes need not match other QPDF versions.
+
 ```mermaid
 flowchart LR
     Need["PDF needing inspection or preparation"] --> Action["qpdf: check or rewrite structure"]
@@ -60,7 +62,7 @@ Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, `@-` for ar
 
 `--split-pages=N` resolves named links to explicit destinations. Links whose targets stay in the same output group keep their page and view coordinates; targets in other groups become null page references. URI links, remote-file destinations, and action chains retain their behavior.
 
-Use `--job-json-file=job.json` to apply a JSON job, such as `{ "inputFile": "in.pdf", "outputFile": "out.pdf", "linearize": "" }`. Job keys use camelCase option names, strings for values, and empty strings for flags. Jobs may be repeated, nested, and mixed with CLI options; later options take precedence. Argument and job files use the supplied filesystem and command byte limits; recursive job references fail before output is published.
+Use `--job-json-file=job.json` to apply a JSON job, such as `{ "inputFile": "in.pdf", "outputFile": "out.pdf", "linearize": "" }`. Job keys use camelCase option names, strings for values, and empty strings for flags, including `"deterministicId": ""`. Jobs may be repeated, nested, and mixed with CLI options; later options take precedence. Argument and job files use the supplied filesystem and command byte limits; recursive job references fail before output is published.
 
 `--help` lists topics, `--help=usage` explains invocation, and `--help=--suppress-recovery` describes recovery controls. `--job-json-help` documents job objects and grouped options. Use `--suppress-recovery` to reject damaged cross-reference data or stream lengths instead of repairing them, including secondary PDF inputs. `--progress` reports completed output writes on stderr, leaving PDF stdout unchanged.
 

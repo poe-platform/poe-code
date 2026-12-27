@@ -1,4 +1,5 @@
 import { jsonHelp, jsonHelpV1 } from "./json-help.js";
+import { saveDeterministicDocumentSteps } from "./deterministic-id.js";
 import { checkRecoveryWarning, jobArguments, jobJsonHelp, qpdfHelp } from "./cli-control.js";
 import { comparePdfVersions, outputPdfVersion, setPdfExtension } from "./pdf-version.js";
 import { sharedResources } from "./shared-resources.js";
@@ -644,6 +645,7 @@ function* parseQpdfArguments(input: readonly string[], limits: Partial<QpdfLimit
   let emptyInput = false;
   let replaceInput = false;
   let qdf = false;
+  let deterministicId = false;
   let coalesceContents = false;
   let generateAppearances = false;
   let normalizeContentFlag: boolean | undefined;
@@ -958,6 +960,8 @@ function* parseQpdfArguments(input: readonly string[], limits: Partial<QpdfLimit
       coalesceContents = true;
     } else if (arg === "--qdf") {
       qdf = true;
+    } else if (arg === "--deterministic-id") {
+      deterministicId = true;
     } else if (arg === "--generate-appearances") {
       generateAppearances = true;
     } else if (arg.startsWith("--normalize-content=")) {
@@ -1248,6 +1252,7 @@ function* parseQpdfArguments(input: readonly string[], limits: Partial<QpdfLimit
     emptyInput,
     replaceInput,
     qdf,
+    deterministicId,
     generateAppearances,
     normalizeContentFlag,
     coalesceContents,
@@ -1372,6 +1377,7 @@ function* executeQpdfCli(
     emptyInput,
     replaceInput,
     qdf,
+    deterministicId,
     generateAppearances,
     normalizeContentFlag,
     coalesceContents,
@@ -3312,7 +3318,8 @@ function* executeQpdfCli(
       }
       yield* compressStreams(subDoc);
       const splitName = formatSplitName(finalTarget, total, splitPagesGroup, startIdx + 1, endIdx + 1);
-      let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, compressionLevel, objectStreams: objectStreamsMode }));
+      const saveOptions = { qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, compressionLevel, objectStreams: objectStreamsMode };
+      let bytes = yield* (deterministicId ? saveDeterministicDocumentSteps(subDoc, saveOptions) : subDoc.saveSteps(saveOptions));
       if (outputEncryption) {
         bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes, { memoryBudget })), outputEncryption));
       }
@@ -3325,12 +3332,13 @@ function* executeQpdfCli(
   // its obsolete marker along with other objects outside the live trailer graph.
   const wasLinearized = [...workingDoc.cos.objects.values()].some(({ value }) => value.kind === "dict" && dictGet(value, "Linearized"));
   yield* compressStreams(workingDoc);
-  let outBytes = (yield* workingDoc.saveSteps({
+  const saveOptions = {
     removeUnreferencedObjects: !preserveUnreferenced || linearize || (!qdf && wasLinearized),
     qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
     linearize: linearize || (!qdf && wasLinearized),
     compressionLevel, objectStreams: objectStreamsMode
-  }));
+  };
+  let outBytes = yield* (deterministicId ? saveDeterministicDocumentSteps(workingDoc, saveOptions) : workingDoc.saveSteps(saveOptions));
 
   if (outputEncryption) {
     const parsedOut = (yield* parseCosDocumentSteps(outBytes, { memoryBudget }));
@@ -3345,6 +3353,7 @@ function* executeQpdfCli(
       trailer: workingDoc.cos.trailer,
       rootRef: workingDoc.cos.rootRef,
       infoRef: workingDoc.cos.infoRef,
+      ...(deterministicId ? { idArray: workingDoc.cos.idArray } : {}),
       version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
       linearize: linearize || (!qdf && wasLinearized)
     }));

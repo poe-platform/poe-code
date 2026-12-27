@@ -19,7 +19,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --external:safe-bash-byte-codec-engine --outfile=dist/index.js",
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --external:safe-bash-byte-codec-engine --external:safe-bash-checksum-engine/* --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
@@ -32,6 +32,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.46",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.55",
     "esbuild": "0.28.1",
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "pdf-lib": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz"

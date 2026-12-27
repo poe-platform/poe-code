@@ -50,7 +50,7 @@ export class PackedRuns {
     const block = new Uint8Array(16 * 1024);
     let used = 0;
     while (true) {
-      this.resources.context.signal.throwIfAborted();
+      this.resources.throwIfAborted();
       let winner: typeof cursors[number] | undefined;
       for (const cursor of cursors) {
         if (cursor.done) continue;

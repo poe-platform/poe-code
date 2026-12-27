@@ -5312,7 +5312,7 @@ function createFunctionMethodOptions(context: EvaluationContext): FunctionMethod
 }
 
 export async function invokeJobCall(
-  invocation:{phase:"running"|"checkpoint";call:SavedCall}, budget:Budget, caller?:SandboxCallContext, signal=caller?.execution?.signal
+  invocation:{phase:"running"|"checkpoint";call:SavedCall}, budget:Budget, caller?:SandboxCallContext, signal=caller?.execution?.signal ?? runResources.getStore()?.signal
 ):Promise<SandboxValue> {
   const call=invocation.call;
   if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid job invocation.");

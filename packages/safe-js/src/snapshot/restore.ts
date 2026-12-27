@@ -1817,12 +1817,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const aggregate = serialized.aggregate === undefined ? undefined : deserializeValue(serialized.aggregate, state);
           if (aggregate !== undefined && !isSandboxPromise(aggregate)) throw new TypeError("Invalid promise aggregate result.");
           state.promiseReactionRecords.set(capability.promise, {source, capability,
-            ...(serialized.call === undefined ? {} : {call: {callee: deserializeValue(serialized.call.callee, state) as SandboxClosure,
-              thisValue: deserializeValue(serialized.call.thisValue, state) as SandboxValue,
-              args: deserializeValue(serialized.call.args, state) as SandboxValue[],
-              frame: deserializeValue(serialized.call.frame, state) as SandboxGenerator,
-              ...(serialized.call.tail ? {tail: true as const} : {}),
-              ...(serialized.call.getter ? {getter: true as const} : {})}}),
+            ...(serialized.call === undefined ? {} : {call: mapSavedCall(serialized.call, (value, field) => restoreContinuationValue(value, state, field))}),
             ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
               ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,

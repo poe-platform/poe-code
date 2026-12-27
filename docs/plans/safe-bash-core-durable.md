@@ -14656,3 +14656,52 @@ calls and continuous/restored runs. The focused Node and Bun suites each pass
 file. Four two-process recoveries preserve one earlier marker, one failing
 command and one EXIT-handler inspection, with the original visibility and status.
 Format remains 299. Flag commit root CI **52156538491** passed.
+
+Fatal cleanup is local commit **e4ca9a0c1124**, verified on remote main as
+**25152cd855d53b67f77f803235399aa42b6d2024**. Root CI **52157118902** passed;
+publisher **52157118836** is running. It superseded pending flag publisher
+**52156538476**. The delivery checkout was removed.
+
+Downloaded **0.0.394**, from successful publisher **52154617580**, verifies
+SHA-512 and archive `gitHead` against **208790c0dc6469fac507b645f4df86768af08521**.
+The 105-file archive passes **1,944 Node / 1,944 Bun tests** and the selected
+fresh-process checks, including four monitored process-substitution recoveries.
+The isolated consumer was removed.
+
+A native descriptor audit matches Bash in **300 continuous / 300 restored**
+move/duplication/scope cases, followed by **320 restored** named/repeated move
+cases. These are ad hoc comparisons, separate from maintained suite counts.
+
+## Sole-subshell and pipeline coordinator endpoints — 2026-12-27
+
+A streaming audit reproduced ten timeouts with one-byte pipes. Bash completes
+`(cat <&4)` and `(cat <&4) | cat` in background jobs after the parent closes its
+writer; the durable task kept flagged inherited writers alive. Sole commands
+inside explicit subshells now release excluded task endpoints before invocation.
+The scheduler for a whole background/foreground pipeline also releases its own
+extra leases after the stages inherit theirs. Pending coordinator closes are
+serialized and validated against the canonical owning job, including jobs saved
+while their parent executes another subshell. Snapshot format is **300**.
+
+The initial full Node suite passes **29,931 tests**. The expanded 16-case
+regression file covers nested subshells, `command`, outer redirections, pipeline
+stages, later-command controls, malformed receipts, TERM/KILL cleanup and a
+hidden owning job. Two three-process recoveries pause before endpoint release,
+then finish without repeating the earlier marker or the consuming command.
+Focused Node checks pass **188 cases** before the final hidden-owner case;
+final Bun/build/lint checks are finishing. Fatal-cleanup publisher
+**52157118836** succeeded with **0.0.395**; its downloaded verification is running.
+
+The same ad hoc audit identified process-substitution child ownership as the
+next follow-up: `cat < <(cat <&4)` can retain a flagged writer in its child scope.
+No fix to that separate child-scope path is included yet.
+
+Final focused Bun checks pass **216 tests** across eight files. The 16-case
+regression file passes, including the hidden-owner case. Build, lint and source/
+test typechecks pass. Both three-process release-boundary checks pass on format
+300. Full-suite count above predates the last three focused cases.
+
+Downloaded **0.0.395** verifies SHA-512 and archive `gitHead` against
+**25152cd855d53b67f77f803235399aa42b6d2024**. Its 105-file archive passes
+**2,055 Node / 2,055 Bun tests**, all selected fresh-process checks, and the four
+fatal-cleanup recoveries. The isolated consumer was removed.

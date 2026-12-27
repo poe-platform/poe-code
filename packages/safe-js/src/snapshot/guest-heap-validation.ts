@@ -665,16 +665,35 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.kind === "promise-reaction") {
       if (node.call !== undefined) {
         const call = record(node.call);
-        fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "tail", "getter", "constructThis", "construction"]);
+        if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid promise callback child frame.");
+        if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
         if (call.getter !== undefined && call.getter !== true) throw new TypeError("Invalid promise cleanup getter.");
         if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid promise callback tail call.");
-        const callee = reference(call.callee, ["guest-function"]);
-        const frame = reference(call.frame, ["guest-generator"]);
+        callable(call.callee);
+        const callee = reference(call.callee);
+        const frame = reference(call.frame ?? call.consumer, call.consumer === undefined
+          ? ["guest-generator", "reflection-frame", "native-string-frame", "promise-then-frame", "iterator-helper-frame"] : ["iterator-consumer"]);
         reference(call.args, ["array"]);
-        if (frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
-            reference(frame.closureScope) !== reference(callee.scope) ||
-            (frame.dynamicSource === undefined ? callee.dynamicSource !== undefined : reference(frame.dynamicSource) !== reference(callee.dynamicSource)))
-          throw new TypeError("Invalid promise callback frame owner.");
+        if (frame.kind === "guest-generator") {
+          if (callee.kind !== "guest-function" || frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
+              reference(frame.closureScope) !== reference(callee.scope) ||
+              (frame.dynamicSource === undefined ? callee.dynamicSource !== undefined : reference(frame.dynamicSource) !== reference(callee.dynamicSource)))
+            throw new TypeError("Invalid promise callback frame owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Proxy.apply") {
+          if (callee.kind !== "guest-proxy") throw new TypeError("Invalid promise Proxy callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.fulfill") {
+          const progress = record(reference(frame.state, ["object"]).entries);
+          if (callee.kind !== "promise-resolver" || callee.action !== "fulfilled" || reference(callee.promise) !== reference(progress.promise))
+            throw new TypeError("Invalid promise resolution callback owner.");
+        } else {
+          const path = frame.kind === "reflection-frame" ? reflectionPaths[frame.operation as keyof typeof reflectionPaths]
+            : frame.kind === "native-string-frame" ? nativeStringPaths[frame.method as keyof typeof nativeStringPaths]
+            : frame.kind === "iterator-helper-frame" ? iteratorHelperPaths[frame.operation as keyof typeof iteratorHelperPaths]
+            : frame.kind === "promise-then-frame" ? ["Promise", "prototype", "then"] : ["%IteratorPrototype%", frame.method];
+          if (path === undefined || callee.kind !== "intrinsic" || callee.id !== JSON.stringify(path))
+            throw new TypeError("Invalid native promise callback owner.");
+        }
         const source = reference(node.source, ["guest-promise"]);
         const args = array(reference(call.args, ["array"]).items);
         if (node.iterator !== undefined) {
@@ -2408,7 +2427,8 @@ export function validateGuestHeapGraphs(
   for (const [id, raw] of Object.entries(heap)) {
     const node = record(raw);
     if ((node.kind === "promise-reaction" || node.kind === "thenable-state") && node.call !== undefined) {
-      const child = String(record(record(node.call).frame).id);
+      const call = record(node.call);
+      const child = String(record(call.frame ?? call.consumer).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
     }

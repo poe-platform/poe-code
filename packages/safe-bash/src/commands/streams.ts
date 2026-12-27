@@ -1245,14 +1245,12 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
               counts.l = l; counts.w = w; counts.L = maxL;
               counts.m! += chunk.length;
             } else {
-              let isAscii = true;
-              for (let i = 0; i < chunk.length; i++) {
-                if (chunk[i]! >= 0x80) { isAscii = false; break; }
-              }
-              if (isAscii && !utf8!.hasRemaining()) {
+              let asciiEnd = 0;
+              if (!utf8!.hasRemaining()) {
                 let l = counts.l!, w = counts.w!, maxL = counts.L!;
-                for (let i = 0; i < chunk.length; i++) {
-                  const byte = chunk[i]!;
+                for (; asciiEnd < chunk.length; asciiEnd++) {
+                  const byte = chunk[asciiEnd]!;
+                  if (byte >= 0x80) break;
                   if (byte === 10) {
                     l++;
                     inWord = false;
@@ -1270,10 +1268,11 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
                   }
                 }
                 counts.l = l; counts.w = w; counts.L = maxL;
-                counts.m! += chunk.length;
-              } else {
-                for (let i = 0; i < chunk.length; i++) if (chunk[i] === 10) counts.l!++;
-                utf8!.write(chunk);
+                counts.m! += asciiEnd;
+              }
+              if (asciiEnd < chunk.length) {
+                for (let i = asciiEnd; i < chunk.length; i++) if (chunk[i] === 10) counts.l!++;
+                utf8!.write(asciiEnd === 0 ? chunk : chunk.subarray(asciiEnd));
               }
             }
           }

@@ -89,6 +89,9 @@ export function evalSyncShuf(
     size = rangeSize!;
   } else {
     if (operands.length === 0 || operands[0] === "-") {
+      // Finite stdin samples need the asynchronous command's reservoir sequence,
+      // even when the caller has already buffered all input bytes.
+      if (count !== undefined && !repeat) return undefined;
       if (!inBytes || inBytes.byteLength === 0) return undefined;
     }
     let srcBytes = inBytes!;

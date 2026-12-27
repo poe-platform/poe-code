@@ -1,0 +1,29 @@
+--- a/coders/pict.c
++++ b/coders/pict.c
+@@ -1344,15 +1344,22 @@
+                   {
+                     if (pixmap.bits_per_pixel == 16)
+                       {
++                        unsigned char
++                          red,
++                          green,
++                          blue;
++
+                         i=(ssize_t) (*p++);
+                         k=(size_t) (*p);
++                        red=(unsigned char) ((i >> 2) & 0x1f);
++                        green=(unsigned char) (((i & 0x03) << 3) | (k >> 5));
++                        blue=(unsigned char) (k & 0x1f);
+                         SetPixelRed(tile_image,ScaleCharToQuantum(
+-                          (unsigned char) ((i & 0x7c) << 1)),q);
++                          (unsigned char) ((red << 3) | (red >> 2))),q);
+                         SetPixelGreen(tile_image,ScaleCharToQuantum(
+-                          (unsigned char) ((size_t) ((i & 0x03) << 6) |
+-                          ((k & 0xe0) >> 2))),q);
++                          (unsigned char) ((green << 3) | (green >> 2))),q);
+                         SetPixelBlue(tile_image,ScaleCharToQuantum(
+-                          (unsigned char) ((k & 0x1f) << 3)),q);
++                          (unsigned char) ((blue << 3) | (blue >> 2))),q);
+                       }
+                     else
+                       if (tile_image->alpha_trait == UndefinedPixelTrait)

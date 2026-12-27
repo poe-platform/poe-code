@@ -132,6 +132,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-background.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-crop.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-palette-alpha.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-single-axis.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./djvu-jpeg.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

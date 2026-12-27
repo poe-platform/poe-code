@@ -1,0 +1,24 @@
+MNG 1.0 section 4.2.9 defines method 0 as no magnification on that axis.
+Normalize it to unit replication so the other axis can use the existing MAGN
+processing path, including when the identity axis has non-unit factors.
+
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -6159,6 +6159,17 @@
+                 }
+             if (magn_first == 0 || magn_last == 0)
+               {
++                /* Method 0 is identity, regardless of its supplied factors. */
++                if (magn_methx == 0)
++                  {
++                    magn_methx=1;
++                    magn_mx=magn_ml=magn_mr=1;
++                  }
++                if (magn_methy == 0)
++                  {
++                    magn_methy=1;
++                    magn_my=magn_mt=magn_mb=1;
++                  }
+                 /* Save the magnification factors for object 0 */
+                 mng_info->magn_mb=magn_mb;
+                 mng_info->magn_ml=magn_ml;

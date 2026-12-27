@@ -17,7 +17,7 @@ import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
-import { activeFunctionRealmPrototypes, functionRealms, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, getFunctionRealm, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
 import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
@@ -5134,13 +5134,14 @@ export async function invokeJobCall(
   const span:SourceSpan={start:{offset:0,line:1,column:1},end:{offset:0,line:1,column:1}};
   const node:CallExpression={type:"CallExpression",optional:false,nodeId:0,span,callee:{type:"Identifier",name:"",span},arguments:[]};
   budget=budget.forExecution(caller?.execution?.budget ?? budget);
-  const realm=functionRealms.get(call.callee);
+  const realm=getFunctionRealm(call.callee);
   const defining=realm===undefined ? undefined : intrinsicRealmContexts.get(realm);
   const resumed=invocation.phase==="checkpoint";
   let entering=resumed;
   const context:EvaluationContext={budget,scope:new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
     activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
-    signal,compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
+    signal,assertActive:caller?.execution?.assertActive ?? defining?.assertActive,
+    compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
     ...(resumed?{generatorResume:{checkpoint:true,sent:[],yieldNodeId:0}}:{}),
     generatorYield:async()=>{
       invocation.phase="checkpoint";

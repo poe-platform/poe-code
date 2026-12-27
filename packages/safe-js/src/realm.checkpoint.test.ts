@@ -101,7 +101,12 @@ it("revokes saved finally bodies when closing a cold paused realm", async () => 
   expect(events).toEqual([]);
 });
 
-it.each(['Promise.resolve().then(()=>console.log("job"))','Promise.resolve({then(){console.log("job")}})'])(
+it.each([
+  'Promise.resolve().then(()=>console.log("job"))',
+  'Promise.resolve({then(){console.log("job")}})',
+  'Promise.resolve({then:(()=>console.log("job")).bind(null)})',
+  'Promise.resolve({then:new Proxy(()=>console.log("job"),{})})'
+])(
   "revokes a restored queued callback on close (%s)", async job => {
     let entered!:()=>void;
     const ready=new Promise<void>(resolve=>{entered=resolve});

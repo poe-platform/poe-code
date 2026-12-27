@@ -1,3 +1,4 @@
+import { sourcePaths } from './source-paths.js';
 import { isErrnoCode } from 'safe-bash-contracts';
 import { selectValue } from './select.js';
 import { scanGetopts, type GetoptsState } from './getopts.js';
@@ -477,7 +478,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 247 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 248 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -2020,6 +2021,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               !equalValues(frame.source as Value, joinValues([parent.callback as Value, ' ', String((Number(parent.origin) + Number(parent.written)) >>> 0), ' ', quoteLiteral(valueFromBytes(Uint8Array.from(parent.bytes as number[])))]))) return invalid();
           } else if (parent?.kind === 'mapfile') return invalid();
         } else if (frame.kind === "source") {
+          if (frame.search !== undefined) {
+            if (index < scope || frame.phase !== 'read' || !record(frame.search) || Object.keys(frame.search).some(key => !['value', 'index'].includes(key)) ||
+              frame.search.value !== null && !shellValue(frame.search.value) || !integer(frame.search.index) || !shellValue(frame.path) ||
+              frame.search.index >= sourcePaths(frame.path, frame.search.value as Value | null).length) return invalid();
+          }
+          if (frame.opening !== undefined) {
+            const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
+            if (!record(frame.search) || !record(pending) || Object.keys(pending).some(key => key !== 'id') || typeof pending.id !== 'string' ||
+              !record(opening) || openingOwners.has(pending.id) || opening.mode !== 'r' || opening.exclusive !== false || opening.permissions !== (0o666 & ~Number(task.umask))) return invalid();
+            const candidate = sourcePaths(frame.path as Value, frame.search.value as Value | null)[Number(frame.search.index)]!;
+            if (!equalValues(opening.path as Value, indexValue(candidate, '/') === 0 ? candidate : joinValues([String(task.cwd), '/', candidate])) ||
+              (opening.phase === 'done' && opening.error === null) !== (root.retained as string[]).includes(pending.id)) return invalid();
+            openingOwners.add(pending.id);
+          }
           if (!shellValue(frame.name) || indexValue(frame.name, "\0") !== -1) return invalid();
           if (frame.body !== null && units.get(Number(frame.body))?.lineOffset !== 0) return invalid();
           if (frame.loading !== undefined) {

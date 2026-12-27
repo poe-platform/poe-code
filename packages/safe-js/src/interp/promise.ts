@@ -893,13 +893,17 @@ async function settleIterable(
 async function completePromiseAggregate(aggregate: PromiseAggregateState, budget: Budget, context?: SandboxCallContext): Promise<void> {
   const {method, capability, values, remaining} = aggregate;
   if (remaining !== 0 || method === "race") return;
-  if (method === "any") {
-    const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
-    Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
-    await callPromiseClosure(capability.reject, [allocateProducedSandboxValue(error, budget)], undefined, budget, context);
-  } else {
-    await callPromiseClosure(capability.resolve, [allocateProducedSandboxValue(values, budget)], undefined, budget, context);
+  const frame = context?.reflectionFrame?.operation === "Promise.aggregate" ? context.reflectionFrame : undefined;
+  let value = (frame?.state as {value: SandboxValue} | undefined)?.value;
+  if (frame?.state === undefined) {
+    if (method === "any") {
+      const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
+      Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
+      value = allocateProducedSandboxValue(error, budget);
+    } else value = allocateProducedSandboxValue(values, budget);
+    if (frame !== undefined) frame.state = {value};
   }
+  await invokeBuiltinClosure(method === "any" ? capability.reject : capability.resolve, [value], budget, context, undefined);
 }
 
 export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, action: "fulfilled" | "rejected", budget: Budget, context?: SandboxCallContext): SandboxClosure {
@@ -909,23 +913,27 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
     sandbox: true, guest: true, name: "", length: 1,
     retainedValues: () => [aggregate.capability.promise, aggregate.capability.resolve, aggregate.capability.reject, aggregate.values],
     call: async ([settlement], invocation = context) => {
-      if (entry.called) return undefined;
-      entry.called = true;
+      const frame = invocation?.reflectionFrame?.operation === "Promise.aggregate" ? invocation.reflectionFrame : undefined;
+      if (entry.called && frame?.state === undefined) return undefined;
       const executionBudget = budget.forExecution(invocation?.execution?.budget ?? budget);
-      const {method, values} = aggregate;
-      if (method === "allSettled") {
-        const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};
-        const prototype = getSandboxPrototype(result, executionBudget);
-        if (prototype !== null) setSandboxPrototype(result, prototype, executionBudget);
-        values[entry.index] = result;
-      } else values[entry.index] = settlement;
-      aggregate.remaining--;
+      if (!entry.called) {
+        entry.called = true;
+        const {method, values} = aggregate;
+        if (method === "allSettled") {
+          const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};
+          const prototype = getSandboxPrototype(result, executionBudget);
+          if (prototype !== null) setSandboxPrototype(result, prototype, executionBudget);
+          values[entry.index] = result;
+        } else values[entry.index] = settlement;
+        aggregate.remaining--;
+      }
       await completePromiseAggregate(aggregate, executionBudget, invocation);
       return undefined;
     }
   });
   registerFunctionRealm(handler, budget);
   promiseAggregateHandlers.set(handler, {entry, action});
+  reflectionMethods.set(handler, "Promise.aggregate");
   return handler;
 }
 

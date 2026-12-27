@@ -3,7 +3,7 @@ import { FsError, type CommandContext } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
-import { getPublicSuffix } from "tldts";
+import { getDomain } from "tldts";
 import { validateRequestHeader, type CurlArguments } from "./args.js";
 import { collectNetworkBytes as collectBytes } from "./shared.js";
 import { CurlError, type HttpHeaders, type NetworkLimits } from "./types.js";
@@ -96,7 +96,8 @@ export function learnCookies(cookies: Cookie[], headers: HttpHeaders, url: URL, 
     if (!valid || cookie.secure && url.protocol !== "https:") continue;
     if (cookie.name.startsWith("__Secure-") && !cookie.secure) continue;
     if (cookie.name.startsWith("__Host-") && (!cookie.secure || cookie.subdomains || cookie.path !== "/")) continue;
-    if (cookie.subdomains && getPublicSuffix(cookie.domain!, { allowPrivateDomains: true }) === cookie.domain) {
+    // Only a registrable domain can cover subdomains; a suffix itself is host-only.
+    if (cookie.subdomains && getDomain(cookie.domain!, { allowPrivateDomains: true }) === null) {
       if (cookie.domain !== url.hostname) continue;
       cookie.subdomains = false;
     }

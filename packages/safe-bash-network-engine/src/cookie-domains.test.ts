@@ -14,9 +14,11 @@ const cases = [
   { origin: "alice.github.io", target: "bob.github.io", domain: "github.io", accepted: false },
   { origin: "alice.blogspot.com", target: "bob.blogspot.com", domain: "blogspot.com", accepted: false },
   { origin: "a.b.ck", target: "c.b.ck", domain: "b.ck", accepted: false },
+  { origin: "a.co.uk.", target: "b.co.uk.", domain: "co.uk.", accepted: false },
   { origin: "a.example.co.uk", target: "b.example.co.uk", domain: "example.co.uk", accepted: true },
   { origin: "a.alice.github.io", target: "b.alice.github.io", domain: "alice.github.io", accepted: true },
   { origin: "a.www.ck", target: "b.www.ck", domain: "www.ck", accepted: true },
+  { origin: "a.example.co.uk.", target: "b.example.co.uk.", domain: "example.co.uk.", accepted: true },
 ];
 
 for (const row of cases) test(`response cookie admission and jar: Domain=${row.domain}`, () => {

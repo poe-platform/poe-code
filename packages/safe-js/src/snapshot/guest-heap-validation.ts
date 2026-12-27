@@ -582,7 +582,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "resolution", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call"]);
     if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
     if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
@@ -650,6 +650,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const continuation = reference(node.thenable, ["thenable-state"]);
       if (Object.hasOwn(node, "adoption") || continuation.completed !== false || reference(continuation.owner) !== node)
         throw new TypeError("Invalid thenable promise owner.");
+    }
+    if (node.kind === "pending-promise" && node.resolution !== undefined) {
+      const frame = reference(node.resolution, ["reflection-frame"]);
+      const progress = record(reference(frame.state, ["object"]).entries);
+      if (frame.operation !== "Promise.fulfill" || reference(progress.promise) !== node ||
+          ["thenable", "adoption", "atomicWait", "hostCall", "imported"].some(key => node[key] !== undefined))
+        throw new TypeError("Invalid active promise resolution.");
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "adoption")) {
       const bridge = reference(node.adoption, ["promise-adoption"]);
@@ -1480,9 +1487,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "Promise.fulfill") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["promise", "value"]);
+      const owner = reference(progress.promise, ["pending-promise"]);
+      if (owner.resolution === undefined || reference(owner.resolution) !== node || record(node.call).getter !== true)
+        throw new TypeError("Invalid promise resolution frame.");
+    }
+    if (node.operation === "Promise.resolve") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      const call = record(node.call);
+      if (Object.keys(progress).length === 0) {
+        if (call.getter !== true) throw new TypeError("Invalid Promise.resolve constructor lookup.");
+      } else if (progress.executor !== undefined) {
+        fields(progress, ["executor"]);
+        reference(progress.executor, ["capability-executor"]);
+        if (call.construct !== true) throw new TypeError("Invalid Promise.resolve capability construction.");
+      } else {
+        fields(progress, ["promise", "resolve", "reject"]);
+        reference(progress.promise, objectKinds);
+        callable(progress.resolve); callable(progress.reject);
+        if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid Promise.resolve resolution.");
+      }
+    }
     if (node.operation === "Promise.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       if ((Object.keys(progress).length === 0) !== (record(node.call).getter === true))

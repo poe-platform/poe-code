@@ -435,7 +435,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (classConstruction && (callee?.kind !== "guest-class" || !constructingCall ||
             (resolveOrigin(callee) as import("../parse.js").ClassNode).superClass !== undefined))
           throw new TypeError("Invalid class construction prefix owner.");
-        if (!proxyOperation && !boundConstruction && !classConstruction &&
+        const promiseResolution = child.kind === "reflection-frame" && child.operation === "Promise.fulfill";
+        if (promiseResolution) {
+          const progress = heap[String((child.state as {id: number}).id)] as {entries: {promise: {id: number}}};
+          if (constructingCall || callee?.kind !== "promise-resolver" || callee.action !== "fulfilled" ||
+              (callee.promise as {id: number}).id !== progress.entries.promise.id)
+            throw new TypeError("Invalid promise resolution frame owner.");
+        }
+        if (!promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
             !(invocation === rootInvocation && expected?.kind === "dynamic-import" && child.kind === "reflection-frame" && child.operation === "Import") && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||

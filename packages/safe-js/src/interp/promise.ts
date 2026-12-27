@@ -90,25 +90,38 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
     const resolver = createSandboxClosure({
       sandbox: true, guest: true, name: "", length: 1,
       retainedValues: () => [promise],
-      call: ([value]) => {
-        if (resolverState.settled) return undefined;
+      call: ([value], caller) => {
+        const callContext = caller ?? context;
+        const frame = callContext?.reflectionFrame?.operation === "Promise.fulfill" ? callContext.reflectionFrame : undefined;
+        if (resolverState.settled && (frame === undefined || continuation.resolution?.frame !== frame)) return undefined;
+        if (frame !== undefined) {
+          frame.state ??= {promise, value};
+          value = (frame.state as {value: SandboxValue}).value;
+        }
         resolverState.settled = true;
-        continuation.resolution = {status, value};
+        continuation.resolution = {status, value, frame};
         let prefix: Promise<undefined> | undefined;
         try {
           if (status === "rejected") reject(allocateProducedSandboxValue(value, budget));
           else if (value === promise)
             reject(createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", context?.stack ?? [], budget));
-          else fulfill(resolveSandboxValue(value, {budget, self: promise, context,
+          else fulfill(resolveSandboxValue(value, {budget, self: promise, context: callContext,
             onSynchronousPrefix: pending => { prefix = pending; }}));
         } catch (error) {
           reject(error);
         }
-        return prefix;
+        const completed = () => {
+          if (continuation.resolution !== undefined && continuation.resolution.frame === frame) delete continuation.resolution.frame;
+          return undefined;
+        };
+        if (prefix !== undefined) return prefix.then(completed);
+        completed();
+        return undefined;
       }
     });
     promiseResolvingFunctions.set(resolver, resolverState);
     promiseResolverActions.set(resolver, status);
+    if (status === "fulfilled") reflectionMethods.set(resolver, "Promise.fulfill");
     return resolver;
   });
   return {promise, resolve: resolvers[0], reject: resolvers[1], fulfill, rejectNative: reject};
@@ -245,16 +258,39 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     if (typeof constructor !== "object" || constructor === null) {
       throw new TypeError("Promise.resolve requires an object receiver.");
     }
-    const finish = (actualConstructor: SandboxValue) => {
+    const frame = context?.reflectionFrame?.operation === "Promise.resolve" ? context.reflectionFrame : undefined;
+    const progress = (frame?.state ?? {}) as {executor?: SandboxClosure; promise?: SandboxValue; resolve?: SandboxClosure; reject?: SandboxClosure};
+    if (frame !== undefined) frame.state = progress;
+    const finish = (actualConstructor: SandboxValue): SandboxValue | Promise<SandboxValue> => {
       if (isSandboxPromise(value) && actualConstructor === constructor) return value;
+      const settle = () => {
+        const prefix = context?.invokeClosure === undefined ? progress.resolve!.call([value], context)
+          : context.invokeClosure(progress.resolve!, [value], undefined);
+        return prefix instanceof Promise ? prefix.then(() => progress.promise) : progress.promise;
+      };
+      if (progress.resolve !== undefined) return settle();
       if (constructor === promiseConstructor) {
         const capability = createPendingPromiseCapability(options.budget, context);
-        const prefix = capability.resolve.call([value], context);
-        return prefix instanceof Promise ? prefix.then(() => capability.promise) : capability.promise;
+        Object.assign(progress, {promise: capability.promise, resolve: capability.resolve, reject: capability.reject});
+        return settle();
       }
-      return settleConstructedPromise(constructor, value, "fulfilled", options.budget, context);
+      if (!isSandboxClosure(constructor) || constructor.construct === undefined)
+        throw new TypeError("Promise method requires a constructor receiver.");
+      const executor = progress.executor ??= createPromiseCapabilityExecutor({resolve: undefined, reject: undefined});
+      const created = (promise: SandboxValue) => {
+        const {resolve, reject} = promiseCapabilityExecutors.get(executor)!;
+        if (!isSandboxClosure(resolve) || !isSandboxClosure(reject))
+          throw new TypeError("Promise capability requires callable resolve and reject functions.");
+        Object.assign(progress, {promise, resolve, reject});
+        delete progress.executor;
+        return settle();
+      };
+      const promise = context?.invokeClosure === undefined
+        ? invokeBuiltinClosure(constructor, [executor], options.budget, context, undefined, true, constructor)
+        : context.invokeClosure(constructor, [executor], undefined, true, constructor);
+      return promise instanceof Promise ? promise.then(created) : created(promise);
     };
-    if (!isSandboxPromise(value)) return finish(undefined);
+    if (progress.resolve !== undefined || progress.executor !== undefined || !isSandboxPromise(value)) return finish(undefined);
     const actualConstructor = readPromiseProperty(value, "constructor", prototype, options.budget, context);
     return actualConstructor instanceof Promise
       ? actualConstructor.then(finish) : finish(actualConstructor);
@@ -385,6 +421,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     configurable: true
   });
   reflectionMethods.set(promiseConstructor, "Promise.create");
+  reflectionMethods.set(properties.resolve as SandboxClosure, "Promise.resolve");
   promiseConstructors.add(promiseConstructor);
   intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
   registerIntrinsicFunction(options.budget, species);
@@ -1006,7 +1043,7 @@ function resolveSandboxValueNow(
         fulfill(method === undefined ? budgetIfNeeded(value, options.budget) : resolveThenable(value, method, options));
       } catch (error) { reject(error); }
       return undefined;
-    }, error => { reject(error); return undefined; });
+    }, error => { reject(isCapturedException(error) ? error.reason : error); return undefined; });
     options.onSynchronousPrefix?.(prefix);
     return resolved;
   }
@@ -1495,17 +1532,21 @@ function getThenable(
     return undefined;
   }
 
+  if (context?.reflectionFrame?.operation === "Promise.fulfill" && context.reflectionFrame.call !== undefined)
+    return Promise.resolve(context.getProperty!(value, "then")).then(method => isSandboxClosure(method) ? method : undefined);
   let proxy: object | undefined;
   const descriptor = getSandboxPropertyDescriptor(value, "then", budget, boundary => { proxy = boundary; });
   if (proxy !== undefined) {
-    const then = sandboxGetProperty(proxy as SandboxValue, "then", value, budget ?? new Budget(), context);
+    const then = context?.reflectionFrame?.operation === "Promise.fulfill"
+      ? context.getProperty!(value, "then")
+      : sandboxGetProperty(proxy as SandboxValue, "then", value, budget ?? new Budget(), context);
     return Promise.resolve(then).then(method => isSandboxClosure(method) ? method : undefined);
   }
 
   if (descriptor !== undefined && !("value" in descriptor)) {
     const getter = accessorClosure(descriptor.get);
     if (getter === undefined) return undefined;
-    const result =
+    const result = context?.reflectionFrame?.operation === "Promise.fulfill" ? context.getProperty!(value, "then") :
       budget === undefined
         ? invokeBuiltinClosure(getter, [], new Budget(), context, value)
         : callPromiseClosure(getter, [], value, budget, context);

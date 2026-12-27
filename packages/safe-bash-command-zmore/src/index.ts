@@ -53,19 +53,18 @@ export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandD
     }
     const pagerArgs = createCommandArguments(pager.slice(1));
     const files = operands.args.slice(1);
-    let exitCode = 0;
-    for (const file of files.length ? files : ["-"]) {
-      context.signal.throwIfAborted();
-      if (files.length > 1) await writeText(context.stdout, `::::::::::::::\n${file}\n::::::::::::::\n`);
-      const result = await context.invoke(pager[0] ?? "more", pagerArgs.args, {
-        argumentValues: pagerArgs, externalInvocation: true, stdin: input(file),
-        stdout: context.stdout, stderr: context.stderr, signal: context.signal,
-        cwd: context.cwd, env: context.env,
-      });
-      exitCode = result.exitCode;
-    }
-    return { exitCode };
-
+    const combined = async function* () {
+      for (const file of files.length ? files : ["-"]) {
+        context.signal.throwIfAborted();
+        if (files.length > 1) yield new TextEncoder().encode(`::::::::::::::\n${file}\n::::::::::::::\n`);
+        yield* input(file);
+      }
+    };
+    return context.invoke(pager[0] ?? "more", pagerArgs.args, {
+      argumentValues: pagerArgs, externalInvocation: true, stdin: combined(),
+      stdout: context.stdout, stderr: context.stderr, signal: context.signal,
+      cwd: context.cwd, env: context.env,
+    });
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

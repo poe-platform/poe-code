@@ -761,7 +761,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.state !== "suspended" || channel.yieldNodeId === undefined ? {} : { yieldNodeId: channel.yieldNodeId }),
       ...(value.state !== "suspended" || origin.expressionStates === undefined ? {} : {
         expressionStates: Object.fromEntries([...origin.expressionStates].map(([id, expression]) => [String(id),
-          expression.kind === "binary" ? { kind: "binary", left: encode(expression.left) }
+          expression.kind === "binary" ? { kind: "binary", left: encode(expression.left),
+            ...(expression.frame === undefined ? {} : {right: encode(expression.right), frame: encode(expression.frame)}) }
             : expression.kind === "class" ? { ...expression, scope: encode(expression.scope), parent: encode(expression.parent),
               prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode) }
             : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:encode(expression.source)}

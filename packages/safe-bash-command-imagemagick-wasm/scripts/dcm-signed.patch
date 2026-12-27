@@ -1,0 +1,82 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2835,21 +2835,6 @@
+   return(value);
+ }
+ 
+-static signed short ReadDCMSignedShort(DCMStreamInfo *stream_info,Image *image)
+-{
+-  union
+-  {
+-    unsigned short
+-      unsigned_value;
+-
+-    signed short
+-      signed_value;
+-  } quantum;
+-
+-  quantum.unsigned_value=ReadDCMShort(stream_info,image);
+-  return(quantum.signed_value);
+-}
+-
+ static MagickBooleanType ReadDCMPixels(Image *image,DCMInfo *info,
+   DCMStreamInfo *stream_info,MagickBooleanType first_segment,
+   EndianType endian,ExceptionInfo *exception)
+@@ -2931,17 +2916,14 @@
+                     pixel_value=(pixel_value << 8) |
+                       (int) GetPixelIndex(image,q);
+                 }
+-              if (info->polarity != MagickFalse)
++              if ((info->polarity != MagickFalse) && (info->signed_data != 1))
+                 pixel_value=(int) info->max_value-pixel_value;
+             }
+           else
+             if ((info->bits_allocated != 12) || (info->significant_bits != 12))
+               {
+-                if (info->signed_data != 0)
+-                  pixel_value=ReadDCMSignedShort(stream_info,image);
+-                else
+-                  pixel_value=(int) ReadDCMShort(stream_info,image);
+-                if (info->polarity != MagickFalse)
++                pixel_value=(int) ReadDCMShort(stream_info,image);
++                if ((info->polarity != MagickFalse) && (info->signed_data != 1))
+                   pixel_value=(int)info->max_value-pixel_value;
+               }
+             else
+@@ -2955,15 +2937,24 @@
+                   }
+                 else
+                   {
+-                    pixel_value=ReadDCMSignedShort(stream_info,image);
++                    pixel_value=(int) ReadDCMShort(stream_info,image);
+                     byte=(int) (pixel_value & 0x0f);
+                     pixel_value>>=4;
+                   }
+                 i++;
+               }
++          index=pixel_value;
+           if (info->signed_data == 1)
+-            pixel_value-=32767;
+-          index=pixel_value;
++            {
++              const int
++                sign_bit=(int) ((info->mask+1)/2);
++
++              /* Sign extend BitsStored, independently of the container width. */
++              pixel_value&=(int) info->mask;
++              if ((pixel_value & sign_bit) != 0)
++                pixel_value-=(int) (info->mask+1);
++              index=pixel_value+sign_bit;
++            }
+           if (info->rescale != MagickFalse)
+             {
+               double
+@@ -2993,6 +2984,8 @@
+                         MagickSafeReciprocal(info->window_width-1.0))+0.5));
+                 }
+             }
++          if ((info->signed_data == 1) && (info->polarity != MagickFalse))
++            index=(int) info->max_value-index;
+           index&=(ssize_t) info->mask;
+           index=(int) ConstrainColormapIndex(image,(ssize_t) index,exception);
+           SetPixelIndex(image,(Quantum) index,q);

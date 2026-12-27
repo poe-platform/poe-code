@@ -13477,3 +13477,31 @@ The next validated discrepancy is loop transfer timing: a shell trap triggered
 by for-word expansion can request `break` or `continue` before the first body.
 Bash executes that body before applying the transfer; the current core skips
 it. The recorded reproductions are retained for the next atomic fix.
+
+Compound-boundary commit **cc651856590d** is verified on remote main as
+**dfde17f9d681a6cc53358b88e1efd7e167448a12**. Publisher **52115172156**, root
+**52115172268** and Pages **52115172250** passed. Downloaded **0.0.368** matches
+that revision, SHA-512 and **103 archive files**; **257 installed Node / 257
+installed Bun** checks and all three four-process recovery cases passed. Its
+verified consumer directory has been removed.
+
+## Signal trap loop transfers — 2026-12-27
+
+Recorded comparisons reproduced skipped admitted body commands, incorrect nested
+break/continue counts, and `continue` handlers restarting terminating while
+conditions. Format **277** retains signal arrival origin and an explicit pending
+loop transfer on the interrupted body script. The admitted command completes;
+subsequent command entries are skipped until the appropriate loop consumes the
+transfer. This includes skipped function/RETURN bodies, substitutions and child
+shells. Host-delivered handlers retain checkpoint intervention. Terminating
+while/until conditions consume a continue request without restarting the loop.
+
+**143 new tests** cover single and connected bodies, groups, functions, RETURN
+handlers, child shells, substitutions, redirects, nested for/while/until loops,
+arithmetic loops, select, multi-level transfers, malformed snapshots, host
+signals, termination, STOP/CONT, cancellation and retained command budgets.
+Recorded comparisons restore after every step. **23,757 full Node tests**,
+**1,626 focused Node / 1,626 focused Bun tests**, build and two four-process
+recovery cases pass. The fresh processes preserve the pending transfer and
+nested loop count; completed value, handler and body effects execute once.
+Lint and both typechecks also passed for the final implementation.

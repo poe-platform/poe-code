@@ -42,7 +42,7 @@ it.each([
   {source:'export default 1',type:undefined,options:',{with:{type:"json"}}',error:'TypeError'},
   {source:'{"n":}',type:'json' as const,options:',{with:{type:"json"}}',error:'SyntaxError'},
   {source:'{}',type:'json' as const,options:',{with:{type:"css"}}',error:'TypeError'},
-  {source:'{}',type:'json' as const,options:',{with:{other:"json"}}',error:'SyntaxError'}
+  {source:'{}',type:'json' as const,options:',{with:{other:"json"}}',error:'TypeError'}
 ])("rejects incompatible or invalid JSON input: $source / $options",async ({source,type,options,error})=>{
   const realm=createRealm({sourceResolver:()=>({id:'data',source,type})});
   try {

@@ -435,6 +435,9 @@ const dispatchTable: DispatchTable = {
           if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
           importAttributes.push([key,value]);
         }
+        for (const [key] of importAttributes) {
+          if (key !== "type") throw new TypeError(`Unsupported import attribute '${key}'.`);
+        }
       }
       const specifier = state.specifier!;
       const environment = context.scope.lookupModuleEnvironment();

@@ -64,3 +64,16 @@ it("retains a coerced specifier while the import options getter is paused",async
   await expect(run(source,{snapshot,sourceType:'module',filename:'entry',sourceResolver,modules,budget:new Budget({dataSize:7000})}))
     .rejects.toMatchObject({code:'budgetExceeded'});
 });
+
+it("rejects unsupported import attributes after reading all getters across restore",async()=>{
+  const source=`import {mark} from 'host';const log=[];let result;try{await import('data',{with:{get other(){log.push('other');mark();return 'json'},get type(){log.push('type');return 'json'}}})}catch(e){result=[e instanceof TypeError,log.join(',')]}export {result}`;
+  const entered=Promise.withResolvers<void>();
+  const sourceResolver=()=>{throw new Error('Unsupported attributes reached the resolver')};
+  const execution=run(source,{sourceType:'module',filename:'entry',sourceResolver,modules:{host:{mark:declareHostOperation(()=>entered.resolve(),'re-issue')}}});
+  await entered.promise;
+  let snapshot:RunSnapshot;
+  try{await execution.pause();snapshot=JSON.parse(await dump(execution));}
+  finally{execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:{result:[true,'other,type']}});}
+  expect(await run(source,{snapshot,sourceType:'module',filename:'entry',sourceResolver,modules:{host:{mark:()=>{throw new Error('Repeated import hook')}}}}))
+    .toMatchObject({ok:true,returnValue:{result:[true,'other,type']}});
+});

@@ -13043,3 +13043,29 @@ Format **264** passes **22,559 full-suite tests**, **275 focused Node tests**,
 **769 focused Bun tests**, lint, both typechecks and build. Three fresh processes
 retain the rejected root, invoke its subscript command once, and preserve `[3, 4]`.
 The increment is ready for scoped delivery.
+
+
+## Nested-root delivery and whole-array arithmetic — 2026-12-27
+
+Commit **52ebeb75379** is verified on remote main as
+**b9d52aec386fe508276930497001f158c9b6d640**. Root **52096999483** passed;
+publisher **52096999423** and Pages **52096999359** remain under observation.
+Downloaded-artifact verification is pending.
+
+Whole-array subscript tests initially failed **28 executions**. Indexed `@`/`*`
+reads now warn and yield zero; writes warn without mutation. Associative direct
+keys remain valid, while arithmetic writes through a nameref to `a[@]`/`a[*]`
+retain Bash's separate rejection. Nounset checks preserve missing-root behavior.
+Expanded tests caught four readonly/increment failures and forged warning keys;
+both corrections now pass. Format **265** passes **444 focused Node tests**,
+including TERM/KILL cleanup and snapshot validation. Full checks, lint/build, Bun
+and fresh-process warning recovery are running.
+
+
+Whole-array subscript checks pass **22,746 full-suite tests**, **444 focused Node**
+and **570 focused Bun** tests. A validator type-narrowing error was corrected;
+build, lint and both final typechecks pass. Manual recorded
+audits match all **36 quoted/expanded subscript cases** and **14 arithmetic
+context cases** (expansion, let, conditionals, integer declarations and loops).
+Three fresh processes preserve the two distinct warning emissions and leave the
+readonly array `[3, 4]` unchanged. Format **265** is ready for scoped delivery.

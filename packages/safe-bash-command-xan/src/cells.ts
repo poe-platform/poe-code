@@ -27,7 +27,8 @@ export async function compareBytes(left: Uint8Array, right: Uint8Array, budget: 
 }
 export function cellText(bytes: Uint8Array, budget: Budget): string {
   budget.work(bytes.length);
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  // The scanner handles the file BOM; a cell's leading U+FEFF is data.
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
   catch { throw new XanError('cell is not valid UTF-8'); }
 }
 

@@ -12634,3 +12634,31 @@ cleanly only after the backend is released, then fails the pending-pause asserti
 Move directory-change progress, including logical parent checks and directory-stack
 callers, into AST frames and retain filesystem observation receipts before changing
 cwd or shell variables.
+
+## Descriptor resolution verified — 2026-12-27
+
+Local source **3bde0ce25c6** is verified on remote main as
+**4ce8abf28fd1118ea9766846b1ba6437a79f3565**. Publisher **52084589656**, root
+**52084589607** and Pages **52084589573** passed. Downloaded release **0.0.345**
+matches that revision and SHA-512, contains **97 runtime payload files**, and
+passes **90 installed Node / 90 installed Bun** checks plus seven background
+recovery checks. All four installed fresh-process records match the local build.
+The file-release verification document is verified on remote main as
+**c974191099f2597cfbeef17e06305539cef29e11**, with passing root **52084438026**
+and Pages **52084437939** checks.
+
+Directory changes are now the uncommitted increment. Nine failing regressions
+covered `cd`, `pushd` and `popd` during lookup, search permission and reference
+cleanup. Explicit AST frames now retain candidate searches, logical-parent
+traversal, cwd publication and pending stack mutations. Format **256** retains
+prepared/started/accepted directory-check receipts with live transfer and explicit
+detached reconciliation. KILL preserves the old cwd before publication and the
+new cwd afterward; pending checks allow sibling pipeline progress.
+
+The first full run passed **21,552 of 21,553 tests**; the only failure was a fixed
+step limit that did not include the new boundaries. That case now passes. The
+expanded group passes **67 Node / 67 Bun** checks. Additional failing regressions
+caught an accepted string status in completed frames and changed cleanup-error
+precedence when authorization also failed; both are fixed. Final full checks,
+fresh-process verification and delivery remain pending. Continue the goal through
+**2026-12-28 04:51:24 UTC**.

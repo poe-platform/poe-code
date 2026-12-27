@@ -537,8 +537,9 @@ export async function parseCommonMarkBlocks(
       }
       finish();
     }
-    if (extensions.pipe_tables && leaf?.kind === "paragraph" && leaf.node.inline.lines.length === 1) {
-      const header = pipeRow(leaf.node.inline.lines[0]!.text, context);
+    if (extensions.pipe_tables && leaf?.kind === "paragraph" && (!extensions.pandoc_pipe_tables || leaf.node.inline.lines.length === 1)) {
+      const headerLine = leaf.node.inline.lines.at(-1)!;
+      const header = pipeRow(headerLine.text, context);
       const delimiter = pipeRow(rawFrom(line, offset), context);
       const alignments: Alignment[] = [];
       if (header && delimiter && header.length === delimiter.length) {
@@ -555,9 +556,17 @@ export async function parseCommonMarkBlocks(
         if (alignments.length === header.length) {
           const previous = leaf.node;
           context.charge("tableCells", header.length);
-          const node: Extract<PendingBlock, { kind: "table" }> = { kind: "table", alignments, header, rows: [], source: { ...previous.source, end: endPoint(line) } };
-          const siblings = blocks();
-          siblings[siblings.indexOf(previous)] = node;
+          const node: Extract<PendingBlock, { kind: "table" }> = { kind: "table", alignments, header, rows: [], source: { source, start: headerLine.start, end: endPoint(line) } };
+          if (previous.inline.lines.length > 1) {
+            previous.inline.lines.pop();
+            const last = previous.inline.lines.at(-1)!;
+            previous.source.end = { line: last.start.line, column: last.start.column + last.text.length - 1 };
+            finish();
+            add(node);
+          } else {
+            const siblings = blocks();
+            siblings[siblings.indexOf(previous)] = node;
+          }
           leaf = { kind: "table", node };
           continue;
         }

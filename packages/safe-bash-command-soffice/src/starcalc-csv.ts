@@ -1,6 +1,6 @@
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 
-export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
+export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number; includeBOM: boolean } {
   const parts = filterOptions?.split(",") ?? [];
   const separator = Number.parseInt(parts[0] ?? "44", 10);
   const quote = Number.parseInt(parts[1] ?? "34", 10);
@@ -11,12 +11,13 @@ export function starCalcCsvOptions(filterOptions?: string): { separator: string;
     saveAsShown: !!filterOptions && parts[8] !== "false",
     sheet: Number.isSafeInteger(Number(parts[11])) && Number(parts[11]) >= -1 ? Number(parts[11]) : 0,
     charset: parts[2] || "76",
+    includeBOM: parts[13] === "true",
     exportFormulas: parts[9] === "true"
   };
 }
 
-/** One encoder per CSV output, including its optional initial UTF-16 signature. */
-export function starCalcCsvEncoder(charset: string): { encode(text: string): Uint8Array } {
+/** One encoder per CSV output, including its initial UTF-16 or requested UTF-8 signature. */
+export function starCalcCsvEncoder(charset: string, includeBOM = false): { encode(text: string): Uint8Array } {
   if (charset === "65535") {
     let first = true;
     return { encode(text) {
@@ -35,5 +36,12 @@ export function starCalcCsvEncoder(charset: string): { encode(text: string): Uin
     }
     return { encode: text => Uint8Array.from(text, character => mapping.get(character) ?? 63) };
   }
-  return new TextEncoder();
+  const encoder = new TextEncoder();
+  if (!includeBOM) return encoder;
+  let first = true;
+  return { encode(text) {
+    const bytes = encoder.encode(first ? "\ufeff" + text : text);
+    first = false;
+    return bytes;
+  } };
 }

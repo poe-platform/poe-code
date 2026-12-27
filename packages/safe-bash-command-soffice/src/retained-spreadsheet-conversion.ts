@@ -17,7 +17,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 export async function retainSpreadsheetConversion(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
   format: string, title: string, filter?: string, input: "xlsx" | "csv" | "text" | "markdown" = "xlsx"): Promise<SofficeSnapshot> {
   const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal);
-  const { separator, quote, quoteAll, charset, saveAsShown, exportFormulas } = starCalcCsvOptions(filter);
+  const { separator, quote, quoteAll, charset, saveAsShown, exportFormulas, includeBOM } = starCalcCsvOptions(filter);
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
@@ -184,7 +184,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
     else yield "\n";
   }
   async function* chunks(): AsyncGenerator<Uint8Array> {
-    const encoder = format === "csv" ? starCalcCsvEncoder(charset) : new TextEncoder();
+    const encoder = format === "csv" ? starCalcCsvEncoder(charset, includeBOM) : new TextEncoder();
     for await (const text of markup()) {
       const bytes = encoder.encode(text);
       for (let offset = 0; offset < bytes.length; offset += 16384) { signal.throwIfAborted(); yield bytes.subarray(offset, offset + 16384); }

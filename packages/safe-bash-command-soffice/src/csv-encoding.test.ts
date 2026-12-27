@@ -35,16 +35,17 @@ for (const [extension, input] of Object.entries(fixtures)) {
   }
 }
 
-for (const token of ["1", "12", "65535"]) test(`retained CSV encodes long quoted cells once (${token})`, async () => {
+for (const token of ["76", "1", "12", "65535"]) test(`retained CSV encodes long quoted cells once (${token})`, async () => {
   const text = "a".repeat(4095) + "é😀" + "é".repeat(9000);
   const input = createStoredZipArchive({ "xl/worksheets/sheet1.xml": encode(`<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c><c r="B1" t="inlineStr"><is><t>tail</t></is></c></row></sheetData></worksheet>`) });
   const filesystem = createMemoryFuseFileSystem();
   await writeFuseFile(filesystem, "/input.xlsx", input);
-  const result = await runSofficeFileCli(["--convert-to", `csv:Text - txt - csv (StarCalc):59,34,${token},1,,0,true`, "/input.xlsx"], {
+  const result = await runSofficeFileCli(["--convert-to", `csv:Text - txt - csv (StarCalc):59,34,${token},1,,0,true,true,false,false,false,0,false,true`, "/input.xlsx"], {
     filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
   const output = '"' + text + '";"tail"\n';
-  const expected = token === "65535" ? Buffer.concat([Buffer.from([255, 254]), Buffer.from(output, "utf16le")]) : Buffer.from(output.replace("😀", "?"), "latin1");
+  const expected = token === "76" ? Buffer.from("\ufeff" + output)
+    : token === "65535" ? Buffer.concat([Buffer.from([255, 254]), Buffer.from(output, "utf16le")]) : Buffer.from(output.replace("😀", "?"), "latin1");
   assert.deepEqual(await readFuseFile(filesystem, "/input.csv"), new Uint8Array(expected));
 });

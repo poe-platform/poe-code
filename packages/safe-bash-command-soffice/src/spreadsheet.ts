@@ -279,8 +279,8 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   let failed = true;
   try {
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
-    const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-    const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);
+    const encoder = starCalcCsvEncoder(csv.charset, csv.includeBOM), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    const transcodeCsv = target === "csv" && (csv.includeBOM || ["1", "12", "65535"].includes(csv.charset));
     await (target === "pdf" || target === "html" || target === "xlsx" && xlsInput ? engine.convert : engine.transcode)({ input,
       ...(xlsInput ? { importType: "Gnumeric_Excel:excel" } : {}),
       destination: transcodeCsv ? { kind: "stream", sink: {

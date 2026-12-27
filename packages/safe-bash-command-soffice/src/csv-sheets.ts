@@ -39,7 +39,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
       if (sheet.name.includes("/") || sheet.name.includes("\\") || sheet.name.includes("\0"))
         throw new Error(`Invalid worksheet filename: ${sheet.name}`);
       sink = openSheet(sheet.name);
-      const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+      const encoder = starCalcCsvEncoder(csv.charset, csv.includeBOM), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       for await (const bytes of exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }))
         yield encoder.encode(decoder.decode(bytes, { stream: true }));
       yield encoder.encode(decoder.decode());

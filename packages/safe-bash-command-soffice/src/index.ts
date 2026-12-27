@@ -6062,7 +6062,7 @@ function renderSlidesToPdf(slides: readonly { name: string | undefined; title: s
 }
 
 function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, textCells?: ReadonlySet<string>): Uint8Array {
-  const { separator: sep, quote, quoteAll, charset } = starCalcCsvOptions(filterOptions);
+  const { separator: sep, quote, quoteAll, charset, includeBOM } = starCalcCsvOptions(filterOptions);
 
   const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
   const lines = rows.map((row, rowIndex) =>
@@ -6079,7 +6079,7 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
       return `${quote}${escaped}${quote}`;
     }).join(sep)
   );
-  return starCalcCsvEncoder(charset).encode(lines.join("\n") + "\n");
+  return starCalcCsvEncoder(charset, includeBOM).encode(lines.join("\n") + "\n");
 }
 
 function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Uint8Array {

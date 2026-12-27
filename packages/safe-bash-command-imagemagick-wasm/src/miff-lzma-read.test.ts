@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { toByteSource } from 'safe-bash-contracts';
@@ -6,6 +7,49 @@ import { createMagickCommand, preloadImageMagickWasm } from './index.js';
 import fixtures from './fixtures/miff-lzma-read.json' with { type: 'json' };
 
 before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)));
+
+for (const corrupt of [false, true]) test(`MIFF ${corrupt ? 'rejects corrupt' : 'consumes'} LZMA footer chunks before the next frame`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const fixture = fixtures.find(fixture => fixture.name === 'int16-None')!;
+  const raw = Buffer.from(fixture.input, 'base64');
+  const boundary = raw.indexOf(Buffer.from('\f\n:\x1a')) + 4;
+  const header = Buffer.from(raw.subarray(0, boundary).toString().replace('compression=None', 'compression=LZMA'));
+  const compressed = execFileSync('xz', ['-c'], { input: raw.subarray(boundary) });
+  if (corrupt) compressed[compressed.length - 1] = compressed[compressed.length - 1]! ^ 0xff;
+  // Independent xz encoding split into small MIFF chunks leaves the stream footer
+  // after the final pixel row. Neither frame depends on the command's writer.
+  const chunks = [];
+  for (let offset = 0; offset < compressed.length; offset += 8) {
+    const bytes = compressed.subarray(offset, offset + 8);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(bytes.length);
+    chunks.push(length, bytes);
+  }
+  const frame = Buffer.concat([header, ...chunks]);
+  const input = Buffer.concat([frame, frame]);
+  const sentinel = Buffer.from('preserve existing output');
+  try {
+    await writeFuseFile(fs, '/in.miff', input);
+    await writeFuseFile(fs, '/out.raw', sentinel);
+    let stderr = '';
+    const result = await createMagickCommand().execute({
+      command: 'magick', args: ['/in.miff', '-depth', '16', '-endian', 'MSB', 'rgba:/out.raw'],
+      fs, cwd: '/', env: {}, stdin: toByteSource(''), signal: AbortSignal.timeout(10000),
+      stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    if (corrupt) {
+      assert.notEqual(result.exitCode, 0, stderr);
+      assert.match(stderr, /unable to read image data/i);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, '/out.raw')), sentinel);
+    } else {
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stderr, '');
+      assert.equal(Buffer.from(await readFuseFile(fs, '/out.raw')).toString('hex'), fixture.pixels.repeat(2));
+    }
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, '/in.miff')), input);
+  } finally { await fs.destroy(); }
+});
 
 // Native ImageMagick 7.1.2-38 Q16-HDRI encoded authored RGBA samples.
 // Integer expectations preserve all 16 bits; floats include negative and >1 values.

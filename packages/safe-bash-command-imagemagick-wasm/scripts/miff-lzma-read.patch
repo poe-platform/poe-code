@@ -1,0 +1,104 @@
+--- a/coders/miff.c
++++ b/coders/miff.c
+@@ -434,6 +434,9 @@
+     *profiles;
+ 
+ #if defined(MAGICKCORE_LZMA_DELEGATE)
++  int
++    lzma_status;
++
+   lzma_stream
+     initialize_lzma = LZMA_STREAM_INIT,
+     lzma_info = LZMA_STREAM_INIT;
+@@ -1531,6 +1534,7 @@
+         allocator.alloc=AcquireLZMAMemory;
+         allocator.free=RelinquishLZMAMemory;
+         allocator.opaque=(void *) image;
++        lzma_status=LZMA_OK;
+         lzma_info=initialize_lzma;
+         lzma_info.allocator=(&allocator);
+         code=(int) lzma_auto_decoder(&lzma_info,(uint64_t) -1,0);
+@@ -1654,7 +1658,7 @@
+                     ThrowMIFFException(CorruptImageError,"UnexpectedEndOfFile");
+                   }
+               }
+-            code=(int) lzma_code(&lzma_info,LZMA_RUN);
++            code=lzma_status=(int) lzma_code(&lzma_info,LZMA_RUN);
+             if (code == LZMA_STREAM_END)
+               break;
+             if (code != LZMA_OK)
+@@ -1663,6 +1667,8 @@
+                 break;
+               }
+           } while (lzma_info.avail_out != 0);
++          if (lzma_info.avail_out != 0)
++            status=MagickFalse;
+           extent=ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
+             quantum_type,pixels,exception);
+           break;
+@@ -1798,12 +1804,49 @@
+ #if defined(MAGICKCORE_LZMA_DELEGATE)
+       case LZMACompression:
+       {
+-        int
+-          code;
+-
+-        code=(int) lzma_code(&lzma_info,LZMA_FINISH);
+-        if ((code != LZMA_STREAM_END) && (code != LZMA_OK))
+-          status=MagickFalse;
++        unsigned char
++          chunk[4],
++          overflow;
++
++        /* Consume the stream footer before advancing to the next frame. */
++        lzma_info.next_out=(&overflow);
++        lzma_info.avail_out=1;
++        while ((status != MagickFalse) && (lzma_status != LZMA_STREAM_END))
++        {
++          lzma_status=(int) lzma_code(&lzma_info,LZMA_RUN);
++          if (((lzma_status != LZMA_OK) && (lzma_status != LZMA_STREAM_END)) ||
++              (lzma_info.avail_out == 0))
++            {
++              status=MagickFalse;
++              break;
++            }
++          if ((lzma_status == LZMA_OK) && (lzma_info.avail_in == 0))
++            {
++              count=ReadBlob(image,sizeof(chunk),chunk);
++              /* Older MIFF writers omit final chunks of six bytes or fewer. */
++              if (count == 0)
++                break;
++              if (count != (ssize_t) sizeof(chunk))
++                {
++                  status=MagickFalse;
++                  break;
++                }
++              length=((size_t) chunk[0] << 24) | ((size_t) chunk[1] << 16) |
++                ((size_t) chunk[2] << 8) | chunk[3];
++              if ((length == 0) || (length > compress_extent))
++                {
++                  status=MagickFalse;
++                  break;
++                }
++              lzma_info.next_in=compress_pixels;
++              lzma_info.avail_in=ReadBlob(image,length,compress_pixels);
++              if (lzma_info.avail_in != length)
++                {
++                  status=MagickFalse;
++                  break;
++                }
++            }
++        }
+         lzma_end(&lzma_info);
+         break;
+       }
+@@ -1847,6 +1890,9 @@
+         image=DestroyImageList(image);
+         return((Image *) NULL);
+       }
++    if ((image->compression == LZMACompression) &&
++        (EOFBlob(image) != MagickFalse))
++      break;
+     if (EOFBlob(image) != MagickFalse)
+       {
+         ThrowFileException(exception,CorruptImageError,"UnexpectedEndOfFile",

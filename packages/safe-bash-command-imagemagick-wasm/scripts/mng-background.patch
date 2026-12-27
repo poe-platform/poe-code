@@ -1,0 +1,71 @@
+Background fills use a cache view, so their pixel queue is no longer active
+when the next MNG layer is allocated. Test the cache itself to retain these
+zero-delay layers until coalescing. With explicit background layers, disposal
+must not clear the prior canvas outside the next FRAM clipping rectangle.
+
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -5311,7 +5311,7 @@
+ 
+             if (mng_type != 3)
+               insert_layers=MagickTrue;
+-            if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++            if (GetImagePixelCacheType(image) != UndefinedCache)
+               {
+                 /* Allocate next image structure.  */
+                 AcquireNextImage(image_info,image,exception);
+@@ -5745,7 +5745,7 @@
+                 (subframe_width) && (subframe_height))
+               {
+                 /* Allocate next image structure.  */
+-                if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++                if (GetImagePixelCacheType(image) != UndefinedCache)
+                   {
+                     AcquireNextImage(image_info,image,exception);
+ 
+@@ -6287,7 +6287,7 @@
+                 (image_height < mng_info->mng_height) ||
+                 (mng_info->clip.bottom < (ssize_t) mng_info->mng_height))
+               {
+-                if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++                if (GetImagePixelCacheType(image) != UndefinedCache)
+                   {
+                     /*
+                       Allocate next image structure.
+@@ -6336,7 +6336,7 @@
+                 (subframe_width) && (subframe_height) && (simplicity == 0 ||
+                 (simplicity & 0x08)))
+           {
+-            if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++            if (GetImagePixelCacheType(image) != UndefinedCache)
+             {
+               /*
+                 Allocate next image structure.
+@@ -6380,7 +6380,7 @@
+           }
+         first_mng_object=MagickFalse;
+ 
+-        if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++        if (GetImagePixelCacheType(image) != UndefinedCache)
+           {
+             /*
+               Allocate next image structure.
+@@ -6417,7 +6417,8 @@
+         else
+           image->delay=0;
+ 
+-        if (mng_info->framing_mode == 3)
++        /* Explicit background layers restore only the next subframe clip. */
++        if (mng_info->framing_mode == 3 && !insert_layers)
+           image->dispose=BackgroundDispose;
+         else
+           image->dispose=NoneDispose;
+@@ -7190,7 +7191,7 @@
+         (void) LogMagickEvent(CoderEvent,GetMagickModule(),
+           "  No images found.  Inserting a background layer.");
+ 
+-      if (GetAuthenticPixelQueue(image) != (Quantum *) NULL)
++      if (GetImagePixelCacheType(image) != UndefinedCache)
+         {
+           /*
+             Allocate next image structure.

@@ -550,7 +550,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 266 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 267 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -814,6 +814,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     const script = program[frame.script];
     if (!script) return invalid();
     const parent = value.frames[index - 1] as Record<string, unknown> | undefined;
+    if (frame.kind === 'binding-reference' && parent?.kind === 'read' ? typeof frame.readRoot !== 'string' || !identifier(frame.readRoot) : frame.readRoot !== undefined) return invalid();
     if (frame.rejectedRoot !== undefined && frame.kind !== 'arithmetic-reference' && frame.kind !== 'binding-reference') return invalid();
     if (frame.arithmeticTruncated !== undefined && frame.kind !== 'arithmetic-reference') return invalid();
     if (integer(frame.reference) && literalSources.has(frame.reference) &&

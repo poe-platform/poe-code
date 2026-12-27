@@ -13111,3 +13111,25 @@ allows `read` to assign the new array in Bash; the current durable core still
 rejects or uses the old hidden binding. See
 `out/durable-root-signal-resolution-audit.log`. Preserve the matching arithmetic
 behavior while fixing the read destination and warning order next.
+
+
+## Read destination reselection — 2026-12-27
+
+Diagnostic commit **356449f2fbe** is verified on remote main as
+**3956ae4e50e1c25e27592a0305065d1915011a7f**. Root **52098711457** and
+Pages **52098711383** passed; publisher **52098711406** is still running.
+Whole-array publisher **52097991778** passed and produced **0.0.356**; its
+downloaded SHA-512 and source revision match. Installed checks are in progress.
+
+The read-root increment stores the original root on the AST reference frame,
+resolves it again after subscript effects, and retains arithmetic's original
+destination. Replacement readonly targets reject writes; indexed writes to a
+replacement associative array retain Bash's conversion behavior. A synchronized
+reference audit distinguished actual semantic differences from native signal
+delivery races. Recorded type/rebinding cases initially failed 24 executions.
+
+Format **267** now passes **22,920 full tests**, **739 focused Bun tests**, lint,
+both typechecks and build. Three fresh processes invoke the index command once,
+assign the replacement array `[7]`, and preserve the original `[3, 4]`. Restoring
+at every boundary, TERM/KILL cancellation, malformed roots and missing read-root
+state are covered. This increment is ready for scoped delivery.

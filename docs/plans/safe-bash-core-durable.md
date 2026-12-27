@@ -15250,3 +15250,42 @@ artifact verifies SHA-512 and gitHead against
 **85a6d85beb3c255c64300fbda01bab103594b795**, contains 105 payload files,
 and passes **3,493 Node / 3,493 Bun tests** and selected fresh-process recoveries.
 Its isolated consumer was removed.
+
+
+### Quoted fallback lexical extents — 2026-12-27
+
+The next recorded audit reproduced **22 failures / 72 tests**. Bash first matches
+quoted fallback operands using lexical quote boundaries, then expands their
+contents. Quotes inside literal single-quoted text can therefore select a shorter
+operand than recursive expansion alone would find. Unselected malformed nested
+substitutions must remain inert; selected ones fail at an expansion boundary.
+
+The parser now matches that extent before compiling the quoted operand. It keeps
+ANSI-C decoded source positions, original word spelling and the set of lexically
+parsed process markers. Literal/escaped/decoded process markers remain text.
+Nested command parsing starts with its own lexical context. Selected malformed
+parameter/command substitutions retain a deferred diagnostic; genuine source
+syntax errors still reject at parsing. Snapshot format **310** binds the changed
+compiled source inventory.
+
+The regression passes **284 Node tests** across six default/alternate/assignment
+operators, selected/unselected branches, literal quotes/braces, process markers,
+malformed nested expansions and multiline input. Signal tests preserve the
+already-selected fatal decision despite changing the variable, reject forged
+sources and prior-format snapshots, preserve raw diagnostic bytes and never run
+commands inside malformed source. **734 focused Bun tests**, **2,888 focused
+Node tests**, and the full **31,356 Node tests** pass. Three four-process
+recoveries preserve parameter/command failures and invalid bytes through signal
+entry and fatal unwind, with each admitted external marker executed once.
+
+Quoted-process local **c0b87cc52f67** is verified on remote main as
+**bd6b474607130fc14a1753685edb90638c96f9f7**. Root **52177495113** passed;
+publisher **52177495215** is still running. Reference-source publisher
+**52176952850** passed on retry with **0.0.408**; downloaded verification is
+running against **6f3afbce34594836885f95750a157141878a4cdb**.
+
+A separate ANSI-C audit validated the next follow-up: six cases with an unpaired
+decoded double quote currently throw during construction, while Bash runs earlier
+commands then raises a bad-substitution error, even for an unselected fallback.
+The 16-case evidence is in the temporary audit output. This is not claimed fixed
+by the lexical-extent change.

@@ -195,6 +195,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let aliases = inputUnit?.aliases ?? [];
   let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
+  let matchingOperand = false;
+  let operandProcesses: Set<number> | undefined;
+  const literalProcesses = new Set<number>();
   let capturingTranslation = false;
   let requestedTranslation: Script['translation'];
   let wordDepth = 0, wordOwner = 1, expandingPrompt = inputUnit?.prompt === true;
@@ -557,6 +560,32 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     wordDepth++;
     try {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
+    if (parameterQuote === true && context === 'double' && !expandedReference && !extracting && !matchingOperand && operandProcesses === undefined) {
+      // Match the source operand with shell quoting before expanding its text.
+      // Single quotes protect delimiters here, but remain literal during the
+      // later quoted expansion. Only lexically parsed process bodies normalize.
+      const saved = { source, offsets, position, printed, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine };
+      const count = scripts.length, warningCount = warnings.length, processes = new Set<number>();
+      let matched = saved;
+      let end = position;
+      matchingOperand = true; printed = new Map(); documents = [...documents];
+      try {
+        word(depth, caseWord, false, here, arithmetic, context, decodedContinuations, false, undefined, operandEnd);
+        end = position;
+        for (const [offset, entry] of printed) if (typeof entry.value === 'object' && !Array.isArray(entry.value) && entry.value.operator) processes.add(offset);
+        for (const [offset, entry] of printed) if (typeof entry.value === 'string' || Array.isArray(entry.value)) saved.printed.set(offset, entry);
+        matched = { ...saved, source, offsets };
+      } finally {
+        ({ source, offsets, position, printed, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
+        scripts.length = count; warnings.length = warningCount; matchingOperand = false;
+      }
+      source = matched.source; offsets = matched.offsets;
+      if (end < position) syntax('Invalid parameter operand extent');
+      source = source.slice(position, end); offsets = offsets.slice(position, end + 1); position = 0;
+      operandProcesses = processes;
+      try { return word(depth, caseWord, true, here, arithmetic, context, decodedContinuations, false, undefined, source.length); }
+      finally { source = matched.source; offsets = matched.offsets; position = end; operandProcesses = undefined; }
+    }
     if (expandedReference && parameterQuote === true && context === 'double' && !extracting && operandEnd === undefined) {
       // First locate the operand using its original quoting. Only quotes in
       // this operand are removed; existing nested expansions keep their syntax.
@@ -587,7 +616,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let quote: "'" | '"' | undefined = quotedUnit ? '"' : undefined;
     let quotedContent = false;
     let parameterSingleQuote = false;
-    const literalProcesses = new Set<number>();
     let plain = true;
     let parentheses = 0;
     let indexQuote = false;
@@ -613,14 +641,14 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else parts.push({ kind: "text", value, quoted });
     }
     function unclosedParameter(message: string, operands: Word[]): void {
-      if (!expandingPrompt && !here) syntax(message);
+      if (!expandingPrompt && !here && operandProcesses === undefined) syntax(message);
       const pending = [...operands], warnings: Value[] = [];
       while (pending.length) for (const part of pending.pop()!.parts) {
         if (part.kind === 'substitution' && part.warning) warnings.push(part.warning, '\n');
         if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') pending.push(part.word);
       }
       parts.push({ kind: 'bad-substitution', source: expandingPrompt ? input : joinValues(source.slice(start)), quoted: true,
-        ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : {}) });
+        ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : operandProcesses !== undefined ? { diagnostic: joinValues(["bad substitution: no closing `}' in ", joinValues(source.slice(start))]) } : {}) });
       position = source.length;
     }
     function badParameter(begin: number): void {
@@ -725,7 +753,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (quote === '"') quotedContent = true;
         continue;
       }
-      if (!here && !arithmetic && quote === undefined && !literalProcesses.has(offsets[position]!) && (token('<(') || token('>('))) {
+      if (!here && !arithmetic && quote === undefined && !literalProcesses.has(offsets[position]!) && (parameterQuote !== true || operandProcesses === undefined || operandProcesses.has(offsets[position]!)) && (token('<(') || token('>('))) {
         const begin = offsets[position]!, operator = character as '<' | '>';
         position += token(operator + '('); plain = false;
         const captured = { source, offsets, position, aliases, enclosingLine, enclosingCallLine, enclosingPhysicalLine }; aliases = [];
@@ -752,11 +780,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             raw.set(offset, { value: inserted[index]!, next: addresses[index + 1] ?? next });
             locations.set(offset, locations.get(begin) ?? begin);
           }
-          const saved = { source, offsets, position };
+          const saved = { source, offsets, position, operandProcesses };
           source = inserted; offsets = [...addresses, next]; position = 0;
+          operandProcesses = undefined;
           text(operator + '(', true);
           try { parts.push(...word(depth + 1, caseWord, true, false, false, context, decodedContinuations, expandedReference, undefined, source.length).parts); }
-          finally { ({ source, offsets, position } = saved); }
+          finally { ({ source, offsets, position, operandProcesses } = saved); }
           text(')', true);
           continue;
         }
@@ -814,7 +843,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const decodedUnits = units(decoded.value);
             for (let index = 0; index < decodedUnits.length; index++) {
               if (decodedUnits[index] === '\\' && decodedUnits[index + 1] === '\n') decodedContinuations.add(decoded.offsets[index]!);
+              if (decodedUnits[index] === '<' || decodedUnits[index] === '>') literalProcesses.add(decoded.offsets[index]!);
             }
+            if (operandEnd !== undefined) operandEnd += decodedUnits.length - (position - dollar);
             offsets ??= Array.from({ length: source.length + 1 }, (_, index) => index);
             offsets = [...offsets.slice(0, dollar), ...decoded.offsets, ...offsets.slice(position)];
             source = [...source.slice(0, dollar), ...decodedUnits, ...source.slice(position)];
@@ -871,15 +902,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (!here && !expandingPrompt && source[position] !== ')') grammar('Unclosed command substitution');
           } catch (reason) {
             if (reason instanceof SyntaxError) substitutionErrors.add(reason);
-            if ((!expandingPrompt && !here) || !(reason instanceof SyntaxError)) throw reason;
+            if ((!expandingPrompt && !here && operandProcesses === undefined) || !(reason instanceof SyntaxError)) throw reason;
             warning = substitutionDiagnostic(reason, captured.position);
             scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
             source = captured.source; offsets = captured.offsets; position = source.length;
           } finally { documents = pending; aliases = captured.aliases; }
-          if (here && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
-            scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; printed = captured.printed!;
+          if ((here || operandProcesses !== undefined) && !expandingPrompt && (warning !== undefined || source[position] !== ')')) {
+            scripts.length = count; source = captured.source; offsets = captured.offsets; position = source.length; if (captured.printed) printed = captured.printed;
             enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
-            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, errexitStatus: 2,
+            parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(dollar)), quoted: true, ...(here ? { errexitStatus: 2 } : {}),
               diagnostic: warning ?? "command substitution: unexpected EOF while looking for matching `)'" });
             continue;
           }
@@ -1035,7 +1066,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               if ((operator === "#" || operator === "%" || operator === "^" || operator === ",") && source[position] === operator) { operator = operator === "#" ? "##" : operator === "%" ? "%%" : operator === "^" ? "^^" : ",,"; position = advance(position + 1); }
               const quoted = here || quote !== undefined || parameterQuote === true;
               const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
-              const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
+              const fallback = word(depth + 1, caseWord, operator === "?" || pattern || matchingOperand ? false : quoted, false, false,
                 context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
               if (source[position] !== '}') { unclosedParameter('Unclosed parameter expansion', [fallback]); continue; }
               position++;
@@ -1105,7 +1136,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
-    if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote", quote);
+    if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt && !(operandProcesses !== undefined && operandEnd !== undefined)) syntax("Unclosed quote", quote);
     if (patternParentheses) syntax('Unclosed extended pattern');
     if (literalArithmetic || arithmetic && parts.some(part => part.kind === 'arithmetic-subscript') && !source.slice(start, position).some(unit => typeof unit === 'string' && '$`\x01~'.includes(unit))) {
       parts.length = 0;
@@ -1759,7 +1790,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function script(depth: number, terminators: string[] = []): number {
-    const prompt = expandingPrompt; expandingPrompt = false;
+    const prompt = expandingPrompt, processes = operandProcesses; expandingPrompt = false; operandProcesses = undefined;
     try {
     let complete = false;
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
@@ -1809,7 +1840,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       scripts[id]!.next = inputUnit.file && position === source.length ? input.length : offsets[position]!;
     }
     return id;
-    } finally { expandingPrompt = prompt; }
+    } finally { expandingPrompt = prompt; operandProcesses = processes; }
   }
   try {
     if (inputUnit?.prompt) {

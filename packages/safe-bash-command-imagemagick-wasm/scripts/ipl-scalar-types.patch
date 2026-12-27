@@ -1,0 +1,23 @@
+--- a/coders/ipl.c
++++ b/coders/ipl.c
+@@ -589,16 +589,16 @@
+ 
+     case 16:
+       if (quantum_info->format == SignedQuantumFormat)
+-        ipl_info.byteType=2;
+-      else
+         ipl_info.byteType=1;
++      else
++        ipl_info.byteType=2;
+       break;
+ 
+     case 32:
+       if (quantum_info->format == FloatingPointQuantumFormat)
+-        ipl_info.byteType=3;
+-      else
+         ipl_info.byteType=4;
++      else
++        ipl_info.byteType=3;
+       break;
+ 
+     case 64:

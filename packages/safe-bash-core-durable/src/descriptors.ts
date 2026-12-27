@@ -31,6 +31,17 @@ export function subshellTailScope(program: Script[], frames: Snapshot['frames'],
   return scope;
 }
 
+/** A sole explicit subshell body defers inversion until shell completion. */
+export function subshellInvertsBody(program: Script[], frames: Snapshot['frames'], script: number): boolean {
+  const body = program[script];
+  if (body?.lists.length !== 1 || body.lists[0]!.background || body.lists[0]!.commands.length !== 1 || !body.lists[0]!.commands[0]!.negate) return false;
+  return frames.some(frame => {
+    if (frame.kind !== 'subshell' || frame.phase !== 'body' || frame.externalRedirection || frame.redirectionOnly) return false;
+    const command = program[frame.script]?.lists[frame.list]?.commands[frame.command];
+    return command?.kind === 'subshell' && command.body === script;
+  });
+}
+
 /** Environment selected by a final direct process-substitution command. */
 export function processTailEnvironment(program: Script[], task: Snapshot['tasks'][string], index: number): Pick<Snapshot, 'traps'> | null {
   const scope = task.frames[task.scope], script = task.frames[task.scope + 1], list = task.frames[task.scope + 2], frame = task.frames[index];

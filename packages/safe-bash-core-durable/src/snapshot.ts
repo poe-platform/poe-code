@@ -11,7 +11,7 @@ import { waitPid, stoppedWaitResult } from './wait.js';
 import { parseJobs } from './jobs.js';
 import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
-import { descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, subshellTailScope, processReplacesCommand, processTailEnvironment, functionReplacesCommand } from './descriptors.js';
+import { descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, subshellTailScope, subshellInvertsBody, processReplacesCommand, processTailEnvironment, functionReplacesCommand } from './descriptors.js';
 import { parseShopt, setOptionNames, localOptionNames } from './shopt.js';
 import { caseAttributes, expandedElement } from './declaration.js';
 import { associativeHash } from './variable.js';
@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 307 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 308 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -830,6 +830,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       record(value.frames[index + 1]) && value.frames[index + 1].kind === 'script' && program[Number(value.frames[index + 1].script)]?.error !== undefined)) || !record(frame.returning) ||
       !shellStatus(frame.returning.status) || !shellStatus(frame.returning.prior) || typeof frame.returning.handled !== 'boolean')) return invalid();
     if (frame.errorTrapped !== undefined && frame.kind !== 'and-or') return invalid();
+    if (frame.subshellFailure !== undefined && frame.kind !== 'unwind') return invalid();
     if (frame.diagnostic !== undefined && frame.kind !== 'word' && frame.kind !== 'bad-substitution') return invalid();
     if (frame.replacementScope !== undefined && frame.kind !== 'simple') return invalid();
     if (frame.replacement !== undefined && frame.kind !== 'call' && frame.kind !== 'unwind' && frame.kind !== 'subshell' && frame.kind !== 'simple') return invalid();
@@ -1166,7 +1167,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (parent.script !== failure.script || parent.list !== failure.list || parent.command !== failure.command + Number(parent.kind === 'and-or')) return invalid();
         const command = program[failure.script]?.lists[failure.list]?.commands[failure.command];
         if (command && Array.isArray(failure.statuses) && failure.statuses.length !== (command.kind === 'pipeline' ? command.stages.length : 1)) return invalid();
-        if (!command || command.negate || !failure.redirectFailure && !['simple', 'conditional', 'arithmetic-command', 'subshell', 'pipeline'].includes(command.kind) || parent.kind === 'unwind') return invalid();
+        if (!command || command.negate && !subshellInvertsBody(program, value.frames.slice(0, index) as Snapshot['frames'], failure.script) || !failure.redirectFailure && !['simple', 'conditional', 'arithmetic-command', 'subshell', 'pipeline'].includes(command.kind) || parent.kind === 'unwind') return invalid();
       } else if (frame.failure !== undefined) return invalid();
       if (frame.signal === 'DEBUG' && (parent.debugged !== true || !(
         parent.kind === 'simple' && parent.phase === 'arguments' || parent.kind === 'call' && parent.phase === 'start' ||
@@ -1593,7 +1594,15 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       continue;
     }
     if (frame.kind === "unwind") {
-      const status = frame.initialStatus ?? frame.status;
+      if (frame.subshellFailure !== undefined) {
+        const failure = frame.subshellFailure, destination = value.frames[Number(frame.target)];
+        const outer = destination?.kind === 'subshell' ? program[destination.script]?.lists[destination.list]?.commands[destination.command] : undefined;
+        if (!record(failure) || Object.keys(failure).length !== 2 || !integer(failure.status) || failure.status === 0 || failure.status > 255 || typeof failure.invert !== 'boolean' || failure.invert && frame.integerFailure === true ||
+          frame.action !== 'exit' || !['arithmetic', 'parameter', 'nounset', 'readonly', 'array', 'failglob'].includes(String(frame.interrupt)) || outer?.kind !== 'subshell' ||
+          !subshellInvertsBody(program, value.frames.slice(0, index) as Snapshot['frames'], outer.body) ||
+          (frame.initialStatus ?? frame.status) !== (failure.invert ? Number(failure.status === 0) : failure.status)) return invalid();
+      }
+      const status = record(frame.subshellFailure) ? frame.subshellFailure.status : frame.initialStatus ?? frame.status;
       if (frame.initialStatus !== undefined) {
         const child = value.frames.slice(index + 1).find(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && record(entry.saved) || entry.kind === 'pipeline' || entry.kind === 'background');
         const exited = child && record(child.saved) ? child.saved.exitTrapFired : value.exitTrapFired;
@@ -1836,7 +1845,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (frame.deferredSignals !== undefined && (!Array.isArray(frame.deferredSignals) || !frame.deferredSignals.length ||
           !frame.deferredSignals.every(signal) || new Set(frame.deferredSignals).size !== frame.deferredSignals.length ||
           frame.command === 0 || !command || !command.redirects.length && !['simple', 'conditional', 'arithmetic-command', 'for', 'select', 'arithmetic-for', 'case'].includes(command.kind))) return invalid();
-        if (frame.invertedErrexit !== undefined && (frame.invertedErrexit !== true || frame.command === 0 || !list.commands[frame.command - 1]?.negate)) return invalid();
+        if (frame.invertedErrexit !== undefined && (frame.invertedErrexit !== true || frame.command === 0 || !list.commands[frame.command - 1]?.negate || subshellInvertsBody(program, value.frames.slice(0, index) as Snapshot['frames'], Number(frame.script)))) return invalid();
         if (frame.command > list.commands.length || !(parent.kind === 'script' && parent.list === frame.list + 1 ||
           parent.kind === 'background' && parent.list === frame.list && parent.phase === 'body')) return invalid();
       } else {

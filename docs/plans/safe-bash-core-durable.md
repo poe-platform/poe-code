@@ -15135,3 +15135,56 @@ retains exactly one false/true invocation, completes with `done`, and releases a
 pipes. The sole-negation implementation is retained separately for the next
 atomic change; its initial 210-case comparison passed, while a 420-case expansion
 exposed the 15 PIPE-queue recovery failures fixed here.
+
+
+Pending SIGPIPE is local commit **93c4a94c670e**, verified on remote main as
+**29282a54182baa6dc7677887f9972ff10d86dab9**. Root CI **52173463329** passed;
+publisher **52173463393** is running. Its delivery checkout was removed.
+Downloaded **0.0.404** verifies SHA-512 and gitHead against
+**4690b7b494040e4be5dca199896530aa787bb0ef**, has 105 payload files, and passes
+**2,724 Node / 2,724 Bun tests** plus every selected fresh-process recovery.
+The isolated consumer was removed. Diagnostic-expansion publisher **52172245970**
+passed with **0.0.405**; its downloaded checks are finishing.
+
+## Sole subshell inversion and fatal failures — 2026-12-27
+
+The initial native comparison reproduced **68 failures / 210 tests**. A sole
+negated subshell body now executes with its original status and ERR eligibility;
+the shell applies inversion after body completion. The explicit AST frames
+preserve this ordering through nested groups, functions, pipelines, conditions,
+loops, select, DEBUG/ERR/EXIT handlers, return and errexit. Explicit exits and
+signal termination retain their selected status. TERM waits for an active ERR
+handler, while KILL skips it.
+
+The fatal-error extension initially reproduced **12 behavior failures / 60 tests**
+plus two test-fixture ownership omissions. Fatal expansion frames retain their
+original status and inversion decision before EXIT. Arithmetic expansion failures
+invert even with errexit; integer-value failures do not. Other expansion failures
+retain their selected errexit behavior. EXIT handlers can change errexit without
+reclassifying the original failure. Snapshot format **308** validates the saved
+scope, original failure, mapped status and handler changes.
+
+Further native probes exposed diagnostic paths needed by these cases: conditional
+and declaration arithmetic errors now include their builtin prefix, and errexit
+stops an invalid parameter subscript after the first warning, before a second
+unbound/default-assignment diagnostic. Malformed eval with active errexit follows
+syntax termination instead of firing ERR and then inverting a returned status.
+Parser diagnostic wording remains the core's existing syntax diagnostic.
+
+The final regression has **555 passing Node / 555 Bun tests**. Eight four-process
+recoveries cover external failure, errexit, return, explicit exit, missing
+parameters, arithmetic expansion, integer assignment and malformed eval. Earlier
+marker and external-command effects each occur once. Forged fatal-decision frames
+reject before resumed effects. Focused Bun coverage on the final implementation
+passes **1,049 tests** across the new regression, prompt expansion, conditional
+commands, source syntax, arrays and integer attributes/recovery. The full **30,958 Node tests** pass. A final forged errexit-suppression flag
+regression reproduced acceptance of an impossible sole-body state. The guard now
+rejects it, and **935 focused Node / 555 Bun tests** pass after that final check.
+Build, lint, source/test typechecks and eight four-process recoveries pass. A
+further 48-case recorded audit matches Bash when ERR handlers return, exit,
+change errexit or remove themselves.
+
+Downloaded **0.0.405** verifies SHA-512 and gitHead against
+**ae783f0699d889239f7355d15551a6c6a142d571**, contains 105 payload files,
+and passes **2,912 Node / 2,912 Bun tests** plus all selected fresh-process
+recoveries. Its isolated consumer was removed.

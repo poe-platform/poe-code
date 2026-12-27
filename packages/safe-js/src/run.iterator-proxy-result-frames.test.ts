@@ -96,7 +96,7 @@ it.each(["done","value"].flatMap(property=>[
   {property,name:"for-of",body:"for(const value of source){}",closes:0},
   {property,name:"spread",body:"[...source]",closes:0},
   {property,name:"destructuring",body:"const [value]=source",closes:0},
-  {property,name:"async-from-sync",body:"for await(const value of source){}",closes:1}
+  {property,name:"async-from-sync",body:"for await(const value of source){}",closes:0}
 ]))("preserves thrown identity and cleanup from Proxy $property in $name",async({property,body,closes})=>{
   const source=`let closes=0;const reason={};const source={[Symbol.iterator](){return this},next(){
     return new Proxy({done:false,value:7},{get(target,key,receiver){

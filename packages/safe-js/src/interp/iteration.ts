@@ -397,6 +397,7 @@ function asyncFromSyncIterator(
     const savedRead = readState;
     let done = preparation?.done ?? savedRead?.done ?? false;
     let failure = cleanup === undefined ? undefined : {value: cleanup.reason};
+    let closeOnFailure = cleanup !== undefined;
     if (failure === undefined) {
       try {
         const previous = iterator.invokeOperation;
@@ -447,6 +448,9 @@ function asyncFromSyncIterator(
           resultValue = (await read("value")).value;
           }
           preparation = {value: resultValue, done};
+          // AsyncFromSyncIteratorContinuation closes only failures from value
+          // resolution; iterator calls and result reads reject directly.
+          closeOnFailure = !done && method !== "return";
           let source: SandboxPromise;
           try {source = wrapper.prepareValue === undefined ? await prepareAwaitedPromise(resultValue, budget, context)
             : await wrapper.prepareValue(resultValue, {kind: "value", done, closeOnReject: !done && method !== "return", result: true});}
@@ -460,7 +464,7 @@ function asyncFromSyncIterator(
       }
     }
     if (failure !== undefined) {
-      if (!done && method !== "return") {
+      if (closeOnFailure) {
         const closing: NonNullable<typeof cleanup> = {reason: failure.value};
         cleanup = closing;
         const previous = iterator.invokeOperation;

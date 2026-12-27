@@ -185,7 +185,11 @@ export function createRubyWasi(options: {
     new PreopenDirectory('/.ruby-libraries', options.libraries),
   ], { debug: false });
   const view = () => new DataView(runtime.inst.exports.memory.buffer);
-  const text = (pointer: number, length: number) => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(runtime.inst.exports.memory.buffer, pointer, length));
+  const text = (pointer: number, length: number) => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(new Uint8Array(runtime.inst.exports.memory.buffer, pointer, length));
+  // The shim consumes a leading U+FEFF in path operands. Decode those here,
+  // retaining its replacement behavior for invalid UTF-8 and its fd semantics.
+  const pathDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+  const pathText = (pointer: number, length: number) => pathDecoder.decode(new Uint8Array(runtime.inst.exports.memory.buffer).subarray(pointer, pointer + length));
   const directory = (fd: number): HostDirectory => {
     const value = runtime.fds[fd];
     if (!(value instanceof HostDirectory)) throw Object.assign(new Error('Unsupported filesystem operation'), { code: 'ENOTSUP' });
@@ -203,6 +207,39 @@ export function createRubyWasi(options: {
     view().setUint32(argc, options.args.length, true);
     view().setUint32(size, options.args.reduce((total, arg) => total + new TextEncoder().encode(arg).length + 1, 0), true);
     return 0;
+  };
+  for (const name of ['path_create_directory', 'path_remove_directory', 'path_unlink_file'] as const) {
+    runtime.wasiImport[name] = (fd, pointer, length) => runtime.fds[fd]?.[name](pathText(pointer, length)) ?? wasi.ERRNO_BADF;
+  }
+  runtime.wasiImport.path_filestat_get = (fd, flags, pointer, length, statPointer) => {
+    const file = runtime.fds[fd];
+    if (!file) return wasi.ERRNO_BADF;
+    const { ret, filestat } = file.path_filestat_get(flags, pathText(pointer, length));
+    filestat?.write_bytes(view(), statPointer);
+    return ret;
+  };
+  runtime.wasiImport.path_filestat_set_times = (fd, flags, pointer, length, atim, mtim, fstFlags) =>
+    runtime.fds[fd]?.path_filestat_set_times(flags, pathText(pointer, length), atim, mtim, fstFlags) ?? wasi.ERRNO_BADF;
+  runtime.wasiImport.path_open = (fd, flags, pointer, length, oflags, rights, inheriting, fdflags, resultPointer) => {
+    const file = runtime.fds[fd];
+    if (!file) return wasi.ERRNO_BADF;
+    const { ret, fd_obj } = file.path_open(flags, pathText(pointer, length), oflags, rights, inheriting, fdflags);
+    if (ret !== 0) return ret;
+    runtime.fds.push(fd_obj!);
+    view().setUint32(resultPointer, runtime.fds.length - 1, true);
+    return 0;
+  };
+  runtime.wasiImport.path_readlink = (fd, pointer, length, buffer, size, resultPointer) => {
+    const file = runtime.fds[fd];
+    if (!file) return wasi.ERRNO_BADF;
+    const { ret, data } = file.path_readlink(pathText(pointer, length));
+    if (data !== null) {
+      const bytes = new TextEncoder().encode(data);
+      if (bytes.length > size) { view().setUint32(resultPointer, 0, true); return wasi.ERRNO_BADF; }
+      new Uint8Array(runtime.inst.exports.memory.buffer).set(bytes, buffer);
+      view().setUint32(resultPointer, bytes.length, true);
+    }
+    return ret;
   };
   runtime.wasiImport.path_rename = (fd, pointer, length, targetFd, targetPointer, targetLength) => {
     call('rename', directory(fd).resolve(text(pointer, length)), directory(targetFd).resolve(text(targetPointer, targetLength)));

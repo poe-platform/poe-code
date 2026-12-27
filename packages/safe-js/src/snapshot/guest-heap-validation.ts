@@ -2341,7 +2341,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");
           } else {
             fields(expression, ["kind", "phase", "current", "index", "scope",
-            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read"]);
+            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read", "frame", "awaited"]);
+            if (expression.frame !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.async !== true || expression.call !== undefined ||
+                  !["next", "close"].includes(String(expression.phase)) || !Object.hasOwn(expression, "awaited") ||
+                  reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
+                throw new TypeError("Invalid iterator await preparation.");
+            } else if (Object.hasOwn(expression, "awaited")) throw new TypeError("Unexpected iterator await operand.");
             if (!["left", "body", "next", "close", "read"].includes(String(expression.phase))) throw new TypeError("Invalid for-of phase.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
@@ -2741,7 +2747,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

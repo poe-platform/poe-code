@@ -37,7 +37,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "for-of-array"; phase: "left" | "body"; values: T; current: T; index: number; scope: S }
-  | { kind: "for-of-iterator"; phase: "left" | "body" | "next" | "close" | "read"; iteration?: T; read?: "done" | "value"; awaitState?: IteratorAwaitState;
+  | { kind: "for-of-iterator"; phase: "left" | "body" | "next" | "close" | "read"; iteration?: T; read?: "done" | "value"; awaitState?: IteratorAwaitState; frame?: T; awaited?: T;
       call?: {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }

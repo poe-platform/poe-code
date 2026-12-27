@@ -2485,9 +2485,17 @@ async function evaluateForOfIterator(
       };
     }
     if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
-      iterator.awaitValue = (awaited, awaitState) => {
+      iterator.awaitValue = async (awaited, awaitState) => {
         step.awaitState = awaitState;
-        return suspendAsyncFunctionValue(awaited, node, callContext, undefined, createCoercionContext(context));
+        const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && saved?.phase === phase && saved.frame !== undefined;
+        step.awaited = restoring ? saved.awaited : awaited;
+        const frame = (restoring ? saved.frame : createReflectionFrame("Promise.resolve")) as unknown as ReflectionFrame;
+        step.frame = frame as unknown as SandboxValue;
+        const services = {...createCoercionContext(callContext), reflectionFrame: frame,
+          ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, callContext, context.callStack))};
+        const release = retainValues(context.budget, () => [step.awaited, step.frame]);
+        try {return await suspendAsyncFunctionValue(step.awaited, node, callContext, undefined, services);}
+        finally {release();}
       };
     }
     return step;

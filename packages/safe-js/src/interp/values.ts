@@ -1873,6 +1873,7 @@ function measureSandboxDataWithSeen(
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
+                if ("awaited" in expression) visit(expression.awaited, depth + 1);
                 if ("consumer" in expression) visit(expression.consumer, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);

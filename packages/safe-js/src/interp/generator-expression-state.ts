@@ -12,7 +12,10 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "declaration"; index: number }
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
-  | { kind: "array-pattern"; phase: "reference" | "binding"; index: number; done: boolean; current: T; iterator: I; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
+  | { kind: "array-pattern"; phase: "reference" | "value" | "binding" | "close"; index: number; done: boolean; current: T; iterator: I; values?: T;
+      call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};
+      closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
+      referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "for-of-array"; phase: "left" | "body"; values: T; current: T; index: number; scope: S }
   | { kind: "for-of-iterator"; phase: "left" | "body" | "next" | "close"; awaitState?: IteratorAwaitState;
       call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true};

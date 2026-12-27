@@ -3597,6 +3597,19 @@ export function createPatternContext(
     restoredPatternState: id => context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(id),
     withPatternState: (id, state) => context.generatorYield === undefined ? createPatternContext(context, scope, evaluate)
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
+    invokeIterator: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
+      : async (node, state, callee, receiver, args) => {
+        const call = state.call === undefined ? {callee, thisValue: receiver, args: [...args]} : {...state.call};
+        if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid pattern iterator call continuation.");
+        state.call = call;
+        const invocation = {...evaluationContext,
+          generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
+        try {
+          return await invokeSandboxClosure(call.callee, call.args, invocation,
+            [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
+            false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
+        } finally {delete state.call;}
+      },
     prepareMemberReference: async pattern => {
       let reference: import("./patterns.js").AssignmentReference | undefined;
       const result = await evaluateMemberAccess(pattern, evaluationContext, async member => {
@@ -5051,7 +5064,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5171,7 +5184,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}
@@ -5195,7 +5208,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

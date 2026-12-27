@@ -2330,6 +2330,11 @@ function restoreGuestGenerator(
           ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue,
             referenceKey: deserializeValue(expression.referenceKey!, state) as SandboxValue } : {}) }
         : expression.kind === "array-pattern" ? { kind: "array-pattern", phase: expression.phase, index: expression.index, done: expression.done, current: deserializeValue(expression.current, state) as SandboxValue,
+          ...(expression.values === undefined ? {} : {values: deserializeValue(expression.values, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: {callee: deserializeValue(expression.call.callee, state) as SandboxValue,
+            thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue, args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+          ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
           ...(Object.hasOwn(expression, "superReceiver") ? {superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue} : {}),

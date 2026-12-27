@@ -1,0 +1,10 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -4411,6 +4411,7 @@
+               break;
+             }
+           image=SyncNextImageInList(image);
++          image->interlace=GetPreviousImageInList(image)->interlace;
+           status=SetImageProgress(image,LoadImagesTag,TellBlob(image),
+             blob_size);
+           if (status == MagickFalse)

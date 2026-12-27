@@ -25,7 +25,7 @@ import {
   type SandboxRegex,
   type SandboxValue
 } from "../values.js";
-import { executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray, type RegexExecState } from "./regex.js";
+import { callRegexMethod, executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray, type RegexExecState } from "./regex.js";
 import { restoreSandboxRegExpIterator } from "../regexp-iterator.js";
 import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js";
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
@@ -1012,6 +1012,13 @@ async function callStringPattern(
   }
 }
 
+type RegexMatchState = {
+  phase: "input" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
+  value?: string; global?: boolean; unicode?: boolean; matches: SandboxValue[];
+  result?: SandboxValue; field?: SandboxValue; position?: number; fast?: NonNullable<RegexExecState["builtin"]>;
+};
+
 export async function regexMatch(
   input: SandboxValue,
   regex: SandboxValue,
@@ -1019,59 +1026,78 @@ export async function regexMatch(
   context?: SandboxCallContext
 ): Promise<SandboxValue> {
   if (regex === null || typeof regex !== "object") throw new TypeError("RegExp match requires an object receiver.");
-  let value: string | undefined;
-  const matches: SandboxValue[] = [];
-  const prototype = getSandboxPrototype(matches, budget);
-  if (prototype !== null) setSandboxPrototype(matches, prototype, budget);
-  let result: SandboxValue;
-  let matched: SandboxValue;
-  let cursor: SandboxValue;
-  let flagsValue: SandboxValue;
-  let flags: string | undefined;
-  const release = retainValues(budget, () => [input, value, regex, matches, result, matched, cursor, flagsValue, flags]);
-  const read = (target: SandboxValue, key: PropertyKey) => {
-    if (context?.getProperty !== undefined) return context.getProperty(target, key);
-    const descriptor = getSandboxPropertyDescriptor(target, key, budget);
-    return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, target, context);
-  };
-  try {
-    value = await sandboxString(input, budget, context);
-    input = undefined;
-    if (isSandboxRegex(regex) && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget)) {
-      release();
-      return await callStringMethodBody(value, "match", [regex], budget, context?.compilation, context);
-    }
-    flagsValue = await read(regex, "flags");
-    flags = await sandboxString(flagsValue, budget, context);
-    flagsValue = undefined;
-    if (!flags.includes("g")) return await regexExec(regex, value, budget, context);
-    const fullUnicode = flags.includes("u") || flags.includes("v");
-    flags = undefined;
-    await setSandboxProperty(regex, "lastIndex", 0, budget, true, context);
-    while (true) {
-      budget.visitNode();
-      result = await regexExec(regex, value, budget, context);
-      if (result === null) return matches.length === 0 ? null : matches;
-      const descriptor = context?.getProperty === undefined
-        ? getSandboxPropertyDescriptor(result, "0", budget) : undefined;
-      matched = await (context?.getProperty !== undefined ? context.getProperty(result, "0")
-        : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, result, context));
-      const text = await sandboxString(matched, budget, context);
-      matched = undefined;
-      budget.allocateArrayLength(matches.length + 1);
-      matches.push(text);
-      if (text.length === 0) {
-        cursor = await read(regex, "lastIndex");
-        const index = normalizeLastIndex(await sandboxNumber(cursor, budget, context));
-        const point = fullUnicode ? value.codePointAt(index) : undefined;
-        await setSandboxProperty(regex, "lastIndex", index + (point !== undefined && point > 0xffff ? 2 : 1), budget, true, context);
-        cursor = undefined;
-      }
-      result = undefined;
-    }
-  } finally {
-    release();
+  const frame = context?.reflectionFrame?.operation === "RegExp.match" ? context.reflectionFrame : undefined;
+  const state: RegexMatchState = frame?.state as unknown as RegexMatchState | undefined
+    ?? {phase: "input", property: {phase: "init"}, matches: []};
+  if (frame?.state === undefined) {
+    const prototype = getSandboxPrototype(state.matches, budget);
+    if (prototype !== null) setSandboxPrototype(state.matches, prototype, budget);
+    if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   }
+  const release = retainValues(budget, () => [state.phase === "input" ? input : undefined,
+    state.value, regex, state.matches, state.result, state.field, state.conversion?.hook]);
+  const read = async (target: SandboxValue, key: string) => {
+    const value = await readReplacementProperty(target, key, budget, context, state.property);
+    state.property = {phase: "init"}; return value;
+  };
+  const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
+    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  try {
+    if (state.phase === "input") {
+      state.value = await string(input); delete state.conversion; state.phase = "dispatch";
+    }
+    const value = state.value!;
+    if (state.phase === "dispatch") {
+      if (isSandboxRegex(regex) && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget)) {
+        if (regex.flags.includes("g")) {
+          release();
+          return await callStringMethodBody(value, "match", [regex], budget, context?.compilation, context);
+        }
+        state.phase = "fast";
+      } else state.phase = "flags";
+    }
+    if (state.phase === "fast") {
+      release();
+      return await callRegexMethod(regex, "exec", [value], budget, context, state.fast ??= {phase: "exec"});
+    }
+    if (state.phase === "flags") {state.field = await read(regex, "flags"); state.phase = "flags-string";}
+    if (state.phase === "flags-string") {
+      const flags = await string(state.field);
+      state.global = flags.includes("g"); state.unicode = flags.includes("u") || flags.includes("v");
+      delete state.field; delete state.conversion; state.phase = "reset";
+    }
+    if (state.phase === "reset") {
+      if (state.global) await setSandboxProperty(regex, "lastIndex", 0, budget, true, context, true, state.property);
+      state.property = {phase: "init"}; state.phase = "exec";
+    }
+    while (true) {
+      if (state.phase === "exec") {
+        budget.visitNode();
+        state.result = await regexExec(regex, value, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
+        delete state.exec;
+        if (!state.global) return state.result;
+        if (state.result === null) return state.matches.length === 0 ? null : state.matches;
+        state.phase = "match";
+      }
+      if (state.phase === "match") {state.field = await read(state.result, "0"); state.phase = "match-string";}
+      if (state.phase === "match-string") {
+        const text = await string(state.field); delete state.field; delete state.conversion; delete state.result;
+        budget.allocateArrayLength(state.matches.length + 1); state.matches.push(text);
+        state.phase = text.length === 0 ? "cursor" : "exec";
+      }
+      if (state.phase === "cursor") {state.field = await read(regex, "lastIndex"); state.phase = "cursor-number";}
+      if (state.phase === "cursor-number") {
+        const index = normalizeLastIndex(await sandboxNumber(state.field, budget, context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+        state.position = advanceStringIndex(value, index, state.unicode!);
+        delete state.field; delete state.conversion; state.phase = "advance";
+      }
+      if (state.phase === "advance") {
+        await setSandboxProperty(regex, "lastIndex", state.position!, budget, true, context, true, state.property);
+        state.property = {phase: "init"}; state.phase = "exec";
+      }
+    }
+  } finally { release(); }
 }
 
 function callStringRegexCursor(

@@ -10,6 +10,7 @@ export const reflectionPaths = {
   "String.search": ["String", "prototype", "search"],
   "String.matchAll": ["String", "prototype", "matchAll"],
   "String.split": ["String", "prototype", "split"],
+  "RegExp.match": ["RegExp", "prototype", {symbol: "match"}],
   "RegExp.search": ["RegExp", "prototype", {symbol: "search"}],
   "RegExp.replace": ["RegExp", "prototype", {symbol: "replace"}],
   "String.replace": ["String", "prototype", "replace"],

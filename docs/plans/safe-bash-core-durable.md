@@ -14356,3 +14356,50 @@ Prompt-option build, lint and both typechecks pass. Four two-process recoveries
 pause after the child option change and restore the original setting before the
 caller's prompt expansion. Each earlier marker runs once. No runtime capability
 or filesystem is carried between processes for these cases.
+
+Prompt-option isolation is local commit **83c22aa4417**, verified on remote main
+as **af81b419c84ba384ff99d440718bacfddba3fb27**. Root CI **52147263970** passed.
+The latest pending publisher **52147263927** replaced older pending run
+**52146430219**, as required by the release queue. It includes both admission
+and prompt-option corrections. Monitored-status publisher **52145569875** is
+still running. The temporary delivery checkout was removed.
+
+An additional **81-script exact-budget recovery audit** passes across direct,
+monitored and pipeline contexts. Restoring every boundary preserves the
+uninterrupted command count, command calls, status and output bytes under an
+exact command ceiling; requesting a larger ceiling on restore does not raise it.
+
+Downloaded **0.0.388** verifies SHA-512 and `gitHead` against
+**ef1a1442050b8d2a9a128350e269a9f898a68dca**. The installed 105-file archive passes
+**1,302 Node / 1,302 Bun tests**, streaming pipelines, and four four-process
+recoveries covering external redirection scope and monitored command status.
+The isolated consumer was removed. Publisher **52147263927** is now running.
+
+A further **384-case native shell-option comparison** matches after restoring
+every boundary: all supported `set` and `shopt` options, both initial settings,
+subshell/substitution normal and explicit-exit paths, pipeline and background
+controls. No additional option isolation change is required.
+
+## External redirection failure status — 2026-12-27
+
+A 150-case trap/command-modifier comparison exposed 18 mismatches: failed
+external redirections forced status 1, hiding Bash's status 127 for missing
+parameters and invalid transforms in the parent execution context. The earlier
+recovery checks mostly asserted subsequent output and therefore missed the
+failed command's status. Explicit child shells and errexit retain status 1.
+
+The dedicated recorded matrix reproduced **84 failures in 168 tests**, covering
+required values, nounset scalar/length/index expansion, invalid transforms and
+arithmetic controls across direct, monitored, modifier, function, subshell,
+substitution, pipeline/background simple and compound, negation, ERR and
+here-document contexts. The unwind now retains the selected status, and excludes
+the external redirection wrapper when identifying a real child shell. Format
+**297** accepts that pending status only for the matching redirection discard
+continuation. Prior-format snapshots reject.
+
+The full local Node suite passes **29,612 tests**. A subsequent live pause test
+also passes (the focused file is **169/169**); it checks status before cleanup,
+malformed continuations, old-format rejection, exactly one diagnostic and zero
+receiving-command calls. **1,456 Bun tests** pass. Build, lint and both typechecks pass. Three two-process recoveries preserve earlier effects once,
+selected statuses 1/127/127, and the original command ceiling. The 150-case native
+trap/modifier comparison now has zero mismatches.

@@ -208,7 +208,7 @@ for (const expression of ['$((1/0))', '${missing:?required}', '${x@z}']) for (co
         await execution.step();
         if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 100 } });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, expression === '$((1/0))' ? 1 : 127);
       assert.equal(calls, 0); assert.ok(execution.result.stderr.length);
       const state = JSON.parse(execution.snapshot()); assert.equal(state.commands, 1); assert.equal(state.limits.maxCommands, 1);
     } finally { await fs.destroy(); }

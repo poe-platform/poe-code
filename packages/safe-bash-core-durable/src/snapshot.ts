@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 296 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 297 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1582,7 +1582,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.subscriptFailure !== undefined && (frame.subscriptFailure !== true || frame.interrupt !== 'parameter' || frame.action !== 'exit' || status !== 1 || frame.integerFailure !== undefined ||
         frame.phase === 'before' && (parent?.kind !== 'parameter' || parent.phase !== 'assign' || !shellValue(parent.key) || !(parent.key.length === 0 || typeof parent.key === 'string' && parent.key.startsWith('-'))))) return invalid();
       if (frame.integerFailure !== undefined) {
-        const child = value.frames.slice(0, index).some(entry => (entry.kind === 'subshell' && entry.redirecting !== true || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish'));
+        const child = value.frames.slice(0, index).some(entry => (entry.kind === 'subshell' && entry.redirecting !== true && entry.externalRedirection !== true || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish'));
         const exit = value.frames[index + 1];
         const cleaned = index === 1 && parent?.kind === 'script' && frame.target === -1 && frame.interrupt === 'nounset' && status === 127 && exit?.kind === 'trap' && exit.signal === 'EXIT';
         if (frame.integerFailure !== true || frame.action !== 'exit' || (frame.interrupt === 'arithmetic' ? status !== 1 : frame.interrupt !== 'nounset' ||
@@ -1607,7 +1607,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.interrupt === 'readonly' && (frame.action !== 'exit' || status !== 1)) return invalid();
       if (frame.interrupt === 'declaration' && (command.kind !== 'simple' || !command.words.some(word => word.array) || frame.action !== 'exit')) return invalid();
       if (frame.interrupt === 'nounset' && parent?.kind === 'parameter' && (parent.phase === 'error' || parent.phase === 'invalid')) return invalid();
-      if (!promptTarget && frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' && frame.interrupt !== 'nounset' && frame.interrupt !== 'array' && frame.interrupt !== 'arithmetic' || status !== 1 && !(status === 2 && frame.interrupt === 'parameter')) || frame.interrupt === 'failglob' &&
+      if (!promptTarget && frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' && frame.interrupt !== 'nounset' && frame.interrupt !== 'array' && frame.interrupt !== 'arithmetic' || status !== 1 && !(status === 2 && frame.interrupt === 'parameter') && !(status === 127 && integer(frame.target) && value.frames[frame.target]?.kind === 'simple' && ['nounset', 'parameter', 'arithmetic'].includes(String(frame.interrupt)))) || frame.interrupt === 'failglob' &&
         (frame.action === 'discard' ? status !== 1 : frame.action !== 'exit')) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
       if (frame.childExit !== undefined && (frame.childExit !== true || frame.action !== 'exit' || frame.interrupt === 'KILL')) return invalid();

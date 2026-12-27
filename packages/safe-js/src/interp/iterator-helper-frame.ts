@@ -12,9 +12,10 @@ export const iteratorHelperPaths = {
 export type IteratorHelperOperation = keyof typeof iteratorHelperPaths;
 export type IteratorHelperFrame<T = SandboxValue> = {
   operation: IteratorHelperOperation;
-  phase: "init" | "concat-method" | "concat-open" | "concat-next" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
+  phase: "zip-mode" | "zip-padding" | "zip-keys" | "zip-descriptor" | "zip-input" | "zip-padding-prepare" | "zip-padding-value" | "zip-finish" | "acquire-method" | "acquire-call" | "acquire-next" | "init" | "concat-method" | "concat-open" | "concat-next" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
   receiver: T; result: T; closeMethod: T; error: T;
   position?: number; checking?: true;
+  creation?: T;
   value?: T; inner?: boolean; skipping?: boolean; throwing?: true;
   conversion?: PrimitiveConversionState<T>;
   call?: SavedCall<T>;
@@ -31,6 +32,7 @@ export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(va
   return {operation:frame.operation,phase:frame.phase,receiver:map(frame.receiver),result:map(frame.result),
     closeMethod:map(frame.closeMethod),error:map(frame.error),
     ...(frame.position===undefined?{}:{position:frame.position}),...(frame.checking?{checking:true as const}:{}),
+    ...(frame.creation===undefined?{}:{creation:map(frame.creation)}),
     ...(frame.value===undefined?{}:{value:map(frame.value)}),...(frame.inner===undefined?{}:{inner:frame.inner}),
     ...(frame.skipping===undefined?{}:{skipping:frame.skipping}),...(frame.throwing?{throwing:true as const}:{}),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};

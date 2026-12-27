@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -928,49 +929,37 @@ export function exposePropertyDescriptor(descriptor: PropertyDescriptor, budget:
 export async function propertyDescriptor(
   input: SandboxValue,
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress: PropertyOperationState = {phase:"has",index:0,fields:Object.create(null)}
 ): Promise<PropertyDescriptor> {
   objectProperties(input);
-  const descriptor: PropertyDescriptor = {};
-  const release = retainValues(budget, () => [
-    input,
-    descriptor.value,
-    ...retainedAccessorClosures(descriptor)
-  ]);
+  const fields=progress.fields ??= Object.create(null);
+  const release=retainValues(budget,()=>[input,progress]);
   try {
-    for (const field of [
-      "enumerable",
-      "configurable",
-      "value",
-      "writable",
-      "get",
-      "set"
-    ] as const) {
-      const present = sandboxHasProperty(input, field, budget, context);
-      if (!(typeof present === "boolean" ? present : await present)) continue;
-      const value = await (context?.getProperty !== undefined
-        ? context.getProperty(input, field)
-        : getSandboxDataProperty(input, field, budget));
-      if (field === "get" || field === "set") {
-        if (value !== undefined && !isSandboxClosure(value))
-          throw new TypeError("Accessor must be a function or undefined.");
-        descriptor[field] =
-          value === undefined ? undefined : (accessorAdapter(value, field) as () => unknown);
-      } else if (field === "value") {
-        descriptor.value = value;
-      } else {
-        descriptor[field] = Boolean(value);
+    const names=["enumerable","configurable","value","writable","get","set"] as const;
+    for(progress.index ??= 0;progress.index<names.length;progress.index++) {
+      const field=names[progress.index];
+      if(progress.phase!=="get") {
+        const present=await sandboxHasProperty(input,field,budget,context,progress.child ??= {phase:"init"});
+        delete progress.child;
+        if(!present)continue;
+        progress.phase="get";
       }
+      const value=await (context?.getProperty!==undefined
+        ?context.getProperty(input,field,context.sourceReference,progress.child ??= {phase:"init"})
+        :getSandboxDataProperty(input,field,budget));
+      if((field==="get" || field==="set") && value!==undefined && !isSandboxClosure(value))
+        throw new TypeError("Accessor must be a function or undefined.");
+      fields[field]=field==="enumerable" || field==="configurable" || field==="writable"?Boolean(value):value;
+      delete progress.child;progress.phase="has";
     }
-    if (
-      ("get" in descriptor || "set" in descriptor) &&
-      ("value" in descriptor || "writable" in descriptor)
-    )
+    if(("get" in fields || "set" in fields) && ("value" in fields || "writable" in fields))
       throw new TypeError("A property cannot be both a data property and an accessor.");
+    const descriptor:PropertyDescriptor={...fields};
+    for(const field of ["get","set"] as const)if(fields[field]!==undefined)
+      descriptor[field]=accessorAdapter(fields[field] as SandboxClosure,field) as () => unknown;
     return descriptor;
-  } finally {
-    release();
-  }
+  } finally {release();}
 }
 
 async function definePropertiesFromObject(

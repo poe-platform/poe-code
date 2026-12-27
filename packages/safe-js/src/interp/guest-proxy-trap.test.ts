@@ -5,14 +5,14 @@ import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from
 
 it.each([undefined, null])("treats %s as a missing trap", async method => {
   const target = {}, handler = {};
-  const getProperty = vi.fn(async () => method);
+  const getProperty = vi.fn<NonNullable<SandboxCallContext["getProperty"]>>(async () => method);
   const result = await withGuestProxyTrap(createGuestProxy(target, handler), "get", new Budget(),
     { stack: [], thisValue: undefined, getProperty }, state => {
       expect(state).toEqual({ target, handler, trap: undefined });
       return 7;
     });
   expect(result).toBe(7);
-  expect(getProperty).toHaveBeenCalledExactlyOnceWith(handler, "get", undefined);
+  expect(getProperty).toHaveBeenCalledExactlyOnceWith(handler, "get", undefined, expect.any(Object));
 });
 
 it.each([3, false, "get", {}, Symbol("get")])("rejects noncallable trap %s", async method => {

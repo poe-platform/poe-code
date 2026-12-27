@@ -5303,9 +5303,14 @@ function createNativeCallContext(
         createCallFrameExecutor(callNode, call.callee, context, call), call.frame, callNode, call);
     } finally {delete state.call;}
   };
-  return {
+  const native: Pick<SandboxCallContext, "getProperty" | "invokeClosure"> = {
     invokeClosure: (callee, args, receiver, construct, newTarget) => invoke(callee, args, receiver, undefined, undefined, construct, newTarget),
-    getProperty: async (target, key) => {
+    getProperty: async (target, key, sourceReference, progress) => {
+      if (progress !== undefined) {
+        const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};
+        const services = lookup === context ? native : createNativeCallContext(node, state, lookup, stack);
+        return sandboxGetProperty(target, key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, progress);
+      }
       const saved = state.call;
       if (saved !== undefined) {
         if (!saved.getter || !isSandboxClosure(saved.callee) || !Array.isArray(saved.args)) throw new TypeError("Invalid iterator consumer getter.");
@@ -5317,6 +5322,7 @@ function createNativeCallContext(
         (callee, args, receiver) => invoke(callee, args, receiver, true, target));
     }
   };
+  return native;
 }
 
 function createCallContinuation(

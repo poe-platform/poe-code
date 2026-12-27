@@ -1422,8 +1422,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking"]);
-    if(node.position!==undefined)integer(node.position);
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation"]);
+    if(node.position!==undefined && !(node.position===-1 && (node.operation==="zip" || node.operation==="zipKeyed")))integer(node.position);
     if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
     if(node.throwing!==undefined && node.throwing!==true)throw new TypeError("Invalid helper completion.");
@@ -1433,9 +1433,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid helper conversion.");
     }
     if(!Object.hasOwn(iteratorHelperPaths,String(node.operation)) ||
-        !["limit","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
-    const receiver=node.operation==="concat"?undefined:reference(node.receiver,objectKinds);
-    if(node.operation==="concat"){
+        !["zip-mode","zip-padding","zip-keys","zip-descriptor","zip-input","zip-padding-prepare","zip-padding-value","zip-finish","acquire-method","acquire-call","acquire-next","limit","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
+    const receiver=["concat","zip","zipKeyed"].includes(String(node.operation))?undefined:reference(node.receiver,objectKinds);
+    if(node.operation==="zip" || node.operation==="zipKeyed"){
+      reference(node.creation,["object","guest-object"]);
+    }else if(node.operation==="concat"){
       const helper=reference(node.result,["iterator-helper"]);
       if(node.phase!=="concat-method" || helper.method!=="concat" || helper.status!=="start")throw new TypeError("Invalid concat creation.");
     }else if(node.operation==="next" || node.operation==="return"){

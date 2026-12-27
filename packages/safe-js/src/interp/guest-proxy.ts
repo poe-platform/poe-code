@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxPrimitive, type SandboxValue } from "./values.js";
 import type { Budget } from "./budget.js";
 import { retainValues } from "./resources.js";
@@ -66,18 +67,22 @@ export async function withGuestProxyTrap<Result>(
   name: string,
   budget: Budget,
   context: SandboxCallContext | undefined,
-  operation: (state: { target: ProxyObject; handler: ProxyObject; trap: SandboxClosure | undefined }) => Result | Promise<Result>
+  operation: (state: { target: ProxyObject; handler: ProxyObject; trap: SandboxClosure | undefined }) => Result | Promise<Result>,
+  progress: PropertyOperationState = {phase:"init"}
 ): Promise<Result> {
-  const { target, handler } = requireActiveGuestProxy(proxy);
+  const saved: NonNullable<PropertyOperationState["proxy"]> = progress.proxy ??= {...requireActiveGuestProxy(proxy)};
+  const { target, handler } = saved as {target:ProxyObject;handler:ProxyObject};
   if (context?.getProperty === undefined) throw new TypeError("Proxy operations require guest property access.");
   let trap: SandboxClosure | undefined;
   const release = retainValues(budget, () => [target, handler, trap]);
   try {
-    const method = await context.getProperty(handler, name, context.sourceReference);
+    const method = saved.ready ? saved.trap : await context.getProperty(handler, name, context.sourceReference, progress.child ??= {phase:"init"});
     if (method !== undefined && method !== null) {
       if (!isSandboxClosure(method)) throw new TypeError(`Proxy trap '${name}' is not callable.`);
       trap = method;
     }
+    if (!saved.ready) delete progress.child;
+    saved.trap = trap; saved.ready = true;
     return await operation({ target, handler, trap });
   } finally {
     release();

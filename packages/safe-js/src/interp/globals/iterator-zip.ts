@@ -1,138 +1,180 @@
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
+import { createThrowCompletion } from "../exceptions.js";
 import { sandboxGetOwnPropertyDescriptor } from "../guest-proxy-descriptor.js";
+import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
 import { HostCallResumabilityError } from "../host-call.js";
+import { createIteratorHelperFrame, iteratorHelperMethods } from "../iterator-helper-frame.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
-import { closeIterator, type SandboxIterator } from "../iteration.js";
 import { getSandboxPrototype, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
-type StepResult = { value: SandboxValue; done: boolean };
-type Protocol = {
-  callContext(context?: SandboxCallContext): SandboxCallContext;
-  adapter(record: IteratorWrapperState, context: SandboxCallContext): SandboxIterator;
-  step(record: IteratorWrapperState, context: SandboxCallContext, skipValue?: boolean): Promise<StepResult>;
+type Creation = {
+  joint?: NonNullable<IteratorHelperState["joint"]>; padding: SandboxValue; input: SandboxValue;
+  mode?: "shortest" | "longest" | "strict";
+  outer?: IteratorWrapperState; cursor?: IteratorWrapperState; paddingIterator?: IteratorWrapperState;
+  target: "outer" | "input" | "padding"; index: number;
+  keys?: Array<string | symbol>; property?: PropertyOperationState;
 };
 
 export function installJointIteratorHelpers(
-  prototype: SandboxObject, constructor: SandboxClosure, realmBudget: Budget, protocol: Protocol
+  prototype: SandboxObject, constructor: SandboxClosure, realmBudget: Budget,
+  callContext: (context?: SandboxCallContext) => SandboxCallContext
 ): void {
-  async function closeAll(records: Array<IteratorWrapperState | null>, context: SandboxCallContext, failure?: { error: unknown }): Promise<void> {
-    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
-    let failed = failure !== undefined;
-    let firstError: unknown = failure?.error;
-    const release = retainValues(budget, () => [firstError]);
-    try {
-      for (let index = records.length - 1; index >= 0; index--) {
-        const record = records[index];
-        if (record === null) continue;
-        try { await closeIterator(protocol.adapter(record, context), failed); }
-        catch (error) {
-          if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
-          if (!failed) { firstError = error; failed = true; }
-        } finally { records[index] = null; }
-      }
-      if (failed && failure === undefined) throw firstError;
-    } finally { release(); }
-  }
-
-  async function acquire(value: SandboxValue, context: SandboxCallContext, flattenable: boolean): Promise<IteratorWrapperState> {
-    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
-    if (value === null || typeof value !== "object") throw new TypeError("Joint iteration inputs must be objects.");
-    let iterator: SandboxValue = value;
-    let method: SandboxValue;
-    const release = retainValues(budget, () => [value, iterator, method]);
-    try {
-      method = await context.getProperty!(value, Symbol.iterator);
-      if (!flattenable || (method !== undefined && method !== null)) {
-        if (!isSandboxClosure(method)) throw new TypeError("Input must be iterable.");
-        iterator = await invokeBuiltinClosure(method, [], budget, context, value);
-        if (iterator === null || typeof iterator !== "object") throw new TypeError("Iterator must be an object.");
-      }
-      return { iterator, next: await context.getProperty!(iterator, "next") };
-    } finally { release(); }
-  }
-
   for (const method of ["zip", "zipKeyed"] as const) {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name: method, length: 1, call: async ([inputs, options], caller) => {
       const budget = realmBudget.forExecution(caller?.execution?.budget ?? realmBudget);
-      const context = protocol.callContext(caller);
-      if (inputs === null || typeof inputs !== "object") throw new TypeError("Joint iteration inputs must be objects.");
-      if (options !== undefined && (options === null || typeof options !== "object")) throw new TypeError("Iterator options must be an object.");
-      const selected = options === undefined ? undefined : await context.getProperty!(options, "mode");
-      const mode = selected === undefined ? "shortest" : selected;
-      if (mode !== "shortest" && mode !== "longest" && mode !== "strict") throw new TypeError("Invalid joint iteration mode.");
-      const padding = mode === "longest" && options !== undefined ? await context.getProperty!(options, "padding") : undefined;
-      if (padding !== undefined && (padding === null || typeof padding !== "object")) throw new TypeError("Iterator padding must be an object.");
-      const helper: SandboxObject = Object.create(null);
-      const joint: NonNullable<IteratorHelperState["joint"]> = {
-        mode, cursors: [], padding: [], ...(method === "zipKeyed" ? { keys: [] } : {arrayPrototype:getSandboxPrototype([],budget) as SandboxObject})
+      const context = callContext(caller);
+      const frame = context.iteratorHelperFrame ?? createIteratorHelperFrame(method, context.thisValue);
+      if(frame.phase==="init") {
+        if(inputs===null || typeof inputs!=="object")throw new TypeError("Joint iteration inputs must be objects.");
+        if(options!==undefined && (options===null || typeof options!=="object"))throw new TypeError("Iterator options must be an object.");
+        frame.creation={padding:undefined,input:inputs,target:"outer",index:0};frame.phase="zip-mode";
+      }
+      const creation=frame.creation as Creation;
+      const read=async(value:SandboxValue,key:PropertyKey)=>{
+        const result=await sandboxGetProperty(value,key,value,budget,context,undefined,creation.property ??= {phase:"init"});
+        delete creation.property;return result;
       };
-      iteratorHelperStates.set(helper, { method, status: "start", joint, creator:closure, callback: undefined, remaining: 0, index: 0 });
-      setSandboxPrototype(helper, prototype, budget);
-      let outer: IteratorWrapperState | undefined;
-      let paddingIterator: IteratorWrapperState | undefined;
-      let current: SandboxValue;
-      let inputKeys: Array<string | symbol> | undefined;
-      const release = retainValues(budget, () => [helper, inputs, options, padding, current, inputKeys,
-        outer?.iterator, outer?.next, paddingIterator?.iterator, paddingIterator?.next]);
-      const checkpoint = createDataCheckpoint(budget, context);
+      const release=retainValues(budget,()=>[frame as unknown as SandboxValue]);
+      const checkpoint=createDataCheckpoint(budget,context);
+      let originalError:unknown;
       try {
-        if (method === "zip") {
-          outer = await acquire(inputs, context, false);
-          while (true) {
-            budget.visitNode();
-            let result: StepResult;
-            try { result = await protocol.step(outer, context); }
-            catch (error) { outer = undefined; throw error; }
-            if (result.done) { outer = undefined; break; }
-            current = result.value;
-            joint.cursors.push(await acquire(current, context, true));
-            checkpoint(helper, 0, true);
-          }
-        } else {
-          inputKeys = await sandboxOwnKeys(inputs, budget, context);
-          for (const key of inputKeys) {
-            budget.visitNode();
-            const descriptor = await sandboxGetOwnPropertyDescriptor(inputs, key, budget, context);
-            if (!descriptor?.enumerable) continue;
-            current = await context.getProperty!(inputs, key);
-            if (current === undefined) continue;
-            joint.cursors.push(await acquire(current, context, true));
-            joint.keys!.push(key);
-            checkpoint(helper, 0, true);
+        for(;;) {
+          budget.visitNode();
+          const joint=creation.joint;
+          try {
+            switch(frame.phase) {
+              case "zip-mode": {
+                const selected=options===undefined?undefined:await read(options,"mode");
+                const mode=selected===undefined?"shortest":selected;
+                if(mode!=="shortest" && mode!=="longest" && mode!=="strict")throw new TypeError("Invalid joint iteration mode.");
+                creation.mode=mode;frame.phase="zip-padding";break;
+              }
+              case "zip-padding": {
+                creation.padding=creation.mode==="longest" && options!==undefined?await read(options,"padding"):undefined;
+                if(creation.padding!==undefined && (creation.padding===null || typeof creation.padding!=="object"))throw new TypeError("Iterator padding must be an object.");
+                creation.joint={mode:creation.mode!,cursors:[],padding:[],
+                  ...(method==="zipKeyed"?{keys:[]}:{arrayPrototype:getSandboxPrototype([],budget) as SandboxObject})};
+                frame.phase=method==="zip"?"acquire-method":"zip-keys";break;
+              }
+              case "zip-keys":
+                creation.keys=await sandboxOwnKeys(inputs,budget,context,creation.property ??= {phase:"init"});
+                delete creation.property;frame.phase="zip-descriptor";break;
+              case "zip-descriptor": {
+                if(creation.index===creation.keys!.length){creation.index=0;frame.phase="zip-padding-prepare";break;}
+                const descriptor=await sandboxGetOwnPropertyDescriptor(inputs,creation.keys![creation.index],budget,context,creation.property ??= {phase:"init"});
+                delete creation.property;
+                if(!descriptor?.enumerable){creation.index++;break;}
+                frame.phase="zip-input";break;
+              }
+              case "zip-input":
+                creation.input=await read(inputs,creation.keys![creation.index]);
+                if(creation.input===undefined){creation.index++;frame.phase="zip-descriptor";break;}
+                creation.target="input";frame.phase="acquire-method";break;
+              case "acquire-method":
+                if(creation.input===null || typeof creation.input!=="object")throw new TypeError("Joint iteration inputs must be objects.");
+                frame.value=await read(creation.input,Symbol.iterator);
+                if(creation.target==="input" && (frame.value===undefined || frame.value===null)) {
+                  creation.cursor={iterator:creation.input,next:undefined};frame.phase="acquire-next";
+                }else frame.phase="acquire-call";
+                break;
+              case "acquire-call": {
+                if(!isSandboxClosure(frame.value))throw new TypeError("Input must be iterable.");
+                const iterator=await invokeBuiltinClosure(frame.value,[],budget,context,creation.input);
+                if(iterator===null || typeof iterator!=="object")throw new TypeError("Iterator must be an object.");
+                creation.cursor={iterator,next:undefined};frame.phase="acquire-next";break;
+              }
+              case "acquire-next":
+                creation.cursor!.next=await read(creation.cursor!.iterator,"next");
+                if(creation.target==="outer") {creation.outer=creation.cursor;frame.phase="next";}
+                else if(creation.target==="padding") {creation.paddingIterator=creation.cursor;frame.phase="zip-padding-value";}
+                else {
+                  joint!.cursors.push(creation.cursor!);
+                  if(method==="zipKeyed"){joint!.keys!.push(creation.keys![creation.index++]);frame.phase="zip-descriptor";}
+                  else frame.phase="next";
+                  checkpoint(frame.creation,0,true);
+                }
+                delete creation.cursor;frame.value=undefined;break;
+              case "next": {
+                const cursor=creation.target==="padding"?creation.paddingIterator!:creation.outer!;
+                if(!isSandboxClosure(cursor.next))throw new TypeError("Iterator next must be callable.");
+                frame.result=await invokeBuiltinClosure(cursor.next,[],budget,context,cursor.iterator);
+                if(frame.result===null || typeof frame.result!=="object")throw new TypeError("Iterator result must be an object.");
+                frame.phase="done";break;
+              }
+              case "done":
+                if(await read(frame.result,"done")) {
+                  frame.result=undefined;
+                  if(creation.target==="padding") {delete creation.paddingIterator;joint!.padding.push(undefined);creation.index++;frame.phase="zip-padding-value";}
+                  else {delete creation.outer;creation.index=0;frame.phase="zip-padding-prepare";}
+                }else frame.phase="value";
+                break;
+              case "value":
+                creation.input=await read(frame.result,"value");frame.result=undefined;
+                if(creation.target==="padding") {joint!.padding.push(creation.input);creation.index++;frame.phase="zip-padding-value";checkpoint(frame.creation,0,true);}
+                else {creation.target="input";frame.phase="acquire-method";}
+                break;
+              case "zip-padding-prepare":
+                if(creation.mode!=="longest"){frame.phase="zip-finish";break;}
+                creation.target="padding";
+                if(method==="zip" && creation.padding!==undefined){creation.input=creation.padding;frame.phase="acquire-method";}
+                else frame.phase="zip-padding-value";
+                break;
+              case "zip-padding-value":
+                if(creation.index===joint!.cursors.length){frame.phase=creation.paddingIterator===undefined?"zip-finish":"close-method";break;}
+                if(method==="zipKeyed") {
+                  joint!.padding.push(creation.padding===undefined?undefined:await read(creation.padding,joint!.keys![creation.index]));creation.index++;
+                }else if(creation.paddingIterator!==undefined)frame.phase="next";
+                else {joint!.padding.push(undefined);creation.index++;}
+                checkpoint(frame.creation,0,true);break;
+              case "close-method":case "close": {
+                const cursor=frame.throwing?frame.position!>=0?joint!.cursors[frame.position!]:creation.outer:creation.paddingIterator;
+                if(cursor!==undefined && cursor!==null) {
+                  if(frame.phase==="close-method") {frame.closeMethod=await read(cursor.iterator,"return");frame.phase="close";}
+                  if(frame.closeMethod!==undefined && frame.closeMethod!==null) {
+                    if(!isSandboxClosure(frame.closeMethod))throw new TypeError("Iterator return must be callable.");
+                    const result=await invokeBuiltinClosure(frame.closeMethod,[],budget,context,cursor.iterator);
+                    if(result===null || typeof result!=="object")throw new TypeError("Iterator return must return an object.");
+                  }
+                }
+                if(!frame.throwing){delete creation.paddingIterator;frame.phase="zip-finish";break;}
+                if(frame.position!>=0)joint!.cursors[frame.position!]=null;
+                else {delete creation.outer;frame.phase="zip-finish";break;}
+                frame.position!--;frame.closeMethod=undefined;frame.phase="close-method";break;
+              }
+              case "zip-finish": {
+                if(frame.throwing)throw context.iteratorHelperFrame===undefined?originalError:frame.error;
+                const helper:SandboxObject=Object.create(null);
+                iteratorHelperStates.set(helper,{method,status:"start",joint:joint!,creator:closure,callback:undefined,remaining:0,index:0});
+                setSandboxPrototype(helper,prototype,budget);
+                checkpoint(helper,0,true);return helper;
+              }
+              default:throw new TypeError("Invalid joint iterator construction phase.");
+            }
+          } catch(error) {
+            if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError || joint===undefined || frame.phase==="zip-finish")throw error;
+            delete creation.property;
+            if(frame.throwing) {
+              if(frame.position!>=0)joint.cursors[frame.position!]=null;
+              else {delete creation.outer;frame.phase="zip-finish";continue;}
+              frame.position!--;
+            }else {
+              if(creation.target!=="padding" && ["next","done","value"].includes(frame.phase))delete creation.outer;
+              originalError=error;frame.error=createThrowCompletion(error,budget,context.stack).value;frame.throwing=true;
+              frame.position=joint.cursors.length-1;
+            }
+            frame.closeMethod=undefined;frame.phase="close-method";
           }
         }
-        current = undefined;
-        if (mode === "longest") {
-          if (method === "zip" && padding !== undefined) paddingIterator = await acquire(padding, context, false);
-          for (let index = 0; index < joint.cursors.length; index++) {
-            budget.visitNode();
-            if (method === "zipKeyed") {
-              current = padding === undefined ? undefined : await context.getProperty!(padding, joint.keys![index]);
-            } else if (paddingIterator !== undefined) {
-              const result = await protocol.step(paddingIterator, context);
-              current = result.value;
-              if (result.done) paddingIterator = undefined;
-            } else current = undefined;
-            joint.padding.push(current);
-            checkpoint(helper, 0, true);
-          }
-          if (paddingIterator !== undefined) await closeIterator(protocol.adapter(paddingIterator, context));
-        }
-        checkpoint(helper, 0, true);
-        return helper;
-      } catch (error) {
-        if (!isFatalSandboxError(error) && !(error instanceof HostCallResumabilityError)) await closeAll(outer === undefined ? joint.cursors : [outer, ...joint.cursors], context, {error});
-        throw error;
-      } finally { release(); }
+      } finally {release();}
     } });
+    iteratorHelperMethods.set(closure,method);
     Object.defineProperty(materializeFunctionProperties(constructor), method, { value: closure, writable: true, configurable: true });
-    // Register installation-path identities in the caller before assigning fallback identities.
   }
-
 }

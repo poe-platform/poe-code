@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import {isSandboxModuleNamespace} from "./module-namespace.js";
 import type { Budget } from "./budget.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
@@ -12,22 +13,30 @@ import { assertSandboxDataDepth } from "../graph-depth.js";
 import { isGuestHostObject, hasHostObjectMember } from "./host-capabilities.js";
 
 export function sandboxHasProperty(
-  value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext
+  value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}
 ): boolean | Promise<boolean> {
   if (!isGuestHostObject(value)) objectProperties(value);
   let current = value as object, depth = 0;
   for (;;) {
-    if (guestProxyStates.has(current)) {
+    if (progress.proxy !== undefined || guestProxyStates.has(current)) {
       budget.visitNode();
       return withGuestProxyTrap(current, "has", budget, context, async ({ target, handler, trap }) => {
-        if (trap === undefined) return sandboxHasProperty(target, key, budget, context);
-        const result = Boolean(await invokeBuiltinClosure(trap, [target, key as SandboxValue], budget, context, handler));
-        if (result) return true;
-        const descriptor = await sandboxGetOwnPropertyDescriptor(target, key, budget, context);
-        if (descriptor !== undefined && (!descriptor.configurable || !await sandboxIsExtensible(target, budget, context)))
+        if (trap === undefined) return sandboxHasProperty(target, key, budget, context, progress.child ??= {phase:"init"});
+        if(progress.phase==="init") {
+          if(await invokeBuiltinClosure(trap,[target,key as SandboxValue],budget,context,handler))return true;
+          progress.phase="descriptor";
+        }
+        if(progress.phase==="descriptor") {
+          const descriptor=await sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
+          progress.descriptor=Object.create(null);
+          if(descriptor!==undefined)Object.defineProperty(progress.descriptor,"property",descriptor);
+          delete progress.child;progress.phase="extensible";
+        }
+        const descriptor=Object.getOwnPropertyDescriptor(progress.descriptor!,"property");
+        if (descriptor !== undefined && (!descriptor.configurable || !await sandboxIsExtensible(target, budget, context, progress.child ??= {phase:"init"})))
           throw new TypeError("Proxy cannot hide a protected target property.");
         return false;
-      });
+      },progress);
     }
     if (isSandboxModuleNamespace(current)) return Reflect.has(current,key);
     if (isGuestHostObject(current)) {

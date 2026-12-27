@@ -4,15 +4,12 @@ import { type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { type SandboxIterator } from "../iteration.js";
 import { iteratorHelperStates } from "../iterator-helper.js";
-import type { IteratorWrapperState } from "../iterator-wrapper.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { createIteratorResult } from "../iterator-result.js";
 import { installJointIteratorHelpers } from "./iterator-zip.js";
-import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
+import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "../values.js";
 
 export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Budget,constructor: SandboxClosure): void {
   const prototype: SandboxObject=createIntrinsicObject();
@@ -61,35 +58,13 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
   }});
   iteratorHelperMethods.set(concat,"concat");
   Object.defineProperty(materializeFunctionProperties(constructor),"concat",{value:concat,writable:true,configurable:true});
-  installJointIteratorHelpers(prototype,constructor,realmBudget,{callContext,adapter,step});
+  installJointIteratorHelpers(prototype,constructor,realmBudget,callContext);
   registerBuiltinIdentities(realmBudget,{Iterator:constructor,"%IteratorPrototype%":common,"%IteratorHelperPrototype%":prototype});
   for (const method of ["zip", "zipKeyed"]) registerIntrinsicFunction(realmBudget,materializeFunctionProperties(constructor)[method] as SandboxClosure);
   registerIntrinsicFunction(realmBudget,concat);
   registerIntrinsicObject(realmBudget,prototype);
   registerIntrinsicObject(realmBudget,common);
 
-  function adapter(record: IteratorWrapperState,context: SandboxCallContext): SandboxIterator {
-    return {asynchronous:true,next:async ()=>{
-      if (!isSandboxClosure(record.next)) throw new TypeError("Iterator next must be callable.");
-      const result=await invokeBuiltinClosure(record.next,[],realmBudget,context,record.iterator);
-      if (result === null || typeof result !== "object") throw new TypeError("Iterator result must be an object.");
-      return result as unknown as IteratorResult<SandboxValue>;
-    },getOperation:async ()=>{
-      const method=await context.getProperty!(record.iterator,"return");
-      if (method === undefined || method === null) return undefined;
-      if (!isSandboxClosure(method)) throw new TypeError("Iterator return must be callable.");
-      return async ()=>await invokeBuiltinClosure(method,[],realmBudget,context,record.iterator) as unknown as IteratorResult<SandboxValue>;
-    }};
-  }
-  async function step(record: IteratorWrapperState,context: SandboxCallContext,skipValue=false): Promise<{value:SandboxValue;done:boolean}> {
-    let result: SandboxValue;
-    const release=retainValues(realmBudget,()=>[result]);
-    try {
-      result=await adapter(record,context).next() as unknown as SandboxValue;
-      if (await context.getProperty!(result,"done")) return createIteratorResult(undefined,true,realmBudget);
-      return createIteratorResult(skipValue ? undefined : await context.getProperty!(result,"value"),false,realmBudget);
-    } finally {release()}
-  }
   function callContext(context?: SandboxCallContext): SandboxCallContext {
     const caller: SandboxCallContext = {
       ...context,stack:context?.stack??[],thisValue:context?.thisValue,

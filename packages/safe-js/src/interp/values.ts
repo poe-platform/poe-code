@@ -275,7 +275,7 @@ export type SandboxCallContext = {
   };
   readonly stack: readonly string[];
   readonly thisValue: SandboxValue;
-  readonly getProperty?: (value: SandboxValue, property: PropertyKey, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => SandboxValue | Promise<SandboxValue>;
+  readonly getProperty?: (value: SandboxValue, property: PropertyKey, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"], progress?: import("./property-operation-state.js").PropertyOperationState) => SandboxValue | Promise<SandboxValue>;
   readonly reconcileData?: (value: SandboxValue) => void;
   readonly invokeClosure?: (
     closure: SandboxClosure,

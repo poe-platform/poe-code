@@ -3,6 +3,10 @@ import {Budget, declareHostOperation, dump, run, type RunSnapshot} from "./index
 
 // Current EvaluatePropertyAccessWithExpressionKey defers ToPropertyKey until GetValue/PutValue.
 it.each([
+  {name: "typed inherited readonly property", source: `const key={toString(){mark(1);return "BYTES_PER_ELEMENT"}};const a=new Float32Array(1);try{a[key]=8}catch(e){return [e instanceof TypeError,a.BYTES_PER_ELEMENT,Object.hasOwn(a,"BYTES_PER_ELEMENT")]}`, expected: [true,4,false], steps: 1},
+  {name: "typed own readonly property", source: `const key={toString(){mark(1);return "x"}};const a=new Uint8Array(1);Object.defineProperty(a,"x",{value:3});try{a[key]=8}catch(e){return [e instanceof TypeError,a.x]}`, expected: [true,3], steps: 1},
+  {name: "typed nonextensible property", source: `const key={toString(){mark(1);return "x"}};const a=Object.preventExtensions(new Uint8Array(1));try{a[key]=8}catch(e){return [e instanceof TypeError,Object.hasOwn(a,"x")]}`, expected: [true,false], steps: 1},
+  {name: "typed sloppy refusal", source: `return Function("mark","const key={toString(){mark(1);return 'BYTES_PER_ELEMENT'}};const a=new Float32Array(1);return [a[key]=8,a.BYTES_PER_ELEMENT,Object.hasOwn(a,'BYTES_PER_ELEMENT')]")(mark)`, expected: [8,4,false], steps: 1},
   {name: "undefined assigned value", source: `const o={set x(v){mark(1);this.saved=v===undefined}};o.x=undefined;return o.saved`, expected: true, steps: 1},
   {name: "primitive receiver", source: `let result;Object.defineProperty(Number.prototype,"x",{set(v){"use strict";mark(1);result=[typeof this,this,v]}});(3).x=7;return result`, expected: ["number",3,7], steps: 1},
   {name: "strict refusal", source: `const p=new Proxy({},{set(){mark(1);return false}});try{p.x=7}catch(e){return e instanceof TypeError}`, expected: true, steps: 1},

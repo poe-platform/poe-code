@@ -7,7 +7,8 @@ export class ZipStateMap<T> {
   constructor(factory: ZipMetadataFactory | undefined, signal: AbortSignal,
     private readonly encode: (value: T) => unknown = value => value,
     private readonly decode: (value: unknown) => T = value => value as T) {
-    this.records = factory ? new ZipMetadataMap(factory, signal) : new Map();
+    // Fill the existing byte budget before compacting small name and order records.
+    this.records = factory ? new ZipMetadataMap(factory, signal, 1024) : new Map();
   }
   get size(): number { return this.records.size; }
   async get(key: string): Promise<T | undefined> {

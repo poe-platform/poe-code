@@ -1365,8 +1365,11 @@ function allocateProducedValue(value: SandboxValue, budget: Budget, seen: WeakSe
     }
 
     seen.add(value);
-    for (let index = 0; index < value.length; index++) {
-      allocateProducedValue(value[index], budget, seen);
+    for (const key of Object.getOwnPropertyNames(value)) {
+      if (getArrayIndex(key) === undefined) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor !== undefined && "value" in descriptor)
+        allocateProducedValue(descriptor.value, budget, seen);
     }
 
     return;

@@ -106,7 +106,7 @@ export function runCallTrampoline(
     if (construction !== undefined) {
       const state = constructionStates.get(construction as object);
       if (state === undefined) throw new TypeError("Missing tail construction state.");
-      return finishClassConstruction(state, (construction as {derived: boolean}).derived, result);
+      return finishClassConstruction(state, (construction as {derived: boolean}).derived, result, budget ?? executionBudget);
     }
     return constructThis !== undefined && (typeof result !== "object" || result === null) ? constructThis : result;
   };

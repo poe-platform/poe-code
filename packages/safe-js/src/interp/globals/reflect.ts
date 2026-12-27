@@ -1,3 +1,4 @@
+import {createCoercionContext} from "../interpreter.js";
 import {TailCallHandoff, type InvocationResult} from "../tail-call.js";
 import type { Budget } from "../budget.js";
 import { isGuestHostObject } from "../host-capabilities.js";
@@ -97,8 +98,10 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       if (!isSandboxClosure(target) || target.construct === undefined || !isSandboxClosure(newTarget) || newTarget.construct === undefined)
         throw new TypeError("Reflect.construct requires constructor targets.");
       objectProperties(values);
+      const constructionContext = context.execution === undefined ? context
+        : createCoercionContext({...context.execution, budget, callStack: [...context.stack]});
       return callFunctionMethod(target,"apply",[undefined,values],{budget,
-        callClosure:(callee,items)=>context.invokeClosure!(callee,items,undefined,true,newTarget)
+        callClosure:(callee,items)=>constructionContext.invokeClosure!(callee,items,undefined,true,newTarget)
       },context.stack,context);
     } }
   };

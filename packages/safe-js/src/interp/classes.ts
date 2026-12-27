@@ -220,7 +220,7 @@ export function createClassConstructor(
           }
         });
         if (result instanceof TailCallHandoff) { result.construction = construction as unknown as SandboxValue; return result; }
-        return finishClassConstruction(state, derived, result);
+        return finishClassConstruction(state, derived, result, invocation?.execution?.budget ?? context.budget, invocation?.stack ?? context.callStack);
       } finally {
         state.activeCalls--;
       }

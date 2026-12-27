@@ -276,10 +276,10 @@ it.each(['1','undefined'])("preserves derived constructor checks for tail result
  expect(await run(source)).toMatchObject({ok:true,returnValue:value==='1'?'TypeError':'ReferenceError'});
 });
 
-it("preserves a foreign constructor's error realm after a tail return",async()=>{
+it("uses the caller realm for constructor validation after a tail return",async()=>{
  const owner=await run('function value(){return 1}class C extends Object{constructor(){return value()}}C.expected=TypeError.prototype;return C');
  expect(owner.ok).toBe(true);
- expect(await run('try{new foreign()}catch(e){return Object.getPrototypeOf(e)===foreign.expected}',{bindings:{foreign:owner.returnValue}}))
+ expect(await run('try{new foreign()}catch(e){return Object.getPrototypeOf(e)===TypeError.prototype && Object.getPrototypeOf(e)!==foreign.expected}',{bindings:{foreign:owner.returnValue}}))
   .toMatchObject({ok:true,returnValue:true});
 });
 

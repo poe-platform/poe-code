@@ -5298,7 +5298,7 @@ function createCallFrameExecutor(
               const state = construction === undefined ? undefined : constructionStates.get(construction);
               if (state === undefined) throw new TypeError("Missing class construction state.");
               if (result.value instanceof TailCallHandoff) result.value.construction = construction as unknown as SandboxValue;
-              else result.value = finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
+              else result.value = finishClassConstruction(state, construction!.derived, result.value as SandboxValue, context.budget, context.callStack);
             } else if (construct && (result.value instanceof TailCallHandoff || typeof result.value !== "object" || result.value === null)) {
               const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
               if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");

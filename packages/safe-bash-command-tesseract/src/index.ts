@@ -116,9 +116,11 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         let progressBytes = 0, page = 0;
         const input = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
-        // An image list can retain UTF-16 filenames while its images are read.
+        // Keep UTF-16 list filenames admitted through recognition.
         const releaseNames = retain(2 * input.length);
+        const inputNames: string[] = [];
         const image = await readTesseractImages(input, async (path, maxBytes) => {
+          inputNames.push(path);
           const bytes = await readInput(path, maxBytes);
           checkBudget();
           const progress = `Page ${page++} : ${path}\n`;
@@ -131,7 +133,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           } finally { releaseProgress(); }
           return bytes;
         }, maxInputBytes);
-        releaseNames();
+        if (inputNames.length === 0) releaseNames();
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
           ? await readInput(request.modelPath, maxModelBytes)
@@ -193,11 +195,13 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         retain(2 * maxOutputBytes);
         const result = await recognize(image, {
           inputName: request.input,
+          inputNames,
           language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm,
           ...(request.dpi === undefined ? {} : { dpi: request.dpi }),
           ...(model === undefined ? {} : { model }), sublanguages,
           limits: { ...options.limits, maxOutputBytes: maxOutputBytes - progressBytes }, signal,
         });
+        releaseNames();
         checkBudget();
         if (result.diagnostics) {
           retain(Buffer.byteLength(result.diagnostics));

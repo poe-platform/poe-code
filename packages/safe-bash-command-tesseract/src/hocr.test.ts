@@ -8,6 +8,44 @@ import { createTesseractCommand } from './index.js';
 
 const image = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
 
+for (const input of ['pages.txt', 'stdin']) {
+  for (const outputBase of ['stdout', 'result']) {
+    test(`hOCR keeps each list filename from ${input} to ${outputBase}`, async () => {
+      const second = await readFile(new URL('../../tesseract-rust/tests/fixtures/second-page.png', import.meta.url));
+      const tiff = await readFile(new URL('../../tesseract-rust/tests/fixtures/two-pages.tiff', import.meta.url));
+      const names = ['first scan.png', './second&scan.png', "scan's.tiff", 'first scan.png'];
+      const escaped = ['first scan.png', './second&amp;scan.png', 'scan&#39;s.tiff', 'scan&#39;s.tiff', 'first scan.png'];
+      const list = names.join('\r\n') + '\r\n';
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await writeFuseFile(fs, '/first scan.png', image);
+        await writeFuseFile(fs, '/second&scan.png', second);
+        await writeFuseFile(fs, "/scan's.tiff", tiff);
+        await writeFuseFile(fs, '/pages.txt', new TextEncoder().encode(list));
+        let stdout = '', stderr = '';
+        const result = await createTesseractCommand().execute({
+          command: 'tesseract', args: [input, outputBase, '--psm', '6', '--dpi', '150', 'hocr'], fs, cwd: '/', env: {},
+          signal: new AbortController().signal, stdin: toByteSource(list),
+          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        });
+        assert.equal(result.exitCode, 0, stderr);
+        assert.equal(stderr, names.map((name, page) => `Page ${page} : ${name}\n`).join(''));
+        const document = outputBase === 'stdout' ? stdout : new TextDecoder().decode(await readFuseFile(fs, '/result.hocr'));
+        const pages = document.split("class='ocr_page'").slice(1);
+        assert.equal(pages.length, escaped.length);
+        for (const [page, body] of pages.entries()) {
+          const title = body.slice(0, body.indexOf('>'));
+          assert.ok(title.includes(`image "${escaped[page]}";`), title);
+          assert.ok(title.includes(`ppageno ${page};`), title);
+          assert.ok(body.includes(page === 1 || page === 3 ? 'SECOND' : 'HELLO'), body);
+        }
+        if (outputBase === 'result') assert.equal(stdout, '');
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
 test('hOCR writes a complete CLI document to stdout or the virtual output file', async () => {
   for (const outputBase of ['stdout', 'result']) {
     const fs = createMemoryFuseFileSystem();

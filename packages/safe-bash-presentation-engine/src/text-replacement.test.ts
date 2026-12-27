@@ -10,6 +10,8 @@ import {
 } from "./index.js";
 import { writePackageArchive } from "./package-writer.js";
 import { inspectZip } from "../tests/zip-reader.js";
+import * as selectors from "./selectors.js";
+import * as equations from "./equations-compatibility.js";
 const context = {
   limits: { maxBytes: 1000000, maxReads: 1000, chunkBytes: 4096 },
   archiveLimits: {
@@ -65,6 +67,34 @@ function slide(bytes: Uint8Array) {
   return decode(inspectZip(bytes).find((entry) => entry.name === "ppt/slides/slide1.xml")!.payload);
 }
 describe("literal text replacement", () => {
+  it("indexes once and scans equation protection once per document for multiple text bodies", async () => {
+    const extra = `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Later"/></p:nvSpPr><p:spPr/><p:txBody><a:p>${run("seed")}</a:p></p:txBody></p:sp>`;
+    const source = await fixture(`<a:p>${run("seed")}</a:p>`, extra);
+    const index = vi.spyOn(selectors, "readSelectionIndex");
+    const protection = vi.spyOn(equations, "protectedEquationNodes");
+    try {
+      const result = await replacePresentationText(
+        source, { find: "seed", with: "green", all: true }, context
+      );
+      expect(result.affected).toBe(2);
+      expect(index).toHaveBeenCalledTimes(1);
+      expect(protection).toHaveBeenCalledTimes(1);
+      index.mockClear();
+      protection.mockClear();
+      const next = await replacePresentationText(
+        result.bytes, { find: "green", with: "blue", all: true }, context
+      );
+      expect(next.affected).toBe(2);
+      expect(index).toHaveBeenCalledTimes(1);
+      expect(protection).toHaveBeenCalledTimes(1);
+      expect(slide(next.bytes)).toContain(extra.replace("seed", "blue"));
+      expect(slide(source)).toContain(extra);
+    } finally {
+      index.mockRestore();
+      protection.mockRestore();
+    }
+  });
+
   it("joins adjacent runs and preserves first style and untouched suffix markup", async () => {
     const bold = '<a:rPr b="1" lang="ar-SA"/>',
       italic = '<a:rPr i="1"/>';

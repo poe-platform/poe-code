@@ -3,11 +3,12 @@ import { SaxesParser } from "saxes";
 import { readBinary } from "./bytes.js";
 import type { BinaryInput, Location } from "./contracts.js";
 import { OfficeError } from "./errors.js";
-import { readPackage } from "./package-reader.js";
+import { readPackage, type PackageReader } from "./package-reader.js";
 import {
   readSelectionIndex,
   SelectionError,
   type SelectionContext,
+  type SelectionIndex,
   type SelectionQuery
 } from "./selectors.js";
 import { interpretCompatibility } from "./compatibility.js";
@@ -129,12 +130,21 @@ export async function readTextBodies(
   context: SelectionContext
 ): Promise<readonly TextBodyStructure[]> {
   validateTextReadingOptions(options);
-  const scope = options.scope ?? "slides";
   const bytes = await readBinary(input, context, {
     maxBytes: Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes)
   });
   const index = await readSelectionIndex(bytes, context);
   const reader = await readPackage(bytes, context);
+  return buildTextBodies(reader, index, options, context);
+}
+export function buildTextBodies(
+  reader: PackageReader,
+  index: SelectionIndex,
+  options: ReadPresentationTextOptions,
+  context: SelectionContext
+): readonly TextBodyStructure[] {
+  validateTextReadingOptions(options);
+  const scope = options.scope ?? "slides";
   const selected = options.select === undefined ? undefined : index.select(options.select);
   if (
     selected?.some((item) => item.kind === "slide") &&

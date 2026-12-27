@@ -7,8 +7,9 @@ import { OfficeError } from "./errors.js";
 import { loadShared } from "./masters.js";
 import { SelectionError, type SelectionContext } from "./selectors.js";
 import {
-  readTextBodies,
+  buildTextBodies,
   validateTextReadingOptions,
+  type TextBodyStructure,
   type ReadPresentationTextOptions
 } from "./text-reading.js";
 import { parseXmlPart, type XmlElement, type XmlPart } from "./xml.js";
@@ -111,25 +112,33 @@ export async function replacePresentationText(
   const source = input instanceof Uint8Array ? input : await readBinary(input, context);
   if (isCompoundPresentation(source)) return replaceBinaryPresentationText(source, options, context);
   const state = await loadShared(source, context);
-  const bodies = await readTextBodies(state.source, reading, context).catch((error: unknown) => {
+  let bodies: readonly TextBodyStructure[];
+  try {
+    bodies = buildTextBodies(state.reader, state.index, reading, context);
+  } catch (error) {
     if (
       options.allowEmpty &&
       options.select?.token === undefined &&
       error instanceof SelectionError &&
       error.code === "missing-selection"
     )
-      return [];
-    throw error;
-  });
+      bodies = [];
+    else throw error;
+  }
   type Piece = { text: string; replacement: boolean };
   const edits = new Map<string, { document: XmlPart; values: Map<XmlElement, Piece[]> }>();
   const locations: Location[] = [];
+  const equationNodes = new Map<XmlPart, ReadonlySet<XmlElement>>();
   let matches = 0,
     affected = 0;
   for (const body of bodies) {
     context.signal?.throwIfAborted();
     let changed = false;
-    const opaqueInlines = protectedEquationNodes(body.document.root);
+    let opaqueInlines = equationNodes.get(body.document);
+    if (!opaqueInlines) {
+      opaqueInlines = protectedEquationNodes(body.document.root);
+      equationNodes.set(body.document, opaqueInlines);
+    }
     const values = edits.get(body.part)?.values ?? new Map<XmlElement, Piece[]>();
     for (const [paragraphIndex, paragraph] of body.paragraphs.entries()) {
       let range: { node: XmlElement; text: string }[] = [];

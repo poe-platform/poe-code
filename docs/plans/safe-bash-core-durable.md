@@ -12827,3 +12827,33 @@ Bun tests**, lint, both typechecks and build. Ordered recorded fixtures pass
 one substitution effect and one command invocation, passes `{target:"value"}`
 to the command and leaves the outer target unset. Format **259** is ready for
 scoped delivery; the generic array-root follow-up remains pending.
+
+
+## Temporary-nameref delivery and local array roots — 2026-12-27
+
+Temporary-nameref local commit **70782efaa9a** is verified on remote main as
+**8db659e70c402c53c2f763c853f512873090669a**. Root **52091535209** and Pages
+**52091535039** passed; publisher **52091535065** remains under observation.
+Downloaded-artifact verification remains pending.
+
+The generic array-root reproduction failed **18 of 26 initial executions**. Local
+references now resolve an array's root and retain the selected outer scope before
+subscript expansion. Expanded fixtures caught six append failures: export was
+reading the visible nameref instead of the saved outer array. That read now follows
+the retained binding. **88 focused Node** and **420 focused Bun** checks pass,
+including invalid ownership snapshots and KILL before subscript side effects.
+Format **260** is under final full-suite/lint/build verification. The first broad
+run caught an accidental conditional edit and a TypeScript narrowing error; both
+were corrected, and all checks are being repeated against the final source.
+
+Further reproduced cases remain: arithmetic writes through a self-referencing
+local array root; global array-root nameref conversion (Bash removes the root
+nameref attribute); readonly array-element unset through a nameref. Recorded
+manual comparisons are in `out/durable-array-root-audit.log`. Keep these as
+separate test-first increments after this delivery.
+
+
+Local-array-root final checks passed: **21,896 full-suite tests**, **420 focused
+Bun tests**, lint, both typechecks and build. Fresh-process verification uses four
+launches, invokes the subscript command exactly once and updates the outer array
+once. The scoped format-260 increment is ready for delivery.

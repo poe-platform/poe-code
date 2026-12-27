@@ -245,12 +245,15 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
           return "metadata" in book ? { ...book, metadata: await retainXlsxPhotos(book.metadata, source, context) }
             : retainXlsxPhotos(book, source, context);
         }
-      } : !xlsInput || !cellOnly && target !== "xlsx" || !service.writeStream ? service : { ...service,
+      } : !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context) {
           // Keep BIFF tabs and current cells when a chart has no XLSX representation.
           // The reader records this as an editable-conversion loss warning.
-          yield* service.writeStream!({ ...book, unsupportedRecords: (book.unsupportedRecords ?? []).filter(record =>
-            record.source !== "biff" || record.kind !== "non-worksheet") }, options, context);
+          if (xlsInput && (cellOnly || target === "xlsx")) book = { ...book,
+            unsupportedRecords: (book.unsupportedRecords ?? []).filter(record =>
+              record.source !== "biff" || record.kind !== "non-worksheet") };
+          // Soffice fills absent XLSX formula caches; the writer retains populated caches.
+          yield* service.writeStream!(book, options, { ...context, preserveFormulaCaches: false });
         }
       })
     }, target === "pdf" || target === "xlsx" ? calcXlsFormat(target) : xlsFormat, { ...csvFormat,

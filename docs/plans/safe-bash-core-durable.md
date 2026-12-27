@@ -14460,3 +14460,79 @@ pass. Four three-process read/write recoveries cover direct and monitored
 commands, pausing before descriptor duplication and again before invocation.
 They preserve earlier effects exactly once and reject access to both original
 coprocess slots from the external command.
+
+Coprocess redirection is local commit **9e78c651144**, verified on remote main as
+**4fa879e880949e10495f248ac9860146b1472b06**. Latest publisher **52151055824**
+replaces pending process-status publisher **52150225214** and contains both
+follow-ups. Root CI **52151055754** is pending. The delivery checkout was removed.
+A repeated **28-case native comparison** now matches across process input/output,
+process functions, coprocesses, pipeline functions and background scopes.
+
+The four three-process coprocess exchanges also pass with **one-byte pipes**,
+covering blocked producer/consumer progress across restart. Status publisher
+**52149475330** passed; exact artifact verification is running. Latest publisher
+**52151055824** has started. The exact root run **52151055754** was cancelled by
+queue replacement; a newer descendant is pending.
+
+Downloaded **0.0.390** verifies SHA-512 and `gitHead` against
+**76a6e81a3c7b1de6af0de8a4042488188a9a19b6**. The archive passes **1,686 Node /
+1,686 Bun tests** and the external-scope, monitored-status, admission and
+prompt-option process recoveries. The monitored restart fixture was corrected
+to expect the deliberately fixed PIPESTATUS 127 instead of the previous 1.
+Verification then passed and the isolated consumer was removed.
+
+## Background list error context — 2026-12-27
+
+A native comparison distinguishes an asynchronous `&&`/`||` list from a single
+background command or function. The list owns a real child-shell execution
+context and reports expansion failures as 1. The recorded matrix reproduced
+**12 failures in 64 direct/restore tests**, including two rejected nounset
+snapshots; foreground monitored, function, negation, timing and arithmetic
+controls were already correct. The existing status selector now recognizes
+multi-command asynchronous lists while excluding single foreground jobs.
+
+The nounset recovery failures came from the structural frame ceiling: a simple
+source unit with no parameter-operator nodes can hold an additional explicit
+external-redirection scope during unwind. The ceiling now counts those scope
+frames separately; existing ownership validation still checks each scope against
+its command and redirections. The status selector alone fixed 10 of the 12
+failures; this frame accounting addresses the remaining two restore failures.
+
+Background status checks pass **890 focused Node tests**, plus the subsequent
+scope-forgery test (**65/65** in the new file), and **543 Bun tests**. Six
+two-process `&&`/`||` recoveries retain one earlier marker, skip the failed
+receiving command and preserve the child status seen by the branch and waiter.
+Duplicating the retained external scope before or after its original is rejected.
+Build, lint and both typechecks pass. Format remains 297.
+
+Background list status is local commit **aeecfc36c3af**, verified on remote
+main as **3d8d02cf166aa891cd17151379380fdf9dbcf3c6**. Publisher
+**52152630121** and root CI **52152630159** are pending. The delivery checkout
+was removed. Twelve coprocess command-substitution comparisons pass with direct,
+function and group bodies, monitored and unmonitored, including restore at each
+event. Native monitored job completion notices differ from durable output.
+
+Downloaded **0.0.391** verifies SHA-512 and `gitHead` against
+**4fa879e880949e10495f248ac9860146b1472b06**. Its 105-file archive passes
+**1,783 Node / 1,783 Bun tests**, including process-substitution failure recovery
+and four three-process coprocess exchanges with one-byte pipes. The isolated
+consumer was removed. Descendant root CI **52151475650** passed and ancestry
+confirms it includes the coprocess change. GitHub API rate limits temporarily
+prevent queries for the pending background-status runs.
+
+## Replaced coprocess slots — 2026-12-27
+
+The invocation filter removed an original coprocess slot even when the command
+explicitly replaced it with a here-string, file or ordinary duplicate. A recorded
+Bash matrix reproduces **48 failures in 72 tests**, covering both original slots,
+monitoring and restoration after every event. The filter now compares descriptor
+identities against the saved caller's original endpoints. Replacements survive;
+self-duplicates, copies of the other original endpoint and a slot overwritten by
+an earlier `exec` still close as Bash does.
+
+The focused Node and Bun runs each pass **732 tests**. Build, lint and both
+typechecks pass, including the final fixture change.
+Four three-process recoveries stop before replacement and before invocation,
+retain the earlier effect once, read the replacement once and release all pipes.
+Format remains 297. A separate monitored process-substitution redirection failure
+was reproduced during the matrix and is the next implementation target.

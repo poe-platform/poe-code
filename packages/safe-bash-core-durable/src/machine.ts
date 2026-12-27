@@ -7323,11 +7323,12 @@ export class DurableExecution {
             const fds = { ...state.fds };
             if (external) {
               // Foreground redirection may duplicate a caller's coprocess slot,
-              // but the original slots still close before the command runs.
+              // but unchanged original slots still close before the command runs.
               const scope = state.frames.findLast(entry => entry.kind === 'subshell' || entry.kind === 'substitution' || entry.kind === 'background' || entry.kind === 'pipeline');
               const caller = scope?.kind === 'subshell' && scope.externalRedirection || scope?.kind === 'background' && scope.foreground ? scope.saved : null;
               for (const environment of caller ? [state, caller] : [state]) for (const job of [...environment.jobs, ...environment.inheritedJobs]) if (job.coprocess) {
-                delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)];
+                const slots = [String(job.coprocess.read), String(job.coprocess.write)];
+                for (const slot of slots) if (slots.some(original => fds[slot] === environment.fds[original])) delete fds[slot];
               }
             }
             if (external) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
@@ -7841,7 +7842,7 @@ export class DurableExecution {
     return this.#task.errexit || this.#task.frames.some(frame => {
       if ((frame.kind === 'subshell' && !frame.redirecting && !frame.externalRedirection || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) return true;
       if (frame.kind !== 'pipeline' && frame.kind !== 'background') return false;
-      if (frame.kind === 'background' && frame.substitution) return true;
+      if (frame.kind === 'background' && (frame.substitution || !frame.foreground && this.#program[frame.script]!.lists[frame.list]!.commands.length > 1)) return true;
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
       return frame.kind === 'pipeline' && command.kind === 'pipeline'
         ? this.#program[command.stages[frame.index]!]!.lists[0]?.commands[0]?.kind !== 'simple'

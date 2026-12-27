@@ -111,7 +111,7 @@ export function decode(bytes: Uint8Array): string {
 
 export async function fields(text: string, separator: Set<string> | undefined, budget: ColumnBudget, remainingCells: number, columnLimit = 0, outputSeparatorBytes?: number): Promise<string[]> {
   const result: string[] = [];
-  let start = 0, offset = 0;
+  let start = 0, offset = 0, work = 0;
   const append = (end: number): void => {
     if (outputSeparatorBytes !== undefined) budget.project(result.length ? outputSeparatorBytes : 1);
     budget.check(result.length + 1, budget.columnLimits.maxFields, "fields per row");
@@ -120,9 +120,16 @@ export async function fields(text: string, separator: Set<string> | undefined, b
     result.push(text.slice(start, end));
   };
   for (const character of text) {
-    { const s = budget.step(); if (s) await s; }
     const delimiter = separator ? separator.has(character) : character === " " || character === "\t";
-    if (columnLimit && result.length + 1 === columnLimit && (separator || !delimiter)) {
+    const remainder = columnLimit && result.length + 1 === columnLimit && (separator || !delimiter);
+    // Charge scalar runs before retaining a field or returning the remainder.
+    // Bound runs so long fields still check execution and yield to cancellation.
+    if (++work === 256 || delimiter || remainder) {
+      const pending = budget.work(work);
+      if (pending) await pending;
+      work = 0;
+    }
+    if (remainder) {
       start = offset;
       append(text.length);
       return result;
@@ -133,6 +140,7 @@ export async function fields(text: string, separator: Set<string> | undefined, b
     }
     offset += character.length;
   }
+  if (work) { const pending = budget.work(work); if (pending) await pending; }
   if (separator || offset > start) append(offset);
   return result;
 }

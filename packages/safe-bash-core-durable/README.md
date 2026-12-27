@@ -2420,6 +2420,12 @@ fails syntax validation. Streamed input waits for EOF before issuing the warning
 before writing it. Snapshots retain warning progress, so restoration does not
 repeat a completed warning or begin body expansion early.
 
+Malformed substitutions in an unquoted body fail when the body is expanded.
+Completed earlier substitutions keep their effects across pause/resume; the
+command receiving the failed document is not dispatched. Malformed parameter
+fallback syntax fails before evaluating that fallback, including any nested
+substitutions inside it. Quoted bodies remain literal.
+
 `before-here-document` precedes body expansion and includes `fd` and `delimiter`.
 Nested expansion events retain offsets in the original source. The existing
 `before-redirection` event exposes the prepared body in `target` before installing

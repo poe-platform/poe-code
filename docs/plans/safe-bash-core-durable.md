@@ -13922,3 +13922,50 @@ or produces status 2. The 48-case audit is retained at
 word: preceding substitutions that write `mark` to stderr demonstrably execute.
 An unterminated parameter fallback does not execute its inner substitution;
 `mark` in that diagnostic is quoted source text, not a completed effect.
+
+Errexit-stack publication **0.0.380** is verified: registry gitHead and downloaded
+SHA-512 match **a55b430e0f5111df854989cae0c55d35b6ab10f3**. Its 105-file archive
+passed **689 Node / 689 Bun checks** and two four-process recoveries. The
+installed consumer was removed.
+
+EOF-warning commit **f8422ccab39e** is verified on remote main as
+**fdf091f25110035da22ed7b841b3361f825f888a**, with matching package and plan trees.
+Publisher **52134591892**, root **52134592081**, and Pages **52134591949** passed.
+The downloaded **0.0.381** archive has matching gitHead/SHA-512 and 105 files.
+It passed **239 Node / 239 Bun checks** and two four-process recoveries. The
+installed consumer was removed.
+
+## Here-document expansion errors — 2026-12-27
+
+Format **290** defers malformed body substitutions to expansion. Completed
+preceding substitutions retain their effects, and the receiving command is never
+dispatched. Parameter operands are parsed as a unit: malformed fallback syntax
+fails before its internal substitutions execute, including when the parameter
+already has a value. The parser restores its source/offset maps and discards
+partial child scripts when recording an expansion error. Snapshot values retain
+canonical text/byte representation for streamed source recovery.
+
+Recorded native checks confirmed that a closed but malformed `$(...)` also fails
+the document with status 1. A closed backtick substitution with invalid grammar
+instead produces an empty substitution and allows the receiving command to run.
+Those cases, unfinished arithmetic/backticks/parameters, nested parameter
+operands, text/file/stream input and preceding effects are covered by **393 new
+checks**. The initial 96 checks all failed; the enlarged 425-check matrix exposed
+192 failures before the nested-operand correction. Sixteen arithmetic-evaluation
+fixtures were separated for the next runtime correction.
+
+The full suite caught a prompt-expansion regression in shared parser code.
+Document errors now explicitly preserve prompt handling; the focused Node run
+passed **827 checks**, and the nine-file Bun run passed **1,049 checks**.
+The final full run passed **25,340 Node tests**. Build, lint and both typechecks
+pass. Three four-process recoveries (text, raw-byte source, nested parameter
+syntax) preserve earlier effects exactly once, never dispatch the failed
+command, and resume without recreating the source file.
+
+The next validated discrepancy concerns arithmetic error unwinding, both in
+ordinary words and here-documents. Native Bash can continue at the next input
+unit or return to an eval/source caller; the durable engine currently exits.
+Recorded evidence: `out/durable-arithmetic-recovery-audit.json` (52 mismatches in
+96 cases), with conditional/function/trap context comparisons in
+`out/durable-arithmetic-context-audit.json`. This is separate from malformed
+syntax and must preserve errexit, callback, prompt and child-scope handling.

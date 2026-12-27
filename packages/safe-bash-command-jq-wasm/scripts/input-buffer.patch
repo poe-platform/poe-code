@@ -1,0 +1,15 @@
+--- a/src/util.c
++++ b/src/util.c
+@@ -283,4 +283,12 @@
+       } else {
+         state->current_input = fopen(f, "r");
++        // The CLI has one active input file. Keep the buffer alive until exit,
++        // including early exits, and leave stdin and nonregular streams alone.
++        if (state->current_input) {
++          static char input_buffer[65536];
++          struct stat st;
++          if (fstat(fileno(state->current_input), &st) == 0 && S_ISREG(st.st_mode))
++            setvbuf(state->current_input, input_buffer, _IOFBF, sizeof(input_buffer));
++        }
+         state->current_filename = jv_string(f);
+         if (!state->current_input) {

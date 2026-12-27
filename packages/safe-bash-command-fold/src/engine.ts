@@ -86,7 +86,11 @@ export function createFoldEngine(options: FoldOptions, locale: string, configura
     check(size); // Admit allocation and byte copy before producing owned output.
     output += size;
     if (!size) return;
-    const bytes = new Uint8Array(size); bytes.set(line.subarray(0, length));
+    const bytes = new Uint8Array(size);
+    // Short folded lines cost less to copy than to allocate a temporary view.
+    if (length <= 32) {
+      for (let i = 0; i < length; i++) bytes[i] = line[i]!;
+    } else bytes.set(line.subarray(0, length));
     if (lf) bytes[length] = 10;
     emitted.push(bytes);
   };

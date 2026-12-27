@@ -575,16 +575,28 @@ function formatRow(row: Uint8Array, format: Format, bigEndian: boolean, rowWidth
       text += ` ${character.padStart(3)}`;
       continue;
     }
-    let number = 0n;
-    for (let index = 0; index < format.size; index++) {
-      const byte = row[offset + index] ?? 0;
-      const shift = bigEndian ? format.size - index - 1 : index;
-      number |= BigInt(byte) << BigInt(shift * 8);
-    }
     const bits = format.size * 8;
-    if (format.kind === "d" && number >= 1n << BigInt(bits - 1)) number -= 1n << BigInt(bits);
     const base = format.kind === "o" ? 8 : format.kind === "x" ? 16 : 10;
-    text += ` ${number.toString(base).padStart(width, base === 10 ? " " : "0")}`;
+    let value: string;
+    if (format.size <= 4) {
+      let number = 0;
+      for (let index = 0; index < format.size; index++) {
+        const position = bigEndian ? index : format.size - index - 1;
+        number = number * 256 + (row[offset + position] ?? 0);
+      }
+      if (format.kind === "d" && number >= 2 ** (bits - 1)) number -= 2 ** bits;
+      value = number.toString(base);
+    } else {
+      let number = 0n;
+      for (let index = 0; index < format.size; index++) {
+        const byte = row[offset + index] ?? 0;
+        const shift = bigEndian ? format.size - index - 1 : index;
+        number |= BigInt(byte) << BigInt(shift * 8);
+      }
+      if (format.kind === "d" && number >= 1n << BigInt(bits - 1)) number -= 1n << BigInt(bits);
+      value = number.toString(base);
+    }
+    text += ` ${value.padStart(width, base === 10 ? " " : "0")}`;
   }
   if (format.printable) {
     let ascii = "";

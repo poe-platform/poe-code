@@ -226,6 +226,7 @@ export async function callArrayMethod(
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
     return copyArray(receiver, methodName, args, options);
   if (methodName === "fill" || methodName === "copyWithin") return writeArrayRange(receiver, methodName, args, options);
+  if (methodName === "reverse") return reverseArray(receiver, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -435,37 +436,6 @@ async function callArrayMethodUnlocked(
       budgetProducedValue(value, options.budget);
       return removed;
     }
-    case "reverse": {
-      const length = value.length;
-      let lowerValue: SandboxValue;
-      let upperValue: SandboxValue;
-      const release = retainValues(options.budget, () => [lowerValue, upperValue]);
-      try {
-        for (let lower = 0; lower < Math.floor(length / 2); lower++) {
-          options.budget.visitNode();
-          lowerValue = upperValue = undefined;
-          const upper = length - lower - 1;
-          const lowerExists = await hasArrayElement(value, lower, options);
-          lowerValue = lowerExists ? await readArrayElement(value, lower, options) : undefined;
-          const upperExists = await hasArrayElement(value, upper, options);
-          upperValue = upperExists ? await readArrayElement(value, upper, options) : undefined;
-          if (lowerExists && upperExists) {
-            await writeArrayProperty(value, lower, upperValue, options);
-            await writeArrayProperty(value, upper, lowerValue, options);
-          } else if (!lowerExists && upperExists) {
-            await writeArrayProperty(value, lower, upperValue, options);
-            await deleteArrayElement(value, upper, options);
-          } else if (lowerExists) {
-            await deleteArrayElement(value, lower, options);
-            await writeArrayProperty(value, upper, lowerValue, options);
-          }
-        }
-        budgetProducedValue(value, options.budget);
-        return value;
-      } finally {
-        release();
-      }
-    }
     case "push": {
       const nextLength = await appendArrayValues(value, args, options);
       budgetProducedValue(value, options.budget);
@@ -560,7 +530,6 @@ function isMutatingArrayMethod(methodName: ArrayMethodName): boolean {
   return (
     methodName === "splice" ||
     methodName === "sort" ||
-    methodName === "reverse" ||
     methodName === "push" ||
     methodName === "pop" ||
     methodName === "shift" ||
@@ -638,6 +607,81 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArrayReverseState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "loop" | "lower-has" | "lower-get" | "upper-has" | "upper-get" | "lower-set" | "upper-set" | "lower-delete" | "upper-delete" | "next";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
+  lowerValue?: SandboxValue; upperValue?: SandboxValue; lowerExists: boolean;
+  length: number; lower: number; upper: number;
+};
+
+async function reverseArray(receiver: SandboxValue, options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.reverse" ? options.context.reflectionFrame : undefined;
+  const state: ArrayReverseState = frame?.state as unknown as ArrayReverseState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, lower: 0, upper: 0, lowerExists: false};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.lowerValue, state.upperValue, state.conversion?.hook]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      assertCollectionMutable(state.receiver as object);
+      delete state.raw; delete state.conversion; state.phase = "loop";
+    }
+    while (state.lower < Math.floor(state.length / 2)) {
+      if (state.phase === "loop") {
+        options.budget.visitNode(); state.upper = state.length - state.lower - 1; state.phase = "lower-has";
+      }
+      if (state.phase === "lower-has") {
+        state.lowerExists = await hasArrayElement(state.receiver as ArrayLikeValue, state.lower, options, state.property);
+        state.property = {phase: "init"}; state.phase = state.lowerExists ? "lower-get" : "upper-has";
+      }
+      if (state.phase === "lower-get") {
+        state.lowerValue = await read(state.lower); state.property = {phase: "init"}; state.phase = "upper-has";
+      }
+      if (state.phase === "upper-has") {
+        const exists = await hasArrayElement(state.receiver as ArrayLikeValue, state.upper, options, state.property);
+        state.property = {phase: "init"}; state.phase = exists ? "upper-get" : state.lowerExists ? "lower-delete" : "next";
+      }
+      if (state.phase === "upper-get") {
+        state.upperValue = await read(state.upper); state.property = {phase: "init"}; state.phase = "lower-set";
+      }
+      if (state.phase === "lower-set") {
+        await writeArrayProperty(state.receiver as ArrayLikeValue, state.lower, state.upperValue, options, state.property);
+        state.property = {phase: "init"}; state.phase = state.lowerExists ? "upper-set" : "upper-delete";
+      }
+      if (state.phase === "lower-delete") {
+        await deleteArrayElement(state.receiver as ArrayLikeValue, state.lower, options, state.property);
+        state.property = {phase: "init"}; state.phase = "upper-set";
+      }
+      if (state.phase === "upper-set") {
+        await writeArrayProperty(state.receiver as ArrayLikeValue, state.upper, state.lowerValue, options, state.property);
+        state.property = {phase: "init"}; state.phase = "next";
+      }
+      if (state.phase === "upper-delete") {
+        await deleteArrayElement(state.receiver as ArrayLikeValue, state.upper, options, state.property);
+        state.property = {phase: "init"}; state.phase = "next";
+      }
+      delete state.lowerValue; delete state.upperValue; state.lower++; state.phase = "loop";
+    }
+    return budgetProducedValue(state.receiver, options.budget);
+  } finally { release(); }
 }
 
 type ArrayRangeState = {

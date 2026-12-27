@@ -21,6 +21,11 @@ shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
 color management, FreeType, FFTW 3.3.10, and a fallback font. Fourier transforms
 (`-fft`, `+fft`, `-ift`, `+ift`) run inside the module without host libraries.
+Read APNG animations with `magick APNG:input.png -coalesce frame-%d.png` or
+`identify APNG:input.png`. Frames retain their timing, blending and disposal;
+an optional static default image is omitted. Ordinary `input.png` reads the
+static PNG fallback. Frame selectors such as `APNG:input.png[1-2]` and stdin
+(`APNG:-`) are supported.
 DJVU reads local single-page INFO/BGjp files with a full-size JPEG background.
 Wavelet backgrounds, foreground layers, rotated pages, external references, and multipage DJVU documents are unsupported.
 HEIC encoding uses 8-bit output.

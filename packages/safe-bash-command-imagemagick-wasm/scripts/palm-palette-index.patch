@@ -1,0 +1,13 @@
+--- a/coders/palm.c
++++ b/coders/palm.c
+@@ -399,8 +399,8 @@
+               ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+             for (i=0; i < count; i++)
+             {
+-              (void) ReadBlobByte(image);
+-              idx=ConstrainColormapIndex(image,255-i,exception);
++              idx=ReadBlobByte(image);
++              idx=ConstrainColormapIndex(image,255-idx,exception);
+               image->colormap[idx].red=(MagickRealType)
+                 ScaleCharToQuantum((unsigned char) ReadBlobByte(image));
+               image->colormap[idx].green=(MagickRealType)

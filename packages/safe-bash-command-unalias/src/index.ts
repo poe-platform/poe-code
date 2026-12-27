@@ -1,4 +1,4 @@
-import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { writeBytes, writeText, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface UnaliasLimits { readonly maxArgumentBytes: number }
 export interface UnaliasCommandsOptions {
@@ -13,6 +13,9 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
   return { name: "unalias", async execute(context) {
     context.signal.throwIfAborted();
     context.checkBudget?.();
+    const write = (sink: ByteSink, text: string): Promise<void> => writeText({
+      write: chunk => writeBytes(sink, chunk, context.signal),
+    }, text);
     let bytes = 0;
     for (const arg of context.args) {
       context.signal.throwIfAborted();
@@ -26,7 +29,7 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
       if (arg === "--help") {
-        await writeText(context.stdout, "unalias: unalias [-a] name [name ...]\n"
+        await write(context.stdout, "unalias: unalias [-a] name [name ...]\n"
           + "    Remove each NAME from the list of defined aliases.\n    \n"
           + "    Options:\n      -a\tremove all alias definitions\n    \n"
           + "    Return success unless a NAME is not an existing alias.\n");
@@ -35,20 +38,20 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
       for (const flag of arg.slice(1)) {
         if (flag === "a") all = true;
         else {
-          await writeText(context.stderr, `unalias: -${flag}: invalid option\nunalias: usage: unalias [-a] name [name ...]\n`);
+          await write(context.stderr, `unalias: -${flag}: invalid option\nunalias: usage: unalias [-a] name [name ...]\n`);
           return { exitCode: 2 };
         }
       }
     }
     if (all) { aliases.clear(); return { exitCode: 0 }; }
     if (index === context.args.length) {
-      await writeText(context.stderr, "unalias: usage: unalias [-a] name [name ...]\n");
+      await write(context.stderr, "unalias: usage: unalias [-a] name [name ...]\n");
       return { exitCode: 2 };
     }
     let exitCode = 0;
     for (const name of context.args.slice(index)) {
       context.signal.throwIfAborted();
-      if (!aliases.delete(name)) { await writeText(context.stderr, `unalias: ${name}: not found\n`); exitCode = 1; }
+      if (!aliases.delete(name)) { await write(context.stderr, `unalias: ${name}: not found\n`); exitCode = 1; }
     }
     return { exitCode };
   } };

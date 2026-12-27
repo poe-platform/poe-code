@@ -1,7 +1,86 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getEventListeners } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import type { CommandContext } from "safe-bash-contracts";
 import { createUnaliasCommand } from "./index.js";
+
+for (const args of [[], ["--help"], ["-x"], ["missing", "a"]]) {
+  for (const fail of [false, true]) {
+    test(`unalias preserves delayed output ${fail ? "failure" : "completion"} for ${JSON.stringify(args)}`, async () => {
+      const aliases = new Map([["a", "old"]]);
+      const controller = new AbortController();
+      const pending = Promise.withResolvers<void>();
+      const failure = new Error("sink failure");
+      const sink = { write() { return pending.promise; } };
+      const context = { args, signal: controller.signal, stdout: sink, stderr: sink } as CommandContext;
+      const task = Promise.resolve(createUnaliasCommand({ aliases }).execute(context));
+      if (fail) {
+        const rejected = assert.rejects(task, error => error === failure);
+        pending.reject(failure);
+        await rejected;
+        assert.deepEqual([...aliases], [["a", "old"]]);
+      } else {
+        pending.resolve();
+        assert.equal((await task).exitCode, args[0] === "missing" ? 1 : 2);
+        assert.deepEqual([...aliases], args[0] === "missing" ? [] : [["a", "old"]]);
+      }
+      assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+    });
+  }
+}
+
+for (const args of [[], ["--help"], ["-x"], ["missing"], ["missing", "a", "another"], ["x".repeat(32_768)]]) {
+  for (const fail of [false, true]) {
+    test(`unalias cancels pending output for ${JSON.stringify(args).slice(0, 80)} with late ${fail ? "failure" : "completion"}`, async () => {
+      const aliases = new Map([["a", "old"], ["b", "keep"]]);
+      const initial = [...aliases];
+      const controller = new AbortController();
+      const reason = { cancelled: true };
+      const started = Promise.withResolvers<void>();
+      const pending = Promise.withResolvers<void>();
+      const chunks: Uint8Array[] = [];
+      const sink = { write(bytes: Uint8Array) {
+        chunks.push(bytes);
+        started.resolve();
+        return pending.promise;
+      } };
+      const context = { args, signal: controller.signal, stdout: sink, stderr: sink } as CommandContext;
+      let outcome: unknown = "pending";
+      const task = Promise.resolve(createUnaliasCommand({ aliases }).execute(context))
+        .then(value => { outcome = value; }, error => { outcome = error; });
+      await started.promise;
+      const retained = chunks[0]!.slice();
+      try {
+        controller.abort(reason);
+        await setImmediate();
+        assert.equal(outcome, reason);
+        assert.equal(chunks.length, 1);
+        assert.deepEqual([...aliases], initial);
+        assert.deepEqual(chunks[0], retained);
+        assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+      } finally {
+        if (fail) pending.reject(new Error("late sink failure"));
+        else pending.resolve();
+        await task;
+        await setImmediate();
+      }
+      assert.equal(outcome, reason);
+      assert.equal(chunks.length, 1);
+      assert.deepEqual([...aliases], initial);
+      assert.deepEqual(chunks[0], retained);
+    });
+  }
+
+  test(`unalias rejects pre-aborted output for ${JSON.stringify(args).slice(0, 80)}`, async () => {
+    const aliases = new Map([["a", "old"]]);
+    const reason = { cancelled: true };
+    const sink = { write() { assert.fail("unexpected output"); } };
+    const context = { args, signal: AbortSignal.abort(reason), stdout: sink, stderr: sink } as CommandContext;
+    await assert.rejects(async () => createUnaliasCommand({ aliases }).execute(context), error => error === reason);
+    assert.deepEqual([...aliases], [["a", "old"]]);
+  });
+}
 
 for (const args of [["-a"], ["a"], [], ["--help"], ["-x"], ["missing", "a"]]) {
   test(`unalias checks the owning budget before effects for ${JSON.stringify(args)}`, async () => {

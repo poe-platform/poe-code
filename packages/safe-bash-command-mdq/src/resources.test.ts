@@ -665,3 +665,21 @@ test("mdq refuses overflowing cumulative replacement storage before construction
     { message: "mdq: retainedBytes limit exceeded\n" });
   assert.equal(reads, 1, "only the measurement pass may read captures");
 });
+
+test("mdq converts inline nodes without temporary singleton arrays", async t => {
+  const flatMap = Array.prototype.flatMap;
+  let temporaryArrays = 0;
+  t.after(() => { Object.defineProperty(Array.prototype, "flatMap", { value: flatMap }); });
+  Object.defineProperty(Array.prototype, "flatMap", { value: function (this: unknown[], callback: (value: unknown, index: number, array: unknown[]) => unknown, thisArg?: unknown) {
+    return flatMap.call(this, (value, index, array) => {
+      const result = callback.call(thisArg, value, index, array);
+      if (Array.isArray(result) && result.length === 1 && result[0] && typeof result[0] === "object"
+        && "kind" in result[0] && "children" in result[0] && "text" in result[0]) temporaryArrays++;
+      return result;
+    });
+  } });
+  const f = fixture();
+  const document = await parseDocument("# Title **bold** *é* ~~gone~~ `code` [link](/url) ![image](/img)\n", new MdqBudget(f.context, admitLimits()));
+  assert.equal(plain(document.roots[0]!.inline), "Title bold é gone code link image");
+  assert.equal(temporaryArrays, 0);
+});

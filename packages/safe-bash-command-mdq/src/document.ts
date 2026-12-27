@@ -88,18 +88,18 @@ export async function parseDocument(source: string, budget: MdqBudget): Promise<
     if ("blocks" in b) stack.push(...[...b.blocks].reverse());
     if (b.kind === "list") for (const item of [...b.items].reverse()) stack.push(...[...item.blocks].reverse());
   }
-  const convertInline = (items: readonly ParsedInline[]): Inline[] => items.flatMap((i): Inline[] => {
+  const convertInline = (items: readonly ParsedInline[]): Inline[] => items.map((i): Inline => {
     budget.charge("retainedBytes", 128); budget.charge("nodes", 1);
     switch (i.t) {
-      case "Str": return [inline("text", i.c)];
-      case "Space": return [inline("text", " ")];
-      case "SoftBreak": case "LineBreak": return [inline("text", "\n")];
-      case "Code": return [inline("code", i.c[1])];
-      case "RawInline": return [inline(i.c[0] === "mdq-footnote" ? "footnote" : "html", i.c[1])];
-      case "Emph": case "Strong": case "Strikeout": return [inline(i.t === "Emph" ? "emph" : i.t === "Strong" ? "strong" : "strike", "", convertInline(i.c))];
+      case "Str": return inline("text", i.c);
+      case "Space": return inline("text", " ");
+      case "SoftBreak": case "LineBreak": return inline("text", "\n");
+      case "Code": return inline("code", i.c[1]);
+      case "RawInline": return inline(i.c[0] === "mdq-footnote" ? "footnote" : "html", i.c[1]);
+      case "Emph": case "Strong": case "Strikeout": return inline(i.t === "Emph" ? "emph" : i.t === "Strong" ? "strong" : "strike", "", convertInline(i.c));
       case "Link": case "Image": {
         const children = convertInline(i.c[1]);
-        return [inline(i.t === "Link" ? "link" : "image", "", i.t === "Image" ? [inline("text", plain(children))] : children, { url: i.c[2][0], ...(i.c[2][1] ? { title: i.c[2][1] } : {}), ...references.get(i.c[2]), ...autolinks.get(i.c[2]) })];
+        return inline(i.t === "Link" ? "link" : "image", "", i.t === "Image" ? [inline("text", plain(children))] : children, { url: i.c[2][0], ...(i.c[2][1] ? { title: i.c[2][1] } : {}), ...references.get(i.c[2]), ...autolinks.get(i.c[2]) });
       }
       default: throw new Error(`Unexpected CommonMark inline ${i.t}`);
     }

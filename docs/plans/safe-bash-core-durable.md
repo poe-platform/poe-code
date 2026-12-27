@@ -13188,3 +13188,38 @@ The global target mutation cases are recorded in
 handlers must be distinguished from new function-local declarations. Next,
 reproduce deferred arithmetic signal delivery with explicit marker assertions
 before changing destination mutation behavior.
+
+
+Empty-root commit **2c2423e9ec9** is verified on remote main as
+**8f3a2d1d731f76790064f88e75bbfda5a2698642**. Root **52101540015** passed;
+publisher **52101540066** is queued. Its Pages run was cancelled by a newer push.
+Read-root publisher **52100018197** passed. Downloaded **0.0.358** matches
+**ed5e557246300ce74beb9bfb39f3fa3d1842819e** and SHA-512; **431 installed Node /
+431 installed Bun** checks and three-process read-root recovery passed.
+
+## Arithmetic signal origin — 2026-12-27
+
+Statement signal-order cases reproduced **8 failures**. A broad deferral guard
+also reproduced two compatibility failures: explicit host `deliverSignal()`
+events intentionally permit intervention at a checkpoint. The implementation
+now retains a subset of queued signals identifying shell `kill` delivery. Caught
+shell signals and automatic CHLD handling defer through an arithmetic statement;
+explicit host signals keep their existing checkpoint semantics. A host event for
+an already queued signal takes precedence. KILL and untrapped termination remain
+immediate. Signal provenance is retained in each saved shell environment and
+validated as a unique subset of its queue.
+
+Focused checks pass **47 Node** tests plus the expanded 15-case origin suite,
+and **159 Bun** tests cover signal, kill, pipeline, background and host arithmetic
+recovery. Full tests, lint/typechecks, build and fresh-process verification are
+running for format **270**. Native read marker timing is scheduling-dependent
+without an actual child wait; its early-handler timing is not used as a strict
+arithmetic test. The recorded read destination behavior remains covered by the
+read-root suite.
+
+
+Format **270** passes **23,115 full tests**, **159 focused Bun tests**, lint, both
+typechecks and build. Three fresh processes retain the pending shell signal and
+its origin, invoke the subscript once, and let the handler observe completed
+value `7`. Publisher **52100809215** passed; downloaded **0.0.359** checks are
+running. Empty-root publisher **52101540066** is now active.

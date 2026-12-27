@@ -12042,3 +12042,29 @@ observer **two launches / two commands / one final observation / status 7**;
 write-type **two cases / four launches**, each rejecting invalid output with
 zero retained bytes and zero iterator observations. This release qualifies the
 superseded write-type publisher as well.
+
+### Detached bulk-read views — 2026-12-27
+
+Bulk byte-accounting local commit **27cbeaea0fb** is verified on remote main as
+**52ab0842eae9e42c6a02b960887592a6c8385bea**. Root CI **52059440804** passed;
+publisher **52059440791** and Pages **52059440860** are monitored.
+
+Two additional regressions reproduced detached Uint8Array results being accepted
+as EOF by the bulk source/catalogue loops. An intrinsic zero byte length alone
+does not establish a live empty view. Both paths now acquire their native byte
+iterator before accepting EOF, which rejects detached storage before later
+commands run. Both regressions pass; all **243 focused checks** and **ten Bun
+checks** pass. Full tests, lint/typechecks and the normal build are running.
+The previously qualified **0.0.327** consumer, source builds and recorded logs
+were purged after its results were recorded above.
+
+Detached-view handling passed all **21,222 package tests** and the normal build;
+the last typecheck is still running. Signal-identity Pages **52058588233** passed.
+Constructor Pages **52058954038** was cancelled while pending; its package
+publisher remains active. No failed implementation check is inferred from the
+superseded Pages/publication runs.
+
+Detached-view lint and both typechecks now pass; the full **21,222-test** package
+and normal build are green. Constructor publisher **52058954134** has completed
+successfully. Its exact registry version and downloaded artifact are being
+resolved separately; no version is guessed from the publication order.

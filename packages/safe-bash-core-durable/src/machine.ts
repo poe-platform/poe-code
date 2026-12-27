@@ -8148,9 +8148,10 @@ export class DurableExecution {
           if (size > remaining) {
             const reason = new Error("Input byte limit exceeded"); this.#failure = { reason }; throw reason;
           }
+          const values = Uint8Array.prototype.values.call(bytes);
           this.#state.inputBytes += size;
           position += BigInt(size);
-          if (size) chunks.push(Array.from(Uint8Array.prototype.values.call(bytes)));
+          if (size) chunks.push(Array.from(values));
           if (!size) break;
         }
         this.#options.signal?.throwIfAborted();
@@ -8204,9 +8205,10 @@ export class DurableExecution {
           const size = byteArrayLength.call(chunk) as number;
           if (size > length) throw new Error('Translation read exceeded its requested size');
           if (size > remaining) throw new Error('Translation input byte limit exceeded');
+          const values = Uint8Array.prototype.values.call(chunk);
           this.#state.inputBytes += size;
           if (!size) break;
-          for (const byte of Uint8Array.prototype.values.call(chunk)) bytes.push(byte);
+          for (const byte of values) bytes.push(byte);
         }
         translated = catalogueTranslation(Uint8Array.from(bytes), message, amount => this.#patternWork(amount));
       }

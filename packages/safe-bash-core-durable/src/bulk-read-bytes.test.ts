@@ -44,3 +44,22 @@ for (const kind of ['source', 'catalogue'] as const) for (const shadow of ['leng
     } finally { await fs.destroy(); }
   });
 }
+
+for (const kind of ['source', 'catalogue']) test(`bulk ${kind} reads reject detached buffers instead of accepting EOF`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new Uint8Array(1);
+  structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+  await mkdirFusePath(fs, '/locale/en_US/LC_MESSAGES', { recursive: true });
+  await writeFuseFile(fs, kind === 'source' ? '/input' : '/locale/en_US/LC_MESSAGES/durable.mo', Uint8Array.of(65));
+  fs.read = async () => bytes;
+  let calls = 0;
+  const commands = new CommandRegistry([{ name: 'record', execute: () => { calls++; return { exitCode: 0 }; } }]);
+  const execution = new DurableExecution(kind === 'source' ? 'source /input; record' : 'record $"simple"', {
+    fs, commands, env: { LC_ALL: 'en_US.utf8', LANGUAGE: 'en_US', TEXTDOMAIN: 'durable', TEXTDOMAINDIR: '/locale' },
+  });
+  try {
+    await assert.rejects(execution.run(), TypeError);
+    assert.equal(calls, 0); assert.equal(execution.executionState, 'failed');
+    assert.equal(execution.files.size, 0);
+  } finally { await fs.destroy(); }
+});

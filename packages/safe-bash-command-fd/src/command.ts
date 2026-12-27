@@ -294,21 +294,25 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     return [rules,repository];
   };
   const accepted=async(path: string,name: string,directory: boolean,rules: Rule[],searchRoot: string): Promise<boolean> => {
-    if (!a.hidden && name.startsWith('.')) return false;
     for (const pattern of a.excludes) if (await matcher.glob(pattern,path.slice(searchRoot==='/' ? 1 : searchRoot.length+1),directory,true) || await matcher.glob(pattern,name,directory,true)) return false;
     let ignored=false, priority=-Infinity;
     for (const rule of rules) if (rule.priority>=priority && await matcher.glob(rule.pattern,path.slice(rule.base==='/' ? 1 : rule.base.length+1),directory,true)) { ignored=!rule.include; priority=rule.priority; }
     return !ignored;
   };
+  const extensions=a.extensions.map(extension=>({length:extension.length+1,suffix:'.'+extension.toLowerCase()}));
+  const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
+  const executableType=a.types.includes('executable'), emptyType=a.types.includes('empty');
   const selected=async(path: string,name: string,type: FuseStat['type'],depth: number,stat?: FuseStat): Promise<boolean> => {
     if (depth<a.minDepth || depth>a.maxDepth) return false;
-    if (a.extensions.length && !a.extensions.some(e=>name.length>e.length+1 && name.toLowerCase().endsWith('.'+e.toLowerCase()))) return false;
+    if (extensions.length) {
+      const lower=name.toLowerCase();
+      if (!extensions.some(extension=>name.length>extension.length && lower.endsWith(extension.suffix))) return false;
+    }
     for (const pattern of a.patterns) if (pattern && !await matcher.pattern(pattern,a.fullPath ? path : name,a.mode,a.caseMode)) return false;
-    const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
-    const executable=a.types.includes('executable') && type==='file';
-    if ((ordinary.length || a.types.includes('executable')) && !ordinary.includes(type) && !executable) return false;
+    const executable=executableType && type==='file';
+    if ((ordinary.length || executableType) && !ordinary.includes(type) && !executable) return false;
     if (sizes.length && type!=='file') return false;
-    if (a.types.includes('empty')) {
+    if (emptyType) {
       if (type==='directory') {
         const directory = await resolveFusePath(fs, fdFilesystemPath(path), io);
         try {
@@ -325,7 +329,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         checkBudget();
       } else if (type!=='file') return false;
     }
-    if (owner || executable || (a.types.includes('empty') && type==='file') || sizes.length || a.within!==undefined || a.before!==undefined) {
+    if (owner || executable || (emptyType && type==='file') || sizes.length || a.within!==undefined || a.before!==undefined) {
       assertCommandRequirements(context,requirements,['metadata']);
       const metadata=stat ?? await statFusePath(fs,fdFilesystemPath(path),{...io,followFinal:false});
       if (owner && !owner(metadata,path)) return false;
@@ -333,7 +337,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         if (metadata.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
         if (!(metadata.mode&0o111)) return false;
       }
-      if (a.types.includes('empty') && type==='file' && metadata.size!==0n) return false;
+      if (emptyType && type==='file' && metadata.size!==0n) return false;
       if (!sizes.every(filter=>filter(metadata.size))) return false;
       if (a.within!==undefined || a.before!==undefined) {
         if (metadata.mtimeNs===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'modification time is unavailable'});
@@ -398,7 +402,8 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
           if (type==='directory' && ancestors.has(await canonicalPath(path,entryMemory))) continue;
         }
         const directory=type==='directory';
-        if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
+        if (!a.hidden && entry.name.startsWith('.')) continue;
+        if ((a.excludes.length || local.length) && !await accepted(path,entry.name,directory,local,searchRoot)) continue;
         if (await selected(path,entry.name,type,depth+1,stat)) {
           found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
           if (!a.quiet) {

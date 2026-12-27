@@ -12,9 +12,10 @@ for (const [extensions, expected] of [
   [['...TXT'], 'a.txt\n'],
   [['txt', '.txt', '..txt'], 'a.txt\n'],
   [['..txt', '..js'], 'a.js\na.txt\n'],
+  [['İ'], 'a.İ\n'],
 ] as const) {
   for (const sync of [false, true]) test(`extension operands ${extensions.join(', ')} (${sync ? 'sync' : 'async'})`, async t => {
-    const names = ['a.txt', 'a.js', '.txt'];
+    const names = ['a.txt', 'a.js', '.txt', 'a.İ'];
     const args = ['-I', '-H', ...extensions.flatMap(extension => ['-e', extension])];
     if (sync) {
       const directory: SyncFdVfsNode = { type: 'directory', size: 0,

@@ -18,6 +18,7 @@ it.each([
  {name:'private assignment',source:'function* values(){mark();yield 7}class C{#x=0;read(it){[this.#x]=it;return this.#x}}return new C().read(values())',expected:7},
  {name:'super assignment',source:'function* values(){mark();yield 7}const base={set x(v){this.value=v}};const obj={read(it){[super.x]=it;return this.value}};Object.setPrototypeOf(obj,base);return obj.read(values())',expected:7},
  {name:'tail next method',source:'let index=0;function step(){mark();return {value:++index,done:false}}const it={[Symbol.iterator](){return this},next(){return step()}};const [a]=it;return a',expected:1},
+ {name:'async generator next result',source:'async function* values(){mark();yield 7}const asyncIt=values();const it={[Symbol.iterator](){return this},next:asyncIt.next.bind(asyncIt)};const [a]=it;return [a]',expected:[undefined]},
 ])("resumes destructuring inside $name without repeated work",async({source,expected})=>{
  let entered!:()=>void;
  const ready=new Promise<void>(resolve=>{entered=resolve});

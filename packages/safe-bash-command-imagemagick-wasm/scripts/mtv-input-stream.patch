@@ -1,0 +1,11 @@
+--- a/coders/mtv.c
++++ b/coders/mtv.c
+@@ -292,6 +292,8 @@
+   entry=AcquireMagickInfo("MTV","MTV","MTV Raytracing image format");
+   entry->decoder=(DecodeImageHandler *) ReadMTVImage;
+   entry->encoder=(EncodeImageHandler *) WriteMTVImage;
++  /* Raster bounds validation requires a known input size. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   (void) RegisterMagickInfo(entry);
+   return(MagickImageCoderSignature);
+ }

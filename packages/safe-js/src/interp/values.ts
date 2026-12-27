@@ -1861,6 +1861,7 @@ function measureSandboxDataWithSeen(
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);
                   visit(expression.call.frame, depth + 1);
+                  if ("proxyTarget" in expression.call) visit(expression.call.proxyTarget, depth + 1);
                 }
                 if ("target" in expression) visit(expression.target, depth + 1);
                 if ("completion" in expression) visit(expression.completion?.value, depth + 1);
@@ -1878,6 +1879,7 @@ function measureSandboxDataWithSeen(
                   while (iterator?.kind === "async-from-sync") {
                     visit(iterator.read?.iteration, depth + 1);
                     visit(iterator.read?.getter, depth + 1);
+                    visit(iterator.read?.proxyTarget, depth + 1);
                     visit(iterator.cleanup?.reason, depth + 1);
                     visit(iterator.cleanup?.callee, depth + 1);
                     iterator = iterator.inner;

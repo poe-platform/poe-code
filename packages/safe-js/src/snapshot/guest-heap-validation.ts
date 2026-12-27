@@ -1546,18 +1546,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
             throw new TypeError("Invalid iterator factory frame.");
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate" || expression.kind === "spread") {
+          if (expression.call !== undefined && record(expression.call).proxyTarget !== undefined) {
+            const call = record(expression.call);
+            const read = record(expression.iterator).read === undefined ? undefined : record(record(expression.iterator).read);
+            if (call.getter !== true || (expression.iteration === undefined && read === undefined))
+              throw new TypeError("Invalid iterator Proxy result read.");
+            const target = reference(call.proxyTarget, objectKinds);
+            if (call.tail !== true) {
+              const args = array(reference(call.args, ["array"]).items);
+              if (args.length !== 3 || reference(args[0]) !== target || args[1] !== (read?.property ?? expression.read) ||
+                  reference(args[2]) !== reference(read?.iteration ?? expression.iteration))
+                throw new TypeError("Invalid iterator Proxy get arguments.");
+              reference(call.thisValue, objectKinds);
+            }
+          }
           if (expression.kind === "spread") {
             fields(expression, ["kind", "value", "values", "iterator", "call"], ["iteration", "read"]);
             reference(expression.values, ["array"]);
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+            fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             if (expression.iteration !== undefined) {
               reference(expression.iteration, objectKinds);
               if (!["done", "value"].includes(String(expression.read)) || call.getter !== true) throw new TypeError("Invalid spread result read.");
             } else if (expression.read !== undefined || call.getter !== undefined) throw new TypeError("Missing spread result.");
             callable(call.callee);
-            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid spread iterator arguments.");
+            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid spread iterator arguments.");
             const frame = reference(call.frame, ["guest-generator"]);
             if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
               throw new TypeError("Invalid spread iterator frame.");
@@ -1580,12 +1594,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+                fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (call.tail !== true && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined ? args.length !== 0 : args.length !== 1))
+                if (call.tail !== true && call.proxyTarget === undefined && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
                 if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
@@ -1626,11 +1640,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.iteration === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid pattern iterator arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid pattern iterator arguments.");
               const frame = reference(call.frame, ["guest-generator"]);
               if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
                 throw new TypeError("Invalid pattern iterator frame.");
@@ -1661,11 +1675,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
+              fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter", "proxyTarget"]);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator call arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid iterator call arguments.");
               const frame = reference(call.frame, ["guest-generator"]);
               if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
                 throw new TypeError("Invalid iterator call frame.");
@@ -1710,7 +1724,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               }
               if (iterator.read !== undefined) {
                 const read = record(iterator.read);
-                fields(read, ["iteration", "property", "getter"], ["done"]);
+                fields(read, ["iteration", "property", "getter"], ["done", "proxyTarget"]);
+                if (read.proxyTarget !== undefined && reference(read.proxyTarget, objectKinds) !== reference(record(expression.call).proxyTarget, objectKinds))
+                  throw new TypeError("Invalid async-from-sync Proxy target.");
                 reference(read.iteration, objectKinds);
                 callable(read.getter);
                 if ((expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") || expression.iteration !== undefined ||

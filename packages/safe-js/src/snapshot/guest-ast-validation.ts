@@ -421,7 +421,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const resultGetter = expression.iteration !== undefined || adaptedRead !== undefined;
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read" : expression.phase !== "await" && expression.phase !== "close" && expression.phase !== "read") || iterator.kind !== "guest" ||
-            (invocation.tail !== true && (receiver.id !== (invocation.thisValue as {id?: number})?.id ||
+            (invocation.tail !== true && (invocation.proxyTarget === undefined && receiver.id !== (invocation.thisValue as {id?: number})?.id ||
             (next && !resultGetter && adapted?.cleanup === undefined && iterator.next?.id !== (invocation.callee as {id: number}).id) ||
             (adaptedRead !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) ||
             (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))

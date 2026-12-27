@@ -758,6 +758,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
@@ -765,6 +766,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               ...(expression.phase === undefined ? {} : {phase: expression.phase}),
               ...(expression.awaitState === undefined ? {} : {awaitState: expression.awaitState}),
@@ -782,7 +784,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
                 ...(expression.values === undefined ? {} : {values: encode(expression.values)}),
                 ...(expression.call === undefined ? {} : {call: {callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
-                  ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}), ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
+                  ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}), ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
                 ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: encode(expression.closeCompletion.value)}}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
@@ -796,6 +799,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               ...(expression.awaitState === undefined ? {} : {awaitState: expression.awaitState}),
               value: encode(expression.value), current: encode(expression.current), scope: encode(expression.scope),

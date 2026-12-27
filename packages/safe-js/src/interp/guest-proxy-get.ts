@@ -12,7 +12,8 @@ import { assertSandboxDataDepth } from "../graph-depth.js";
 import { isGuestHostObject, getHostObjectOwnMember, noHostObjectMember } from "./host-capabilities.js";
 
 export function sandboxGetProperty(
-  value: SandboxValue, key: PropertyKey, receiver: SandboxValue, budget: Budget, context?: SandboxCallContext
+  value: SandboxValue, key: PropertyKey, receiver: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  invokeGet?: SandboxCallContext["invokeClosure"]
 ): SandboxValue | Promise<SandboxValue> {
   if (typeof key === "number") key = String(key);
   if (!isGuestHostObject(value)) objectProperties(value);
@@ -23,16 +24,10 @@ export function sandboxGetProperty(
       let result: SandboxValue;
       const release = retainValues(budget, () => [receiver, result]);
       return withGuestProxyTrap(current, "get", budget, context, async ({ target, handler, trap }) => {
-        if (trap === undefined) return sandboxGetProperty(target, key, receiver, budget, context);
-        result = await invokeBuiltinClosure(trap, [target, key as SandboxValue, receiver], budget, context, handler);
-        const descriptor = await sandboxGetOwnPropertyDescriptor(target, key, budget, context);
-        if (descriptor !== undefined && !descriptor.configurable) {
-          if ("value" in descriptor && !descriptor.writable && !Object.is(result, descriptor.value))
-            throw new TypeError("Proxy cannot change a frozen target property's value.");
-          if (!("value" in descriptor) && descriptor.get === undefined && result !== undefined)
-            throw new TypeError("Proxy cannot supply a value for a protected getterless property.");
-        }
-        return result;
+        if (trap === undefined) return sandboxGetProperty(target, key, receiver, budget, context, invokeGet);
+        const args = [target, key as SandboxValue, receiver];
+        result = await (invokeGet === undefined ? invokeBuiltinClosure(trap, args, budget, context, handler) : invokeGet(trap, args, handler));
+        return finishProxyGet(target, key, result, budget, context);
       }).finally(release);
     }
     if (isGuestHostObject(current)) {
@@ -54,4 +49,19 @@ export function sandboxGetProperty(
     assertSandboxDataDepth(++depth);
     current = prototype;
   }
+}
+
+export async function finishProxyGet(target: SandboxValue, key: PropertyKey, result: SandboxValue,
+  budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {
+  const release = retainValues(budget, () => [target, result]);
+  try {
+    const descriptor = await sandboxGetOwnPropertyDescriptor(target, key, budget, context);
+    if (descriptor !== undefined && !descriptor.configurable) {
+      if ("value" in descriptor && !descriptor.writable && !Object.is(result, descriptor.value))
+        throw new TypeError("Proxy cannot change a frozen target property's value.");
+      if (!("value" in descriptor) && descriptor.get === undefined && result !== undefined)
+        throw new TypeError("Proxy cannot supply a value for a protected getterless property.");
+    }
+    return result;
+  } finally {release();}
 }

@@ -22,6 +22,7 @@ import { isGuestHostObject } from "./host-capabilities.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { sandboxOwnKeys } from "./guest-proxy-own-keys.js";
 import { sandboxGetOwnPropertyDescriptor } from "./guest-proxy-descriptor.js";
+import { finishProxyGet } from "./guest-proxy-get.js";
 import { acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator } from "./iteration.js";
 import type { GeneratorExpressionState } from "./generator-expression-state.js";
 import {
@@ -45,7 +46,7 @@ export type PatternContext = {
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
-  invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true): Promise<SandboxValue>;
+  invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue): Promise<SandboxValue>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
     { ok: true; reference: AssignmentReference } | { ok: false; result: AsyncEvaluationResult }
   >;
@@ -235,7 +236,7 @@ async function bindArrayPattern(
     : {...saved, iterator};
   const elementContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
   if (context.invokeIterator !== undefined && pattern.nodeId !== undefined)
-    iterator.invokeOperation = (callee, receiver, args, getter) => context.invokeIterator!(pattern, state, callee, receiver, args, getter);
+    iterator.invokeOperation = (callee, receiver, args, getter, proxyTarget) => context.invokeIterator!(pattern, state, callee, receiver, args, getter, proxyTarget);
   const next = async (readValue = true): Promise<{ value: SandboxValue }> => {
     if (state.done) return {value: undefined};
     try {
@@ -248,10 +249,12 @@ async function bindArrayPattern(
         if (state.call?.getter && context.invokeIterator !== undefined) {
           const call = state.call;
           if (!Array.isArray(call.args)) throw new TypeError("Invalid iterator getter arguments.");
-          return {value: await context.invokeIterator(pattern, state, call.callee, call.thisValue, call.args, true)};
+          const value = await context.invokeIterator(pattern, state, call.callee, call.thisValue, call.args, true, call.proxyTarget);
+          return {value: call.proxyTarget === undefined ? value : await finishProxyGet(call.proxyTarget, property, value, budget, callContext)};
         }
         return readIteratorResult(iterator, result, property, context.invokeIterator === undefined ? undefined
-          : (callee, args, receiver) => context.invokeIterator!(pattern, state, callee, receiver, args, true));
+          : (callee, args, receiver) => context.invokeIterator!(pattern, state, callee, receiver, args, true),
+          context.invokeIterator === undefined ? undefined : (callee, args, receiver) => context.invokeIterator!(pattern, state, callee, receiver, args, true, args[0]));
       };
       if (state.read !== "value") state.done = Boolean((await read("done")).value);
       return state.done || !readValue ? {value: undefined} : await read("value");

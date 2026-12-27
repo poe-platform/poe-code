@@ -139,7 +139,7 @@ import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { constructGuestProxy } from "./guest-proxy-construct.js";
 import { sandboxDeleteProperty } from "./guest-proxy-delete.js";
 import { sandboxHasProperty } from "./guest-proxy-has.js";
-import { sandboxGetProperty } from "./guest-proxy-get.js";
+import { finishProxyGet, sandboxGetProperty } from "./guest-proxy-get.js";
 import { sandboxSetProperty } from "./guest-proxy-set.js";
 import { sandboxOwnKeys } from "./guest-proxy-own-keys.js";
 import { sandboxGetOwnPropertyDescriptor } from "./guest-proxy-descriptor.js";
@@ -2370,8 +2370,8 @@ async function evaluateForOfIterator(
     let restoredCall = (phase === "next" ? resumeNext : phase === "read" ? resumeRead : saved?.phase === phase && context.generatorResume?.completed !== true)
       ? saved?.call : undefined;
     if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined) {
-      iterator.invokeOperation = async (callee, thisValue, args, getter) => {
-        const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {})} : {...restoredCall};
+      iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget) => {
+        const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
         restoredCall = undefined;
         if (phase === "next") resumeNext = false;
         if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator call continuation.");
@@ -2481,10 +2481,12 @@ async function evaluateForOfIterator(
           const call = getter;
           getter = undefined;
           if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
-          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+          const value = await iterator.invokeOperation(call.callee, call.thisValue, call.args, true, call.proxyTarget);
+          return {value: call.proxyTarget === undefined ? value : await finishProxyGet(call.proxyTarget, property, value, context.budget, createCoercionContext(context))};
         }
         return readIteratorResult(iterator, iteration, property, iterator.invokeOperation === undefined ? undefined
-          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true),
+          iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]));
       };
       let nextValue: SandboxValue;
       try {
@@ -3172,8 +3174,8 @@ async function evaluateYieldDelegate(
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
   let restoredCall = saved?.call;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
-    iterator.invokeOperation = async (callee, thisValue, args, getter) => {
-      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {})} : {...restoredCall};
+    iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
       restoredCall = undefined;
       if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid delegated iterator call continuation.");
       state.call = call;
@@ -3261,10 +3263,12 @@ async function evaluateYieldDelegate(
         if (restoredCall?.getter && iterator.invokeOperation !== undefined) {
           const call = restoredCall;
           if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
-          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+          const value = await iterator.invokeOperation(call.callee, call.thisValue, call.args, true, call.proxyTarget);
+          return {value: call.proxyTarget === undefined ? value : await finishProxyGet(call.proxyTarget, property, value, context.budget, createCoercionContext(context))};
         }
         return readIteratorResult(iterator, result, property, iterator.invokeOperation === undefined ? undefined
-          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true),
+          iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]));
       };
       if (state.read !== "value") state.done = Boolean((await read("done")).value);
       const done = state.done;
@@ -3636,8 +3640,8 @@ export function createPatternContext(
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
     acquireIterator: (node, value) => acquireIterator(node, value, evaluationContext),
     invokeIterator: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
-      : async (node, state, callee, receiver, args, getter) => {
-        const call = state.call === undefined ? {callee, thisValue: receiver, args: [...args], ...(getter ? {getter} : {})} : {...state.call};
+      : async (node, state, callee, receiver, args, getter, proxyTarget) => {
+        const call = state.call === undefined ? {callee, thisValue: receiver, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...state.call};
         if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid pattern iterator call continuation.");
         state.call = call;
         const invocation = {...evaluationContext,
@@ -5449,8 +5453,8 @@ async function evaluateSpreadElement(
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
   let restoredCall = saved?.call;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
-    iterator.invokeOperation = async (callee, thisValue, args, getter) => {
-      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {})} : {...restoredCall};
+    iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
       restoredCall = undefined;
       if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid spread iterator call continuation.");
       state.call = call;
@@ -5474,10 +5478,12 @@ async function evaluateSpreadElement(
         if (restoredCall?.getter && iterator.invokeOperation !== undefined) {
           const call = restoredCall;
           if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
-          return {value: await iterator.invokeOperation(call.callee, call.thisValue, call.args, true)};
+          const value = await iterator.invokeOperation(call.callee, call.thisValue, call.args, true, call.proxyTarget);
+          return {value: call.proxyTarget === undefined ? value : await finishProxyGet(call.proxyTarget, property, value, context.budget, createCoercionContext(context))};
         }
         return readIteratorResult(iterator, next, property, iterator.invokeOperation === undefined ? undefined
-          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true));
+          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true),
+          iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]));
       };
       if (state.read !== "value" && (await read("done")).value) break;
       const item = (await read("value")).value;

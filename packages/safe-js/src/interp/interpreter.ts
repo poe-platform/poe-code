@@ -1185,12 +1185,14 @@ async function evaluateTaggedTemplateExpression(
     if (restored.kind !== "tagged") throw new TypeError("Invalid tagged template continuation.");
     return invokeTag(restored.callee, restored.thisValue);
   }
-  if (node.tag.type === "MemberExpression") return evaluateMemberAccess(node.tag, context, async member => {
+  const tagNode = node.tag;
+  if (tagNode.type === "MemberExpression") return evaluateMemberAccess(tagNode, context, async member => {
     if (member.kind === "nullish") throw new TypeError("Tagged template tag must be a function.");
-    if (member.privateName !== undefined) return invokeTag(await readPrivateValue(member.object, member.privateName, context), member.object);
-    const key = await toPropertyKey(member.property, context.budget, createCoercionContext(context));
+    const read = createMemberReadContinuation(tagNode, member, context);
+    if (member.privateName !== undefined) return invokeTag(await readPrivateValue(member.object, member.privateName, read.context, read.callContext), member.object);
+    const key = await reflectionKey(member.property, context.budget, read.callContext);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
-    return invokeTag(await getPropertyValue(member.object, key, context, receiver), receiver);
+    return invokeTag(await getPropertyValue(member.object, key, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), receiver);
   });
   const tag = await evaluateNode(node.tag, context);
   return tag.kind === "normal" ? invokeTag(tag.value, undefined) : tag;
@@ -3556,19 +3558,33 @@ async function evaluateMemberExpression(
       if (member.kind === "nullish") return { kind: "normal", hasValue: true, value: undefined, optionalChainShortCircuited: true };
       throw new TypeError("Cannot read properties of null or undefined.");
     }
-    const restored = context.generatorResume === undefined || node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-    const frame = (restored?.kind === "member" ? restored.frame : undefined) as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Reflect.get");
-    const state: Extract<GeneratorExpressionState, {kind:"member"}> = {kind:"member",object:member.object,property:member.property,
-      frame:frame as unknown as SandboxValue,...(member.superReceiver === undefined ? {} : {superReceiver:member.superReceiver.value})};
-    const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
-    if (continuable) context = {...context,generatorExpressionStates:new Map([...(context.generatorExpressionStates ?? []),[node.nodeId!,state]])};
-    const callContext = {...createCoercionContext(context),...(continuable ? createNativeCallContext(node,frame,context,context.callStack) : {}),reflectionFrame:frame};
+    const read = createMemberReadContinuation(node, member, context);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
-    const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,context,callContext)
-      : await getPropertyValue(member.object,await reflectionKey(member.property,context.budget,callContext),context,
-        receiver,callContext,frame.property as PropertyOperationState);
+    const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,read.context, read.callContext)
+      : await getPropertyValue(member.object,await reflectionKey(member.property,context.budget,read.callContext),read.context,
+        receiver, read.callContext, read.frame.property as PropertyOperationState);
     return {kind:"normal",hasValue:true,value};
   });
+}
+
+function createMemberReadContinuation(
+  node: MemberExpression, member: Extract<MemberReference, {kind: "resolved"}>, context: EvaluationContext
+) {
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  const frame = (restored?.kind === "member" ? restored.frame : undefined) as unknown as ReflectionFrame | undefined
+    ?? createReflectionFrame("Reflect.get");
+  const state: Extract<GeneratorExpressionState, {kind: "member"}> = {
+    kind: "member", object: member.object, property: member.property, frame: frame as unknown as SandboxValue,
+    ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value})
+  };
+  const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+  if (continuable) context = {
+    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])
+  };
+  const callContext = {...createCoercionContext(context),
+    ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {}), reflectionFrame: frame};
+  return {context, frame, callContext};
 }
 
 async function readPrivateValue(receiver: SandboxValue, name: PrivateName, context: EvaluationContext, callContext = createCoercionContext(context)): Promise<SandboxValue> {
@@ -4058,7 +4074,8 @@ async function evaluateMemberCallExpression(
     throw new TypeError("Expected member call expression.");
   }
 
-  return evaluateMemberAccess(node.callee, context, async reference => {
+  const memberNode = node.callee;
+  return evaluateMemberAccess(memberNode, context, async reference => {
     if (reference.kind === "nullish" || (reference.superReceiver === undefined && (reference.object === null || reference.object === undefined))) {
       if (reference.kind === "nullish") {
         if (!node.continuesOptionalChain)
@@ -4074,16 +4091,17 @@ async function evaluateMemberCallExpression(
       throw new TypeError("Cannot read properties of null or undefined.");
     }
 
+    const read = createMemberReadContinuation(memberNode, reference, context);
     if (reference.privateName !== undefined)
-      return evaluateResolvedCallExpression(node, await readPrivateValue(reference.object, reference.privateName, context), context, reference.object);
+      return evaluateResolvedCallExpression(node, await readPrivateValue(reference.object, reference.privateName, read.context, read.callContext), context, reference.object);
     const member = {
       ...reference,
-      property: await toPropertyKey(reference.property, context.budget, createCoercionContext(context))
+      property: await reflectionKey(reference.property, context.budget, read.callContext)
     };
 
     if (context.tailCalls?.has(node)) {
       const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context, receiver), context, receiver);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), context, receiver);
     }
 
     if (context.generatorYield !== undefined && node.arguments.some(argument => (argument.type === "SpreadElement" && context.checkpointRoot !== undefined) || containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
@@ -4091,23 +4109,23 @@ async function evaluateMemberCallExpression(
           typeof member.property !== "symbol" && isArrayMethodName(member.property) && isDefaultArrayMethod(member.object, member.property, context.budget))
         return evaluateArrayMethodCall(node, member.object, member.property, context);
       const receiver = member.superReceiver?.value ?? member.object;
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context, receiver), context, receiver);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), context, receiver);
     }
 
     if (member.superReceiver !== undefined)
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context, member.superReceiver.value), context, member.superReceiver.value);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.superReceiver.value, read.callContext, read.frame.property as PropertyOperationState), context, member.superReceiver.value);
 
     if (typeof member.property === "symbol")
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
 
     if ((isSandboxMap(member.object) || isSandboxSet(member.object)) && getSandboxPrototype(member.object, context.budget) !== null)
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
 
     if (Array.isArray(member.object) && hasExplicitSandboxPrototype(member.object))
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
 
     if (Array.isArray(member.object) && isArrayMethodName(member.property) && !isDefaultArrayMethod(member.object, member.property, context.budget))
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
 
     if ((typeof member.object === "string" || typeof member.object === "number" || typeof member.object === "bigint" || typeof member.object === "boolean" || typeof member.object === "symbol") &&
         getBoxedPrototype(member.object, context.budget) !== undefined) {
@@ -4117,7 +4135,7 @@ async function evaluateMemberCallExpression(
         if (typeof member.object === "number" && isNumberMethodName(member.property))
           return evaluateNumberMethodCall(node, member.object, member.property, context);
       }
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
     }
 
     if (typeof member.object === "string" && isStringMethodName(member.property)) {
@@ -4166,7 +4184,7 @@ async function evaluateMemberCallExpression(
 
     if (Array.isArray(member.object) && !Object.hasOwn(member.object, member.property)) {
       if (getSandboxPropertyDescriptor(member.object, member.property, context.budget) !== undefined)
-        return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+        return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
       return evaluatePrimitiveMemberCall(
         node,
         "Array",
@@ -4187,12 +4205,12 @@ async function evaluateMemberCallExpression(
     }
 
     if (isSandboxDate(member.object)) {
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context), context, member.object);
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
     }
     if (isNumericTypedArray(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, context),
+        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
         context,
         member.object
       );
@@ -4209,14 +4227,14 @@ async function evaluateMemberCallExpression(
     }
 
     if (isSandboxGenerator(member.object) || isSandboxClosure(member.object)) {
-      const memberValue = await getPropertyValue(member.object, member.property, context);
+      const memberValue = await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState);
       return evaluateResolvedCallExpression(node, memberValue, context, member.object);
     }
 
     if (isSandboxPromise(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, context),
+        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
         context,
         member.object
       );
@@ -4225,7 +4243,7 @@ async function evaluateMemberCallExpression(
     if (isSandboxRegex(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, context),
+        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
         context,
         member.object
       );
@@ -4237,7 +4255,7 @@ async function evaluateMemberCallExpression(
 
     return evaluateResolvedCallExpression(
       node,
-      await getPropertyValue(member.object, member.property, context),
+      await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
       context,
       member.object
     );

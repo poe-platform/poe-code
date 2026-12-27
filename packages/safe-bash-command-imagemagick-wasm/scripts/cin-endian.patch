@@ -1,0 +1,34 @@
+--- a/coders/cin.c
++++ b/coders/cin.c
+@@ -256,7 +256,8 @@
+ {
+   if (length < 4)
+     return(MagickFalse);
+-  if (memcmp(magick,"\200\052\137\327",4) == 0)
++  if ((memcmp(magick,"\200\052\137\327",4) == 0) ||
++      (memcmp(magick,"\327\137\052\200",4) == 0))
+     return(MagickTrue);
+   return(MagickFalse);
+ }
+@@ -440,8 +441,7 @@
+   offset=0;
+   count=ReadBlob(image,4,magick);
+   offset+=count;
+-  if ((count != 4) ||
+-      ((LocaleNCompare((char *) magick,"\200\052\137\327",4) != 0)))
++  if ((count != 4) || (IsCIN(magick,4) == MagickFalse))
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+   memset(&cin,0,sizeof(cin));
+   image->endian=(magick[0] == 0x80) && (magick[1] == 0x2a) &&
+--- a/coders/cin.h
++++ b/coders/cin.h
+@@ -17,7 +17,8 @@
+ #include "coders/coders-private.h"
+ 
+ #define MagickCINHeaders \
+-  MagickCoderHeader("CIN", 0, "\200\052\137\327")
++  MagickCoderHeader("CIN", 0, "\200\052\137\327") \
++  MagickCoderHeader("CIN", 0, "\327\137\052\200")
+ 
+ #define MagickCINAliases
+ 

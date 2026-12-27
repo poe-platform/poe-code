@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 290 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 291 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1599,7 +1599,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.interrupt === 'nameref' && (frame.action !== 'exit' || status !== 1 && (status !== 4 || !integer(frame.target) || !['subshell', 'background'].includes(String(value.frames[frame.target]?.kind))) || command.kind !== 'simple' || !command.words.some(word => word.assignment !== null && (status !== 4 || word.array?.compound)))) return invalid();
       if (frame.interrupt === 'readonly' && (frame.action !== 'exit' || status !== 1)) return invalid();
       if (frame.interrupt === 'declaration' && (command.kind !== 'simple' || !command.words.some(word => word.array) || frame.action !== 'exit')) return invalid();
-      if (!promptTarget && frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' && frame.interrupt !== 'array' || status !== 1) || frame.interrupt === 'failglob' &&
+      if (!promptTarget && frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' && frame.interrupt !== 'array' && frame.interrupt !== 'arithmetic' || status !== 1) || frame.interrupt === 'failglob' &&
         (frame.action === 'discard' ? status !== 1 : frame.action !== 'exit')) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
       if (frame.childExit !== undefined && (frame.childExit !== true || frame.action !== 'exit' || frame.interrupt === 'KILL')) return invalid();
@@ -1641,7 +1641,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if ((part.kind === 'variable' || part.kind === 'length') && frame.interrupt === 'parameter') failure = true;
           if (part.kind === 'bad-substitution' && frame.interrupt === 'parameter') { failure = true; discardFailure = true; }
           if ((part.kind === "variable" || part.kind === "length") && frame.interrupt === "nounset" && !["?", "#", "@", "*", "-", "$"].includes(part.value)) failure = true;
-          if (part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { if (frame.interrupt === 'arithmetic') failure = true; words.push(part.word); }
+          if (part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { if (frame.interrupt === 'arithmetic') { failure = true; if (part.kind === 'arithmetic') discardFailure = true; } words.push(part.word); }
           if (part.kind === "parameter") {
             if (frame.interrupt === 'parameter' && !part.subscript) failure = true;
             if (part.subscript) { words.push(part.subscript); if (frame.interrupt === 'arithmetic' || frame.interrupt === 'nounset') failure = true; }
@@ -1655,7 +1655,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           }
         }
         }
-        if (!failure || !promptTarget && frame.action !== "exit" && !(frame.interrupt === 'parameter' && frame.action === 'discard' && discardFailure)) return invalid();
+        if (!failure || !promptTarget && frame.action !== "exit" && !((frame.interrupt === 'parameter' || frame.interrupt === 'arithmetic') && frame.action === 'discard' && discardFailure)) return invalid();
       }
       if (frame.interrupt === null && parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
@@ -1668,10 +1668,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (promptTarget) {
         if (value.frames.slice(Number(frame.target) + 1, index).some(entry => entry.kind === 'prompt')) return invalid();
       } else if (frame.action === 'discard') {
-        if (!integer(frame.target) || frame.target >= index || inner >= 0) return invalid();
-        const target = value.frames[frame.target];
-        const reader = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body');
-        if (frame.target !== reader + 1 || target.kind !== 'script' || target.list === 0) return invalid();
+        if (!integer(frame.target) || frame.target >= index) return invalid();
+        const target = value.frames[frame.target], redirect = value.frames[frame.target - 1];
+        if (target.kind === 'simple') {
+          if (frame.interrupt !== 'arithmetic' || target.script !== frame.script || target.list !== frame.list || target.command !== frame.command ||
+            target.phase !== 'dispatch' || redirect?.kind !== 'redirect' || redirect.phase !== 'targets' || redirect.script !== frame.script || redirect.list !== frame.list || redirect.command !== frame.command ||
+            !integer(redirect.index) || !command.redirects[redirect.index]) return invalid();
+        } else {
+          const reader = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body');
+          if (inner >= 0 || frame.target !== reader + 1 || target.kind !== 'script' || target.list === 0) return invalid();
+        }
       } else if (frame.target === handler && handler > inner) {
         if (frame.action !== "exit" && frame.action !== "return") return invalid();
       } else if (frame.target === inner && inner >= 0) {

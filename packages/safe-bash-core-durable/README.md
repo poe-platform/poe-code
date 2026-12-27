@@ -633,8 +633,14 @@ arithmetic-enter → expand → before-arithmetic → evaluate AST frames
                                         snapshot / restore
 ```
 
-Arithmetic failures emit `before-arithmetic-error` before their diagnostic and
-shell-scope exit. Missing variables under nounset use `before-unbound-variable`.
+Arithmetic failures emit `before-arithmetic-error` before their diagnostic.
+An expansion error at the main input reader discards the current input unit;
+the next unit or eval/source caller can continue. Unwinding releases local scopes
+and redirections before the eventual EXIT trap. Errors in an external command's
+redirection fail that command, preserving `||`, `!`, ERR traps and errexit behavior.
+The failed command is not dispatched, including inside pipelines and background
+jobs. Snapshots retain the selected unwind destination and completed effects.
+Missing variables under nounset use `before-unbound-variable`.
 Earlier assignments survive errors, including syntax errors later in an expression;
 EXIT sees those values. An error inside EXIT preserves its entering exit status.
 For example, `a++ ;2` keeps the increment before the invalid operator, while

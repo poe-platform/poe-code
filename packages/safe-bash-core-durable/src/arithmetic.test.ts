@@ -85,7 +85,7 @@ test("arithmetic expands nested shell words before evaluation and preserves assi
   } finally { await fs.destroy(); }
 });
 
-test("arithmetic failures retain earlier writes and run EXIT before releasing locals and redirects", async () => {
+test("arithmetic failures retain earlier writes and run EXIT after releasing locals and redirects", async () => {
   const fs = createMemoryFuseFileSystem();
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: async context => {
@@ -112,9 +112,10 @@ test("arithmetic failures retain earlier writes and run EXIT before releasing lo
       assert.equal(execution.executionState, 'finished', expression);
       assert.equal(execution.result.exitCode, 0, expression);
       assert.equal(errors, 1, expression);
-      assert.deepEqual(rows, [[value, 'held', '1']], expression);
+      assert.deepEqual(rows, [[value, '', '1']], expression);
       assert.match(new TextDecoder().decode(execution.result.stderr), diagnostic, expression);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), value + '|held|1');
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), '');
+      assert.equal(new TextDecoder().decode(execution.result.stdout), value + '||1');
       assert.equal(execution.files.size, 0);
     }
   } finally { await fs.destroy(); }

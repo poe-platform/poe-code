@@ -187,14 +187,14 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: async context => { rows.push([...context.args]); await context.stdout.write(new TextEncoder().encode(context.args.join('|'))); return { exitCode: 0 }; } }]);
   try {
-    for (const [expression, options, value, message] of [
-      ['${x:2: -9}', '', '0', /substring expression < 0/],
-      ['${x:(i=1, 1\/0):2}', '', '1', /division by 0/],
-      ['${x:1:(i=2, 2+)}', '', '2', /operand expected/],
-      ['${x:#word}', '', '0', /operand expected/],
-      ['${x:%word}', '', '0', /operand expected/],
-      ['${missing:$((i=9)):2}', 'set -u;', '0', /missing: unbound variable/],
-      ['${x:absent:2}', 'set -u;', '0', /absent: unbound variable/],
+    for (const [expression, options, value, message, released] of [
+      ['${x:2: -9}', '', '0', /substring expression < 0/, false],
+      ['${x:(i=1, 1\/0):2}', '', '1', /division by 0/, true],
+      ['${x:1:(i=2, 2+)}', '', '2', /operand expected/, true],
+      ['${x:#word}', '', '0', /operand expected/, true],
+      ['${x:%word}', '', '0', /operand expected/, true],
+      ['${missing:$((i=9)):2}', 'set -u;', '0', /missing: unbound variable/, false],
+      ['${x:absent:2}', 'set -u;', '0', /absent: unbound variable/, false],
     ] as const) {
       rows.length = 0;
       const source = 'x=abcdef; i=0; trap \'record "$i" "$?"\' EXIT; ' + options + '{ record "' + expression + '"; record wrong; } >/out; record wrong';
@@ -209,7 +209,8 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
       assert.equal(execution.result.exitCode, expectedStatus);
       assert.deepEqual(rows, [[value, String(expectedStatus)]], expression);
       assert.match(new TextDecoder().decode(execution.result.stderr), message);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), value + '|' + expectedStatus);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), released ? '' : value + '|' + expectedStatus);
+      if (released) assert.equal(new TextDecoder().decode(execution.result.stdout), value + '|' + expectedStatus);
       assert.equal(execution.files.size, 0);
     }
     for (const status of [0, 7]) {

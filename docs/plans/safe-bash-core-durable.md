@@ -13969,3 +13969,54 @@ Recorded evidence: `out/durable-arithmetic-recovery-audit.json` (52 mismatches i
 96 cases), with conditional/function/trap context comparisons in
 `out/durable-arithmetic-context-audit.json`. This is separate from malformed
 syntax and must preserve errexit, callback, prompt and child-scope handling.
+
+Malformed-document commit **7917638b9106** is verified on remote main as
+**58ebd2c6d2d20a41fd981f03e61a2f38967bf037**, with matching package/plan trees.
+Root **52136301704** and Pages **52136301487** passed; publisher **52136301540**
+is running. Downloaded-package verification remains required.
+
+## Arithmetic input-unit and external-redirection recovery — 2026-12-27
+
+Format **291** gives ordinary arithmetic expansion errors the input reader's
+recovery boundary. It discards the current unit and resumes the next unit, or
+returns to an eval/source/trap caller. Earlier writes remain applied, while local
+scopes and descriptor redirections unwind before a later EXIT trap. Child scopes,
+callbacks and nounset keep their distinct failure paths.
+
+An external command's redirection failure instead completes that command with
+status 1, without dispatching it. This preserves following semicolon commands,
+`||`, negation, ERR traps and errexit, including in pipeline/background tasks.
+The existing unwind frame retains the selected simple-command destination; the
+validator checks the matching redirection owner, phase, expression and status.
+The failed command consumes one command admission and notifies child completion.
+
+The first **336-test matrix exposed 166 failures**. A larger **880-test matrix**
+then exposed **192 failures** around external-command redirections and child
+scopes. The final new file has **1,058 checks**, including recorded native
+comparisons, restore at every step, descriptor cleanup, malformed destinations,
+STOP/CONT, KILL and host cancellation/recovery. Prior command/substitution effects
+are counted and never repeat after restore.
+
+Broader tests exposed two old EXIT-routing assumptions that differ from native
+Bash: arithmetic failures release locals and file redirections before EXIT. Those
+arithmetic-specific assertions are corrected against native recordings. EOF
+signal handling also now leaves deferred shell signals undelivered when there is
+no following input or EXIT handler; an EXIT handler still receives them in its
+proper scope. The final full run passed **26,398 Node tests**; the six-file Bun
+run passed **1,716 checks**. Build, lint and both typechecks pass. Three four-process
+recoveries (external redirection, internal expansion, raw-byte source) preserve
+one diagnostic and one set of effects without recreating the source file.
+
+Further validated work remains separate:
+- Malformed command-substitution syntax in external redirections needs the same
+  command-level failure boundary; with errexit its native fatal status can be 2.
+  Evidence: `out/durable-expansion-routing-audit.json`. The audit uses an external
+  executable to count cat dispatches; a shell function would alter the semantics.
+- Non-arithmetic substring/parameter and nounset failures still have incorrect
+  EXIT redirection cleanup. Existing mixed tests retain their prior assertions
+  for those unchanged paths; the arithmetic cases now use the native outcome.
+  Evidence: `out/durable-substring-exit-native.json` and
+  `out/durable-expansion-exit-native.json`. Extend the native-recorded matrices
+  before changing these failure classes, including set-u status differences.
+- Streaming NUL input and dynamic eval/source fatal-function stack cleanup remain
+  outstanding from the earlier audits.

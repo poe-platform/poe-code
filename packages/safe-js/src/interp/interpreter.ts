@@ -20,7 +20,7 @@ import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
-import { activeFunctionRealmPrototypes, functionRealms, getFunctionRealm, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, functionRealmBudgets, getFunctionRealm, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
 import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
@@ -5339,9 +5339,8 @@ async function invokeSandboxClosure(
       const {callee, args, thisValue} = target;
       const constructing = hop === 0 && construct && callState?.tail !== true;
       const realm = functionRealms.get(callee);
-      const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
-        ? intrinsicRealmContexts.get(realm) : undefined;
-      const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
+      const errorBudget = callee.sandbox === true && realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
+        ? functionRealmBudgets.get(realm) : undefined;
 
       try {
         const proxy = guestProxyStates.has(callee);
@@ -5361,7 +5360,8 @@ async function invokeSandboxClosure(
             (callNode.type === "CallExpression" || callNode.type === "NewExpression" || callNode.type === "TaggedTemplateExpression"))
           callState.index = callNode.type === "TaggedTemplateExpression" ? callNode.quasi.expressions.length : callNode.arguments.length;
         const nativeContext = nativeFrame === undefined && consumer === undefined ? undefined
-          : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">, context, stack);
+          : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
+            errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
         let result = proxy ? constructing
           ? constructGuestProxy(callee, args, context.budget, proxyContext, newTarget ?? callee, (nativeFrame as unknown as ReflectionFrame | undefined)?.property as PropertyOperationState | undefined)

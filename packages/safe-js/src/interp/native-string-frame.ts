@@ -25,7 +25,7 @@ export function createNativeStringFrame(method: NativeStringMethod, receiver: Sa
   nativeStringFrames.add(frame);
   return frame;
 }
-export function mapNativeStringFrame<T, U>(frame: NativeStringFrame<T>, map: (value: T) => U): NativeStringFrame<U> {
+export function mapNativeStringFrame<T, U>(frame: NativeStringFrame<T>, map: (value: T, field?: "construction") => U): NativeStringFrame<U> {
   const {call, conversion, ...data} = frame;
   return {...data, receiver: map(frame.receiver), value: map(frame.value),
     ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),

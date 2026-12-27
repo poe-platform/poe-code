@@ -2,7 +2,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxClosure, SandboxValue} from "./values.js";
 
 export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
-export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T)=>U):SavedCall<U> {
+export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T, field?: "construction")=>U):SavedCall<U> {
   return {callee:map(call.callee),thisValue:map(call.thisValue),args:map(call.args),
     ...(call.tail ? {tail:true as const}:{}),...(call.getter ? {getter:true as const}:{}),...(call.construct ? {construct:true as const}:{}),
     ...(call.frame === undefined ? {}:{frame:map(call.frame)}),
@@ -11,7 +11,7 @@ export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T)=>U):SavedCal
     ...(call.proxyTarget === undefined ? {}:{proxyTarget:map(call.proxyTarget)}),
     ...(call.newTarget === undefined ? {}:{newTarget:map(call.newTarget)}),
     ...(call.constructThis === undefined ? {}:{constructThis:map(call.constructThis)}),
-    ...(call.construction === undefined ? {}:{construction:map(call.construction)})};
+    ...(call.construction === undefined ? {}:{construction:map(call.construction, "construction")})};
 }
 
 export type IteratorConsumerMethod = "toArray" | "reduce" | "forEach" | "some" | "every" | "find" | "includes" | "join";
@@ -34,7 +34,7 @@ export function createIteratorConsumerState(method: IteratorConsumerMethod, rece
   return state;
 }
 
-export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, map: (value: T) => U): IteratorConsumerState<U> {
+export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, map: (value: T, field?: "construction") => U): IteratorConsumerState<U> {
   const {call, conversion, ...data} = state;
   return {...data, receiver: map(state.receiver), callback: map(state.callback), next: map(state.next),
     result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),

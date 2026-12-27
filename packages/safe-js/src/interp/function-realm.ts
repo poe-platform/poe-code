@@ -19,11 +19,14 @@ export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncE
 
 export const functionRealms = new WeakMap<object, Map<string, object>>();
 export const activeFunctionRealmPrototypes = new WeakMap<Budget, Map<string, object>>();
+// Restored intrinsic-only realms need no evaluation scope, but still own errors.
+export const functionRealmBudgets = new WeakMap<object, Budget>();
 
 export function registerFunctionRealm(value: object, budget: Budget): void {
   if (functionRealms.has(value)) return;
   let prototypes = activeFunctionRealmPrototypes.get(budget.realm);
   if (prototypes === undefined) activeFunctionRealmPrototypes.set(budget.realm, prototypes = new Map());
+  functionRealmBudgets.set(prototypes, budget.realm);
   functionRealms.set(value, prototypes);
 }
 

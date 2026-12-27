@@ -48,6 +48,35 @@ it.each(["return null;", "return;", "return (() => null)();"])(
   }
 );
 
+it.each(["return null;", "return;", "return (() => null)();"].flatMap(body => [
+  {body, operation: "Reflect.construct", invoke: "foreign.method(Local, []);"},
+  {body, operation: "Promise.prototype.then", invoke: "const p=Promise.resolve(1); p.constructor={[Symbol.species]:Local}; foreign.method.call(p);"}
+]))(
+  "restores the active foreign $operation realm for $body", async ({body, operation, invoke}) => {
+    const owner = await run(`return {method: ${operation}, TypeError, ReferenceError};`);
+    const source = `class Local extends Object {constructor() {mark(); ${body}}}
+      try {${invoke}} catch(error) {
+        return [error instanceof foreign.TypeError || error instanceof foreign.ReferenceError,
+          error instanceof TypeError || error instanceof ReferenceError];
+      }`;
+    const entered = Promise.withResolvers<void>();
+    const original = run(source, {bindings: {foreign: owner.returnValue,
+      mark: declareHostOperation(() => entered.resolve(), "re-issue")}});
+    await entered.promise;
+    let snapshot;
+    try {await original.pause(); snapshot = JSON.parse(await dump(original));}
+    finally {original.resume();}
+    expect(await original).toMatchObject({ok: true, returnValue: [true, false]});
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const resumed = run(source, {snapshot, bindings: {foreign: owner.returnValue,
+        mark: declareHostOperation(() => {throw new Error("Repeated constructor prefix");}, "re-issue")}});
+      try {await resumed.pause(); snapshot = JSON.parse(await dump(resumed));}
+      finally {resumed.resume();}
+      expect(await resumed).toMatchObject({ok: true, returnValue: [true, false]});
+    }
+  }
+);
+
 it.each(outcomes.filter(({body}) => ["return null;", "return;", "return (() => null)();", 'throw new TypeError("body");'].includes(body)))(
   "retains the caller realm when restoring inside a constructor: $body", async ({body, name, caller}) => {
     const entered = Promise.withResolvers<void>();

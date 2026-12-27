@@ -31,3 +31,23 @@ test("bundled ImageMagick reads PGX by filename and explicit coder", async () =>
     }
   } finally { await shell.dispose(); await fs.destroy(); }
 });
+
+for (const mode of ["redirection", "sdk"] as const) {
+  test(`bundled ImageMagick reads PGX through ${mode}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs, cwd: "/" }).use(imagemagickCommands());
+    // 16-bit 1x3 PGX: [0, 154, 65535], checked with OpenJPEG 2.5.0.
+    const pgx = Buffer.from("UEcgTUwgKyAxNiAxIDMKAAAAmv//", "base64");
+    try {
+      await writeFuseFile(fs, "/in.pgx", pgx);
+      const result = await shell.exec(
+        `magick pgx:- -depth 16 -endian MSB rgba:out.rgba${mode === "redirection" ? " < in.pgx" : ""}`,
+        { signal: AbortSignal.timeout(8000), ...(mode === "sdk" ? { stdin: pgx } : {}) },
+      );
+      assert.deepEqual({ exitCode: result.exitCode, stderr: result.stderr }, { exitCode: 0, stderr: "" });
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out.rgba")),
+        Buffer.from("AAAAAAAA//8AmgCaAJr/////////////", "base64"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pgx")), pgx);
+    } finally { await shell.dispose(); await fs.destroy(); }
+  });
+}

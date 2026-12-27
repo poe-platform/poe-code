@@ -260,8 +260,15 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const syntaxLimit = value.limits.maxSyntaxDepth;
   if (syntaxLimit !== undefined && !integer(syntaxLimit)) return invalid();
   const maxSyntaxDepth = syntaxLimit === undefined ? limits.maxSyntaxDepth : limits.maxSyntaxDepth === undefined ? syntaxLimit : Math.min(syntaxLimit, limits.maxSyntaxDepth);
+  if (!integer(value.limits.maxPatternSteps) || !integer(value.patternSteps)) return invalid();
+  const maxPatternSteps = Math.min(value.limits.maxPatternSteps, limits.maxPatternSteps ?? value.limits.maxPatternSteps);
+  let parsedWork = 0;
+  const work = (amount: number): void => {
+    if (amount > maxPatternSteps - parsedWork) throw new Error('Pattern work limit exceeded');
+    parsedWork += amount;
+  };
   program.length = 0;
-  parse(source, maxSyntaxDepth, program, false, { offset: 0, byteLocale: value.rootLocale });
+  parse(source, maxSyntaxDepth, program, false, { offset: 0, byteLocale: value.rootLocale, work });
   if (program[0]!.translation ? !translation(value.rootTranslation) || value.rootTranslation.literal || value.rootTranslation.values.length !== 0 : value.rootTranslation !== undefined) return invalid();
   const sources = new Map<string, Set<number>>(), references = new Map<string, Set<number>>();
   const units = new Map<number, { file?: true; source: Value; filename: Value | null; lineOffset: number; offset: number; byteLocale: boolean; reference: boolean; backtick?: number }>([[0, { source, filename: null, lineOffset: 0, offset: 0, byteLocale: value.rootLocale, reference: false }]]);
@@ -319,7 +326,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       table.get(key)!.add(program.length);
     }
     units.set(program.length, { ...(entry.file ? { file: true } as const : {}), source: input, filename: entry.filename as Value | null, lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, reference: entry.reference === true, ...(integer(entry.backtick) ? { backtick: entry.backtick } : {}) });
-    try { parse(input, maxSyntaxDepth, program, entry.reference === true, { ...(entry.file ? { file: true } : {}), ...(entry.literal ? { literal: true } : {}), ...(entry.indexed ? { indexed: true } : {}), ...(entry.prompt ? { prompt: true } : {}), lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, aliasLocale: entry.aliasLocale, extglob: entry.extglob, disabledBuiltins: entry.disabledBuiltins, aliases: entry.aliases, ...(translation(entry.translation) ? { translation: entry.translation } : {}), ...(integer(entry.end) ? { end: entry.end } : {}), ...(backtick ? { backtick } : {}) }); } catch (error) { if (error instanceof Error && error.message === 'Syntax depth limit exceeded') throw error; return invalid(); }
+    try { parse(input, maxSyntaxDepth, program, entry.reference === true, { work, ...(entry.file ? { file: true } : {}), ...(entry.literal ? { literal: true } : {}), ...(entry.indexed ? { indexed: true } : {}), ...(entry.prompt ? { prompt: true } : {}), lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, aliasLocale: entry.aliasLocale, extglob: entry.extglob, disabledBuiltins: entry.disabledBuiltins, aliases: entry.aliases, ...(translation(entry.translation) ? { translation: entry.translation } : {}), ...(integer(entry.end) ? { end: entry.end } : {}), ...(backtick ? { backtick } : {}) }); } catch (error) { if (error instanceof Error && (error.message === 'Syntax depth limit exceeded' || error.message === 'Pattern work limit exceeded')) throw error; return invalid(); }
     if (entry.translatedFrom === undefined && !entry.stream && !streamOrigins.has(Number(entry.origin)) && Boolean(program[entry.script as number]!.translation) !== (entry.translation !== undefined)) return invalid();
     if (entry.stream || streamOrigins.has(Number(entry.origin))) {
       const end = program[entry.script as number]!.next ?? input.length;
@@ -330,6 +337,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       sources.get(key)!.add(entry.script as number);
     }
   }
+  if (parsedWork > value.patternSteps) return invalid();
   for (const script of program) for (const list of script.lists) for (const command of list.commands) {
     if (command.kind === "function" && !command.invalidName) functions.set(command.body, command.name);
   }
@@ -553,7 +561,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 318 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 319 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1443,7 +1451,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (!shellValue(frame.nameref)) return invalid();
             if (!identifier(frame.nameref)) {
               let target: Script[] = [];
-              try { target = parse(joinValues([frame.nameref, '=']), maxSyntaxDepth, [], true); } catch { if (!frame.namerefInvalid) return invalid(); }
+              try { parsedWork = 0; target = parse(joinValues([frame.nameref, '=']), maxSyntaxDepth, [], true, { offset: 0, byteLocale: false, work }); } catch { if (!frame.namerefInvalid) return invalid(); }
               const command = target[0]?.lists[0]?.commands[0], array = command?.kind === 'simple' ? command.words[0]?.array : undefined;
               const valid = target[0]?.lists.length === 1 && target[0].lists[0]!.commands.length === 1 && command?.kind === 'simple' && !command.redirects.length && command.words.length === 1 && array && !array.compound && equalValues(array.label, frame.nameref);
               if (Boolean(valid) === Boolean(frame.namerefInvalid)) return invalid();
@@ -2349,7 +2357,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
                 else checkCatalogue(pending.catalogue);
               }
               const input = [...valueBytes(source as Value), ...(stream.bytes as number[])], parsed: Script[] = [];
-              try { parse(input, maxSyntaxDepth, parsed, false, { offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,
+              try { parsedWork = 0; parse(input, maxSyntaxDepth, parsed, false, { work, offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,
                 extglob: stream.extglob as boolean, disabledBuiltins: stream.disabledBuiltins as string[], aliases: stream.aliases as Snapshot['aliases'], translation: stream.translation,
                 ...(!stream.eof ? { partial: true } as const : {}) }); } catch { return invalid(); }
               if (!parsed[0]?.translation || !equalValues(parsed[0].translation.message, pending.message) || parsed[0].translation.offset !== pending.offset) return invalid();

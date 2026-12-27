@@ -15558,3 +15558,31 @@ root **52188292625** is pending. Bracket publisher **52187249698** passed with
 **0.0.415**; downloaded verification has passed **5,632 Node tests** and continues
 with Bun and fresh-process checks. Root **52187249765** was cancelled by the
 shared queue. No success is claimed for cancelled root runs.
+
+
+### Bound generated parser control bytes — 2026-12-27
+
+A bounded probe confirmed that 500 bytes of nested quoted-array source could
+allocate a 262,144-character literal before runtime accounting. The initial
+six regression tests failed. Both ordinary and escaped control-byte generation
+now charge the existing `maxPatternSteps` budget before allocation, including
+initial parsing, dynamic eval/source input, streamed input and translation.
+Snapshot format **319** bounds reconstruction before allocation, verifies that
+retained sources fit the recorded charge, and retains the original counter
+without charging reconstruction twice. Lowered restore limits apply first.
+
+The **15-test regression**, full **33,341 Node tests**, **939 focused Bun tests**,
+lint, source/test typechecks and build pass. Four four-process recoveries cover
+text/raw sources and eval, pause after nested array expansion, deliver a signal,
+and resume through command admission. Completed calls and output match the
+uninterrupted run, with identical cumulative work counters.
+
+Expanded-index local **96627147d5a56** is verified on remote main as
+**0131a03d254197edc23f7437216fc18ae4e16fe3**; publisher **52188932846** is running
+and root **52188932783** remains pending. Integer publisher **52188292567** passed
+with **0.0.416**; its downloaded verification has passed **5,788 Node tests** and
+continues with Bun/fresh-process recovery. Root **52188292625** was cancelled by
+the shared queue. Bracket **0.0.415** verification completed with **5,632 Node /
+5,632 Bun tests**, SHA-512/gitHead validation and selected fresh-process recovery;
+its temporary consumer was removed. Quoted compound declarations remain the next
+confirmed behavior gap, with grammar and attribute reference matrices retained.

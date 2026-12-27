@@ -229,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 318;
+  version: 319;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -582,12 +582,16 @@ export class DurableExecution {
     variables.BASH_SUBSHELL = { kind: 'subshell', value: '0', level: 0 };
     const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
     const rootLocale = locale === 'C' || locale === 'POSIX';
-    this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
+    let patternSteps = 0;
+    this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale, work: amount => {
+      if (amount > limits.maxPatternSteps - patternSteps) throw new Error('Pattern work limit exceeded');
+      patternSteps += amount;
+    } });
     this.#state = {
-      version: 318, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 319, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
-      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
+      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" }, closeOnExec: [],
       descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
         ...(stdin !== undefined && inputFile === undefined ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(Uint8Array.prototype.values.call(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin as Uint8Array)), position: 0 } } : {}) },
@@ -5332,7 +5336,7 @@ export class DurableExecution {
             return { kind: 'after-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path };
           }
           const body = this.#program.length;
-          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases!, translation: stream.translation!, ...(!stream.eof ? { partial: true } as const : {}) }); }
+          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { work: amount => this.#patternWork(amount), offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases!, translation: stream.translation!, ...(!stream.eof ? { partial: true } as const : {}) }); }
           catch (reason) {
             if (reason instanceof IncompleteSource) { frame.phase = 'input'; return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
             if (!(reason instanceof SyntaxError)) throw reason;
@@ -9444,7 +9448,7 @@ export class DurableExecution {
         const source = this.#source(frame.script); script = this.#program.length;
         this.#patternWork(source.length + 1);
         const { backtick, ...options } = original;
-        parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { ...options, translation,
+        parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { ...options, translation, work: amount => this.#patternWork(amount),
           ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
         this.#state.sources.push({ ...original, script, translation, translatedFrom: frame.script });
       }
@@ -9573,7 +9577,7 @@ export class DurableExecution {
     const existing = this.#state.sources.find(entry => (entry.file === true) === file && (entry.literal === true) === literal && (entry.indexed === true) === indexed && (entry.prompt === true) === prompt && entry.translatedFrom === undefined && (entry.translation === undefined || JSON.stringify(entry.translation) === JSON.stringify(translation ??= this.#translationLocale())) && entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
-    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { ...(file ? { file: true } : {}), ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
+    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { work: amount => this.#patternWork(amount), ...(file ? { file: true } : {}), ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
     const origin = offset > 0 || backtick !== undefined ? lineOffset === 0 && filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => (backtick !== undefined || (entry.file === true) === file) && entry.lineOffset === lineOffset && entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
     this.#state.sources.push({ ...(file ? { file: true } : {}), ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
     if (this.#program[script]!.translation) this.#state.sources.at(-1)!.translation = translation ?? this.#translationLocale();

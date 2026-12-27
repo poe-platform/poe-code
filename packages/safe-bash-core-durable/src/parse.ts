@@ -145,7 +145,7 @@ class OperandParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { file?: true; literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { work?: (amount: number) => void; file?: true; literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -569,6 +569,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
+  function controlEscapes(count: number): string {
+    inputUnit?.work?.(count);
+    return '\x01'.repeat(count);
+  }
+
   function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript' | 'descriptor', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number, quotedUnit?: 'capture' | 'translation'): Word {
     const original = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, scriptCount = scripts.length;
     wordDepth++;
@@ -751,7 +756,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (next === '\n') continuation(position);
         position += 2;
         if (next !== "\n") text(!here && !arithmetic && inheritedArrays + compoundArrays > 1 && (next === '\x01' || next === '\x7f')
-          ? '\x01'.repeat(2 ** (inheritedArrays + compoundArrays) - 2) + next : next!, true);
+          ? controlEscapes(2 ** (inheritedArrays + compoundArrays) - 2) + next : next!, true);
         continue;
       }
       if (character === "`") {
@@ -1197,7 +1202,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       // retains an escape before Bash's two internal control bytes.
       const arrayDepth = inheritedArrays + (quote === '"' || parameterQuote === true ? compoundArrays : 0);
       text(!here && !arithmetic && arrayDepth && (character === '\x01' || character === '\x7f')
-        ? '\x01'.repeat(2 ** arrayDepth - 1) + character : character, here || quote !== undefined || parameterQuote === true);
+        ? controlEscapes(2 ** arrayDepth - 1) + character : character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
     if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt && !(operandProcesses !== undefined && operandEnd !== undefined)) syntax("Unclosed quote", quote);

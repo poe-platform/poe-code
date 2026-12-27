@@ -29,7 +29,7 @@ import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { walkPaths } from "./walk.js";
 import { collectSuppressions } from "./suppressions.js";
 import { parseOptions, help, type Options } from "./options.js";
-import { parseRules, type SearchRule } from "./rules.js";
+import { parseRules, type SearchRule, type FileGlob } from "./rules.js";
 import { diagnosticOutput, diagnosticTitle, diffOutput } from "./output.js";
 import { replacement, transformations, satisfiesConstraints, fixEdit } from "./fixes.js";
 export interface AstGrepLimits {
@@ -223,6 +223,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         // Reserve the closing delimiter before any file can be updated.
         outputBytes += jsonEnd.length;
         if (opts.json && opts.json !== "stream") await output(opts.json === "pretty" ? "[\n" : "[");
+        const globMatchers = new Map<FileGlob, picomatch.Matcher>();
         for await (const path of walkPaths(context, opts, limits, read)) {
           let language: Language | undefined = opts.language;
           // File selection uses its own language; --lang only selects matching rules.
@@ -236,9 +237,14 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           const relative = path ? relativePath(context.cwd, path) : 'STDIN';
           const relevant = rules.filter(r => {
             if (path && (r.severity === 'off' || (r.language && r.language !== language))) return false;
-            const matchesGlob = (g: NonNullable<SearchRule['files']>[number]) => {
-              const glob = typeof g === 'string' ? g : g.glob;
-              return picomatch(glob, {dot: true, basename: !glob.includes('/'), nocase: typeof g === 'object' && g.caseInsensitive})(relative);
+            const matchesGlob = (g: FileGlob) => {
+              let matcher = globMatchers.get(g);
+              if (!matcher) {
+                const glob = typeof g === 'string' ? g : g.glob;
+                matcher = picomatch(glob, {dot: true, basename: !glob.includes('/'), nocase: typeof g === 'object' && g.caseInsensitive});
+                globMatchers.set(g, matcher);
+              }
+              return matcher(relative);
             };
             return !path || ((!r.files || r.files.some(matchesGlob)) && !r.ignores?.some(matchesGlob));
           });

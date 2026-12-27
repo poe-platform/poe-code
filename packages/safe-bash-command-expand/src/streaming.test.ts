@@ -116,3 +116,25 @@ test("expand rejects unsupported encodings before reading, after information opt
   info.context.env.LC_ALL = "en_US.ISO-8859-1";
   assert.equal((await createExpandCommand().execute(info.context)).exitCode, 0);
 });
+
+test("expand bounds ordinary ASCII column accounting without per-byte checks", async t => {
+  const { Session } = await import("safe-bash-text-stream-engine/stream-inspection/shared");
+  const check = t.mock.method(Session.prototype, "check");
+  const input = encode("a ".repeat(8192) + "\tX\b\t\0\n");
+  const f = fixture([input]);
+  assert.equal((await createExpandCommand().execute(f.context)).exitCode, 0);
+  assert.deepEqual(Uint8Array.from(f.output), encode("a ".repeat(8192) + "        X\b        \0\n"));
+  assert.ok(check.mock.calls.filter(call => call.arguments[2] === "column").length < 16);
+});
+
+test("expand cancels an ordinary ASCII span at the existing work quantum", async () => {
+  const f = fixture([encode("a".repeat(8192))]);
+  const reason = new Error("cancel ASCII span");
+  let checkpoints = 0;
+  registerYieldCheckpoint(f.controller.signal, () => { checkpoints++; f.controller.abort(reason); });
+  await assert.rejects(async () => createExpandCommand().execute(f.context), error => error === reason);
+  assert.equal(checkpoints, 1);
+  assert.equal(f.state.writes, 0);
+  assert.equal(f.state.reads, 1);
+  assert.equal(f.state.returned, 1);
+});

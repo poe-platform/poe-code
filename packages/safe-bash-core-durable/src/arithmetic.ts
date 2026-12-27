@@ -150,6 +150,15 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       const subscript = tokens[cursor];
       if (subscript?.value === '[' && subscript.subscript !== undefined) { cursor++; left = { kind: 'element', name: token.value, subscript: subscript.subscript }; }
       else left = { kind: 'name', name: token.value };
+      let lookahead = cursor;
+      while (identifier(tokens[lookahead]?.value ?? '')) {
+        work(1);
+        lookahead++;
+        if (tokens[lookahead]?.subscript !== undefined) lookahead++;
+      }
+      const next = tokens[lookahead];
+      if (next && (typeof next.value !== 'string' || !identifier(next.value) && !(next.value[0]! >= '0' && next.value[0]! <= '9') &&
+        !Object.hasOwn(precedence, next.value) && !['++', '--', '(', ')', ':', '!', '~'].includes(next.value))) left = failure('syntax error: invalid arithmetic operator', next.offset);
     }
     else if (token.value[0]! >= '0' && token.value[0]! <= '9') left = integer(token.value, token.offset);
     else return failure('syntax error: operand expected', token.offset);

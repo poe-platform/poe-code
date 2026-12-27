@@ -11030,8 +11030,10 @@ sweep is active. SHA-512:
 
 Nested-subscript investigation against GNU Bash 5.2 source explains the apparent
 inconsistency: `expand_arith_string` (subst.c:4007) chooses the expansion path
-only when the whole expression contains an EXP_CHAR (`$`, backtick, `<`, `>`,
-CTLESC, or `~` for the process-substitution build). Otherwise it applies
+only when the whole expression contains an arithmetic expansion trigger (`$`,
+backtick, CTLESC, or `~`). GNU Bash 5.2 patch 8 removes `<` and `>` from that
+selection; the initial unpatched-source investigation incorrectly included them.
+Otherwise it applies
 `string_quote_removal` with arithmetic/double-quote flags. The expansion path's
 `expand_array_subscript` (subst.c:10815) uses shell subscript expansion and
 backslash-protects its output against a second expansion. Consequently,
@@ -11099,3 +11101,36 @@ Completed consumers and intermediate output were purged. Retain the format-232
 trace and reference source files for the next failing-test/implementation pass.
 The nested-index discrepancy remains validated follow-up work; the 96-hour goal
 remains active through 2026-12-28 04:51:24 UTC.
+
+
+### Nested arithmetic quoting and retained reference selection (2026-12-27)
+
+The initial maintained 144-script comparison reproduced **74 failures in 288
+checks**. Static indexed subscripts retained quotes incorrectly or lost them,
+expanded nested values were protected with a conflicting quote wrapper, and
+nested arithmetic errors could continue after Bash would terminate the shell.
+The final recorded matrix covers **236 scripts / 472 checks**, plus twelve
+recovery cases and six raw-byte scripts / twelve checks: **496 focused checks**.
+
+Static arithmetic now preserves single quotes and relevant backslashes, removes
+double quotes, and selects whole-expression expansion using Bash 5.2's patched
+trigger set. Expanded nested results protect special characters with backslashes.
+Arithmetic reference AST frames capture indexed/associative selection before the
+pause event and keep it through signal handlers, hidden local/global bindings,
+and restore. Indexed references use the existing indexed parsing mode. Nested
+arithmetic errors use the fatal unwind while prompt errors retain their existing
+prompt-local behavior. Invalid-token lookahead rejects malformed references
+before evaluating their side effects and charges the work budget.
+
+Checkpoint format **233** validates captured array kind, source mode, error
+phases and arithmetic unwind ownership. Recovery tests reject forged kind/mode,
+retain changed array bindings across signals, preserve raw invalid UTF-8, run
+host commands once and truncate descriptor output once. Ten prompt regressions
+found by the full suite were corrected; the combined prompt/arithmetic checks
+then passed **543 tests**. Final package checks passed **18,174 tests**, lint,
+both typechecks and build. The 254-case fresh-process source sweep is running;
+publication and installed-artifact qualification remain pending.
+
+Prior receipt commit local `82137b7ac7cc`, remote
+`3d4bf118230bd2f31d3dd8f061a04ce2f8caa555`, passed root CI **52038068811** and
+Pages **52038068730**. The active 96-hour goal remains unchanged.

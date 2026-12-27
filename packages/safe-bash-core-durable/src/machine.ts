@@ -194,7 +194,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 232;
+  version: 233;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -484,7 +484,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 232, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 233, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1471,8 +1471,8 @@ export class DurableExecution {
             ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
           const local = frame.local === undefined ? undefined : state.frames[frame.local];
           const variable = local && 'locals' in local ? Object.hasOwn(state.globalWrites, frame.name) ? state.globalWrites[frame.name]!.value : local.locals[frame.name]!.value ?? undefined : Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
-          if (frame.kind !== 'arithmetic-reference') frame.arrayKind ??= isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
-          const associative = frame.kind !== 'arithmetic-reference' ? frame.arrayKind === 'associative' : isArrayVariable(variable) && variable.kind === 'associative';
+          frame.arrayKind ??= isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
+          const associative = frame.arrayKind === 'associative';
           let key: Value = frame.expression;
           if (frame.kind === 'binding-reference' && owner.kind === 'printf' && !associative && (key === '@' || key === '*')) {
             frame.key = key; frame.unreadable = true; frame.phase = 'warning';
@@ -1492,7 +1492,7 @@ export class DurableExecution {
             const event = await this.#advanceArithmetic(frame, frame.evaluation);
             if (event.kind === 'write') return { kind: 'before-arithmetic-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, key: event.key, value: event.value };
             if (event.kind === 'select') return { kind: 'before-arithmetic-reference', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, subscript: event.subscript };
-            if (event.kind === 'error' && frame.kind !== 'arithmetic-reference') {
+            if (event.kind === 'error' && !(frame.kind === 'arithmetic-reference' && state.frames.findLastIndex(entry => entry.kind === 'prompt') > signalScope)) {
               frame.phase = 'error';
               return frame.evaluation.error!.name === null
                 ? { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: frame.evaluation.error!.message }
@@ -3320,7 +3320,16 @@ export class DurableExecution {
               if (typeof unit !== 'string' || !identifier('_' + unit)) break;
               start--;
             }
-            const value = identifier(sliceValue(parent.value, start, end)) ? quoteLiteral(frame.value) : frame.value;
+            let value = frame.value;
+            if (identifier(sliceValue(parent.value, start, end))) {
+              const pieces: Value[] = []; let start = 0;
+              for (let index = 0; index < frame.value.length; index++) {
+                const unit = sliceValue(frame.value, index, index + 1);
+                if (typeof unit !== 'string' || !'[]$`~\\\'"'.includes(unit)) continue;
+                pieces.push(sliceValue(frame.value, start, index), '\\', unit); start = index + 1;
+              }
+              pieces.push(sliceValue(frame.value, start)); value = joinValues(pieces);
+            }
             this.#patternWork(value.length);
             expand({ kind: 'value', value, quoted: true }, variables, state.status, state.positional, parent.mode, parent, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
             parent.part++; state.frames.pop(); continue;
@@ -7579,8 +7588,12 @@ export class DurableExecution {
         !word?.assignment || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null) {
         evaluation.error = { message: `${event.name}: bad array subscript`, name: null }; return { kind: 'error' };
       }
+      const saved = local >= 0 ? state.frames[local] : undefined;
+      const variable = saved && 'locals' in saved ? Object.hasOwn(state.globalWrites, word.assignment) ? state.globalWrites[word.assignment]!.value : saved.locals[word.assignment]!.value ?? undefined : Object.hasOwn(variables, word.assignment) ? variables[word.assignment] : undefined;
+      const arrayKind = isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
+      if (arrayKind === 'indexed') reference = this.#compile(source, 'indexed');
       state.frames.push({ kind: 'arithmetic-reference', script: frame.script, list: frame.list, command: frame.command, phase: 'expand',
-        name: word.assignment, subscript: sliceValue(source, word.assignment.length + 1, -2), ...(origin ? { origin } : {}), ...(local >= 0 ? { local } : {}), reference, prefix, expression: '', key: null, arrayKind: null, unreadable: false, evaluation: null });
+        name: word.assignment, subscript: sliceValue(source, word.assignment.length + 1, -2), ...(origin ? { origin } : {}), ...(local >= 0 ? { local } : {}), reference, prefix, expression: '', key: null, arrayKind, unreadable: false, evaluation: null });
     }
     return event;
   }

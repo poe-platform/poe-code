@@ -378,7 +378,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 232 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 233 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -624,7 +624,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (record(evaluation) && evaluation.error === null && Array.isArray(evaluation.frames)) {
       const pending = evaluation.frames.at(-1);
       if (record(pending) && (pending.phase === 'select' || pending.phase === 'write-select' && pending.selected === null) && value.frames[index + 1]?.kind !== 'arithmetic-reference' &&
-        !(value.frames[index + 1]?.kind === 'unwind' && (value.frames[index + 1]?.interrupt === 'parameter' || value.frames[index + 1]?.interrupt === 'readonly') && value.frames[index + 1]?.reference !== undefined)) return invalid();
+        !(value.frames[index + 1]?.kind === 'unwind' && (value.frames[index + 1]?.interrupt === 'parameter' || value.frames[index + 1]?.interrupt === 'readonly' || value.frames[index + 1]?.interrupt === 'arithmetic') && value.frames[index + 1]?.reference !== undefined)) return invalid();
     }
     if (frame.retaining !== undefined) {
       if (frame.kind !== 'declaration' || frame.phase !== 'apply' || frame.local || frame.global || !record(frame.retaining) || !shellValue(frame.retaining.value) ||
@@ -719,12 +719,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.local !== undefined && (frame.kind !== 'arithmetic-reference' || typeof frame.origin !== 'string' || !identifier(frame.origin) ||
         !integer(frame.local) || frame.local >= index || !record(value.frames[frame.local]?.locals) || typeof frame.name !== 'string' || !Object.hasOwn(value.frames[frame.local]!.locals as object, frame.name))) return invalid();
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
-        !['expand', 'subscript', 'evaluate', 'warning', ...(frame.kind !== 'arithmetic-reference' ? ['error'] : [])].includes(String(frame.phase)) || typeof frame.unreadable !== 'boolean' ||
-        (frame.phase === 'warning' ? !(arithmeticReference(frame) || frame.kind === 'binding-reference' && (parent.kind === 'printf' || parent.kind === 'read' || parent.kind === 'getopts' || parent.kind === 'coproc' || parent.kind === 'descriptor-binding' || parent.kind === 'select' && parent.phase === 'assign' || (parent.kind === 'export' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && (parent.args as Value[])[0] === 'readonly' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && frame.arrayKind === 'indexed') && frame.subscript === frame.key) && (frame.key === '@' || frame.key === '*') && frame.expression === frame.key && frame.arrayKind === 'indexed' && frame.evaluation === null) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind !== 'arithmetic-reference' && (frame.phase === 'evaluate' || frame.phase === 'error' || frame.phase === 'subscript' && parent.kind === 'descriptor-binding') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
+        !['expand', 'subscript', 'evaluate', 'warning', 'error'].includes(String(frame.phase)) || typeof frame.unreadable !== 'boolean' ||
+        (frame.phase === 'warning' ? !(arithmeticReference(frame) || frame.kind === 'binding-reference' && (parent.kind === 'printf' || parent.kind === 'read' || parent.kind === 'getopts' || parent.kind === 'coproc' || parent.kind === 'descriptor-binding' || parent.kind === 'select' && parent.phase === 'assign' || (parent.kind === 'export' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && (parent.args as Value[])[0] === 'readonly' && (parent.arrayKind !== 'associative' || parent.indexedSet === true) || parent.kind === 'declaration' && frame.arrayKind === 'indexed') && frame.subscript === frame.key) && (frame.key === '@' || frame.key === '*') && frame.expression === frame.key && frame.arrayKind === 'indexed' && frame.evaluation === null) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind === 'arithmetic-reference' || frame.phase === 'evaluate' || frame.phase === 'error' || frame.phase === 'subscript' && parent.kind === 'descriptor-binding' ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
         frame.prefix !== (parent.kind === 'array-assignment' || parent.prefix === true) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.subscript) || !shellValue(frame.expression) || !integer(frame.reference) ||
         !references.get(JSON.stringify(joinValues([frame.name, '[', frame.subscript, ']='])))?.has(frame.reference)) return invalid();
-      if (parent.kind === 'descriptor-binding' && frame.phase !== 'expand' ? indexedSources.has(frame.reference) !== (frame.arrayKind === 'indexed') : indexedSources.has(frame.reference)) return invalid();
+      if (frame.kind === 'arithmetic-reference' || parent.kind === 'descriptor-binding' && frame.phase !== 'expand' ? indexedSources.has(frame.reference) !== (frame.arrayKind === 'indexed') : indexedSources.has(frame.reference)) return invalid();
       if (frame.kind === 'indirect-reference') {
         if (parent.kind !== 'parameter' || parent.phase !== 'reference' || !record(parent.indirect) || parent.indirect.reference !== frame.reference || parent.indirect.key !== null ||
           !shellValue(parent.target) || !references.get(JSON.stringify(joinValues([parent.target, '='])))?.has(frame.reference)) return invalid();
@@ -750,7 +750,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
       if (frame.phase !== 'evaluate' && frame.phase !== 'warning' && frame.phase !== 'error' && (frame.expression !== '' || frame.evaluation !== null) ||
         frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word' && !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.reference === frame.reference) ||
-        frame.kind !== 'arithmetic-reference' && (frame.phase === 'error' && frame.evaluation === null || frame.arrayKind === 'associative' && frame.evaluation !== null)) return invalid();
+        (frame.phase === 'error' && frame.evaluation === null || frame.arrayKind === 'associative' && frame.evaluation !== null)) return invalid();
       if (frame.evaluation !== null) {
         if (frame.phase !== 'evaluate' && frame.phase !== 'warning' && frame.phase !== 'error') return invalid();
         checkArithmetic(frame.evaluation, frame.expression, frame.phase === 'warning' ? 'finish' : frame.phase === 'error' ? 'error' : 'evaluate', value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);

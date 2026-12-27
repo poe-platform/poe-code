@@ -556,6 +556,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (here) context = 'here';
     const start = position;
     const parts: WordPart[] = [];
+    const literalArithmetic = arithmetic && operandEnd !== undefined && !source.slice(start, operandEnd).some(unit => typeof unit === 'string' && '$`\x01~'.includes(unit));
+    if (literalArithmetic) position = operandEnd!;
     let quote: "'" | '"' | undefined = quotedUnit ? '"' : undefined;
     let quotedContent = false;
     let plain = true;
@@ -1032,6 +1034,16 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote", quote);
     if (patternParentheses) syntax('Unclosed extended pattern');
+    if (literalArithmetic || arithmetic && parts.some(part => part.kind === 'arithmetic-subscript') && !source.slice(start, position).some(unit => typeof unit === 'string' && '$`\x01~'.includes(unit))) {
+      parts.length = 0;
+      for (let cursor = start; cursor < position; cursor++) {
+        const unit = source[cursor]!;
+        if (unit === '"') continue;
+        if (unit === '\\' && source[cursor + 1] === '\n') { cursor++; continue; }
+        if (unit === '\\' && (source[cursor + 1] === '\\' || source[cursor + 1] === '"')) cursor++;
+        text(source[cursor]!, true);
+      }
+    }
     if (position === start && parameterQuote === undefined && !here && !arithmetic && context !== 'descriptor') unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
     const first = parts[0];

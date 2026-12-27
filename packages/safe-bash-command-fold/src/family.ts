@@ -98,13 +98,22 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
         if (unit.valid && blank(unit.cp)) lastBlank = record.size - 1;
       };
       const pending: number[] = [];
-      const drain = async (eof: boolean): Promise<void> => {
+      const drain = (eof: boolean): void | Promise<void> => {
         while (pending.length) {
           const unit = utf8 ? decodeFoldUnit(pending, 0, pending.length, eof)
             : { cp: pending[0]!, length: 1, valid: true };
           if (!unit) return;
           const unitBytes = pending.splice(0, unit.length);
-          await processUnit(unit, unitBytes, 0, unitBytes.length);
+          if (unit.cp !== 10) {
+            const nextColumn = adjust(column, unit.cp, unit.length, unit.valid);
+            if ((nextColumn <= width || !record.size) && record.size + unit.length < foldLineBytes) {
+              column = nextColumn;
+              for (const byte of unitBytes) record.push(byte);
+              if (unit.valid && blank(unit.cp)) lastBlank = record.size - 1;
+              continue;
+            }
+          }
+          return processUnit(unit, unitBytes, 0, unitBytes.length).then(() => drain(eof));
         }
       };
       let inputFailure: InputFailure | undefined;
@@ -127,7 +136,8 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
               await processUnit({ cp: byte, length: 1, valid: true }, chunk as unknown as readonly number[], i, 1);
             } else {
               pending.push(byte);
-              await drain(false);
+              const draining = drain(false);
+              if (draining) await draining;
             }
           }
           await flushOut();

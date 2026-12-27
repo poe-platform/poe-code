@@ -1760,6 +1760,55 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid Promise.resolve resolution.");
       }
     }
+    if (node.operation === "Map.create" || node.operation === "Set.create") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      const map = node.operation === "Map.create";
+      reference(progress.collection, [map ? "map" : "set"]);
+      const phases: Record<string, string[]> = {
+        prototype: [], adder: [], acquire: ["acquisition"], next: ["iterator"],
+        done: ["iterator", "result"], value: ["iterator", "result"], key: ["iterator", "entry"],
+        "entry-value": ["iterator", "entry", "key"], append: ["iterator", "entry", ...(map ? ["key", "value"] : [])],
+        "close-method": ["iterator", "failure"], close: ["iterator", "failure", "closeMethod"]
+      };
+      const phase = String(progress.phase);
+      if (!Object.hasOwn(phases, phase) || !map && (phase === "key" || phase === "entry-value"))
+        throw new TypeError("Invalid collection construction phase.");
+      fields(progress, ["phase", "collection", ...phases[phase]], phase === "prototype" || phase === "adder" ? [] : ["adder"]);
+      if (progress.adder !== undefined) callable(progress.adder);
+      if (progress.closeMethod !== undefined) callable(progress.closeMethod);
+      if (progress.acquisition !== undefined) {
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
+            acquisition.phase === "method" && acquisition.factory !== undefined)
+          throw new TypeError("Invalid collection iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        else if (acquisition.iteratorObject !== undefined) throw new TypeError("Unexpected collection iterator object.");
+      }
+      if (progress.iterator !== undefined) {
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds); callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid collection async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "guest-arguments", "map", "set", "typed-array", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid collection iterator snapshot.");
+      }
+      const child = record(node.call);
+      if (child.construct !== undefined || phase !== "acquire" &&
+          (child.getter === true) !== ["prototype", "adder", "done", "value", "key", "entry-value", "close-method"].includes(phase))
+        throw new TypeError("Invalid collection constructor child call.");
+      if (child.tail !== true && (phase === "append" || phase === "close")) {
+        const target = phase === "append" ? progress.adder : progress.closeMethod;
+        const receiver = phase === "append" ? progress.collection : record(reference(progress.iterator, ["object"]).entries).value;
+        if (target === undefined || reference(child.callee) !== reference(target) || reference(child.thisValue) !== reference(receiver))
+          throw new TypeError("Invalid collection constructor callback owner.");
+      }
+    }
     if (node.operation === "Promise.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       if ((Object.keys(progress).length === 0) !== (record(node.call).getter === true))

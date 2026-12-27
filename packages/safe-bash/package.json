@@ -5120,7 +5120,7 @@
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.16",
     "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.109",
     "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.34",
-    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.74",
+    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.75",
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.18",
     "safe-bash-command-fontconfig-wasm": "npm:@poe-platform/safe-bash-command-fontconfig-wasm@0.0.11",
     "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.29",

@@ -1,0 +1,45 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -107,7 +107,6 @@
+
+   unsigned int SizeX;
+   unsigned int SizeY;
+-  unsigned short Flag1;
+   unsigned short NameFlag;
+ }
+ MATHeader;
+@@ -931,7 +930,6 @@
+   MagickOffsetType filepos=0x80;
+
+   unsigned int (*ReadBlobXXXLong)(Image *image);
+-  unsigned short (*ReadBlobXXXShort)(Image *image);
+   void (*ReadBlobDoublesXXX)(Image * image, size_t len, double *data);
+   void (*ReadBlobFloatsXXX)(Image * image, size_t len, float *data);
+
+@@ -984,7 +982,6 @@
+   if (!strncmp(MATLAB_HDR.EndianIndicator, "IM", 2))
+   {
+     ReadBlobXXXLong = ReadBlobLSBLong;
+-    ReadBlobXXXShort = ReadBlobLSBShort;
+     ReadBlobDoublesXXX = ReadBlobDoublesLSB;
+     ReadBlobFloatsXXX = ReadBlobFloatsLSB;
+     image->endian = LSBEndian;
+@@ -992,7 +989,6 @@
+   else if (!strncmp(MATLAB_HDR.EndianIndicator, "MI", 2))
+   {
+     ReadBlobXXXLong = ReadBlobMSBLong;
+-    ReadBlobXXXShort = ReadBlobMSBShort;
+     ReadBlobDoublesXXX = ReadBlobDoublesMSB;
+     ReadBlobFloatsXXX = ReadBlobFloatsMSB;
+     image->endian = MSBEndian;
+@@ -1117,8 +1113,8 @@
+         ThrowReaderException(CoderError, "MultidimensionalMatricesAreNotSupported");
+     }
+
+-    MATLAB_HDR.Flag1 = ReadBlobXXXShort(image2);
+-    MATLAB_HDR.NameFlag = ReadBlobXXXShort(image2);
++    /* The upper 16 bits hold the compact-name length in either byte order. */
++    MATLAB_HDR.NameFlag = (unsigned short) (ReadBlobXXXLong(image2) >> 16);
+
+     if (logging) (void)LogMagickEvent(CoderEvent,GetMagickModule(),
+           "MATLAB_HDR.StructureClass %d",MATLAB_HDR.StructureClass);

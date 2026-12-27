@@ -407,7 +407,7 @@ test('catalogue input budget is enforced before any command', async () => {
       LC_ALL: 'en_US.utf8', LANGUAGE: 'en_US', TEXTDOMAIN: 'durable', TEXTDOMAINDIR: '/locale',
     } });
     assert.equal((await execution.step()).kind, 'before-translation');
-    await assert.rejects(execution.step(), /Translation input byte limit exceeded/);
+    await assert.rejects(execution.run(), /Translation input byte limit exceeded/);
     assert.equal(execution.result.stdout.length, 0);
   } finally { await fs.destroy(); }
 });

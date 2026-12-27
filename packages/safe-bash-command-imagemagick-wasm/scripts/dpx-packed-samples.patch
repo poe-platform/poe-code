@@ -1,0 +1,58 @@
+--- a/MagickCore/quantum-import.c
++++ b/MagickCore/quantum-import.c
+@@ -2098,6 +2098,24 @@
+ 
+   assert(image != (Image *) NULL);
+   assert(image->signature == MagickCoreSignature);
++  /* DPX packed 10/12-bit samples use an LSB-first stream of 32-bit words. */
++  if ((quantum_info->pack != MagickFalse) &&
++      (quantum_info->quantum == 32U) &&
++      ((quantum_info->depth == 10) || (quantum_info->depth == 12)))
++    {
++      unsigned int
++        pixel;
++
++      range=GetQuantumRange(quantum_info->depth);
++      for (x=0; x < (ssize_t) number_pixels; x++)
++      {
++        p=PushQuantumLongPixel(quantum_info,p,&pixel);
++        SetPixelGray(image,ScaleAnyToQuantum(pixel,range),q);
++        p+=(ptrdiff_t) quantum_info->pad;
++        q+=(ptrdiff_t) GetPixelChannels(image);
++      }
++      return;
++    }
+   switch (quantum_info->depth)
+   {
+     case 1:
+@@ -3831,6 +3849,30 @@
+ 
+   assert(image != (Image *) NULL);
+   assert(image->signature == MagickCoreSignature);
++  /* DPX packed 10/12-bit samples use an LSB-first stream of 32-bit words. */
++  if ((quantum_info->pack != MagickFalse) &&
++      (quantum_info->quantum == 32U) &&
++      ((quantum_info->depth == 10) || (quantum_info->depth == 12)))
++    {
++      unsigned int
++        pixel;
++
++      range=GetQuantumRange(quantum_info->depth);
++      for (x=0; x < (ssize_t) number_pixels; x++)
++      {
++        p=PushQuantumLongPixel(quantum_info,p,&pixel);
++        SetPixelRed(image,ScaleAnyToQuantum(pixel,range),q);
++        p=PushQuantumLongPixel(quantum_info,p,&pixel);
++        SetPixelGreen(image,ScaleAnyToQuantum(pixel,range),q);
++        p=PushQuantumLongPixel(quantum_info,p,&pixel);
++        SetPixelBlue(image,ScaleAnyToQuantum(pixel,range),q);
++        p=PushQuantumLongPixel(quantum_info,p,&pixel);
++        SetPixelAlpha(image,ScaleAnyToQuantum(pixel,range),q);
++        p+=(ptrdiff_t) quantum_info->pad;
++        q+=(ptrdiff_t) GetPixelChannels(image);
++      }
++      return;
++    }
+   switch (quantum_info->depth)
+   {
+     case 8:

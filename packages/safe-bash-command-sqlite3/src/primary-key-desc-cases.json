@@ -1,0 +1,254 @@
+[
+  {
+    "name": "inline-desc insert",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":7,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":3,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-desc null",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY DESC,value TEXT);INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":null,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":null,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-desc update-id",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-desc update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-asc insert",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY ASC,value TEXT);INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":3,\"app_id\":3,\"value\":\"b\"},\n{\"internal_id\":7,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-asc null",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY ASC,value TEXT);INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":1,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":2,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-asc update-id",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY ASC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-asc update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY ASC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-default insert",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY,value TEXT);INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":3,\"app_id\":3,\"value\":\"b\"},\n{\"internal_id\":7,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-default null",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY,value TEXT);INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":1,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":2,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-default update-id",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inline-default update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER PRIMARY KEY,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-desc insert",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id DESC));INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":3,\"app_id\":3,\"value\":\"b\"},\n{\"internal_id\":7,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-desc null",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id DESC));INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":1,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":2,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-desc update-id",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id DESC));INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-desc update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id DESC));INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-asc insert",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id ASC));INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":3,\"app_id\":3,\"value\":\"b\"},\n{\"internal_id\":7,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-asc null",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id ASC));INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":1,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":2,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-asc update-id",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id ASC));INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "table-asc update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER,value TEXT,PRIMARY KEY(id ASC));INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "int-desc insert",
+    "sql": "CREATE TABLE t(id INT PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":7,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":3,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "int-desc null",
+    "sql": "CREATE TABLE t(id INT PRIMARY KEY DESC,value TEXT);INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":null,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":null,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "int-desc update-id",
+    "sql": "CREATE TABLE t(id INT PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "int-desc update-rowid",
+    "sql": "CREATE TABLE t(id INT PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "named-inline-desc insert",
+    "sql": "CREATE TABLE t(id INTEGER CONSTRAINT app_key PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'),(3,'b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":7,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":3,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "named-inline-desc null",
+    "sql": "CREATE TABLE t(id INTEGER CONSTRAINT app_key PRIMARY KEY DESC,value TEXT);INSERT INTO t(value) VALUES('a'),('b');SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":null,\"value\":\"a\"},\n{\"internal_id\":2,\"app_id\":null,\"value\":\"b\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "named-inline-desc update-id",
+    "sql": "CREATE TABLE t(id INTEGER CONSTRAINT app_key PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET id=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":1,\"app_id\":9,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "named-inline-desc update-rowid",
+    "sql": "CREATE TABLE t(id INTEGER CONSTRAINT app_key PRIMARY KEY DESC,value TEXT);INSERT INTO t VALUES(7,'a'); UPDATE t SET rowid=9;SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;",
+    "expected": {
+      "exitCode": 0,
+      "stdout": "[{\"internal_id\":9,\"app_id\":7,\"value\":\"a\"}]\n",
+      "stderr": ""
+    }
+  }
+]

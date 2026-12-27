@@ -67,6 +67,7 @@ export interface ColumnDef {
   type: string;
   notNull: boolean;
   primaryKey: boolean;
+  rowidAlias?: boolean;
   autoIncrement: boolean;
   unique: boolean;
   defaultExpr?: string | undefined;
@@ -2487,12 +2488,7 @@ export class SqliteDatabase {
 
         for (const col of storageColumns) {
           yield;
-          if (
-            col.primaryKey &&
-            col.type.toUpperCase() === "INTEGER" &&
-            !tbl.withoutRowId &&
-            tbl.primaryKeyCols.length === 1
-          ) {
+          if (col.rowidAlias) {
             const cellVal = r.values[valIdx];
             data[col.name] = cellVal === null || cellVal === undefined ? r.rowid : cellVal;
           } else {
@@ -2631,12 +2627,7 @@ export class SqliteDatabase {
         return {
           rowid: r.rowid,
           values: storageColumns.map((c) => {
-            const isRowidAlias =
-              c.primaryKey &&
-              c.type.toUpperCase() === "INTEGER" &&
-              !tbl.withoutRowId &&
-              tbl.primaryKeyCols.length === 1;
-            return isRowidAlias ? null : (r.data[c.name] ?? null);
+            return c.rowidAlias ? null : (r.data[c.name] ?? null);
           })
         };
       }, this);
@@ -2645,7 +2636,7 @@ export class SqliteDatabase {
       for (const index of tbl.implicitIndexes ?? []) {
         yield;
         const columns = index.columns.map(name => tbl.columns.find(column => column.name.toLowerCase() === name.toLowerCase())!);
-        if (index.primary && !tbl.withoutRowId && columns.length === 1 && columns[0]!.type.toUpperCase() === "INTEGER") continue;
+        if (index.primary && columns.length === 1 && columns[0]!.rowidAlias) continue;
         if (indexes.some(existing => existing.columns.length === index.columns.length && existing.columns.every((name, i) =>
           name.toLowerCase() === index.columns[i]!.toLowerCase() &&
           (existing.order[i]?.collation ?? columns[i]!.collate ?? "BINARY").toUpperCase() ===
@@ -2774,7 +2765,7 @@ export class SqliteDatabase {
     const lowerTbl = tbl.name.toLowerCase();
     const hasTriggers = Array.from(this.triggers.values()).some((tr) => tr.tableName.toLowerCase() === lowerTbl && !!tr.tableTemporary === !!tbl.temporary);
     const hasComplexCols = tbl.columns.some(
-      (c) => Boolean(c.checkExpr || c.generatedExpr || (c.primaryKey && c.type.toUpperCase() === "INTEGER" && !tbl.withoutRowId && tbl.primaryKeyCols.length === 1))
+      (c) => Boolean(c.checkExpr || c.generatedExpr || c.rowidAlias)
     );
     if (this.foreignKeys || hasTriggers || hasComplexCols) {
       return undefined;
@@ -3427,6 +3418,7 @@ export class SqliteDatabase {
           for (let c = 0; c < columns.length; c++) {
             columns[c]!.type = c ? "REAL" : "INTEGER";
             columns[c]!.primaryKey = c === 0;
+            columns[c]!.rowidAlias = c === 0;
           }
         }
         this.schemaOrder.push(`table:${schemaKey(objName, temporary)}`);
@@ -3536,6 +3528,7 @@ export class SqliteDatabase {
 
       const columns: ColumnDef[] = [];
       const primaryKeyCols: string[] = [];
+      let inlinePrimaryKeyDesc = false;
       const primaryKeyOrder: NonNullable<TableDef["primaryKeyOrder"]> = [];
       const uniqueColSets: string[][] = [];
       const implicitIndexes: NonNullable<TableDef["implicitIndexes"]> = [];
@@ -3639,7 +3632,8 @@ export class SqliteDatabase {
         if (colDef.primaryKey && !primaryKeyCols.includes(colDef.name)) {
           primaryKeyCols.push(colDef.name);
           const primaryIndex = part.findIndex((token) => token.type === "word" && token.value.toUpperCase() === "PRIMARY");
-          primaryKeyOrder.push({ desc: part[primaryIndex + 2]?.value.toUpperCase() === "DESC", collation: colDef.collate });
+          inlinePrimaryKeyDesc = part[primaryIndex + 2]?.value.toUpperCase() === "DESC";
+          primaryKeyOrder.push({ desc: inlinePrimaryKeyDesc, collation: colDef.collate });
         }
         if (colDef.unique) {
           uniqueColSets.push([colDef.name]);
@@ -3660,6 +3654,8 @@ export class SqliteDatabase {
         });
         if (pkCol) {
           pkCol.primaryKey = true;
+          // Only inline DESC opts out; table-level PRIMARY KEY(id DESC) still aliases rowid.
+          pkCol.rowidAlias = pkCol.type.toUpperCase() === "INTEGER" && !withoutRowId && !inlinePrimaryKeyDesc;
         }
       }
 
@@ -4633,7 +4629,7 @@ export class SqliteDatabase {
         candidate.data[col.name] = val;
       }
       if (col.notNull && val === null) {
-        if (col.primaryKey && col.type.toUpperCase() === "INTEGER" && !tbl.withoutRowId) {
+        if (col.rowidAlias) {
           candidate.data[col.name] = candidate.rowid;
         } else {
           throw new SqliteConstraintError(`NOT NULL constraint failed: ${tbl.name}.${col.name}`);
@@ -4737,7 +4733,7 @@ export class SqliteDatabase {
         fastIdx.lastRow = added;
       }
       const byId = fastIdx.byRowid.get(candidate.rowid);
-      if (byId) return { row: byId, columns: [tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER")?.name ?? "rowid"] };
+      if (byId) return { row: byId, columns: [tbl.columns.find(col => col.rowidAlias)?.name ?? "rowid"] };
       for (let i = 0; i < resolvedKeySets.length; i += 1) {
         const k = encodeKey(candidate, resolvedKeySets[i]!);
         if (k !== null) {
@@ -4754,7 +4750,7 @@ export class SqliteDatabase {
         continue;
       }
       if (existing.rowid === candidate.rowid) {
-        return { row: existing, columns: [tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER")?.name ?? "rowid"] };
+        return { row: existing, columns: [tbl.columns.find(col => col.rowidAlias)?.name ?? "rowid"] };
       }
       for (const kSet of resolvedKeySets) {
         yield;
@@ -4790,7 +4786,7 @@ export class SqliteDatabase {
 
   private synchronizeRowid(tbl: TableDef, candidate: TableRow, assigned: string[]): void {
     if (tbl.withoutRowId) return;
-    const primary = tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER" && tbl.primaryKeyCols.length === 1);
+    const primary = tbl.columns.find(col => col.rowidAlias);
     for (const name of assigned) {
       const column = tbl.columns.find(col => col.name.toLowerCase() === name.toLowerCase());
       if (column ? column !== primary : !["rowid", "_rowid_", "oid"].includes(name.toLowerCase())) continue;
@@ -5094,12 +5090,7 @@ export class SqliteDatabase {
         if (col.autoIncrement) {
           rowid = maxInteger(rowid, nextInteger(tbl.maxAutoInc));
         }
-        if (
-          col.primaryKey &&
-          col.type.toUpperCase() === "INTEGER" &&
-          !tbl.withoutRowId &&
-          tbl.primaryKeyCols.length === 1
-        ) {
+        if (col.rowidAlias) {
           const explicit = data[col.name];
           if (typeof explicit === "bigint" || typeof explicit === "number" && Number.isInteger(explicit)) {
             rowid = explicit;
@@ -5113,7 +5104,7 @@ export class SqliteDatabase {
       if (rowid > INT64_MAX) {
         rowid = this.allocateRowid(tbl);
         candidate.rowid = rowid;
-        const primary = tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER" && tbl.primaryKeyCols.length === 1);
+        const primary = tbl.columns.find(col => col.rowidAlias);
         if (primary) candidate.data[primary.name] = rowid;
       }
       for (const col of tbl.columns) {
@@ -6498,7 +6489,7 @@ export class SqliteDatabase {
         const table = sources[0]?.table;
         if (declared !== undefined) name = declared;
         else if (table && "primaryKeyCols" in table && !table.withoutRowId) {
-          name = table.columns.find(column => column.primaryKey && column.type.toUpperCase() === "INTEGER" && table.primaryKeyCols.length === 1)?.name ?? "rowid";
+          name = table.columns.find(column => column.rowidAlias)?.name ?? "rowid";
         }
       }
       return {

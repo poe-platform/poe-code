@@ -3,7 +3,7 @@ import { Shell, agentCommands, createAgentCommands } from "@poe-platform/safe-ba
 import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
 import { createNodeCommand } from "@poe-platform/safe-bash/commands/node";
 import { createMemoryFuseFileSystem, createMountFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
-import { sqlite3Commands } from "@poe-platform/safe-bash-command-sqlite3";
+import { sqlite3Commands, evalSyncSqlite3 } from "@poe-platform/safe-bash-command-sqlite3";
 
 const memory = createMemoryFuseFileSystem();
 const fs = createMountFuseFileSystem([
@@ -12,6 +12,20 @@ const fs = createMountFuseFileSystem([
 ]);
 let shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands()).register(createNodeCommand()).use(sqlite3Commands());
 try {
+  const descendingSetup = "CREATE TABLE t(id INTEGER PRIMARY KEY DESC,value TEXT); INSERT INTO t VALUES(7,'a'),(NULL,'b'); INSERT INTO t(value) VALUES('c'); UPDATE t SET rowid=9 WHERE id=7;";
+  const descendingQuery = "SELECT rowid AS internal_id,id AS app_id,value FROM t ORDER BY rowid;";
+  const descendingOutput = '[{"internal_id":2,"app_id":null,"value":"b"},\n{"internal_id":3,"app_id":null,"value":"c"},\n{"internal_id":9,"app_id":7,"value":"a"}]\n';
+  assert.equal(evalSyncSqlite3(new Uint8Array(), ["-json", ":memory:", descendingSetup + descendingQuery]), descendingOutput);
+  for (const [script, expected] of [
+    [`sqlite3 -json :memory: "${descendingSetup + descendingQuery}"`, descendingOutput],
+    [`sqlite3 /descending.db "${descendingSetup}"`, ""],
+    [`sqlite3 -json /descending.db "${descendingQuery}"`, descendingOutput]
+  ]) {
+    const result = await shell.exec(script);
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""]);
+  }
+  const descendingBytes = await readFuseFile(fs, "/descending.db");
+  assert.equal(evalSyncSqlite3(new Uint8Array(), ["-json", "/descending.db", descendingQuery], () => descendingBytes), descendingOutput);
   const orphanSetup = await shell.exec(`sqlite3 /orphans.db 'PRAGMA foreign_keys=OFF;
 CREATE TABLE parent(id TEXT COLLATE NOCASE PRIMARY KEY);
 CREATE TABLE child(id INTEGER PRIMARY KEY,pid REFERENCES parent);

@@ -1,0 +1,31 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -242,6 +242,8 @@
+   *pixel_size=0;
+   number_meta_channels=0;
+   status=MagickTrue;
++  /* Match the Imf reader: missing A is an editable opaque alpha channel. */
++  image->alpha_trait=BlendPixelTrait;
+   for (c = 0; c < decoder.channel_count; ++c)
+   {
+     if ((channel->data_type != EXR_PIXEL_HALF) &&
+@@ -259,10 +261,7 @@
+     else if (LocaleCompare(channel->channel_name+prefix_length,"B") == 0)
+       pixel_channels[c]=BluePixelChannel;
+     else if (LocaleCompare(channel->channel_name+prefix_length,"A") == 0)
+-      {
+-        pixel_channels[c]=AlphaPixelChannel;
+-        image->alpha_trait=BlendPixelTrait;
+-      }
++      pixel_channels[c]=AlphaPixelChannel;
+     else if (LocaleCompare(channel->channel_name+prefix_length,"Y") == 0)
+       pixel_channels[c]=IndexPixelChannel; /* Gray channel */
+     else
+@@ -318,6 +317,7 @@
+       c;
+ 
+     channel=decoder.channels;
++    SetPixelAlpha(image,OpaqueAlpha,q);
+     for (c = 0; c < decoder.channel_count; ++c)
+     {
+       float

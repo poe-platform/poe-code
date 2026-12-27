@@ -11760,3 +11760,31 @@ Command-byte admission passed all **21,164 package tests**, lint, both typecheck
 and the normal build. Two source fresh-process cases completed **19 restarts**,
 **2 host invocations**, and **6 recovery acknowledgements**, with exact bytes
 and pending-byte limits preserved across stdout and redirected stderr.
+
+### Byte-admission delivery and command-result observation — 2026-12-27
+
+Byte-admission local commit **49598a848a2b** is verified on remote main as
+**73e85ba13143d90fdb01f2c21eb863c055bb7984**. Publication verification is pending.
+Reentry publisher **52053824069** has passed; exact downloaded qualification is
+starting.
+
+A completion probe showed that `exitCode` was read once for validation and again
+for use. A getter returning 7 and then 300 produced final status 44 instead of
+the validated 7. `launchFailure` was likewise observed twice, changing `execfail`
+behavior. **Eight of nine new checks failed** before the fix. Completion now
+retains the value returned by `validateExitCode` and captures launch metadata
+once, after status validation. Focused invocation/exec/background checks and
+**nine Bun checks** pass; full validation is running. Snapshot shape remains 240.
+
+Numeric-literal **0.0.321** qualification is complete: all **191 installed
+records** exactly match source, including **3,545 restarts**, **2 invocations**
+and **6 recovery acknowledgements**. Command-result observation passed **64
+focused checks**, and its isolated build passed. Its four-case fresh-process
+source harness is starting; installed qualification will follow publication.
+
+Command-result observation passed all **21,173 package tests**, lint and both
+typechecks. Its fresh-process source cases cover ordinary, pipeline, background
+and exec-replacement completion; their results are being collected separately.
+Reentry **0.0.322** matches its expected revision/SHA-512 and **77-file** payload;
+its **81 installed Node checks** and seven background recovery checks passed.
+Bun and full fresh-process installed comparison are next.

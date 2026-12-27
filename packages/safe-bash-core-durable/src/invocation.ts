@@ -70,8 +70,9 @@ export class Invocation {
     void (async () => {
       try {
         const result = await execute(invoked, pending, [...this.#handles.keys()].map(id => this.#handle(id)));
-        validateExitCode(result.exitCode);
-        this.#result = { exitCode: result.exitCode, ...(result.launchFailure === undefined ? {} : { launchFailure: result.launchFailure }) };
+        const exitCode = validateExitCode(result.exitCode);
+        const launchFailure = result.launchFailure;
+        this.#result = { exitCode, ...(launchFailure === undefined ? {} : { launchFailure }) };
       } catch (reason) {
         if (reason instanceof FsError && reason.code === 'EPIPE') this.#result = { exitCode: 141 };
         else this.#fail(reason);

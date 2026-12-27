@@ -1,0 +1,10 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -639,6 +639,7 @@
+     }
+   image->columns=(size_t) (data_window.max.x-data_window.min.x+1L);
+   image->rows=(size_t) (data_window.max.y-data_window.min.y+1L);
++  (void) SetImageColorspace(image,RGBColorspace,exception);
+   image->gamma=1.0;
+   image->compression=NoCompression;
+   switch (compression)

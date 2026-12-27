@@ -40,7 +40,7 @@ export type PrintfStep = { kind: "continue" } | { kind: "count"; name: string; c
 /** Advance one literal or directive. Persist the cursor after the returned output
  * and count assignment have committed; arguments, environment, limits and shell
  * start time belong to the caller and must be retained alongside the cursor. */
-export async function advancePrintf(context: CommandContext, state: PrintfState, shellStartedAt: number, limits: PrintfLimits = defaultLimits): Promise<PrintfStep> {
+export async function advancePrintf(context: CommandContext, state: PrintfState, shellStartedAt: number, limits: PrintfLimits = defaultLimits, resolveNumericLocale = numericLocale): Promise<PrintfStep> {
   context.signal.throwIfAborted();
   context.checkBudget?.();
   if (state.stopped) return { kind: "done", exitCode: state.exitCode };
@@ -54,7 +54,7 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
   const rawFormat = typeof arguments_.values[0] === "string" ? undefined : arguments_.bytes(0)!;
   const formatLength = rawFormat?.length ?? format.length;
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
-  const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
+  const numeric = resolveNumericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
   const codec = characterEncoding(locale);
   const legacy = codec !== "ascii" && codec !== "utf8";
   const escapeErrors: string[] = [];
@@ -248,6 +248,13 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   let releaseMemory: (() => void) | undefined;
   let allocated = false;
   let work = 0;
+  let numeric: { name: string; value: ReturnType<typeof numericLocale> } | undefined;
+  const resolveNumericLocale = (name: string): ReturnType<typeof numericLocale> => {
+    // Keep derived locale data within this invocation, outside the saved cursor.
+    // Count assignments and output callbacks may change the effective locale.
+    if (numeric?.name !== name) numeric = { name, value: numericLocale(name) };
+    return numeric.value;
+  };
   const flush = async (): Promise<void> => {
     await buffered.flush();
     pendingBytes = 0;
@@ -278,7 +285,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   try {
     for (;;) {
       if (++work % 1024 === 0) await yieldTurn(context.signal);
-      const event = await advancePrintf(context, state, shellStartedAt, limits);
+      const event = await advancePrintf(context, state, shellStartedAt, limits, resolveNumericLocale);
       if (event.kind === "done") return { exitCode: event.exitCode };
       if (event.kind === "count") {
         if (!assignCount) throw new UsageError("%n requires a shell variable assignment handler");

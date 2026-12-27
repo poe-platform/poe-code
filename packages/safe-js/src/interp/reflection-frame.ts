@@ -39,6 +39,7 @@ export const reflectionPaths = {
   "Array.toSpliced": ["Array", "prototype", "toSpliced"],
   "Array.with": ["Array", "prototype", "with"],
   "Array.fill": ["Array", "prototype", "fill"],
+  "ArrayIterator.next": ["%ArrayIteratorPrototype%", "next"],
   "Array.copyWithin": ["Array", "prototype", "copyWithin"],
   "Array.push": ["Array", "prototype", "push"],
   "Array.pop": ["Array", "prototype", "pop"],

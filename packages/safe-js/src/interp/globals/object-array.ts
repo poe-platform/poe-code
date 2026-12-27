@@ -616,6 +616,7 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "Array Iterator", configurable: true }
   });
   registerBuiltinIdentities(realmBudget, { "%ArrayIteratorPrototype%": iteratorPrototype, "%IteratorPrototype%": iterablePrototype });
+  reflectionMethods.set(iteratorPrototype.next as SandboxClosure, "ArrayIterator.next");
   registerIntrinsicFunction(realmBudget, iterablePrototype[Symbol.iterator] as SandboxClosure);
   registerIntrinsicFunction(realmBudget, iteratorTagGetter);
   registerIntrinsicFunction(realmBudget, iteratorTagSetter);

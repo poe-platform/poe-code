@@ -14430,3 +14430,33 @@ typechecks. Six two-process recoveries resume input/output process substitutions
 at failure cleanup, retain one earlier effect, never invoke the failed command,
 and report child status 1. The previous exact root run **52149475445** was
 cancelled by replacement; the newer descendant root run remains queued.
+
+Process-substitution correction is local commit **b785197bdf0**, verified on
+remote main as **cf2f29f6a5a87b178fd7401a36ab160646db7e7e**. Publisher
+**52150225214** is queued behind status publisher **52149475330**; root run
+**52150225276** is queued. The delivery checkout was removed.
+
+## Foreground coprocess descriptor redirection — 2026-12-27
+
+Native comparison confirms that a foreground external command may duplicate
+an original coprocess descriptor for input/output. Pipeline, background and
+explicit subshell commands cannot. The new external redirection scope closed
+these descriptors before expansion; monitored foreground jobs did likewise.
+Eight initial direct/restore read/write tests exposed the bug. Six isolation
+controls already behaved correctly after correcting the test's diagnostic case.
+
+Foreground scopes now retain the originals through redirection. Invocation
+construction removes the original slots using the saved caller's coprocess
+receipts, while keeping explicit duplicates. Tests exercise the command's actual
+filesystem view to confirm both original slots are inaccessible. Nested
+`builtin command` dispatch is covered too. The focused Node and Bun runs each
+pass **320 tests**; four additional failure-cleanup tests and the full Node
+suite are running. Snapshot format remains 297.
+
+The full Node suite passes **29,653 tests**. All four failure-cleanup cases
+preserve the caller's original descriptor after a later redirect fails; no
+receiver is invoked and all pipes are released. Build, lint and both typechecks
+pass. Four three-process read/write recoveries cover direct and monitored
+commands, pausing before descriptor duplication and again before invocation.
+They preserve earlier effects exactly once and reject access to both original
+coprocess slots from the external command.

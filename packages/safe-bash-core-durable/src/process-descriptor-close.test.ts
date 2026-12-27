@@ -31,7 +31,7 @@ for (const body of ['cat <&4', ':; cat <&4', ': && cat <&4', 'false || cat <&4',
 for (const [body, expected] of [
   ['inspect', true], [':; inspect', true], [': && inspect', true], [':\ninspect', true],
   ['inspect; :', false], ['(inspect)', false], ['! inspect', false], ['time inspect', false],
-  ['if :; then inspect; fi', false], ['eval inspect', false], ['inspect < <(:)', false],
+  ['if :; then inspect; fi', false], ['eval inspect', false], ['inspect < <(:)', true],
   ['trap : EXIT; inspect', false], ["trap '' EXIT; inspect", false],
   ['trap : ERR; inspect', false], ["trap '' ERR; inspect", false],
   ['trap : USR1; inspect', false], ["trap '' USR1; inspect", true],

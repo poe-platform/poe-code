@@ -31,8 +31,8 @@ export function processTailEnvironment(program: Script[], task: Snapshot['tasks'
 
 /** The final direct command of a process substitution can replace its shell. */
 export function processReplacesCommand(program: Script[], task: Snapshot['tasks'][string], index: number): boolean {
-  const frame = task.frames[index], list = task.frames[task.scope + 2];
-  return frame?.kind === 'simple' && frame.replacement === true && processTailEnvironment(program, task, index) !== null && list?.kind === 'and-or' && !list.processes?.length;
+  const frame = task.frames[index];
+  return frame?.kind === 'simple' && frame.replacement === true && processTailEnvironment(program, task, index) !== null;
 }
 
 export function processTrapsAllowReplacement(traps: Snapshot['traps']): boolean {
@@ -50,7 +50,7 @@ export function functionReplacesCommand(program: Script[], task: Snapshot['tasks
   if (base !== callIndex && (task.frames[base]?.kind !== 'group' || task.frames[base]?.script !== call.body || task.frames[base - 1]?.kind !== 'redirect')) return false;
   const externalScope = frame?.kind === 'subshell' && frame.externalRedirection;
   if (script?.kind !== 'script' || list?.kind !== 'and-or' || frame?.kind !== 'simple' && frame?.kind !== 'call' && !externalScope ||
-    frame.script !== group.body || script.script !== group.body || list.script !== group.body || list.list !== frame.list || list.processes?.length) return false;
+    frame.script !== group.body || script.script !== group.body || list.script !== group.body || list.list !== frame.list) return false;
   const wrapper = task.frames[base + 3];
   const redirected = wrapper?.kind === 'subshell' && wrapper.externalRedirection;
   if (index !== base + (externalScope ? frame.phase === 'enter' || frame.phase === 'start' ? 5 : 3 : redirected ? 5 : wrapper?.kind === 'redirect' ? 4 : 3) || !externalScope && redirected && task.frames[index - 1]?.kind !== 'redirect') return false;

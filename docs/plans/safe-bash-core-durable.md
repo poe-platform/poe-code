@@ -14813,3 +14813,41 @@ A separate nested-substitution audit reproduced three further deadlocks:
 Bash finishes each with `x`; the current durable core retains its inherited
 writer while nested process endpoints are present. This is the next validated
 endpoint-lifetime follow-up, separate from DEBUG selection timing.
+
+
+The DEBUG selection fix is local commit **8c17c48131d1**, verified on remote
+main as **9bbbce871473e873ed362a0b846a39c7287d1d7c**. Root CI **52163704510**
+is running; publisher **52163704573** is queued behind the terminal-function
+release. The delivery checkout was removed.
+
+## Nested process-substitution endpoint release — 2026-12-27
+
+Expanded native comparisons found seven terminal nested-substitution variants
+that finish in Bash but timed out in the durable core; a definition-redirection
+control already passed. The maintained regression matrix reproduced fifteen
+timeouts plus one restore rejection before the fix. Direct/function replacement
+checks no longer reject a command merely because its list owns nested process
+endpoints. The invocation's actual descriptor table still determines which
+inherited endpoints can be released. Snapshot format remains **302**.
+
+All **23 focused cases** pass, including multiple nested inputs, an output
+consumer, DEBUG-installed EXIT, function body/call/definition redirections,
+every-event restore, TERM/KILL before and after invocation, and rejection of a
+forged close for a descriptor retained by the invocation. Full package, Bun,
+build and lint/typecheck checks are running.
+
+
+The final full Node suite passes **30,060 tests** and focused Bun checks pass
+**190 tests**. Five four-process recoveries cover direct/multiple nested inputs
+and function body/call/definition redirections. Each runs its marker and consuming
+command once, emits `x`, exits zero and leaves no pipes. Build, lint and source/
+test typechecks pass. Root CI **52163704510** passed for DEBUG selection.
+
+A separate audit confirmed that ordinary background/pipeline function calls
+retain their shells in both Bash and the durable core, so no change is warranted
+there. It also reproduced six mismatches for final commands after explicit
+subshell preludes, including `(:; cat) <&4`, conditional lists, pipeline use and
+DEBUG-installed EXIT. Bash finishes these with `x`; the current sole-command
+subshell check retains an excluded writer. A command with its own redirection
+and an existing EXIT handler are negative controls and retain their shells in
+both implementations. This is the next validated follow-up.

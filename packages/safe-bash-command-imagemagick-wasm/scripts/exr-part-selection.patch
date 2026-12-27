@@ -1,0 +1,50 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -489,7 +489,7 @@
+   if (result == EXR_ERR_SUCCESS)
+     result=exr_get_tile_sizes(ctxt,part_index,0,0,&tile_width,&tile_height);
+   if (result == EXR_ERR_SUCCESS)
+-    result=exr_read_tile_chunk_info(ctxt,0,tilex,tiley,0,0,&cinfo);
++    result=exr_read_tile_chunk_info(ctxt,part_index,tilex,tiley,0,0,&cinfo);
+   if (result == EXR_ERR_SUCCESS)
+     result=exr_decoding_initialize(ctxt,part_index,&cinfo,&decoder);
+   if (result != EXR_ERR_SUCCESS)
+@@ -536,7 +536,7 @@
+ 
+       if ((y != 0) || (x != 0))
+         {
+-          result=exr_read_tile_chunk_info(ctxt,0,tilex,tiley,0,0,&cinfo);
++          result=exr_read_tile_chunk_info(ctxt,part_index,tilex,tiley,0,0,&cinfo);
+           if (result == EXR_ERR_SUCCESS)
+             result=exr_decoding_update(ctxt,part_index,&cinfo,&decoder);
+         }
+@@ -595,7 +595,8 @@
+     *image;
+ 
+   int
+-    part_index = 0;
++    part_count,
++    part_index;
+ 
+   MagickBooleanType
+     status;
+@@ -630,6 +631,19 @@
+       exr_finish(&ctxt);
+       ThrowReaderException(BlobError,"UnableToOpenBlob");
+     }
++  result=exr_get_count(ctxt,&part_count);
++  if (result != EXR_ERR_SUCCESS)
++    {
++      exr_finish(&ctxt);
++      ThrowReaderException(CorruptImageError,"CorruptImage");
++    }
++  if ((part_count <= 0) || (image_info->scene >= (size_t) part_count))
++    {
++      exr_finish(&ctxt);
++      ThrowReaderException(OptionError,"SubimageSpecificationReturnsNoImages");
++    }
++  part_index=(int) image_info->scene;
++  image->scene=image_info->scene;
+   result=exr_get_data_window(ctxt,part_index,&data_window);
+   if (result == EXR_ERR_SUCCESS)
+     result=exr_get_compression(ctxt,part_index,&compression);

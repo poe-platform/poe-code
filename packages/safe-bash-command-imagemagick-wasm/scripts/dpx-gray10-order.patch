@@ -1,0 +1,41 @@
+--- a/MagickCore/quantum-import.c
++++ b/MagickCore/quantum-import.c
+@@ -2209,37 +2209,7 @@
+       range=GetQuantumRange(quantum_info->depth);
+       if (quantum_info->pack == MagickFalse)
+         {
+-          if (quantum_info->endian == LSBEndian)
+-            {
+-              for (x=0; x < ((ssize_t) number_pixels-2); x+=3)
+-              {
+-                p=PushLongPixel(quantum_info->endian,p,&pixel);
+-                SetPixelGray(image,ScaleAnyToQuantum((pixel >> 22) & 0x3ff,
+-                  range),q);
+-                q+=(ptrdiff_t) GetPixelChannels(image);
+-                SetPixelGray(image,ScaleAnyToQuantum((pixel >> 12) & 0x3ff,
+-                  range),q);
+-                q+=(ptrdiff_t) GetPixelChannels(image);
+-                SetPixelGray(image,ScaleAnyToQuantum((pixel >> 2) & 0x3ff,
+-                  range),q);
+-                p+=(ptrdiff_t) quantum_info->pad;
+-                q+=(ptrdiff_t) GetPixelChannels(image);
+-              }
+-              if (x++ < (ssize_t) number_pixels)
+-                {
+-                  p=PushLongPixel(quantum_info->endian,p,&pixel);
+-                  SetPixelGray(image,ScaleAnyToQuantum((pixel >> 22) & 0x3ff,
+-                    range),q);
+-                  q+=(ptrdiff_t) GetPixelChannels(image);
+-                }
+-              if (x++ < (ssize_t) number_pixels)
+-                {
+-                  SetPixelGray(image,ScaleAnyToQuantum((pixel >> 12) & 0x3ff,
+-                    range),q);
+-                  q+=(ptrdiff_t) GetPixelChannels(image);
+-                }
+-              break;
+-            }
++          /* Byte order is handled by PushLongPixel; samples stay low-first. */
+           for (x=0; x < ((ssize_t) number_pixels-2); x+=3)
+           {
+             p=PushLongPixel(quantum_info->endian,p,&pixel);

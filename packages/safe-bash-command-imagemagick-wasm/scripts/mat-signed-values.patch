@@ -1,0 +1,22 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1381,2 +1381,14 @@
+         {
++          /* Bias two's-complement samples before unsigned quantum import.
++             Flipping the sign bit maps [-2^(n-1),2^(n-1)-1] to [0,2^n-1]
++             without quantum overflow or touching previously imported channels. */
++          if (CellType==miINT8 || CellType==miINT16 || CellType==miINT32)
++            {
++              size_t offset;
++              const size_t bytes=sample_size/8;
++
++              for (offset=image->endian == LSBEndian ? bytes-1 : 0;
++                   offset < (size_t) ldblk; offset+=bytes)
++                BImgBuff[offset]^=0x80;
++            }
+           if(ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,z2qtype[z],BImgBuff,exception) <= 0)
+@@ -1386,3 +1398,3 @@
+           if (z<=1 &&       /* fix only during a last pass z==0 || z==1 */
+-             (CellType==miINT8 || CellType==miINT16 || CellType==miINT32 || CellType==miINT64))
++             (CellType==miINT64))
+             FixSignedValues(image,q,MATLAB_HDR.SizeX);

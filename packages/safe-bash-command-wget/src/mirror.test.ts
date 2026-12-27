@@ -50,6 +50,61 @@ test("page requisites fetch images without following navigation", async () => {
   assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png"]);
 });
 
+for (const args of [["-p"], ["-r", "-l", "1"], ["-pk"]]) {
+  for (const [srcset, converted, images] of [
+    ["/docs/a.png 1x, /docs/b.png 2x", "a.png 1x, b.png 2x", ["a.png", "b.png"]],
+    ["/docs/a.png 300w, /docs/b.png 600w", "a.png 300w, b.png 600w", ["a.png", "b.png"]],
+    [" , /docs/a,b.png 1x, /docs/b.png 2x, ", " , a%2Cb.png 1x, b.png 2x, ", ["a,b.png", "b.png"]],
+    ["/docs/a.png,,\t/docs/b.png,", "a.png,,\tb.png,", ["a.png", "b.png"]],
+    ["/docs/a.png calc(1, 2),\n/docs/b.png 2x", "a.png calc(1, 2),\nb.png 2x", ["a.png", "b.png"]],
+    ["/docs/a.png,/docs/b.png 1x", "a.png%2C/docs/b.png 1x", ["a.png,/docs/b.png"]],
+    ["data:image/png;base64,AAAA 1x, /docs/a.png 2x", "data:image/png;base64,AAAA 1x, a.png 2x", ["a.png"]],
+    ["/docs/icon.png 1x, /docs/icon.png 2x", "icon.png 1x, icon.png 2x", []],
+    [" , \t", " , \t", []],
+  ] as const) test(`img srcset ${JSON.stringify(srcset)} with ${args.join(" ")}`, async () => {
+    const html = `<img src="icon.png" srcset="${srcset}"><source srcset="ignored.png 1x">`;
+    const result = await capture(args, {}, { transport: async ({ url }) => ({
+      status: 200, statusText: "OK", headers: [["Content-Type", url.endsWith("/docs/") ? "text/html" : "image/png"]],
+      body: toByteSource(url.endsWith("/docs/") ? html : url), dispose: async () => {},
+    }) });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png", ...images.map(name => `https://example.test/docs/${name}`)]);
+    assert.deepEqual(result.authorized, result.requests);
+    for (const name of ["icon.png", ...images]) assert.equal(await result.read(`/example.test/docs/${name}`), `https://example.test/docs/${name}`);
+    const page = await result.read("/example.test/docs/index.html");
+    if (args.includes("-pk")) {
+      assert.ok(page.includes(`srcset="${converted}"`), page);
+      assert.ok(page.includes('<source srcset="ignored.png 1x">'), page);
+    } else assert.equal(page, html);
+  });
+}
+
+test("srcset conversion resolves the base and only localizes saved candidates", async () => {
+  const html = '<base href="/assets/"><img srcset="a.png 1x, denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x">';
+  const result = await capture(["-pk"], {}, {
+    authorize: ({ url }) => !url.endsWith("denied.png"),
+    transport: async ({ url }) => ({ status: 200, statusText: "OK",
+      headers: [["Content-Type", url.endsWith("/docs/") ? "text/html" : "image/png"]],
+      body: toByteSource(url.endsWith("/docs/") ? html : "image"), dispose: async () => {},
+    }),
+  });
+  assert.equal(result.exitCode, 4);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/assets/a.png"]);
+  assert.deepEqual(result.authorized, [...result.requests, "https://example.test/assets/denied.png"]);
+  const page = await result.read("/example.test/docs/index.html");
+  assert.ok(page.includes('srcset="../assets/a.png 1x, denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x"'), page);
+});
+
+test("srcset discoveries obey the existing recursive URL limit", async () => {
+  const result = await capture(["-p"], { maxUrls: 2 }, { transport: async () => ({
+    status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+    body: toByteSource('<img srcset="a.png 1x, b.png 2x">'), dispose: async () => {},
+  }) });
+  assert.notEqual(result.exitCode, 0);
+  assert.ok(result.stderr.includes("Recursive URL count exceeds host limit"), result.stderr);
+  assert.deepEqual(result.requests, ["https://example.test/docs/"]);
+});
+
 test("mirror traverses cycles once and supports explicit domain restrictions", async () => {
   const result = await capture(["-m", "-H", "--domains=example.test"]);
   assert.equal(result.exitCode, 0, result.stderr);

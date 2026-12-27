@@ -126,6 +126,41 @@ async function links(text: string, type: string, source: string, context: Comman
     if (node.tagName === "base") { node.attrs = node.attrs.filter(attr => attr.name !== "href"); continue; }
     for (const attr of node.attrs) {
       if (attr.name === "style") { attr.value = stylesheet(attr.value, base, true); continue; }
+      if (node.tagName === "img" && attr.name === "srcset") {
+        const value = attr.value;
+        let offset = 0, copied = 0, converted = "";
+        // Follow GNU Wget's tag_handle_img: URLs include internal commas;
+        // trailing commas end a candidate, otherwise skip its descriptor.
+        while (offset < value.length) {
+          await yieldTurn(context.signal);
+          while (offset < value.length && " \f\n\r\t,".includes(value[offset]!)) offset++;
+          const start = offset;
+          while (offset < value.length && !" \f\n\r\t".includes(value[offset]!)) offset++;
+          let end = offset;
+          while (end > start && value[end - 1] === ",") end--;
+          if (end === start) break;
+          const url = httpUrl(value.slice(start, end), base);
+          if (url) {
+            const replacement = visit(url.href, true);
+            if (convert && replacement !== url.href) {
+              converted += value.slice(copied, start) + replacement;
+              copied = end;
+            }
+          }
+          if (end === offset) {
+            // A comma inside descriptor parentheses is not a separator.
+            let inParen = false;
+            while (offset < value.length) {
+              const char = value[offset++]!;
+              if (char === "(") inParen = true;
+              else if (char === ")") inParen = false;
+              else if (char === "," && !inParen) break;
+            }
+          }
+        }
+        if (convert) attr.value = converted + value.slice(copied);
+        continue;
+      }
       const navigation = ["a", "area"].includes(node.tagName) && attr.name === "href";
       const requisite = attr.name === "src" && ["img", "script", "iframe", "frame", "input", "audio", "video", "source", "embed"].includes(node.tagName)
         || attr.name === "poster" && node.tagName === "video"

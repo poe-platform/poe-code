@@ -10978,3 +10978,38 @@ parser patch are temporarily retained under `out/`, outside this commit.
 
 Arithmetic correction validation passed **17,507 tests**, lint, both typechecks
 and build. Its eleven-case source restart sweep is active against format 231.
+
+
+Arithmetic source recovery passed **11 cases / 143 restarts**. Local commit
+`ea0f79dca709` is verified on remote main as
+`a2dfb0cfae5011cb757813b6a14d9c9842fa39ba`; owning CI/publication is pending.
+
+### Direct descriptor lexical boundaries (2026-12-27)
+
+The first recorded Bash matrix failed **44/80 checks**. Direct descriptor
+recognition now stops at unquoted shell whitespace/operators and falls back to
+ordinary word parsing when the token is not a complete descriptor reference.
+Quoted indices, escapes, substitutions, and enabled extended pattern groups
+remain inside the token. Unquoted parentheses still trigger ordinary shell
+syntax errors. Arithmetic name references retain their distinct expanded-input
+rules. Carriage returns and vertical tabs remain literal descriptor characters.
+
+An expanded matrix of **84 recorded scripts / 168 uninterrupted and restored
+checks**, plus **three recovery checks**, passes. The recovery cases verify
+substitutions and ordinary command invocations run once, opened outputs stay
+open across restores, and no descriptor-variable event is emitted for ordinary
+words. Format **232** binds recovery to the corrected lexical interpretation.
+The prior 17,624-test pass preceded the extended-pattern/control-character
+expansion; final full checks and the **75-case source restart sweep** qualify
+the final implementation. Do not count that earlier pass as final evidence.
+
+
+Final lexical validation passed **17,678 tests**, lint, both typechecks and build.
+The 75-case source sweep is active in three ranges (0:25, 25:50, 50:75).
+A separate 84-case nested-subscript probe found **three mismatches** on current
+format-232 dist: direct/global/local descriptor targets with indexed
+`nested['2']` discard the inner quotes. The corresponding associative targets
+and parameter/command forms in that probe match. Retain
+`out/durable-nested-descriptor-quotes-probe.mjs` and its output for the next
+independent failing-test/implementation cycle; this is not fixed by lexical
+word-boundary recognition.

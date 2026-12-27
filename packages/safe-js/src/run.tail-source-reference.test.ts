@@ -45,10 +45,11 @@ it.each(["run", "realm"])("keeps a tail-created Function's module in %s", async 
   } finally {await realm?.close();}
 });
 
-it("retains a tail eval's module after repeated checkpoint restores", async () => {
-  const source = 'import {load} from "factory"; export const result=(await load()).value;';
+it.each(["guest", "reaction"].flatMap(entry => [false, true].flatMap(strict => ["(0,eval)", "eval.bind(null)", "new Proxy(eval,{})"].map(callee => ({entry, strict, callee})))))("retains a tail eval's module through $entry with $callee (strict: $strict)", async ({entry, strict, callee}) => {
+  const source = 'import {load} from "factory"; export const result=(await ' +
+    (entry === "guest" ? 'load()' : 'Promise.resolve().then(load)') + ').value;';
   const sourceResolver = (specifier: string, referrer: string) => specifier === "factory"
-    ? {id: "factory", source: 'export function load(){return (0,eval)(\'mark(); import("./value")\')}'}
+    ? {id: "factory", source: `export function load(){return ${callee}(${JSON.stringify((strict ? '"use strict";' : '') + 'mark(); import("./value")')})}`}
     : {id: referrer + "/value", source: `export const value=${JSON.stringify(referrer)};`};
   const entered = Promise.withResolvers<void>();
   const original = run(source, {sourceType: "module", filename: "entry", sourceResolver,

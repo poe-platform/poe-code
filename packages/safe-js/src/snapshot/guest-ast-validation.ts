@@ -57,6 +57,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (record.executionRoot === undefined && !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type))))
     throw new TypeError("Unknown guest function AST identity");
   if (record.kind !== "guest-generator") return;
+  if (record.syncFrame !== undefined && record.executionRoot !== undefined) {
+    const compiled = dynamicNodeSources.get(origin);
+    if (compiled?.kind !== "eval" || (record.executionRoot as {strict: boolean}).strict !== compiled.strict)
+      throw new TypeError("Invalid eval frame source or strictness.");
+  }
   const entryPointArgs = (record.executionRoot as {entryPointArgs?: number} | undefined)?.entryPointArgs;
   const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;

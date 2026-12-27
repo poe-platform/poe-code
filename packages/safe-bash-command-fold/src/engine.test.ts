@@ -227,7 +227,7 @@ test('legacy numeric option owns its entire attached suffix, unlike ordinary gro
   assert.equal(parseFoldArguments(['-1', '-2'], limits).width, 2);
 });
 test('width boundaries, indivisible too-wide glyph, LF and missing final LF are exact', () => {
-  for (const width of [1, 2, 8, 80]) {
+  for (const width of [1, 2, 8, 16, 31, 32, 33, 80]) {
     assert.deepEqual(fold('a'.repeat(width) + 'b', ['-w' + width], 'C'), expected('a'.repeat(width) + '\nb'));
     assert.deepEqual(fold('a'.repeat(width) + '\n\n', ['-w' + width], 'C'), expected('a'.repeat(width) + '\n\n'));
   }

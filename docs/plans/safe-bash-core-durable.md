@@ -10786,3 +10786,39 @@ and build. The **18-case format-227 source fresh-process sweep** is active
 (0:9, 9:18). The fixture driver checks arithmetic and array-assignment signal
 boundaries separately, including a real pending host-key invocation and retained
 file effects. Keep dist unchanged until both source workers finish.
+
+
+The format-227 source sweep finished: **18 cases / 896 fresh-process restarts**.
+Local type-change commit `77e31db4bd6a` was delivered and verified on remote main
+as `660cb190654d2ae66a276313662eebd834cb5b9f`. Publisher **52028904123**, root CI
+**52028904077**, and Pages **52028903963** all passed. Published **0.0.305**
+matched that source revision and SHA-512, passed payload and fresh installation
+checks, **42 installed Node tests**, the same **42 Bun tests**, and seven
+background-recovery scenarios. The installed fresh-process sweep also passed
+**18 cases / 896 restarts**, including one host call across three recovery
+handoffs and retained file effects. Published SHA-512:
+`sBTH7UrSZvrGABzPCg7If5mQ4tMsOI1XHwZCl6duJWiUqZr+gsVxnuVEF7qeu+gmcs1axsyIqMRlYQo7EL8TRg==`.
+
+The next validated mismatch concerns descriptor name references into another
+name reference. Native Bash converts the root reference for global descriptor
+variables before expanding a subscript, but follows it for local descriptor
+variables. Alias chains follow the original descriptor variable's local scope.
+The original 37-case matrix failed 72/74 checks; adding local, alias, integer,
+circular, readonly and inherited-scope cases exposed 30 further failures after
+the initial global-path correction.
+
+The implementation retains local descriptor targets in existing AST destination
+frames, preserves reference parsing context and integer attributes, and uses
+the original descriptor variable for secondary diagnostics. Snapshot format
+**228** validates the saved reference source and rejects incompatible metadata.
+The recorded Bash matrix now covers 53 scripts in uninterrupted/restored modes;
+**334 combined reference/readonly checks** and six dedicated recovery checks
+pass. Recovery tests cover retained files, exactly one host-key invocation,
+warning emission once, target retargeting, replacement-array rejection and
+invalid snapshot fields. Full checks and the 57-case source fresh-process sweep
+are being collected before delivery.
+
+Full validation passed **17,124 tests**, lint, both typechecks and build.
+The format-228 source fresh-process sweep runs in three ranges (0:19, 19:38,
+38:57); keep dist unchanged until all workers finish. The 0.0.305 consumer and
+completed verification output were purged after recording its receipt.

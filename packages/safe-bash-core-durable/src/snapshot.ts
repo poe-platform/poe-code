@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 227 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 228 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -676,6 +676,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
         !['expand', 'subscript', 'evaluate', 'write', 'error'].includes(String(frame.phase)) || frame.prefix !== (frame.kind === 'read-target') || !integer(frame.reference) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.expression) ||
+        frame.descriptorReference !== undefined && (!shellValue(frame.descriptorReference) || frame.kind !== 'descriptor-target' || frame.fd === null || frame.descriptorInteger !== undefined) ||
         frame.descriptorInteger !== undefined && (frame.descriptorInteger !== true || frame.kind !== 'descriptor-target' || frame.fd === null || frame.phase === 'expand') ||
         frame.descriptorError !== undefined && (!shellValue(frame.descriptorError) || identifier(frame.descriptorError) || frame.descriptorInteger !== undefined || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || frame.binding !== undefined || frame.descriptorCircular !== undefined) ||
         frame.descriptorCircular !== undefined && (frame.descriptorCircular !== true || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || !record(frame.binding) || frame.binding.name !== frame.name || frame.binding.local !== undefined)) return invalid();
@@ -691,12 +692,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         const redirection = wrapper?.kind === 'redirect' && integer(wrapper.index) ? command?.redirects[wrapper.index] : undefined;
         if (!redirection?.variable || !wrapper || (frame.fd === null ? wrapper.phase !== 'apply' || wrapper.target !== '-'
           : !integer(frame.fd) || frame.fd < 10 || wrapper.phase !== 'variable' || wrapper.selected !== frame.fd) ||
-          !sources.get(JSON.stringify(joinValues([redirection.variable, '='])))?.has(frame.reference)) return invalid();
+          !(frame.descriptorReference === undefined ? sources : references).get(JSON.stringify(joinValues([frame.descriptorReference ?? redirection.variable, '='])))?.has(frame.reference) ||
+          frame.descriptorReference !== undefined && !identifier(redirection.variable)) return invalid();
       }
       const reference = program[frame.reference], command = reference?.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
       if (reference?.lists.length !== 1 || reference.lists[0]!.commands.length !== 1 || command?.kind !== 'simple' || command.redirects.length || command.words.length !== 1 ||
         word?.assignment !== frame.name || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null ||
-        !(frame.kind === 'descriptor-target' ? sources : references).get(JSON.stringify(joinValues([word.array.label, '='])))?.has(frame.reference)) return invalid();
+        !(frame.kind === 'descriptor-target' && frame.descriptorReference === undefined ? sources : references).get(JSON.stringify(joinValues([word.array.label, '='])))?.has(frame.reference)) return invalid();
       const parts = word.array.words[word.array.elements[0]!.value]!.parts;
       if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
       if (frame.phase === 'write' ? !shellValue(frame.key) || frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' ||

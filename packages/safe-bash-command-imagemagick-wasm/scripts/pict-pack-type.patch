@@ -1,0 +1,104 @@
+--- a/coders/pict.c
++++ b/coders/pict.c
+@@ -307,8 +307,8 @@
+ %  The format of the DecodeImage method is:
+ %
+ %      unsigned char *DecodeImage(Image *blob,Image *image,
+-%        size_t bytes_per_line,const int bits_per_pixel,
+-%        unsigned size_t extent)
++%        size_t bytes_per_line,const unsigned int bits_per_pixel,
++%        const unsigned int pack_type,size_t *extent)
+ %
+ %  A description of each parameter follows:
+ %
+@@ -321,6 +321,8 @@
+ %
+ %    o bits_per_pixel: the number of bits in a pixel.
+ %
++%    o pack_type: the PixMap packing declaration.
++%
+ %    o extent: the number of pixels allocated.
+ %
+ */
+@@ -409,5 +411,6 @@
+ static unsigned char *DecodeImage(Image *blob,Image *image,
+-  size_t bytes_per_line,const unsigned int bits_per_pixel,size_t *extent)
++  size_t bytes_per_line,const unsigned int bits_per_pixel,
++  const unsigned int pack_type,size_t *extent)
+ {
+   MagickBooleanType
+     status;
+@@ -498,7 +501,8 @@
+   (void) memset(scanline,0,scanline_extent*sizeof(*scanline));
+   (void) memset(unpack_buffer,0,sizeof(unpack_buffer));
+   status=MagickTrue;
+-  if (bytes_per_line < 8)
++  if ((bytes_per_line < 8) || ((bits_per_pixel == 32) &&
++      ((pack_type == 1) || (pack_type == 2))))
+     {
+       /*
+         Pixels are already uncompressed.
+@@ -507,26 +511,41 @@
+       {
+         offset=(size_t) y*width;
+         number_pixels=bytes_per_line;
++        if ((bytes_per_line >= 8) && (bits_per_pixel == 32) &&
++            (pack_type == 2))
++          number_pixels=3*(bytes_per_line/4);
+         count=ReadBlob(blob,(size_t) number_pixels,scanline);
+         if (count != (ssize_t) number_pixels)
+           {
+             status=MagickFalse;
+             break;
+           }
+-        p=UnpackScanline(scanline,bits_per_pixel,unpack_buffer,&number_pixels);
+         if (bits_per_pixel == 32)
+           {
+-            /* A short direct32 row contains one full pixel, not RGB planes. */
+-            if (bytes_per_line < 4*image->columns)
++            size_t
++              components,
++              stride;
++
++            /* Unpacked rows contain interleaved pixels, including row padding.
++               Short rows always retain the high byte, regardless of packType. */
++            components=image->alpha_trait == UndefinedPixelTrait ? 3 : 4;
++            stride=((bytes_per_line >= 8) && (pack_type == 2)) ? 3 : 4;
++            if ((bytes_per_line < 4*image->columns) ||
++                ((bytes_per_line % 4) != 0) || (stride < components))
+               {
+                 status=MagickFalse;
+                 break;
+               }
+-            if (image->alpha_trait == UndefinedPixelTrait)
+-              p++;  /* Ignore the unused byte of an opaque RGB pixel. */
+-            number_pixels=width;
++            for (i=0; i < (ssize_t) image->columns; i++)
++              for (j=0; j < (ssize_t) components; j++)
++                pixels[offset+(size_t) j*image->columns+(size_t) i]=
++                  scanline[(size_t) i*stride+stride-components+(size_t) j];
++          }
++        else
++          {
++            p=UnpackScanline(scanline,bits_per_pixel,unpack_buffer,&number_pixels);
++            CopyDecodedPixels(pixels,*extent,offset,p,number_pixels);
+           }
+-        CopyDecodedPixels(pixels,*extent,offset,p,number_pixels);
+       }
+       scanline=(unsigned char *) RelinquishMagickMemory(scanline);
+       if (status == MagickFalse)
+@@ -1318,11 +1337,12 @@
+                 "InsufficientImageDataInFile");
+             if ((code != 0x9a) && (code != 0x9b) &&
+                 (bytes_per_line & 0x8000) == 0)
+-              pixels=DecodeImage(image,tile_image,(size_t) bytes_per_line,1,
++              pixels=DecodeImage(image,tile_image,(size_t) bytes_per_line,1,0,
+                 &extent);
+             else
+               pixels=DecodeImage(image,tile_image,(size_t) bytes_per_line,
+-                (unsigned int) pixmap.bits_per_pixel,&extent);
++                (unsigned int) pixmap.bits_per_pixel,
++                (unsigned int) pixmap.pack_type,&extent);
+             if (pixels == (unsigned char *) NULL)
+               ThrowPICTException(CorruptImageError,"UnableToUncompressImage");
+             /*

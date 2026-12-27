@@ -148,6 +148,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pict-rgb555.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pict-picture-size.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pict-short-rows.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pict-pack-type.patch')]);
 console.log('Building ImageMagick 7.1.2-38 Q16 HDRI');
 env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -llzma -lbz2 -lz';
 env.CXXFLAGS = '-O2 -fexceptions';

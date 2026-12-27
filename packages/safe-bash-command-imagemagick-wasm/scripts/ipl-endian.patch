@@ -1,0 +1,28 @@
+--- a/coders/ipl.c
++++ b/coders/ipl.c
+@@ -579,6 +579,9 @@
+     return(status);
+   scene=0;
+ 
++  /* Keep the header and Quantum export in the same byte order. */
++  if (image->endian != MSBEndian)
++    image->endian=LSBEndian;
+   quantum_info=AcquireQuantumInfo(image_info,image);
+   if (quantum_info == (QuantumInfo *) NULL)
+     ThrowWriterException(ResourceLimitError,"MemoryAllocationFailed");
+@@ -639,13 +642,10 @@
+     to use IPLab.
+   */
+ 
+-  if (image_info->endian == MSBEndian)
++  if (image->endian == MSBEndian)
+     (void) WriteBlob(image,4,(const unsigned char *) "mmmm");
+   else
+-    {
+-      image->endian=LSBEndian;
+-      (void) WriteBlob(image,4,(const unsigned char *) "iiii");
+-    }
++    (void) WriteBlob(image,4,(const unsigned char *) "iiii");
+   (void) WriteBlobLong(image,4);
+   (void) WriteBlob(image,4,(const unsigned char *) "100f");
+   (void) WriteBlob(image,4,(const unsigned char *) "data");

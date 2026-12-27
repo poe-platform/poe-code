@@ -422,6 +422,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         consumers.add(frameId);
         const proxyOperation = child.kind === "reflection-frame" && (child.operation === "Proxy.apply" || child.operation === "Proxy.construct");
         const boundConstruction = child.kind === "reflection-frame" && child.operation === "Bound.construct";
+        const classConstruction = child.kind === "reflection-frame" && child.operation === "Class.construct";
         const constructingCall = invocation === rootInvocation
           ? invocation.tail !== true && (expected?.kind === "new" || expected?.kind === "call" && expected.superCall === true)
           : invocation.construct === true;
@@ -429,7 +430,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid Proxy call frame owner.");
         if (boundConstruction && (callee?.kind !== "bound-function" || !constructingCall))
           throw new TypeError("Invalid bound construction frame owner.");
-        if (!proxyOperation && !boundConstruction &&
+        if (classConstruction && (callee?.kind !== "guest-class" || !constructingCall ||
+            (resolveOrigin(callee) as import("../parse.js").ClassNode).superClass !== undefined))
+          throw new TypeError("Invalid class construction prefix owner.");
+        if (!proxyOperation && !boundConstruction && !classConstruction &&
             !(invocation === rootInvocation && expected?.kind === "dynamic-import" && child.kind === "reflection-frame" && child.operation === "Import") && !(invocation === rootInvocation && expression.kind === "array-call" && expected?.kind === "call" && expected.member === true && child.kind === "reflection-frame" && child.operation === `Array.${String(expression.method)}`) &&
             !(invocation === rootInvocation && (expected?.kind === "update" && !expected.conversion || expected?.kind === "binding" || expected?.kind === "identifier-assignment" && expected.operation !== undefined || expected?.kind === "member" || expected?.kind === "binary" || expected?.kind === "member-assignment") && child.kind === "reflection-frame" && child.operation === (expected.kind === "member-assignment" || expected.kind === "update" ? "Reflect.set" : expected.operation)) &&
             (callee?.kind !== "intrinsic" || callee.id !== JSON.stringify(child.kind === "reflection-frame" ? reflectionPaths[child.operation as keyof typeof reflectionPaths] : child.kind === "iterator-helper-frame" ? iteratorHelperPaths[child.operation as IteratorHelperOperation] : child.kind === "promise-then-frame" ? ["Promise","prototype","then"] : nativeStringPaths[child.method as NativeStringMethod])) ||

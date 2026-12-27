@@ -1480,9 +1480,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "Class.construct") {
+      if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["receiver", "phase", "selected"]);
+      if (progress.phase !== "prototype" || !absent(progress.selected) || progress.receiver === null)
+        throw new TypeError("Invalid class construction prefix state.");
+      reference(progress.receiver, ["object", "guest-object"]);
+    }
     if(node.conversion!==undefined) {
       const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback"]);
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||

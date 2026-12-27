@@ -191,16 +191,27 @@ export function createClassConstructor(
       const invocationContext = inheritExecution(classContext, invocation?.execution);
       const prototype = materializeFunctionProperties(constructor).prototype as SandboxObject;
       const newTarget = invocation?.newTarget ?? constructor!;
+      const frame = invocation?.reflectionFrame?.operation === "Class.construct" ? invocation.reflectionFrame : undefined;
+      const progress = (frame?.state ?? {receiver: {}, phase: "prototype", selected: undefined}) as {
+        receiver: SandboxObject; phase: "prototype" | "install" | "body"; selected: SandboxValue
+      };
+      if (frame !== undefined) frame.state = progress;
       const state: ConstructionState = {constructor, newTarget, prototype, thisValue: undefined,
         thisScope: undefined, initialized: !derived, activeCalls: 1};
       try {
         const construction = createConstructionEnvironment(state, invocationContext, evaluateNode);
         if (!derived) {
-          state.thisValue = {};
-          const targetPrototype = await invocation!.getProperty!(newTarget, "prototype");
-          const selected = typeof targetPrototype === "object" && targetPrototype !== null ? targetPrototype
-            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(state.thisValue, invocationContext.budget));
-          if (selected !== null) setSandboxPrototype(state.thisValue, selected, invocationContext.budget);
+          state.thisValue = progress.receiver;
+          if (progress.phase === "prototype") {
+            const targetPrototype = await invocation!.getProperty!(newTarget, "prototype");
+            progress.selected = typeof targetPrototype === "object" && targetPrototype !== null ? targetPrototype
+              : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(state.thisValue, invocationContext.budget)) as SandboxObject | null;
+            progress.phase = "install";
+          }
+          if (progress.phase === "install") {
+            if (progress.selected !== null) setSandboxPrototype(state.thisValue, progress.selected as object, invocationContext.budget);
+            progress.phase = "body";
+          }
         }
         if (constructorNode === undefined) {
           await initializeConstructionFields(state, invocationContext, evaluateNode);

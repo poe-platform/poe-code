@@ -5375,7 +5375,8 @@ async function invokeSandboxClosure(
         const helperMethod = (helperOperation === "next" || helperOperation === "return") &&
           (thisValue === null || typeof thisValue !== "object" || !Object.hasOwn(iteratorHelperPaths,iteratorHelperStates.get(thisValue)?.method ?? "")) ? undefined : helperOperation;
         const reflectionMethod = proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
-          : constructing && boundFunctionStates.has(callee) ? "Bound.construct" : reflectionMethods.get(callee);
+          : constructing && boundFunctionStates.has(callee) ? "Bound.construct"
+          : constructing && classOrigins.has(callee) && !isSandboxGenerator(frame) ? "Class.construct" : reflectionMethods.get(callee);
         const promiseThen = promiseThenMethods.has(callee);
         const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined && reflectionMethod === undefined) || callState === undefined || callNode === undefined ? undefined
           : (callState.frame ??= (reflectionMethod !== undefined ? createReflectionFrame(reflectionMethod) : helperMethod !== undefined ? createIteratorHelperFrame(helperMethod,thisValue) : promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);

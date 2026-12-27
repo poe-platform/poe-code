@@ -15,7 +15,7 @@ for (const fixture of [
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, fixture.rows);
     assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.stderr);
@@ -37,7 +37,7 @@ for (const pipeline of [false, true]) test('fg waits for the selected job and co
       const event = await execution.step();
       if (event.kind === 'foreground-enter') { entered = true; release.resolve(); }
       if (event.kind === 'foreground-leave') left = true;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
   })();
   try {
@@ -65,7 +65,7 @@ test('fg returns a new stop and leaves the job available to bg', async () => {
       if (event.kind === 'before-dispatch' && ['first', 'second'].includes(String(event.args[0])) && !stopped.has(String(event.args[0]))) {
         stopped.add(String(event.args[0])); execution.deliverSignal(event.args[0] === 'first' ? 'TSTP' : 'TTIN', event.task);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
   })();
   try {
@@ -91,7 +91,7 @@ test('KILL of a shell waiting in fg cancels its selected invocation', async () =
     await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(entered, true);
     assert.equal(execution.executionState, 'finished'); await running;
     assert.equal(execution.result.exitCode, 137); assert.equal(calls, 1); assert.equal(aborted, 1);
-    DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
   } finally { release.resolve(); controller.abort(); await running.catch(() => {}); await fs.destroy(); }
 });
 
@@ -113,7 +113,7 @@ for (const signal of ['TERM', 'KILL'] as const) for (const pipeline of [false, t
       const event = await execution.step();
       if (event.kind === 'foreground-enter') entered = true;
       if (entered && calls === (pipeline ? 2 : 1) && !sent) { sent = true; execution.deliverSignal(signal, '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(sent, true); assert.equal(aborted, pipeline ? 2 : 1);
     assert.equal(execution.result.exitCode, signal === 'KILL' ? 137 : 143);
@@ -133,7 +133,7 @@ test('fg defers a caught parent signal until its job settles', async () => {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'foreground-enter') { entered = true; execution.deliverSignal('USR1', '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
   })();
   try {
@@ -160,9 +160,9 @@ test('fg rejects forged foreground ownership and cancellation checkpoints', asyn
       if (mutation === 'index') frame.index = 0;
       if (mutation === 'resume') Object.assign(frame, { resume: 'yes' });
       if (mutation === 'phase') frame.phase = 'finish';
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i, mutation);
     }
-    execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); release.resolve(); await execution.run();
+    execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); release.resolve(); await execution.run();
     assert.equal(execution.result.exitCode, 7);
   } finally { release.resolve(); await fs.destroy(); }
 });
@@ -179,7 +179,7 @@ test('fg retains foreground ownership beneath a root EXIT-handler substitution',
     for (let count = 0; count < 650 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'foreground-enter') { entered = true; execution.deliverSignal('TERM', '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(entered, true); assert.equal(execution.result.exitCode, 143);
     assert.deepEqual(rows, [['root', '143']]);
@@ -197,7 +197,7 @@ test('fg handles a final quoted ampersand as background continuation', async () 
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); assert.notEqual(event.kind, 'foreground-enter');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [["0","3"]]);
     assert.equal(execution.result.exitCode, 7); assert.equal(execution.result.stdout.length, 0);
@@ -219,7 +219,7 @@ test('fg retains a job that completes while its announcement is under backpressu
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-shell-write') { buffered = true; release.resolve(); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(buffered, true); assert.equal(calls, 1);
     assert.deepEqual(rows, [['7']]); assert.equal(new TextDecoder().decode(execution.result.stdout), 'gate\n');
@@ -242,7 +242,7 @@ test('foreground cancellation leaves an independent nested job running', async (
       if (event.kind === 'foreground-enter') entered = true;
       if (entered && calls === 2 && !sent) { sent = true; execution.deliverSignal('KILL', '0'); }
       if (event.kind === 'foreground-finished') { drained = true; assert.equal(independentAborted, false); for (const release of releases) release(); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(foregroundAborted, true); assert.equal(independentAborted, false); assert.equal(drained, true);
     assert.equal(execution.result.exitCode, 137);
@@ -265,7 +265,7 @@ test('KILL escalates foreground TERM cleanup during a child EXIT handler across 
       if (event.kind === 'foreground-enter') entered = true;
       if (entered && calls >= 1 && !terminated) { terminated = true; execution.deliverSignal('TERM', '0'); }
       if (calls === 2 && !killed) { killed = true; execution.deliverSignal('KILL', '0'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(killed, true); assert.equal(calls, 2); assert.equal(aborted, 2);
     assert.equal(execution.result.exitCode, 137);

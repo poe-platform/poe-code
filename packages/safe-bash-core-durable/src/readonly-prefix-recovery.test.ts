@@ -12,7 +12,7 @@ for (const builtin of ['readonly', 'declare -r', 'declare -x']) for (const resto
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-integer-write' && event.expression === 'count++') { interrupted = true; execution.deliverSignal('USR1'); }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
@@ -65,7 +65,7 @@ test('a signal can protect the retained destination before the prepared write', 
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-integer-write' && event.expression === 'count++') { interrupted = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '2|1');

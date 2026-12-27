@@ -81,7 +81,7 @@ for (const fixture of fixtures) test('failglob restores input recovery: ' + fixt
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, fixture.status);
@@ -112,7 +112,7 @@ record "$?" missing* absent*`;
         await writeFuseFile(fs, '/missing-now', new Uint8Array());
         execution.deliverSignal('USR1'); changed = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(changed, true);
     assert.equal(calls, 1); assert.equal(reads, 3);
@@ -132,7 +132,7 @@ emit "$x" "$?"`;
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'before-close') closes++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(closes, 2); assert.equal(execution.files.size, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'global:1\n');
@@ -151,7 +151,7 @@ test('failglob preserves raw pattern bytes and prevents redirection creation', a
       const event = await execution.step();
       if (event.kind === 'before-glob-error') { selected = true; assert.deepEqual(event.pattern, [255, 42]); }
       assert.notEqual(event.kind, 'before-redirection');
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(selected, true); assert.equal(execution.result.exitCode, 1);
     assert.deepEqual([...execution.result.stderr], [...new TextEncoder().encode('no match: '), 255, 42, 10]);
@@ -178,7 +178,7 @@ test('failglob pipeline recovery drains redirected diagnostics and releases bloc
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(producers, 1); assert.equal(consumers, 1); assert.equal(broken, 1);

@@ -21,7 +21,7 @@ test('conditional AST frames preserve quoting, patterns, grouping and lazy subst
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['0'],['0'],['1'],['0'],['0'],['1'],['0'],['0']]); assert.equal(effects, 1);
@@ -48,7 +48,7 @@ test('conditional selected operands and pending arithmetic assignments survive s
     for (let count = 0; count < 170 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-conditional-test' && event.operator === '==' || event.kind === 'before-arithmetic-assignment') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0','after'],['0','2']]);
   } finally { await fs.destroy(); }
@@ -68,7 +68,7 @@ test('conditional errors obey boolean control flow, errexit and nounset through 
       rows.length = 0;
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 170 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished', source); assert.deepEqual(rows, expected, source); assert.equal(execution.result.exitCode, status, source);
     }
@@ -112,7 +112,7 @@ test('conditional arithmetic retains recursive assignments and skips unselected 
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['3','0'],['0'],['1']]); assert.equal(effects, 0);
   } finally { await fs.destroy(); }
@@ -130,7 +130,7 @@ test('conditional restore enforces saved syntax limits for grouping, boolean bra
     }
     const source = '[[ x ]]';
     const execution = new DurableExecution(source, { fs, commands, limits: { maxSyntaxDepth: 1 } });
-    await DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }).run();
+    await DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }).run();
   } finally { await fs.destroy(); }
 });
 
@@ -153,7 +153,7 @@ test('conditional arithmetic snapshots reject phases inconsistent with pending w
         frame.phase = 'numeric';
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
       }
-      await DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }).run();
+      await DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }).run();
     }
   } finally { await fs.destroy(); }
 });
@@ -167,7 +167,7 @@ test('conditional filesystem predicates use borrowed filesystem authority and re
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'],['0'],['1']]); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
@@ -195,7 +195,7 @@ test('conditional byte operands, patterns, filenames and error events retain the
         if (Array.isArray(operand)) { assert.ok(operand.includes(255)); operand.fill(0); raw++; }
       }
       if (event.kind === 'before-arithmetic-error') { assert.ok(Array.isArray(event.message)); assert.ok(event.message.includes(255)); event.message.fill(0); errors++; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'],['1'],['0']]);
     assert.ok(raw >= 6); assert.equal(rawLookups, 1); assert.equal(errors, 1); assert.ok(execution.result.stderr.includes(255));
@@ -208,11 +208,11 @@ test('conditional commands retain command, arithmetic and pattern accounting acr
     for (const limit of ['maxCommands', 'maxArithmeticSteps', 'maxPatternSteps'] as const) {
       const source = '[[ a++ -eq 0 ]]; [[ a++ -eq 1 && a == a* ]]';
       let execution = new DurableExecution(source, { fs, commands });
-      while ((await execution.step()).kind !== 'after-command') execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      while ((await execution.step()).kind !== 'after-command') execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       const state = JSON.parse(execution.snapshot()) as Snapshot;
       const spent = limit === 'maxCommands' ? state.commands : limit === 'maxArithmeticSteps' ? state.arithmeticSteps : state.patternSteps;
       assert.ok(spent > 0);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { [limit]: spent }, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { [limit]: spent }, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       const saved = execution.snapshot();
       execution = DurableExecution.restore(source, saved, { fs, commands, limits: { [limit]: spent + 1000 } });
       assert.equal((JSON.parse(execution.snapshot()) as Snapshot).limits[limit], spent);

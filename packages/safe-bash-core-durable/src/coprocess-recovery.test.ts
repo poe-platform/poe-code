@@ -17,7 +17,7 @@ for (const restore of [false, true]) test(`coprocess exchanges bounded streams w
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '<reply:hello>\nstatus:0\n');

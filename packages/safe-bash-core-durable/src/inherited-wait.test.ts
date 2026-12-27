@@ -45,7 +45,7 @@ for (const fixture of fixtures) test('inherited waits preserve local outcomes wi
     try {
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7); assert.equal(children, 1);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);
@@ -68,7 +68,7 @@ test('waiting for an inherited completed receipt leaves other inherited jobs run
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'background-leave' && event.task === '4') settled.resolve();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '7\n3\n');

@@ -10,7 +10,7 @@ for (const input of ['first\nsecond\n', new TextEncoder().encode('first\nsecond\
   let execution = new DurableExecution(source, { fs, commands, stdin: input });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, stdin: 'replacement\n', invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, stdin: 'replacement\n', invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['first', '0'], ['second', '0'], ['', '1']]);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 13);
@@ -24,7 +24,7 @@ test('stdin copies binary input before commands run', async () => {
   let execution = new DurableExecution('copy', { fs, commands, stdin: input }); input.fill(42);
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore('copy', execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore('copy', execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.deepEqual(execution.result.stdout, Uint8Array.of(0, 255, 128, 10));
   } finally { await fs.destroy(); }
@@ -37,7 +37,7 @@ for (const monitor of [false, true]) test('background stdin follows launch job-c
   let execution = new DurableExecution(source, { fs, commands, stdin: 'value\n' });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, monitor ? [['child', 'value', '0'], ['parent', '', '1']] : [['child', '', '1'], ['parent', 'value', '0']]);
@@ -52,7 +52,7 @@ test('stdin feeds streaming pipelines while preserving delivered-byte accounting
   let execution = new DurableExecution(source, { fs, commands, stdin: Uint8Array.of(255, 0), limits: { maxPipelineBytes: 1, maxInputBytes: 4 } });
   try {
     for (let count = 0; count < 450 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.deepEqual(execution.result.stdout, Uint8Array.of(255, 0));
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 4);
@@ -83,7 +83,7 @@ test('duplicated stdin descriptors share one saved cursor after the original clo
   let execution = new DurableExecution(source, { fs, commands, stdin: 'a\nb\nc\n' });
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['a', 'b', 'c']]);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 6);

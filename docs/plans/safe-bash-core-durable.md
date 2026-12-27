@@ -12669,3 +12669,28 @@ Node / 67 Bun** checks, lint, both typechecks and build. Five fresh-process case
 four launches. Every selected check runs once, including the logical parent's
 separate final-directory check; each case reconciles once and runs one final
 command. This increment is ready for delivery; publication remains to be verified.
+
+## Directory-change delivery and predicate checks — 2026-12-27
+
+Directory-change source **66a17f6dba9** is verified on remote main as
+**52a1a303aa72f146f14735023890cb21379c7663**. Root **52086138600** passed;
+publisher **52086138695** and Pages **52086138629** remain under observation.
+Publication and downloaded-artifact verification are still outstanding. The
+preceding verification document is verified on remote main as
+**faebf0b145a27ab448e02b5bc71abb235237cbdd**, with passing root **52086078236**
+and Pages **52086078184** checks.
+
+Four failing regressions then reproduced blocked pause in filesystem predicates:
+pathname lookup, search/access checking, retained file metadata and reference
+cleanup. Format **257** now retains prepared/started/accepted predicate receipts,
+raw operands, cwd, cancellation cleanup and explicit detached reconciliation.
+Filesystem observation follows transferred descriptor authority; accepted true
+and false results do not repeat filesystem calls. Boolean short-circuiting and
+sibling pipeline progress remain intact.
+
+The full run passed **21,599 tests**, followed by **26 added cases** covered in
+**72 focused Node / 72 Bun** checks. Lint, both typechecks and build passed.
+Four fresh-process cases (existing file, denied access, raw filename and inode
+identity) each use four launches, one observation, one reconciliation and one
+final command. This predicate increment is ready for delivery; it is not yet
+published. Continue the goal through **2026-12-28 04:51:24 UTC**.

@@ -20,7 +20,7 @@ test('conditional metadata tests use filesystem modes, timestamps and supplied c
   let execution = new DurableExecution(source, options);
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { ...options, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { ...options, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'],['0'],['0'],['0'],['0'],['1']]);
   } finally { await fs.destroy(); }
@@ -61,7 +61,7 @@ test('restoring a completed filesystem predicate preserves its result after file
     for (let count = 0; count < 120 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'after-conditional-test' && !removed) { await removeFusePath(fs, '/file'); removed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'],['1']]); assert.equal(effects, 0);
   } finally { await fs.destroy(); }

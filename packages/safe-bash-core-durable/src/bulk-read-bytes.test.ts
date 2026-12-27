@@ -34,7 +34,7 @@ for (const kind of ['source', 'catalogue'] as const) for (const shadow of ['leng
       } else {
         for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
           await execution.step();
-          execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, ...options, invocations: execution.invocations });
+          execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, ...options, invocations: execution.invocations });
         }
         assert.equal(execution.executionState, 'finished');
         assert.deepEqual(calls, [[kind === 'source' ? 'loaded' : 'translated']]);

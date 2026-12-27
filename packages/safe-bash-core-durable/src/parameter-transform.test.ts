@@ -16,7 +16,7 @@ v='a\\nb\\x41\\u00e9\\cZtail'; record "\${v@E}"; v='before\\0after'; record "\${
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 450 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.deepEqual(rows, [["'a'\\''b'"], ["''"], [''], ["$'a\\nb\\tc\\177'"],
@@ -36,7 +36,7 @@ ref=@; record "\${!ref@Q}"; set --; record "\${@@Q}" "\${*@Q}"; record "pre\${@@
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [["'a b'", "''", "'c:d'", "'a b':'':'c:d'"], ["'a b'", "''", "'c", "d'"], ["'a b'", "''", "'c", "d'"],
@@ -54,7 +54,7 @@ test('transform boundaries retain selected operands through signals and resume c
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-parameter-transform') { signalled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(rows, [['ORIGINAL', 'changed']]);
@@ -84,7 +84,7 @@ test('transform checkpoints reject malformed frames and retain work limits and n
       execution = new DurableExecution(unset, { fs, commands });
       for (let count = 0; count < 90 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(unset, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        execution = DurableExecution.restore(unset, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
       assert.match(new TextDecoder().decode(execution.result.stderr), /unbound variable/);
@@ -101,7 +101,7 @@ IFS=; a=\${@@Q}; b=\${@@U}; record "$a" "$b"; IFS=é; a=\${@@Q}; record "$a"`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [["'a b':'':'c:d'", 'A B::C:D'], ["'a b' '' 'c:d'", 'A B  C:D'], ["'a b'é''é'c:d'"]]);
@@ -117,7 +117,7 @@ test('transforms preserve leading BOMs and multi-chunk Unicode, quotes and escap
     let execution = new DurableExecution(source, { fs, commands, env: { v: long, escape: 'a'.repeat(1023) + '\\u00e9\\0lost' } });
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[long, '\ufeff' + 'É'.repeat(520) + "A'B\n" + '𐐀'.repeat(300), long, long,
@@ -134,7 +134,7 @@ set -- $'\\x01' x; a=\${!ref@U}; record "$a"; IFS=:; a=\${!ref@U}; record "$a"`;
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 230 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['AB CD '], ['A\x01B C\x7fD '], [' X'], ['\x01 X']]);

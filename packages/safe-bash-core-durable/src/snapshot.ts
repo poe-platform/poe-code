@@ -1,3 +1,4 @@
+import { filePredicateOperators } from './predicate-check.js';
 import { resolvePath } from '@poe-code/safe-fs/runtime-core';
 import { sourcePaths } from './source-paths.js';
 import { isErrnoCode } from 'safe-bash-contracts';
@@ -364,6 +365,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const globStatOwners = new Set<string>();
   const descriptorResolutionOwners = new Set<string>();
   const directoryCheckOwners = new Set<string>();
+  const predicateCheckOwners = new Set<string>();
   const probeOwners = new Set<string>();
   const openingOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
@@ -483,6 +485,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
     } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
   }
+  if (!record(value.predicateChecks)) return invalid();
+  for (const [id, check] of Object.entries(value.predicateChecks)) {
+    if (!id || fileOperations.has(id) || !record(check) || Object.keys(check).some(key => !['operator', 'operands', 'cwd', 'cancelled', 'phase', 'result'].includes(key)) ||
+      typeof check.operator !== 'string' || !(filePredicateOperators as readonly string[]).includes(check.operator) || !values(check.operands) ||
+      check.operands.length !== (['-ef', '-nt', '-ot'].includes(check.operator) ? 2 : 1) ||
+      typeof check.cwd !== 'string' || !check.cwd.startsWith('/') || check.cwd.includes('\0') || typeof check.cancelled !== 'boolean' ||
+      !['prepared', 'started', 'done'].includes(String(check.phase)) || check.phase === 'prepared' && check.cancelled) return invalid();
+    fileOperations.add(id);
+    if (check.phase === 'done' ? check.result === null ? !check.cancelled : check.result !== 0 && check.result !== 1 : check.result !== undefined) return invalid();
+  }
   if (!record(value.directoryChecks)) return invalid();
   for (const [id, resolution] of Object.entries(value.directoryChecks)) {
     if (!id || fileOperations.has(id) || !record(resolution) || Object.keys(resolution).some(key => !['path', 'cancelled', 'phase', 'value', 'error'].includes(key)) ||
@@ -538,7 +550,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 256 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 257 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -630,6 +642,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
   for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings), ...Object.values(value.globStats), ...Object.values(value.descriptorResolutions), ...Object.values(value.directoryChecks)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
   for (const resolution of [...Object.values(value.descriptorResolutions), ...Object.values(value.directoryChecks)]) if (record(resolution) && resolution.phase === 'done' && resolution.value !== null) pendingBytes += valueBytes(resolution.value as Value).length;
+  for (const check of Object.values(value.predicateChecks)) {
+    const request = check as { cwd: string; operands: Value[] };
+    pendingBytes += valueBytes(request.cwd).length + request.operands.reduce((size, value) => size + valueBytes(value).length, 0); pendingOperations++;
+  }
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -2077,6 +2093,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
           const top = frame.stack.at(-1) as { node: number; phase: string }, node = command.nodes[top.node]!;
+          if (frame.predicate !== undefined) {
+            const check = typeof frame.predicate === 'string' ? (root.predicateChecks as Record<string, unknown>)[frame.predicate] : undefined;
+            if (index < scope || frame.phase !== 'test' || typeof frame.predicate !== 'string' || !record(check) || predicateCheckOwners.has(frame.predicate) ||
+              node.kind !== 'test' || check.operator !== node.operator || check.cwd !== task.cwd || JSON.stringify(check.operands) !== JSON.stringify(frame.operands)) return invalid();
+            predicateCheckOwners.add(frame.predicate);
+          }
+
           if (frame.binding !== undefined && (node.kind !== 'test' || node.operator !== '-v' || !['reference', 'result'].includes(String(frame.phase)) || !record(frame.binding) || frame.binding.reference === null || frame.phase === 'result' && !frame.binding.ready)) return invalid();
           if (frame.variable !== undefined && (!shellValue(frame.variable) || node.kind !== 'test' || node.operator !== '-v' || !['reference', 'result'].includes(String(frame.phase)))) return invalid();
           if (record(frame.binding) && (!shellValue(frame.variable) || !shellValue(frame.binding.target) || !equalValues(frame.binding.target, frame.operands[0]!))) return invalid();
@@ -2755,6 +2778,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
       !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
+  if (Object.keys(root.predicateChecks as object).some(id => !predicateCheckOwners.has(id))) return invalid();
   if (Object.keys(root.directoryChecks as object).some(id => !directoryCheckOwners.has(id))) return invalid();
   if (Object.keys(root.globStats as object).some(id => !globStatOwners.has(id)) || Object.keys(root.descriptorResolutions as object).some(id => !descriptorResolutionOwners.has(id))) return invalid();
   if (Object.keys(root.openings as object).some(id => !openingOwners.has(id)) || Object.keys(root.directoryOpenings as object).some(id => !directoryOpeningOwners.has(id))) return invalid();

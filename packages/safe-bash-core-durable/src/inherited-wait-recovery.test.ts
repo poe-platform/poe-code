@@ -22,7 +22,7 @@ test('inherited wait publication rejects forged observations and completed recei
       const invalid: Snapshot = structuredClone(saved), frame = invalid.frames.at(-1)!;
       assert.equal(frame.kind, 'wait'); if (frame.kind !== 'wait') throw new Error('Missing wait');
       Object.assign(frame.result!, patch);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
   } finally { released.resolve(); await execution.run(); await fs.destroy(); }
 });
@@ -62,7 +62,7 @@ test('a signal can consume an inherited listing while its earlier outcome awaits
       if (!delivered && frame?.kind === 'wait' && frame.phase === 'publish' && frame.result?.inherited) {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(delivered, true); assert.equal(children, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 7); assert.equal(new TextDecoder().decode(execution.result.stdout), "-1:3\n");

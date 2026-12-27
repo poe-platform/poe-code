@@ -39,7 +39,7 @@ for (const fixture of fixtures) test('completed job retirement: ' + fixture.tail
     try {
       for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step(); if (event.kind === 'background-leave') settled.resolve();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(finishes, 1);
       assert.equal(copies, fixture.tail.includes('copy') ? 1 : 0);

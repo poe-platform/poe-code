@@ -14,7 +14,7 @@ for (const [operand, canonical] of [
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), `trap -- ':' ${canonical}\n`);
@@ -29,7 +29,7 @@ for (const operand of ['SIGEXIT', 'sigexit', 'SIG0', 'SIG15', 'sig15', 'sıgterm
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 250 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
       assert.equal(new TextDecoder().decode(execution.result.stdout), "trap -- ':' SIGUSR1\n");

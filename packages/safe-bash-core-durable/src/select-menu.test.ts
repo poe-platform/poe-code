@@ -283,7 +283,7 @@ for (const entry of cases) test('select menu layout survives every checkpoint: '
       let execution = new DurableExecution(entry.source, { fs, commands, stdin: '2\n', env: { LC_ALL: entry.locale, COLUMNS: '80' } });
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       if (typeof entry.stderr === 'string') assert.equal(new TextDecoder().decode(execution.result.stderr), entry.stderr);

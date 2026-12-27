@@ -18,7 +18,7 @@ for (const pipefail of [false, true]) for (const action of ['', 'trap - CHLD', `
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 500 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(effects, 2);
       assert.deepEqual(rows, [['child', pipefail ? '7' : '0', '7 0'], ['child', '0', '0'], ['done', pipefail ? '7' : '0', '7 0']]);
@@ -91,7 +91,7 @@ for (const status of [0, 7]) for (const action of ['exit 9', 'set -e; false'])
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 300 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status);
       assert.deepEqual(rows, [['child'], ['exit', String(status)]]); assert.equal(execution.result.stderr.length, 0);
@@ -111,7 +111,7 @@ test('KILL inside a child batch overrides the interrupted status and skips exit 
     for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
       const event = await execution.step();
       if (event.kind === 'trap-enter' && event.signal === 'CHLD') { execution.deliverSignal('KILL'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(killed, true); assert.equal(effects, 0);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);

@@ -1,3 +1,4 @@
+export type { PredicateCheckRequest, PredicateCheckRecovery, PredicateCheckBinding } from './predicate-check.js';
 export type { DirectoryCheckRequest, DirectoryCheckRecovery, DirectoryCheckBinding } from './directory-check.js';
 export { environmentEntries } from './environment.js';
 export { DurableExecution } from "./machine.js";

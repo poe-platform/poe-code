@@ -14,7 +14,7 @@ for (const [argument, option] of [['-z', 'z'], ['-sz', 'z'], ['-spqz', 'z'], ['-
       try {
         for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
           await execution.step();
-          if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+          if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
         }
         assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
         assert.equal(new TextDecoder().decode(execution.result.stderr), `shopt: -${option}: invalid option\nusage: shopt [-pqsu] [-o] [optname ...]\n`);
@@ -30,7 +30,7 @@ for (const invalid of [Uint8Array.of(255), encoder.encode('é'), encoder.encode(
     let execution = new DurableExecution(source, { commands, fs });
     try {
       for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
       assert.deepEqual(execution.result.stderr, Uint8Array.from([...encoder.encode('shopt: -'), invalid[0]!, ...encoder.encode(': invalid option\nusage: shopt [-pqsu] [-o] [optname ...]\n')]));
@@ -45,7 +45,7 @@ test('invalid shopt flags do not apply earlier flags or later option names', asy
   let execution = new DurableExecution(source, { commands, fs });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['2', '1', '1']]);
   } finally { await fs.destroy(); }
@@ -64,7 +64,7 @@ test('shopt diagnostics stream through bounded pipes without repeating bytes on 
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(); if (event.kind === 'after-shell-write') writes++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2); assert.equal(invocations, 1); assert.ok(writes > 1);
     assert.deepEqual(execution.result.stdout, Uint8Array.from([...encoder.encode('shopt: -'), 255, ...encoder.encode(': invalid option\nusage: shopt [-pqsu] [-o] [optname ...]\n')]));

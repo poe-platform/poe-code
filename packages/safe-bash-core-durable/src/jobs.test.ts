@@ -57,7 +57,7 @@ for (const fixture of fixtures) test('jobs listings retain progress: ' + fixture
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step();
         if (event.kind === 'background-leave') settled.resolve();
-        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);

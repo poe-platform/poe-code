@@ -41,7 +41,7 @@ test('integer conversion snapshots retain side effects and reject forged convert
         const state = JSON.parse(execution.snapshot()); state.frames.at(-2).integer.value = '999';
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(checked, true);
     const state = JSON.parse(execution.snapshot()); assert.equal(state.variables.x, '1'); assert.equal(state.variables.selected, 'a');
@@ -58,7 +58,7 @@ test('a signal between getopts publications changes the next scan without replay
       if (!signalled && event.kind === 'before-getopts-assignment' && event.name === 'OPTARG') {
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     const state = JSON.parse(execution.snapshot()); assert.equal(state.variables.first, 'a'); assert.equal(state.variables.second, 'a');
@@ -94,12 +94,12 @@ test('getopts keeps command and arithmetic ceilings across checkpoints', async (
   const source = 'getopts ab first -ab; getopts ab second -ab', execution = new DurableExecution(source, { fs, commands, limits: { maxCommands: 1 } });
   try {
     for (let count = 0; count < 60; count++) if ((await execution.step()).kind === 'after-command') break;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 99 }, fileOpenings: execution.fileOpenings, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 99 }, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.equal(JSON.parse(restored.snapshot()).variables.first, 'a');
     await assert.rejects(restored.run(), /command limit/i);
     const arithmetic = new DurableExecution('OPTIND=1+2', { fs, commands, limits: { maxArithmeticSteps: 1 } });
     for (let count = 0; count < 30; count++) if ((await arithmetic.step()).kind === 'before-integer-value') break;
-    const resumed = DurableExecution.restore('OPTIND=1+2', arithmetic.snapshot(), { fs, commands, limits: { maxArithmeticSteps: 999 }, fileOpenings: arithmetic.fileOpenings, directoryChecks: arithmetic.directoryChecks, descriptorResolutions: arithmetic.descriptorResolutions, globStats: arithmetic.globStats, directoryOpenings: arithmetic.directoryOpenings });
+    const resumed = DurableExecution.restore('OPTIND=1+2', arithmetic.snapshot(), { fs, commands, limits: { maxArithmeticSteps: 999 }, fileOpenings: arithmetic.fileOpenings, predicateChecks: arithmetic.predicateChecks, directoryChecks: arithmetic.directoryChecks, descriptorResolutions: arithmetic.descriptorResolutions, globStats: arithmetic.globStats, directoryOpenings: arithmetic.directoryOpenings });
     await assert.rejects(resumed.run(), /arithmetic.*limit/i);
   } finally { await fs.destroy(); }
 });

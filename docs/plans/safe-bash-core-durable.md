@@ -13733,3 +13733,46 @@ PIPESTATUS for EXIT. This is the next atomic correction. Unfinished compound
 array input, missing here-document delimiters, trailing escapes and sourced NUL
 handling remain recorded parser/source follow-ups; they are not claimed fixed
 by the status correction.
+
+
+Source-status commit **11e6fb38ab5** is verified on remote main as
+**4c4f46e7d6b5a62a8b8ef3f31f13b53eebf59e83**, with matching package and plan
+trees. Root **52127242100**, Pages **52127242161**, and publisher
+**52127242182** passed. Downloaded **0.0.376** passed revision and SHA-512
+verification, inspection of 103 files, **531 installed Node and 531 installed
+Bun tests**, and four four-process recoveries. The temporary consumer was removed.
+
+## Fatal source syntax and EXIT context — 2026-12-27
+
+Recorded native comparisons reproduced **42 failures** across grammar and
+lexical errors under errexit, including source calls within functions and eval.
+Format **285** gives fatal source parsing its own unwind reason. It skips RETURN
+and ERR, preserves the preceding PIPESTATUS, and invokes EXIT with the source's
+temporary bindings, positional arguments and active call stack. Conditional,
+negated and otherwise tested source calls keep the nonfatal RETURN behavior.
+The same continuation covers deferred input units and streamed sources.
+
+The EXIT comparisons also exposed top-level FUNCNAME visibility. Source frames
+retain their identity internally, but FUNCNAME is unassigned when no function
+is active. Entering a function exposes that retained stack. Hidden elements
+remain stored so explicit element removals survive visibility changes; an
+initial reconstruction approach failed six existing mutation checks and was
+replaced with retention of the actual array. Snapshot validation checks hidden
+FUNCNAME ownership and constrains syntax exits to exit status 2 without the
+ordinary completed-source cleanup flag.
+
+**158 new tests** cover active/suppressed errexit, source arguments and temporary
+bindings, functions, eval, streamed input, drained pipelines, option changes in
+source input, hidden stack reads and unsets, restoration at every step,
+malformed snapshots, KILL, STOP/CONT and cancellation. Final checks pass
+**24,540 full Node tests**, **1,551 focused Bun tests**, lint, both typechecks,
+build, and **516 focused Node tests** after the final typed array-view correction.
+Four four-process recoveries preserve EXIT context for immediate and deferred
+failures at top level and inside functions. Body and EXIT effects execute only
+in their designated processes.
+
+A separate trailing-escape audit now records **16 mismatches in 36 comparisons**
+across direct, eval, regular and streamed input. The NUL audit confirms isolated
+NUL removal, consecutive-NUL behavior and binary-input rejection in native
+Bash 5.2.21; those semantics need their own source-input correction rather than
+a parser-wide NUL policy change.

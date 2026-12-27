@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { writeFuseFile } from 'safe-bash-contracts';
 import { createPrintfCommand } from 'safe-bash-command-printf';
 import { CommandRegistry, DurableExecution } from './index.js';
 
@@ -543,5 +544,69 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
     assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.stderr);
     assert.equal(execution.result.exitCode, fixture.status);
+  } finally { await fs.destroy(); }
+});
+
+const sourceVisibility = [
+  {
+    "source": "source /script",
+    "body": "printf \"S:%s;\" \"${FUNCNAME[*]}\"; f() { printf \"F:%s;\" \"${FUNCNAME[*]}\"; }; f; printf \"S:%s;\" \"${FUNCNAME[*]}\"",
+    "stdout": "S:;F:f source;S:;"
+  },
+  {
+    "source": "f() { source /script; }; f",
+    "body": "printf \"S:%s;\" \"${FUNCNAME[*]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g; printf \"S:%s;\" \"${FUNCNAME[*]}\"",
+    "stdout": "S:source f;G:g source f;S:source f;"
+  },
+  {
+    "source": "f() { :; }; f; source /script",
+    "body": "printf \"S:%s;\" \"${FUNCNAME[*]}\"",
+    "stdout": "S:;"
+  },
+  {
+    "source": "source /script",
+    "body": "source /inner; f() { source /inner; }; f; source /inner",
+    "stdout": "I:;I:source f source;I:;"
+  },
+  {
+    "source": "source /script",
+    "body": "printf \"S:%s:%s:%s;\" \"${FUNCNAME[0]-unset}\" \"${#FUNCNAME[@]}\" \"${!FUNCNAME[@]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g",
+    "stdout": "S:unset:0:;G:g source;"
+  },
+  {
+    "source": "source /script",
+    "body": "unset \"FUNCNAME[0]\";printf \"S:%s:%s:%s;\" \"${FUNCNAME[0]-unset}\" \"${#FUNCNAME[@]}\" \"${!FUNCNAME[@]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g",
+    "stdout": "S:unset:0:;G:g;"
+  },
+  {
+    "source": "source /script",
+    "body": "unset \"FUNCNAME[@]\";printf \"S:%s:%s:%s;\" \"${FUNCNAME[0]-unset}\" \"${#FUNCNAME[@]}\" \"${!FUNCNAME[@]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g",
+    "stdout": "S:unset:0:;G:g;"
+  },
+  {
+    "source": "source /script",
+    "body": "unset FUNCNAME;printf \"S:%s:%s:%s;\" \"${FUNCNAME[0]-unset}\" \"${#FUNCNAME[@]}\" \"${!FUNCNAME[@]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g",
+    "stdout": "S:unset:0:;G:;"
+  },
+  {
+    "source": "source /script",
+    "body": "f() { unset \"FUNCNAME[0]\"; }; f;printf \"S:%s:%s:%s;\" \"${FUNCNAME[0]-unset}\" \"${#FUNCNAME[@]}\" \"${!FUNCNAME[@]}\"; g() { printf \"G:%s;\" \"${FUNCNAME[*]}\"; }; g",
+    "stdout": "S:unset:0:;G:g;"
+  }
+];
+for (const fixture of sourceVisibility) for (const restore of [false, true]) test(`source FUNCNAME visibility: ${fixture.source}, ${fixture.body}, restore=${restore}`, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  try {
+    await writeFuseFile(fs, '/script', new TextEncoder().encode(fixture.body));
+    await writeFuseFile(fs, '/inner', new TextEncoder().encode('printf "I:%s;" "${FUNCNAME[*]}"'));
+    let execution = new DurableExecution(fixture.source, { fs, commands });
+    if (!restore) await execution.run();
+    else for (let count = 0; count < 3000 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+    assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
+    assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }
 });

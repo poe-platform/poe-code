@@ -36,13 +36,12 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
       budget.buffered(12);
       return emitByteHex();
     });
-    budget.buffered(12);
     budget.outputCapacity(2);
     budget.charge(2);
     const byte = block[0]!;
     const text = digits![byte >>> 4]! + digits![byte & 15]!;
     const write = writeOut(text);
-    previous.set(block);
+    previous[0] = byte;
     hasPrevious = true;
     squeezed = false;
     address += used;

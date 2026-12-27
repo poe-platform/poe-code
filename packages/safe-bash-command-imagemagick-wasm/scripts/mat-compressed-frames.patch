@@ -1,0 +1,37 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1445,21 +1445,8 @@
+
+ done_reading:
+
+-    if(image2!=NULL)
+-      if(image2!=image)
+-      {
+-        DeleteImageFromList(&image2);
+-        if(clone_info)
+-        {
+-          if(clone_info->file)
+-          {
+-            fclose(clone_info->file);
+-            clone_info->file = NULL;
+-            (void) remove_utf8(clone_info->filename);
+-          }
+-        }
+-      }
+-    if (EOFBlob(image) != MagickFalse)
++    /* The compressed container can be exhausted before its matrix frames. */
++    if ((Frames == 1) && (EOFBlob(image) != MagickFalse))
+       break;
+
+       /* Allocate next image structure. */
+@@ -1482,8 +1469,8 @@
+     {
+       z = z2;
+       if(image2==NULL) image2 = image;
+-      if(!EOFBlob(image) && TellBlob(image)<filepos)
+-        goto NEXT_FRAME;
++      /* Keep reading the matrix stream, including a decompressed stream. */
++      goto NEXT_FRAME;
+     }
+     if ((image2!=NULL) && (image2!=image))   /* Does shadow temporary decompressed image exist? */
+       {

@@ -1,0 +1,11 @@
+--- a/coders/pdb.c
++++ b/coders/pdb.c
+@@ -668,6 +668,8 @@
+   entry->decoder=(DecodeImageHandler *) ReadPDBImage;
+   entry->encoder=(EncodeImageHandler *) WritePDBImage;
+   entry->magick=(IsImageFormatHandler *) IsPDB;
++  /* Record offsets and raster bounds require a seekable input. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   (void) RegisterMagickInfo(entry);
+   return(MagickImageCoderSignature);
+ }

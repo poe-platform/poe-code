@@ -1,7 +1,5 @@
-import {reflectionPaths} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
-import { createTrackedProxy } from "../../platform/types.js";
 import { Budget } from "../budget.js";
 import { createSandboxBox } from "../boxed.js";
 import {
@@ -37,9 +35,8 @@ type ArraySpeciesState = {
   phase: "constructor" | "species" | "construct"; array?: boolean; candidate?: SandboxValue; property: PropertyOperationState;
 };
 
-async function arraySpeciesCreate(value: ArrayLikeValue, length: number, options: ArrayMethodOptions,
+async function arraySpeciesCreate(receiver: ArrayLikeValue, length: number, options: ArrayMethodOptions,
   state: ArraySpeciesState = {phase: "constructor", property: {phase: "init"}}): Promise<SandboxValue & object> {
-  const receiver = arrayLikeSources.get(value) ?? value;
   const read = (target: SandboxValue, key: PropertyKey) => options.context?.getProperty !== undefined
     ? options.context.getProperty(target, key, options.context.sourceReference, state.property)
     : readPropertyDescriptor(getSandboxPropertyDescriptor(target, key, options.budget) ?? { value: undefined }, target, options.context);
@@ -87,7 +84,6 @@ async function defineArrayResult(result: SandboxValue & object, index: number, v
 type ArrayLikeValue =
   | SandboxArray
   | (SandboxObject & { [index: number]: SandboxValue; length: number });
-const arrayLikeSources = new WeakMap<object, SandboxValue & object>();
 const activeArrayCallbacks = new WeakMap<object, { depth: number; leave: () => void }>();
 const localeArrays = new WeakSet<object>();
 
@@ -219,6 +215,7 @@ export async function callArrayMethod(
   stack: readonly string[] = []
 ): Promise<SandboxValue> {
   if (methodName === "join") return arrayJoin(receiver, args[0], options.budget, options.context);
+  if (methodName === "toLocaleString") return arrayLocaleString(receiver, args, options);
   if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf" || methodName === "at")
     return lookupArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
@@ -234,176 +231,111 @@ export async function callArrayMethod(
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
-  const iterating = Object.hasOwn(reflectionPaths, `Array.${methodName}`);
-  const frame = iterating && options.context?.reflectionFrame?.operation === `Array.${methodName}` ? options.context.reflectionFrame : undefined;
+  const frame = options.context?.reflectionFrame?.operation === `Array.${methodName}` ? options.context.reflectionFrame : undefined;
   const sorting = methodName === "sort" || methodName === "toSorted";
-  const state: ArrayCallbackState | ArraySortState | undefined = !iterating ? undefined
-    : frame?.state as unknown as ArrayCallbackState | ArraySortState | undefined ?? {
-      receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0,
-      ...(sorting ? {values: [], undefinedCount: 0, cursor: 0} : {targetIndex: 0})
-    };
-  if (state !== undefined) {
-    if (frame !== undefined) frame.state = state as unknown as SandboxValue;
-    receiver = state.receiver;
-  }
+  const state: ArrayCallbackState | ArraySortState = frame?.state as unknown as ArrayCallbackState | ArraySortState | undefined ?? {
+    receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0,
+    ...(sorting ? {values: [], undefinedCount: 0, cursor: 0} : {targetIndex: 0})
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  receiver = state.receiver;
   if (receiver === null || receiver === undefined)
     throw new TypeError("Array method requires a receiver.");
   if (typeof receiver !== "object") {
     receiver = createSandboxBox(receiver);
     options.budget.chargeDataUsage(measureSandboxData([receiver]));
   }
-  if (state?.phase === "init") { state.receiver = receiver; state.phase = "length"; }
-  const retainedReceiver = {};
-  options.budget.setRetainedValues(retainedReceiver, () => [receiver]);
+  if (state.phase === "init") {state.receiver = receiver; state.phase = "length";}
+  const release = retainValues(options.budget, () => [receiver]);
   try {
-    const value =
-      state !== undefined || Array.isArray(receiver)
-        ? (receiver as ArrayLikeValue)
-        : await arrayLikeView(receiver, options);
-    if (isMutatingArrayMethod(methodName)) {
-      assertCollectionMutable(receiver);
+    if (methodName === "toSorted")
+      return await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack);
+    if (methodName === "sort") assertCollectionMutable(receiver);
+    let callbackState = activeArrayCallbacks.get(receiver);
+    if (callbackState === undefined) {
+      callbackState = {depth: 0, leave: enterRunningState(receiver)};
+      activeArrayCallbacks.set(receiver, callbackState);
     }
-
-    if (isCallbackArrayMethod(methodName)) {
-      let callbackState = activeArrayCallbacks.get(receiver);
-      if (callbackState === undefined) {
-        callbackState = { depth: 0, leave: enterRunningState(receiver) };
-        activeArrayCallbacks.set(receiver, callbackState);
-      }
-      callbackState.depth += 1;
-      try {
-        const result = state === undefined ? await callArrayMethodUnlocked(value, methodName, args, options)
-          : sorting ? await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack)
-          : await iterateArrayCallback(state as ArrayCallbackState, methodName, args, options, stack);
-        return result === value ? receiver : result;
-      } finally {
-        callbackState.depth -= 1;
-        if (callbackState.depth === 0) {
-          activeArrayCallbacks.delete(receiver);
-          callbackState.leave();
-        }
+    callbackState.depth++;
+    try {
+      return sorting ? await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack)
+        : await iterateArrayCallback(state as ArrayCallbackState, methodName, args, options, stack);
+    } finally {
+      callbackState.depth--;
+      if (callbackState.depth === 0) {
+        activeArrayCallbacks.delete(receiver); callbackState.leave();
       }
     }
+  } finally {release();}
+}
 
-    const result = sorting ? await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack)
-      : await callArrayMethodUnlocked(value, methodName, args, options);
-    return result === value ? receiver : result;
+type ArrayLocaleState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "loop" | "get" | "method" | "call" | "string" | "append";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  raw?: SandboxValue; current?: SandboxValue; method?: SandboxValue; converted?: SandboxValue;
+  length: number; index: number; text: string; part: string;
+};
+
+async function arrayLocaleString(receiver: SandboxValue, args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.toLocaleString" ? options.context.reflectionFrame : undefined;
+  const state: ArrayLocaleState = frame?.state as unknown as ArrayLocaleState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0, text: "", part: ""};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (target: SandboxValue, key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(target, key, options.budget)
+    : options.context.getProperty(target, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.method, state.converted,
+    state.text, state.part, state.conversion?.hook, ...args]);
+  let entered = false;
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      state.raw = await read(state.receiver, "length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion; state.phase = "loop";
+    }
+    if (localeArrays.has(state.receiver as object)) return "";
+    localeArrays.add(state.receiver as object); entered = true;
+    while (state.index < state.length) {
+      if (state.phase === "loop") {options.budget.visitNode(); state.phase = "get";}
+      if (state.phase === "get") {
+        state.current = await read(state.receiver, String(state.index)); state.property = {phase: "init"};
+        state.phase = state.current === null || state.current === undefined ? "append" : "method";
+      }
+      if (state.phase === "method") {
+        state.method = await read(state.current, "toLocaleString"); state.property = {phase: "init"};
+        if (!isSandboxClosure(state.method)) throw new TypeError("Element toLocaleString must be callable.");
+        state.phase = "call";
+      }
+      if (state.phase === "call") {
+        state.converted = await invokeBuiltinClosure(state.method as SandboxClosure, [args[0], args[1]], options.budget, options.context, state.current);
+        state.phase = "string";
+      }
+      if (state.phase === "string") {
+        state.part = await sandboxString(state.converted, options.budget, options.context, undefined,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete state.conversion; state.phase = "append";
+      }
+      state.text = options.budget.allocateString(state.text + (state.index === 0 ? "" : ",") + state.part);
+      state.part = ""; delete state.current; delete state.method; delete state.converted;
+      state.index++; state.phase = "loop";
+    }
+    return state.text;
   } finally {
-    options.budget.setRetainedValues(retainedReceiver, undefined);
+    if (entered) localeArrays.delete(state.receiver as object);
+    release();
   }
-}
-
-async function arrayLikeView(
-  receiver: SandboxValue & object,
-  options: ArrayMethodOptions
-): Promise<ArrayLikeValue> {
-  const rawLength =
-    options.context?.getProperty !== undefined
-      ? await options.context.getProperty(receiver, "length")
-      : getSandboxDataProperty(receiver, "length", options.budget);
-  const number = await sandboxNumber(rawLength, options.budget, options.context);
-  const length =
-    Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
-  // The view is internal only: callbacks, results, and accounting keep the guest receiver.
-  const view = createTrackedProxy(
-    Object.create(null) as SandboxObject & { [index: number]: SandboxValue; length: number },
-    {
-      get: (_target, key) => {
-        // This implementation-only view is not a guest thenable.
-        if (key === "then") return undefined;
-        options.budget.visitNode();
-        if (key === "length") return length;
-        if (typeof key !== "string") return undefined;
-        return options.context?.getProperty !== undefined
-          ? options.context.getProperty(receiver, key)
-          : getSandboxDataProperty(receiver, key, options.budget);
-      },
-      has: (_target, key) => {
-        options.budget.visitNode();
-        for (
-          let current: object | null = receiver;
-          current !== null;
-          current = getSandboxPrototype(current, options.budget)
-        ) {
-          options.budget.visitNode();
-          if (Object.hasOwn(current, key)) return true;
-        }
-        return false;
-      },
-    }
-  );
-  arrayLikeSources.set(view, receiver);
-  return view;
-}
-
-async function callArrayMethodUnlocked(
-  value: ArrayLikeValue,
-  methodName: ArrayMethodName,
-  args: readonly SandboxValue[],
-  options: ArrayMethodOptions
-): Promise<SandboxValue> {
-  switch (methodName) {
-    case "toLocaleString": {
-      const receiver = arrayLikeSources.get(value) ?? value;
-      const length = value.length;
-      if (localeArrays.has(receiver)) return "";
-      localeArrays.add(receiver);
-      let text = "";
-      const release = retainValues(options.budget, () => [receiver, text, ...args]);
-      try {
-        for (let index = 0; index < length; index++) {
-          options.budget.visitNode();
-          const element = options.context?.getProperty === undefined
-            ? getSandboxDataProperty(receiver, String(index), options.budget)
-            : await options.context.getProperty(receiver, String(index));
-          let part = "";
-          if (element !== null && element !== undefined) {
-            const method = options.context?.getProperty === undefined
-              ? getSandboxDataProperty(element, "toLocaleString", options.budget)
-              : await options.context.getProperty(element, "toLocaleString");
-            if (!isSandboxClosure(method)) throw new TypeError("Element toLocaleString must be callable.");
-            const converted = await invokeBuiltinClosure(method, [args[0], args[1]], options.budget, options.context, element);
-            part = await sandboxString(converted, options.budget, options.context);
-          }
-          text = options.budget.allocateString(text + (index === 0 ? "" : ",") + part);
-        }
-        return text;
-      } finally {
-        release();
-        localeArrays.delete(receiver);
-      }
-    }
-
-  }
-}
-
-function isCallbackArrayMethod(methodName: ArrayMethodName): boolean {
-  return (
-    methodName === "map" ||
-    methodName === "filter" ||
-    methodName === "find" ||
-    methodName === "findIndex" ||
-    methodName === "findLast" ||
-    methodName === "findLastIndex" ||
-    methodName === "some" ||
-    methodName === "every" ||
-    methodName === "reduce" ||
-    methodName === "reduceRight" ||
-    methodName === "forEach" ||
-    methodName === "flatMap" ||
-    methodName === "sort"
-  );
-}
-
-function isMutatingArrayMethod(methodName: ArrayMethodName): boolean {
-  return (
-    methodName === "splice" ||
-    methodName === "sort" ||
-    methodName === "push" ||
-    methodName === "pop" ||
-    methodName === "shift" ||
-    methodName === "unshift"
-  );
 }
 
 function getRequiredCallback(
@@ -418,19 +350,17 @@ function getRequiredCallback(
 }
 
 function hasArrayElement(value: ArrayLikeValue, index: number, options: ArrayMethodOptions, progress?: PropertyOperationState): boolean | Promise<boolean> {
-  const receiver = arrayLikeSources.get(value) ?? value;
-  return options.hasProperty === undefined ? index in value : options.hasProperty(receiver, String(index), progress);
+  return options.hasProperty === undefined ? index in value : options.hasProperty(value, String(index), progress);
 }
 
 function writeArrayProperty(
-  value: ArrayLikeValue,
+  receiver: ArrayLikeValue,
   key: string | number,
   entry: SandboxValue,
   options: ArrayMethodOptions,
   progress?: PropertyOperationState
 ): void | Promise<void> {
   options.budget.visitNode();
-  const receiver = arrayLikeSources.get(value) ?? value;
   if (Array.isArray(receiver)) {
     if (key === "length") options.budget.allocateArrayLength(Number(entry));
     else if (typeof key === "number") options.budget.allocateArrayLength(key + 1);
@@ -441,13 +371,12 @@ function writeArrayProperty(
 }
 
 async function deleteArrayElement(
-  value: ArrayLikeValue,
+  receiver: ArrayLikeValue,
   index: number,
   options: ArrayMethodOptions,
   progress?: PropertyOperationState
 ): Promise<void> {
   options.budget.visitNode();
-  const receiver = arrayLikeSources.get(value) ?? value;
   const deleted =
     options.deleteProperty === undefined
       ? Reflect.deleteProperty(receiver, String(index))
@@ -1341,7 +1270,7 @@ type ArraySortState = {
   receiver: SandboxValue; result?: SandboxArray; values: SandboxValue[]; current?: SandboxValue; raw?: SandboxValue;
   phase: "init" | "length" | "length-number" | "collect" | "has" | "get" | "sort" | "compare" | "call" | "number" | "left" | "right" | "move" | "write" | "delete";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; leftString?: string; comparison?: number;
-  length: number; index: number; cursor: number; undefinedCount: number;
+  length: number; index: number; cursor: number; undefinedCount: number; lower?: number; probe?: number;
 };
 
 async function sortArray(state: ArraySortState, method: ArrayMethodName, comparator: SandboxClosure | undefined,
@@ -1384,14 +1313,19 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
       }
       if (state.phase === "sort") {
         if (state.index >= state.values.length) {state.index = 0; state.phase = "write";}
-        else {state.current = state.values[state.index]; state.cursor = state.index - 1; state.phase = "compare";}
+        else {state.current = state.values[state.index]; state.cursor = state.index - 1; state.lower = 0; state.phase = "compare";}
       }
       if (state.phase === "compare") {
-        if (state.cursor < 0) {state.comparison = 0; state.phase = "move";}
-        else {options.budget.visitNode(); state.phase = comparator === undefined ? "left" : "call";}
+        if ((state.lower ?? 0) > state.cursor) {
+          state.values[state.cursor + 1] = state.current;
+          delete state.current; delete state.lower; delete state.probe; state.index++; state.phase = "sort";
+        } else {
+          state.probe = Math.floor(((state.lower ?? 0) + state.cursor) / 2);
+          options.budget.visitNode(); state.phase = comparator === undefined ? "left" : "call";
+        }
       }
       if (state.phase === "call") {
-        state.raw = await options.callClosure(comparator!, [state.values[state.cursor], state.current], stack);
+        state.raw = await options.callClosure(comparator!, [state.values[state.probe ?? state.cursor], state.current], stack);
         state.phase = "number";
       }
       if (state.phase === "number") {
@@ -1401,7 +1335,7 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
         delete state.raw; delete state.conversion; state.phase = "move";
       }
       if (state.phase === "left") {
-        state.leftString = await sandboxString(state.values[state.cursor], options.budget, options.context, new Set(),
+        state.leftString = await sandboxString(state.values[state.probe ?? state.cursor], options.budget, options.context, new Set(),
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         delete state.conversion; state.phase = "right";
       }
@@ -1412,9 +1346,15 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
         delete state.leftString; delete state.conversion; state.phase = "move";
       }
       if (state.phase === "move") {
-        if (state.comparison! > 0) {state.values[state.cursor + 1] = state.values[state.cursor]; state.cursor--; state.phase = "compare";}
-        else {state.values[state.cursor + 1] = state.current; delete state.current; state.index++; state.phase = "sort";}
-        delete state.comparison;
+        // Older checkpoints compare at cursor and may already have shifted its suffix.
+        const probe = state.probe ?? state.cursor;
+        if (state.comparison! > 0) {
+          for (let index = state.cursor; index >= probe; index--) {
+            options.budget.visitNode(); state.values[index + 1] = state.values[index];
+          }
+          state.cursor = probe - 1;
+        } else state.lower = probe + 1;
+        delete state.comparison; delete state.probe; state.phase = "compare";
       }
       if (state.phase === "write") {
         if (state.index < state.values.length + state.undefinedCount) {
@@ -1441,7 +1381,6 @@ function createDefaultArray(length: number, budget: Budget): SandboxArray {
 }
 
 function budgetProducedValue(value: SandboxValue, budget: Budget): SandboxValue {
-  if (typeof value === "object" && value !== null) value = arrayLikeSources.get(value) ?? value;
   allocateProducedValue(value, budget, new WeakSet());
   return value;
 }

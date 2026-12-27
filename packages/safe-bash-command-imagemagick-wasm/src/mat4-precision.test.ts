@@ -26,7 +26,7 @@ function matrix(precision: number, width: number, height: number) {
   input[20] = 0x78;
   const expected = Buffer.alloc(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const level = (y * width + x) % 5;
+    const level = (y * 3 + x) % 5;
     const value = Math.round(type.min + (type.max - type.min) * level / 4);
     type.write.call(input, value, 22 + (x * height + y) * type.bytes);
     const pixel = Math.round(255 * (value - type.min) / (type.max - type.min));

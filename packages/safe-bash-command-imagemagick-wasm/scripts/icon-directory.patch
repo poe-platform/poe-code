@@ -1,0 +1,12 @@
+--- a/coders/icon.c
++++ b/coders/icon.c
+@@ -1526,7 +1526,8 @@
+           (void) WriteBlobPadding(image,scanline_pad,'\0');
+         }
+       }
+-    if (GetNextImageInList(frame) == (Image *) NULL)
++    if ((adjoin == MagickFalse) ||
++        (GetNextImageInList(frame) == (Image *) NULL))
+       break;
+     status=SetImageProgress(frame,SaveImagesTag,scene++,number_scenes);
+     if (status == MagickFalse)

@@ -503,6 +503,7 @@ export function parse(input: readonly string[] | CommandArguments, target?: Pars
         case "no-ignore-files": result.ignoreFiles = false; break;
         case "ignore-files": result.ignoreFiles = true; break;
         case "no-require-git": result.requireGit = false; break;
+        case "require-git": result.requireGit = true; break;
         case "no-ignore-global": result.ignoreGlobal = false; break;
         case "ignore-global": result.ignoreGlobal = true; break;
         case "no-config": result.noConfig = true; break;

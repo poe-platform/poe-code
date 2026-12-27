@@ -1,4 +1,4 @@
-import { getCommandArguments, shellValueByteLength, writeBytes, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { shellValueByteLength, writeBytes, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface UnaliasLimits { readonly maxArgumentBytes: number }
 export interface UnaliasCommandsOptions {
@@ -38,9 +38,9 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
       }
     };
     let bytes = 0;
-    for (const arg of getCommandArguments(context).values) {
+    for (const arg of context.args) {
       context.signal.throwIfAborted();
-      bytes += shellValueByteLength(arg);
+      bytes += new TextEncoder().encode(arg).length;
       if (bytes > maximum) throw new RangeError("unalias argument limit exceeded");
     }
     let index = 0;

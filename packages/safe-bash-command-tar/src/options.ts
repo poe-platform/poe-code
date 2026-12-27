@@ -145,13 +145,16 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index]!;
       if (!line) continue;
-      if (!listNull && !listVerbatim && line.startsWith("-")) {
-        if (line === "-C") {
+      if (!listNull && !listVerbatim && /^[ \t\r\v\f]*-/u.test(line)) {
+        const args = optionArguments(line, "file list");
+        const flag = args[0]!;
+        if ((flag === "-C" || flag === "--directory") && args.length === 2) await directory(args[1]!);
+        else if (flag === "-C" && args.length === 1) {
           const next = lines[++index];
           if (!next) fail("missing -C argument in file list");
           await directory(next);
-        } else if (line.startsWith("-C") && !/\s/u.test(line[2] ?? "")) await directory(line.slice(2));
-        else if (line.startsWith("--directory=")) await directory(line.slice(12));
+        } else if (args.length === 1 && flag.startsWith("-C")) await directory(flag.slice(2));
+        else if (args.length === 1 && flag.startsWith("--directory=")) await directory(flag.slice(12));
         else fail(`unsupported option in file list: ${line}; use --verbatim-files-from for literal names`);
       } else {
         operand(!listNull && !listVerbatim ? unquoteFileName(line) : line);
@@ -347,7 +350,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     }
     else actions.push(() => apply(flag, value));
   };
-  const defaults = environmentArguments(environmentOptions);
+  const defaults = optionArguments(environmentOptions, "TAR_OPTIONS");
   for (const args of [defaults, context.args]) {
     let end = false;
     for (let index = 0; index < args.length; index++) {
@@ -569,16 +572,16 @@ function exclusionName(name: string): string {
   return name;
 }
 
-// TAR_OPTIONS uses quote/backslash grouping, without shell expansion or execution.
-function environmentArguments(value: string): string[] {
+// Option strings use quote/backslash grouping, without shell expansion or execution.
+function optionArguments(value: string, source: string): string[] {
   const args: string[] = [];
   let word = "", quote = "", active = false;
   for (let index = 0; index < value.length; index++) {
     const character = value[index]!;
-    if (character === "\0") fail("NUL in TAR_OPTIONS");
+    if (character === "\0") fail(`NUL in ${source}`);
     if (character === "\\") {
       const next = value[++index];
-      if (next === undefined) fail("trailing backslash in TAR_OPTIONS");
+      if (next === undefined) fail(`trailing backslash in ${source}`);
       word += next; active = true;
     } else if ((character === "'" || character === '"') && (!quote || quote === character)) {
       quote = quote ? "" : character; active = true;
@@ -587,7 +590,7 @@ function environmentArguments(value: string): string[] {
       word = ""; active = false;
     } else { word += character; active = true; }
   }
-  if (quote) fail("unterminated quote in TAR_OPTIONS");
+  if (quote) fail(`unterminated quote in ${source}`);
   if (active) args.push(word);
   return args;
 }

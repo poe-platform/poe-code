@@ -59,9 +59,9 @@ interface State {
   readonly task: Task | null;
   readonly captures: readonly (CaptureSpan | null)[];
   readonly histories: readonly (History | null)[];
-  readonly previousRegisters?: readonly (History | null)[];
-  readonly backreferenceCheck?: BackreferenceCheck;
-  readonly trace?: ByteMatchTrace;
+  readonly previousRegisters?: readonly (History | null)[] | undefined;
+  readonly backreferenceCheck?: BackreferenceCheck | undefined;
+  readonly trace?: ByteMatchTrace | undefined;
 }
 
 const initialCharacters = /* @__PURE__ */ new WeakMap<EreNode, readonly boolean[]>();
@@ -1247,7 +1247,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     ledger.charge("allocationUnits", 1, signal);
     const characters: string[] = [];
     for (let index = 1; index < root.children.length; index++) {
-      ledger.charge("work", 1, signal);
+      ledger.chargeWork(1, signal);
       const child = root.children[index]!;
       if (child.kind !== "literal" || child.insensitive) break;
       ledger.charge("allocationUnits", 3, signal);
@@ -1265,7 +1265,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   };
   const previous = (position: number): number => position > 1 && codeAt(position - 2)! > 65535 ? position - 2 : position - 1;
   const width = program.groups + 1;
-  ledger.charge("work", width * 2, signal);
+  ledger.chargeWork(width * 2, signal);
   ledger.charge("allocationUnits", width * 2 + 1, signal);
   { const c = ledger.checkpoint(signal); if (c) await c; }
   const emptyCaptures: readonly (EreSpan | null)[] = /* @__PURE__ */ Object.freeze(new Array<EreSpan | null>(width).fill(null));
@@ -1286,20 +1286,20 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   const push = (position: number, next: Task | null, captures: readonly (EreSpan | null)[], histories: readonly (History | null)[], previousRegisters?: readonly (History | null)[], backreferenceCheck?: BackreferenceCheck, trace?: ByteMatchTrace): void => {
     if (seen) {
       const key = spanStateKey(position, next, nodeIds);
-      ledger.charge("work", key.length, signal);
+      ledger.chargeWork(key.length, signal);
       ledger.charge("allocationUnits", key.length + 2, signal);
       if (seen.has(key)) return;
       seen.add(key);
     }
     ledger.charge("states", 1, signal);
     ledger.charge("allocationUnits", 5, signal);
-    pending.push({ position, task: next, captures, histories, ...(previousRegisters ? { previousRegisters } : {}), ...(backreferenceCheck ? { backreferenceCheck } : {}), ...(trace ? { trace } : {}) });
+    pending.push({ position, task: next, captures, histories, previousRegisters, backreferenceCheck, trace });
   };
   for (let start = from; start <= subject.length; start += codeAt(start)! > 65535 ? 2 : 1) {
     if (required && requiredAt < start) {
       requiredAt = -1;
       for (let offset = start; offset <= subject.length - required.length; offset += codeAt(offset)! > 65535 ? 2 : 1) {
-        ledger.charge("work", required.length, signal);
+        ledger.chargeWork(required.length, signal);
         const pendingCheck = ledger.checkpoint(signal);
         if (pendingCheck) await pendingCheck;
         if (subject.startsWith(required, offset)) { requiredAt = offset; break; }
@@ -1308,7 +1308,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       if (maxContext !== Infinity) {
         let earliest = requiredAt;
         for (let count = 0; count < maxContext && earliest > start; count++) {
-          ledger.charge("work", 1, signal);
+          ledger.chargeWork(1, signal);
           const pendingCheck = ledger.checkpoint(signal);
           if (pendingCheck) await pendingCheck;
           earliest = previous(earliest);
@@ -1319,13 +1319,13 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     seen?.clear();
     closingInstances?.clear(); tracedStates.length = 0;
     if (initial) {
-      ledger.charge("work", 1, signal);
+      ledger.chargeWork(1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
       if (!initial[Math.min(codeAt(start) ?? NaN, 128)]) continue;
     }
     if (word) {
-      ledger.charge("work", 1, signal);
+      ledger.chargeWork(1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
       if (isWord(previous(start))) continue;
@@ -1333,7 +1333,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     push(start, task(() => ({ kind: "node", node: root, next: null })), emptyCaptures, emptyHistories);
     let best: State | undefined;
     while (pending.length > 0) {
-      ledger.charge("work", 1, signal);
+      ledger.chargeWork(1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
       let state = pending.pop()!;
@@ -1359,7 +1359,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
             else if (current.node.kind === "literal" || current.node.kind === "set" || current.node.kind === "dot") event = { kind: "consume" };
           }
         }
-        ledger.charge("work", key.length + 1, signal); ledger.charge("allocationUnits", key.length + 8, signal);
+        ledger.chargeWork(key.length + 1, signal); ledger.charge("allocationUnits", key.length + 8, signal);
         state = { ...state, trace: { node: key, position: state.position, event, previous: state.trace } };
         tracedStates.push(state);
       }
@@ -1373,14 +1373,14 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         continue;
       }
       if (current.kind === "close") {
-        ledger.charge("work", width * 2, signal);
+        ledger.chargeWork(width * 2, signal);
         ledger.charge("allocationUnits", width * 2 + 6, signal);
         { const c = ledger.checkpoint(signal); if (c) await c; }
         const span: CaptureSpan = Object.freeze({ start: current.start, end: state.position,
           ...(closingInstances ? { instance: current.instance ?? "" } : {}) });
         if (closingInstances) {
           const key = `${current.group}:${state.position}`, instance = current.instance ?? "";
-          ledger.charge("work", key.length + instance.length + 1, signal);
+          ledger.chargeWork(key.length + instance.length + 1, signal);
           ledger.charge("allocationUnits", key.length + instance.length + 2, signal);
           const first = closingInstances.get(key);
           if (first === undefined || instance < first) closingInstances.set(key, instance);
@@ -1421,7 +1421,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
           let cursor = span.start;
           let position = state.position;
           while (cursor < span.end) {
-            ledger.charge("work", 1, signal);
+            ledger.chargeWork(1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
             const expected = codeAt(cursor)!;
             const actual = codeAt(position);
@@ -1433,7 +1433,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
             let check = state.backreferenceCheck;
             if (closingInstances) {
               const key = `${node.index}:${span.end}`, instance = span.instance ?? "";
-              ledger.charge("work", key.length + 1, signal); ledger.charge("allocationUnits", key.length + 4, signal);
+              ledger.chargeWork(key.length + 1, signal); ledger.charge("allocationUnits", key.length + 4, signal);
               check = { key, instance, previous: check };
             }
             push(position, current.next, state.captures, state.histories, state.previousRegisters, check, state.trace);
@@ -1458,7 +1458,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         case "sequence": {
           let next = current.next;
           for (let index = node.children.length - 1; index >= 0; index--) {
-            ledger.charge("work", 1, signal);
+            ledger.chargeWork(1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
             const following = next;
             next = task(() => ({ kind: "node", node: node.children[index]!, copied: current.copied ?? false, instance: current.instance ?? "", next: following }));
@@ -1468,7 +1468,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         }
         case "alternative":
           for (let index = node.children.length - 1; index >= 0; index--) {
-            ledger.charge("work", 1, signal);
+            ledger.chargeWork(1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
             push(state.position, task(() => ({ kind: "node", node: node.children[index]!, copied: current.copied ?? false, instance: current.instance ?? "", next: current.next })), state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           }
@@ -1485,7 +1485,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
           const close = task(() => ({ kind: "close", group: node.index, start: state.position, optional, instance: current.instance ?? "", next: current.next }));
           let histories = state.histories;
           if (decoded) {
-            ledger.charge("work", width, signal); ledger.charge("allocationUnits", width + 4, signal);
+            ledger.chargeWork(width, signal); ledger.charge("allocationUnits", width + 4, signal);
             const opened = histories.slice();
             opened[node.index] = { span: { start: state.position, end: -1 }, previous: null, count: 1 };
             histories = opened;
@@ -1497,7 +1497,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
           if (decoded && node.captured && node.max !== Infinity) {
             // GNU's bounded expansion puts omitted optional copies first.
             for (let total = node.min; total <= node.max; total++) {
-              ledger.charge("work", 1, signal);
+              ledger.chargeWork(1, signal);
               { const pending = ledger.checkpoint(signal); if (pending) await pending; }
               const selected = total;
               push(state.position, task(() => ({ kind: "repeat", node, total: selected, count: 0, previous: -1,
@@ -1518,14 +1518,14 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         let valid = true;
         const inspected: BackreferenceCheck[] = [];
         for (let check = candidate.backreferenceCheck; check; check = check.previous) {
-          ledger.charge("work", check.key.length + check.instance.length + 1, signal);
+          ledger.chargeWork(check.key.length + check.instance.length + 1, signal);
           { const checkpoint = ledger.checkpoint(signal); if (checkpoint) await checkpoint; }
           const known = checks.get(check);
           if (known !== undefined) { valid = known; break; }
           ledger.charge("allocationUnits", 1, signal); inspected.push(check);
           if (closingInstances.get(check.key) !== check.instance) { valid = false; break; }
         }
-        ledger.charge("work", inspected.length, signal); ledger.charge("allocationUnits", inspected.length * 2, signal);
+        ledger.chargeWork(inspected.length, signal); ledger.charge("allocationUnits", inspected.length * 2, signal);
         for (const check of inspected) checks.set(check, valid);
         if (valid) {
           ledger.charge("allocationUnits", 1, signal); traces.push(candidate.trace!);
@@ -1536,7 +1536,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         }
       }
       if (best && decoded) {
-        ledger.charge("work", accepted.length, signal); ledger.charge("allocationUnits", accepted.length * 2 + 2, signal);
+        ledger.chargeWork(accepted.length, signal); ledger.charge("allocationUnits", accepted.length * 2 + 2, signal);
         selectedCaptures = await resolveByteCaptures(traces, accepted.filter(candidate => candidate.position === best!.position).map(candidate => candidate.trace!), width, best.position, decoded, program.unicodeLocale ?? false, ledger, signal);
         if (!selectedCaptures) break;
       }
@@ -1550,7 +1550,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       ledger.charge("captureSlots", width, signal);
       let bytes = 0;
       for (let group = 0; group < width; group++) {
-        ledger.charge("work", 1, signal);
+        ledger.chargeWork(1, signal);
         const span = group === 0 ? { start, end: best.position } : selectedCaptures ? selectedCaptures[group] : decoded ? best.histories[group]?.span : best.captures[group];
         if (span) {
           if (decoded) bytes += decoded.offsets[span.end]! - decoded.offsets[span.start]!;
@@ -1561,7 +1561,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
             ledger.charge("captureBytes", size, signal);
             bytes += size;
             offset += code > 65535 ? 2 : 1;
-            ledger.charge("work", 1, signal);
+            ledger.chargeWork(1, signal);
             const pending = ledger.checkpoint(signal);
             if (pending) await pending;
           }
@@ -1570,14 +1570,14 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         if (pending) await pending;
       }
       if (decoded || !program.unicodeLocale) ledger.charge("captureBytes", bytes, signal);
-      ledger.charge("work", width * 2 + bytes, signal);
+      ledger.chargeWork(width * 2 + bytes, signal);
       ledger.charge("allocationUnits", width * 2 + bytes + 4, signal);
       { const c = ledger.checkpoint(signal); if (c) await c; }
       const captures = selectedCaptures ? selectedCaptures.slice() : decoded ? best.histories.map(history => history?.span ?? null) : best.captures.slice();
       captures[0] = /* @__PURE__ */ Object.freeze({ start, end: best.position });
       const values = new Array<string>(width);
       for (let group = 0; group < width; group++) {
-        ledger.charge("work", 1, signal);
+        ledger.chargeWork(1, signal);
         { const c = ledger.checkpoint(signal); if (c) await c; }
         const span = captures[group]!;
         values[group] = span === null ? "" : subject.slice(span.start, span.end);

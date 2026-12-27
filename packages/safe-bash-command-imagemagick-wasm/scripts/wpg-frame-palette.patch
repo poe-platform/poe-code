@@ -1,0 +1,106 @@
+--- a/coders/wpg.c
++++ b/coders/wpg.c
+@@ -1272,9 +1272,6 @@
+               image->columns=BitmapHeader1.Width;
+               image->rows=BitmapHeader1.Height;
+               bpp=(int) BitmapHeader1.Depth;
+-              if ((bpp == 1) &&
+-                  (AcquireImageColormap(image,2,exception) == MagickFalse))
+-                goto NoMemory;
+               goto UnpackRaster;
+
+             case 0x0E:  /*Color palette */
+@@ -1351,6 +1348,23 @@
+               if (TellBlob(image) >= Header.DataOffset)
+                 ThrowReaderException(CorruptImageError,
+                   "InsufficientImageDataInFile");
++              /* Carry the file palette forward before bitmap decoding or
++                 transforms can change this image's colormap. */
++              AcquireNextImage(image_info,image,exception);
++              if (image->next == (Image *) NULL)
++                goto NoMemory;
++              image->next->columns=image->next->rows=0;
++              if (image->colors != 0)
++                {
++                  if (AcquireImageColormap(image->next,image->colors,
++                        exception) == MagickFalse)
++                    goto NoMemory;
++                  (void) memcpy(image->next->colormap,image->colormap,
++                    image->colors*sizeof(*image->colormap));
++                }
++              if ((bpp == 1) &&
++                  (AcquireImageColormap(image,2,exception) == MagickFalse))
++                goto NoMemory;
+               status=SetImageExtent(image,image->columns,image->rows,exception);
+               if (status == MagickFalse)
+                 {
+@@ -1446,18 +1460,14 @@
+                     }
+                 }
+
+-              /* Allocate next image structure. */
++              /* Advance to the image carrying the active palette. */
+               if ((image_info->ping != MagickFalse) &&
+                   (image_info->number_scenes != 0))
+                 if (image->scene >= (image_info->scene+image_info->number_scenes-1))
+                   goto Finish;
+-              AcquireNextImage(image_info,image,exception);
+-              if (image->next == (Image *) NULL)
+-                goto Finish;
+               image=SyncNextImageInList(image);
+               image->depth=8;
+               image->columns=image->rows=0;
+-              image->colors=0;
+               break;
+
+             case 0x1B:  /* Postscript l2 */
+@@ -1570,6 +1580,20 @@
+               if (TellBlob(image) >= Header.DataOffset)
+                 ThrowReaderException(CorruptImageError,
+                   "InsufficientImageDataInFile");
++              /* Carry the file palette forward before bitmap decoding or
++                 transforms can change this image's colormap. */
++              AcquireNextImage(image_info,image,exception);
++              if (image->next == (Image *) NULL)
++                goto NoMemory;
++              image->next->columns=image->next->rows=0;
++              if (image->colors != 0)
++                {
++                  if (AcquireImageColormap(image->next,image->colors,
++                        exception) == MagickFalse)
++                    goto NoMemory;
++                  (void) memcpy(image->next->colormap,image->colormap,
++                    image->colors*sizeof(*image->colormap));
++                }
+               status=SetImageExtent(image,image->columns,image->rows,exception);
+               if (status != MagickFalse)
+                 status=ResetImagePixels(image,exception);
+@@ -1667,18 +1691,14 @@
+               }
+
+
+-              /* Allocate next image structure. */
++              /* Advance to the image carrying the active palette. */
+               if ((image_info->ping != MagickFalse) &&
+                   (image_info->number_scenes != 0))
+                 if (image->scene >= (image_info->scene+image_info->number_scenes-1))
+                   goto Finish;
+-              AcquireNextImage(image_info,image,exception);
+-              if (image->next == (Image *) NULL)
+-                goto Finish;
+               image=SyncNextImageInList(image);
+               image->depth=8;
+               image->columns=image->rows=0;
+-              image->colors=0;
+               break;
+
+             case 0x12:  /* Postscript WPG2*/
+@@ -1722,7 +1742,7 @@
+     /*
+       Rewind list, removing any empty images while rewinding.
+     */
+-    p=image;
++    p=GetLastImageInList(image);
+     image=NULL;
+     while (p != (Image *) NULL)
+       {

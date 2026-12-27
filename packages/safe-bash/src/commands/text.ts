@@ -1111,6 +1111,7 @@ export function textCommands(): CommandDefinition[] {
                   const outBuf = new Uint8Array(65536);
                   let outUsed = 0;
                   let start = 0;
+                  let separatorOffset = 0;
                   while (start < chunk.length) {
                     let offset = chunk.indexOf(10, start);
                     const hasNewline = offset >= 0;
@@ -1121,8 +1122,11 @@ export function textCommands(): CommandDefinition[] {
                       offset = chunk.length;
                     }
                     context.signal.throwIfAborted();
-                    let boundary = chunk.indexOf(sepByte, start);
-                    if (boundary >= offset) boundary = -1;
+                    if (separatorOffset <= start) {
+                      separatorOffset = chunk.indexOf(sepByte, start);
+                      if (separatorOffset < 0) separatorOffset = chunk.length;
+                    }
+                    let boundary = separatorOffset < offset ? separatorOffset : -1;
                     if (fieldMask !== 0 && boundary >= 0) {
                       let f = 1;
                       let curStart = start;
@@ -1252,12 +1256,17 @@ async function executeCutFastAsync(
                 chunk = partial.finish(undefined, chunk);
               }
               let start = 0;
+              let separatorOffset = 0;
               while (start < chunk.length) {
                 const offset = chunk.indexOf(10, start);
                 if (offset < 0) break;
                 context.signal.throwIfAborted();
-                let boundary = chunk.indexOf(sepByte, start);
-                if (boundary >= offset) boundary = -1;
+                // Reuse the next separator across records that do not contain one.
+                if (separatorOffset <= start) {
+                  separatorOffset = chunk.indexOf(sepByte, start);
+                  if (separatorOffset < 0) separatorOffset = chunk.length;
+                }
+                let boundary = separatorOffset < offset ? separatorOffset : -1;
                 let fStart = start;
                 let fEnd = offset;
                 if (boundary >= 0) {

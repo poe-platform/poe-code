@@ -3,8 +3,8 @@ import type { Candidate, NativeDocument, YamlModule } from "./nodes.js";
 import type { NativeWork } from "./native-work.js";
 
 // The YAML library and Mike yq attach block collection headers differently.
-// Read the retained CST without changing the nodes used for round-trip output.
-export async function recordHeadComments(node: Node, prefix: readonly CST.Token[], input: string | undefined, yaml: YamlModule, work: NativeWork): Promise<void> {
+// Use the retained CST to distinguish inline key comments from child headers.
+export async function recordComments(node: Node, prefix: readonly CST.Token[], input: string | undefined, yaml: YamlModule, work: NativeWork): Promise<void> {
   const normalize = (text: string) => text.split("\n").map(line => line.startsWith("# ") ? line.slice(2) : line).join("\n");
   const comments = async (tokens: readonly CST.Token[]): Promise<string> => {
     const parts: string[] = [];
@@ -63,6 +63,28 @@ export async function recordHeadComments(node: Node, prefix: readonly CST.Token[
         const pair = current.items[index]!;
         const item = token.items[index];
         if (!item) continue;
+        if (yaml.isNode(pair.key) && yaml.isCollection(pair.value) && !pair.value.flow) {
+          let inline = true;
+          for (const token of item.sep ?? []) {
+            { const t = work.tick(); if (t) await t; }
+            if (token.type === "map-value-ind") { inline = true; continue; }
+            if (token.type === "newline") { inline = false; continue; }
+            if (token.type === "space") continue;
+            if (token.type === "comment") {
+              if (!inline) continue;
+              const text = token.source.slice(1);
+              const header = pair.value.commentBefore ?? "";
+              if (header !== text && !header.startsWith(`${text}\n`)) continue;
+              pair.key.comment = pair.key.comment ? `${pair.key.comment}\n${text}` : text;
+              // YAML stores the inline comment at the start of the value's
+              // header. Move only that line so edits cannot duplicate it.
+              const remaining = header.slice(text.length);
+              pair.value.commentBefore = remaining.replace(/^\n/, "") || null;
+              continue;
+            }
+            break;
+          }
+        }
         const head = await comments(item.start);
         if (yaml.isNode(pair.key)) await visit(pair.key, index === 0 ? combine(head) : head);
         if (yaml.isNode(pair.value)) await visit(pair.value, await comments(item.sep ?? []));

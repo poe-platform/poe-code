@@ -1,7 +1,7 @@
 import { utf8ByteLength, utf8Encoder, utf8Decoder } from "safe-bash-query-engine/bytes";
 import type { Document, Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import { MikeError, type NativeWork } from "./native-work.js";
-import { recordHeadComments } from "./comments.js";
+import { recordComments } from "./comments.js";
 import { isTimestamp } from "./timestamp.js";
 import { unicodeBreak, unicodeBlockValue, unicodeFlowSource } from "./unicode-breaks.js";
 
@@ -493,7 +493,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       const child = yaml.isMap(doc.contents) ? doc.contents.items.at(-1)?.key : doc.contents.items.at(-1);
       if (yaml.isNode(child)) work.documentFootCommentNodes.set(doc, child);
     }
-    if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
+    if (format === "yaml") await recordComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
     if (firstOnly) {
       // Env headers belong to the document. The YAML library may put them on
       // the root, the first mapping key, or the first sequence item.

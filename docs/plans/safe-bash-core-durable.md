@@ -10822,3 +10822,19 @@ Full validation passed **17,124 tests**, lint, both typechecks and build.
 The format-228 source fresh-process sweep runs in three ranges (0:19, 19:38,
 38:57); keep dist unchanged until all workers finish. The 0.0.305 consumer and
 completed verification output were purged after recording its receipt.
+
+The format-228 reference conversion source sweep passed **57 cases / 2,134 restarts**,
+including two independent host-key cases with one invocation and three recovery
+handoffs each. Local commit `349d9db9a668` is verified on remote main as
+`475aea552ead3a4e359ea984a1f700384c66b631`. Root CI **52030372468** passed;
+publisher **52030372396** and Pages **52030372312** are being monitored.
+
+A follow-up native probe found bare `[@]`/`[*]` descriptor name-reference
+subscripts were incorrectly accepted for local associative targets. Quoted
+literal keys and expanded key values remain valid; the original reference text
+determines the distinction. The recorded matrix reproduced **16 failures**.
+The fix rejects only bare wildcard references before descriptor publication,
+including readonly error precedence. All **56 recorded checks** plus four
+root/pipeline/background/subshell retained-file recovery checks pass. Full
+validation passed **17,184 tests**, lint and both typechecks; build and a
+32-case fresh-process sweep follow. Snapshot format remains **228**.

@@ -5085,7 +5085,7 @@
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.116",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.39",
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.58",
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.62",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.64",
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.33",
     "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.70",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.47",

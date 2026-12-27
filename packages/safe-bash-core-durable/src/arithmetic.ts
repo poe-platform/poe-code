@@ -59,13 +59,13 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
         else if (end === '"' || end === '`') position++;
         else {
           if (unit === "'" || unit === '"' || unit === '`') ends.push(unit);
-          else if (unit === '[' || unit === '(' || unit === '{') ends.push(unit === '[' ? ']' : unit === '(' ? ')' : '}');
+          else if (unit === '[' || end !== ']' && (unit === '(' || unit === '{')) ends.push(unit === '[' ? ']' : unit === '(' ? ')' : '}');
           position++;
         }
         if (ends.length > maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
       }
       tokens.push({ value: '[', subscript: sliceValue(source, content, ends.length ? position : position - 1), offset: start });
-      if (ends.length) tokens.push({ value: 'unclosed-subscript', offset: start });
+      if (ends.length) tokens.push({ value: 'unclosed-subscript', offset: tokens[tokens.length - 2]!.offset });
       operand = false;
       continue;
     }
@@ -105,6 +105,15 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
   let cursor = 0;
   let error: Value | null = null;
   const current = (): Value => tokens[cursor]?.value ?? '';
+  const afterNames = () => {
+    let lookahead = cursor;
+    while (identifier(tokens[lookahead]?.value ?? '')) {
+      work(1);
+      lookahead++;
+      if (tokens[lookahead]?.subscript !== undefined) lookahead++;
+    }
+    return tokens[lookahead];
+  };
   const failure = (reason: string, offset: number, child: Node | null = null): Node => {
     const message = joinValues([trimLeading(source), `: ${reason} (error token is "`, sliceValue(source, offset), '")']);
     error ??= message;
@@ -150,20 +159,17 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       const subscript = tokens[cursor];
       if (subscript?.value === '[' && subscript.subscript !== undefined) { cursor++; left = { kind: 'element', name: token.value, subscript: subscript.subscript }; }
       else left = { kind: 'name', name: token.value };
-      let lookahead = cursor;
-      while (identifier(tokens[lookahead]?.value ?? '')) {
-        work(1);
-        lookahead++;
-        if (tokens[lookahead]?.subscript !== undefined) lookahead++;
-      }
-      const next = tokens[lookahead];
-      if (next && (typeof next.value !== 'string' || !identifier(next.value) && !(next.value[0]! >= '0' && next.value[0]! <= '9') &&
+      const next = afterNames();
+      if (next?.value === 'unclosed-subscript') return failure('bad array subscript', next.offset);
+      else if (next && (typeof next.value !== 'string' || !identifier(next.value) && !(next.value[0]! >= '0' && next.value[0]! <= '9') &&
         !Object.hasOwn(precedence, next.value) && !['++', '--', '(', ')', ':', '!', '~'].includes(next.value))) left = failure('syntax error: invalid arithmetic operator', next.offset);
     }
     else if (token.value[0]! >= '0' && token.value[0]! <= '9') left = integer(token.value, token.offset);
     else return failure('syntax error: operand expected', token.offset);
     for (;;) {
       const operator = current();
+      const next = afterNames();
+      if (next?.value === 'unclosed-subscript') return failure('bad array subscript', next.offset, left);
       const invalidOperator = tokens[cursor - 1]?.value === ')' ? 'syntax error: operand expected' : 'syntax error: invalid arithmetic operator';
       if (typeof operator !== 'string') return failure(invalidOperator, tokens[cursor]!.offset, left);
       if (operator === '++' || operator === '--') {
@@ -185,7 +191,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       if (operator === '?') {
         const yes = expression(1, depth + 1);
         let no: Node;
-        if (current() !== ':') no = failure('expected arithmetic colon', tokens[cursor]?.offset ?? source.length);
+        if (current() !== ':') no = failure(current() === 'unclosed-subscript' ? 'bad array subscript' : 'expected arithmetic colon', tokens[cursor]?.offset ?? source.length);
         else { cursor++; no = expression(3, depth + 1); }
         left = { kind: 'conditional', condition: left, yes, no };
       } else {

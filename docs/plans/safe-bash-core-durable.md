@@ -12309,3 +12309,48 @@ read/write serialization and detached retained files before choosing the receipt
 shape. Existing shell-write snapshot validation requires a file write's offset
 to be zero and will need to reflect retained partial progress. The 96-hour goal
 remains active.
+
+
+### Retained file output — 2026-12-27 06:57 UTC
+
+File writes and appends now retain their queued owner, partial offset and
+prepared/started/done backend receipt. `before-file-write`, `file-write-started`
+and `after-file-write` expose each bounded backend call. Held writes acknowledge
+pause and permit sibling pipeline progress. Accepted counts advance the shared
+file cursor once; output accounting remains cumulative. Fresh restores require
+explicit `fileWriteRecoveries` for started operations and accept native backend
+write/append results. Completed effects are not repeated. Snapshot format is
+**245**; the package remains independent of Safe Bash consumers.
+
+Five initial failures covered blocked pause and multiple backend calls per step.
+A deterministic command-failure test also exposed double deferral masking the
+original error after a partial write; the original failure now survives while
+unsent bytes retire. The final **32 new tests** cover reconciliation, raw bytes,
+65,536-byte chunks, shared cursors, cancellation, malformed results, stale live
+receipts, snapshot tampering and cumulative reservations. The full run passed
+**21,324 tests** before the last eleven cases were added; the final focused group
+passes **89 Node / 89 Bun**. Lint, both typechecks and normal build pass.
+Fresh-process writes and appends each pass with **seven launches / two backend
+writes / two reconciliations / one release**, exactly nineteen output bytes and
+one final command invocation. The append retains its existing prefix.
+
+Local source **e950f236ddcc89fbd8601c1094b5856318ea575d** is verified on remote
+main as **7a7badb1c04e1d767f32576ca0362e1899d7d022**. Publisher **52070537981**
+and root CI **52070538025** passed; Pages **52070537924** was cancelled.
+Downloaded release **0.0.335** matches this exact gitHead and SHA-512 and has the
+expected **81-file payload**. **89 installed Node / 89 installed Bun**, seven
+background-recovery checks, and exact matches with both fresh-process write
+records passed. The first installed runner needed its direct Invocation import
+pointed at the shipped module; rerunning that corrected consumer passed.
+Directory verification revision **f8b1dff27c579db8c062d6044bf26c839428aa86** has
+passing root CI **52068075721** and Pages **52068075617**.
+
+Readiness probing is the next active increment: two failing regressions proved
+that held `read -t0` observations block pause and sibling pipeline output.
+The local implementation retains pending operations and accepted results on AST
+frames, including trap polling of the same descriptor and descriptor replacement.
+Its full run passes **21,357 tests**, with two additional child/unwind cases
+passing afterwards. Three fresh-process readiness values each pass with **four
+launches / one probe / one reconciliation / one release** and zero consumed bytes.
+This increment is still uncommitted. The 96-hour goal remains active through
+**2026-12-28 04:51:24 UTC**.

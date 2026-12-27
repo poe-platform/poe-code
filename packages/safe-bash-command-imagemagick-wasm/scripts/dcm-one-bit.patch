@@ -1,0 +1,36 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2898,7 +2898,24 @@
+
+           if (info->bytes_per_pixel == 1)
+             {
+-              pixel_value=ReadDCMByte(stream_info,image);
++              if ((info->bits_allocated == 1) &&
++                  (image->compression != RLECompression))
++                {
++                  /* Native one-bit samples are LSB first, without row or
++                     frame padding.  Keep unused bits in the stream state. */
++                  if (stream_info->count == 0)
++                    {
++                      stream_info->byte=ReadBlobByte(image);
++                      if (stream_info->byte == EOF)
++                        return(MagickFalse);
++                      stream_info->count=8;
++                    }
++                  pixel_value=stream_info->byte & 0x01;
++                  stream_info->byte>>=1;
++                  stream_info->count--;
++                }
++              else
++                pixel_value=ReadDCMByte(stream_info,image);
+               if (stream_info->segment_count > 1)
+                 {
+                   /* Preserve the first byte until the complete sample exists. */
+@@ -4186,6 +4203,7 @@
+               stream_info->offsets[i]+=(ssize_t) offset;
+           }
+       }
++    stream_info->count=0;
+     for (scene=0; scene < (ssize_t) number_scenes; scene++)
+     {
+       image->columns=info.width;

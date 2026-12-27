@@ -1,0 +1,12 @@
+--- a/coders/pdb.c
++++ b/coders/pdb.c
+@@ -807,7 +807,8 @@
+     (void) TransformImageColorspace(image,sRGBColorspace,exception);
++  /* Direct pixels have no palette count; use the sample precision. */
+   if (SetImageMonochrome(image,exception) != MagickFalse) {
+     bits_per_pixel=1;
+-  } else if (image->colors <= 4) {
++  } else if (GetImageDepth(image,exception) <= 2) {
+     bits_per_pixel=2;
+   } else {
+     bits_per_pixel=4;

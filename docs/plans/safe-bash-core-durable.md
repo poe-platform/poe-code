@@ -15462,3 +15462,37 @@ Empty-key local **2037a0313c9c** is verified on remote main as
 Publishers **52183240196** and **52184574908** remain running/pending.
 Quoted compound declaration arguments are separately reproduced as literal
 scalar assignment rather than runtime compound parsing; they are the next fix.
+
+
+### Bracket words in compound arrays — 2026-12-27
+
+The initial recorded regression reproduced **40 failures / 48 tests**: bracket
+words such as `[missing]` incorrectly required an assignment operator. The parser
+now uses the existing subscript parser once and preserves the bracket and suffix
+as an ordinary word when no `=` or `+=` follows. This retains quoting, nested
+substitutions, spaces, brace expansion and pathname expansion without speculative
+parsing or discarded script identities. Snapshot format **316** binds the AST.
+
+Expanded comparisons cover indexed and associative arrays, declaration aliases,
+ANSI-C quotes, backticks, nested substitutions/case statements, line continuations,
+invalid syntax and raw bytes. **237 regression tests**, full **32,924 Node tests**,
+**1,417 focused Bun tests**, lint, source/test typechecks and build pass. Eight
+four-process recoveries preserve rejection order and skip invalid associative
+substitutions through signals. The full suite caught an escaped-quote regression
+in the earlier lookahead approach; the final implementation removes that scan and
+passes the existing assignment-transform byte round trip.
+
+Unkeyed local **80bc587757354** is verified on remote main as
+**6762a3a40cbb3cfecd17dda25d99637a83b61251**. Publisher **52185762808** passed
+with **0.0.414**; its downloaded verification is running. The pending empty-key
+publisher **52184574908** was superseded; its fix is included in **0.0.414**.
+Root **52185762828** was cancelled by the shared queue, so no success is claimed.
+Control-byte publisher **52183240196** passed with **0.0.413**. Its downloaded
+artifact verifies SHA-512/gitHead and 105-file payload, passes **4,943 Node /
+4,943 Bun tests** and selected fresh-process checks; its consumer was removed.
+
+A separate 52-case audit reproduces **36 indexed-array mismatches** when an
+expanded subscript changes the bracket structure or becomes empty. These need
+runtime operand reselection after expansion; the lexical bracket fix does not
+claim them. Quoted compound declarations also remain queued with recorded grammar,
+attribute, binding and expansion-order cases.

@@ -1755,16 +1755,28 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               while (position < source.length && source[position] !== ')') {
                 const begin = position;
                 let key: number | null = null, appendElement = false;
+                let bracket: Word | undefined;
                 if (source[position] === '[') {
                   key = subscript(); position = continued(position);
-                  appendElement = source[position] === '+';
-                  if (appendElement) position = continued(position + 1);
-                  if (source[position] !== '=') syntax('Expected array element assignment');
-                  position++;
+                  const equals = source[position] === '+' ? continued(position + 1) : position;
+                  if (source[equals] === '=') {
+                    appendElement = source[position] === '+'; position = equals + 1;
+                  } else {
+                    bracket = children.pop()!; spans.pop(); key = null;
+                  }
                 }
                 const label = key === null ? '' : joinValues(source.slice(begin, position));
                 const valueStart = position, valueIndex = value();
-                if (position === valueStart && key === null) syntax('Expected array element');
+                if (position === valueStart && key === null && !bracket) syntax('Expected array element');
+                if (bracket) {
+                  const tail = children[valueIndex]!;
+                  const parts: WordPart[] = [{ kind: 'text', value: '[', quoted: false }, ...(rawWords.get(bracket) ?? bracket.parts),
+                    { kind: 'text', value: ']', quoted: false }, ...(position === valueStart ? [] : rawWords.get(tail) ?? tail.parts)];
+                  const braces = compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth - 1);
+                  const ordinary: Word = { parts: expandTildes(parts, null), ...(braces ? { braces } : {}), assignment: null, plain: null,
+                    spelling: spelling(offsets[begin]!, offsets[position]!) };
+                  rawWords.set(ordinary, parts); children[valueIndex] = ordinary; spans.at(-1)!.start = begin;
+                }
                 let brace: number | undefined;
                 if (key !== null) {
                   const parts: WordPart[] = [{ kind: 'text', value: '[', quoted: false }, ...(rawWords.get(children[key]!) ?? children[key]!.parts),

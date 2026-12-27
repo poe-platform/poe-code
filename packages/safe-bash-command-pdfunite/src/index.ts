@@ -144,6 +144,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         targetPageIdx: number | undefined;
         view: PdfCosNode[];
         level: number;
+        flags?: PdfCosNode;
+        color?: PdfCosNode[];
+        collapsed: boolean;
     }> = [];
     const mergedAttachments: DetachedEmbeddedFile[] = [];
     const seenAttachmentKeys = new Set<string>();
@@ -164,9 +167,6 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     } catch (err) {
       signal?.throwIfAborted();
       if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
-        flags?: PdfCosNode;
-        color?: PdfCosNode[];
-        collapsed: boolean;
       return { exitCode: 255, stdout: "", stderr: `${err instanceof PdfError && (err.code === "E_PASSWORD" || err.message === "Invalid PDF password") ? "Command Line Error: Incorrect password\n" : ""}Syntax Error: Could not merge damaged documents ('${srcPath}')\n` };
         }
         if (srcDoc.cos.encryptRef || srcDoc.cos.encryption) return { exitCode: 255, stdout: "", stderr: `Unimplemented Feature: Could not merge encrypted files ('${srcPath}')\n` };
@@ -276,6 +276,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 while (stack.length > bm.level) ascend();
                 const parent = stack[stack.length - 1]!;
                 const iDict = cosDict({ Title: cosString(bm.title), Parent: parent.ref });
+                if (bm.flags) dictSet(iDict, "F", bm.flags);
+                if (bm.color) dictSet(iDict, "C", cosArray(bm.color));
                 if (bm.targetPageIdx !== undefined) dictSet(iDict, "Dest", cosArray([merged.getPage(bm.targetPageIdx).ref, ...bm.view]));
                 const iRef = merged.cos.allocateObject(iDict);
                 if (parent.last) {
@@ -296,8 +298,6 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const namesPairs: { key: ReturnType<typeof cosString>; value: PdfCosNode }[] = [];
             for (const att of mergedAttachments) {
                 if (++cooperativeWork % 64 === 0)
-                if (bm.flags) dictSet(iDict, "F", bm.flags);
-                if (bm.color) dictSet(iDict, "C", cosArray(bm.color));
                     yield;
                 const efRef = merged.cos.allocateObject(cosStream(att.data, {
                     dict: cosDict({ Type: cosName("EmbeddedFile") }),

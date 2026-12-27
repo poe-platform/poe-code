@@ -881,14 +881,15 @@ export function setTypedArrayMember(
   property: PropertyKey,
   entry: SandboxValue,
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: PrimitiveConversionState
 ): void | Promise<void> {
   const key = typeof property === "symbol" ? property : String(property);
   if (typeof key !== "symbol" && isTypedArrayIndex(key)) {
     return (async () => {
       const release = retainValues(budget, () => [value, entry]);
       try {
-        const number = await typedArrayElement(entry, typedArrayStorage(value).Native, budget, context);
+        const number = await typedArrayElement(entry, typedArrayStorage(value).Native, budget, context, progress);
         Reflect.set(value, key, number);
       } finally { release(); }
     })();

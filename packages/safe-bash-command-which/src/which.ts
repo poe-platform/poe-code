@@ -356,10 +356,7 @@ class Invocation {
         await this.find(command, path, "\t");
         while (cursor < alias.value.length) {
           if (cursor % 4096 === 0) this.check();
-          if ("|&".includes(alias.value.charAt(cursor))) {
-            if (alias.value.charAt(cursor) !== alias.value.charAt(cursor + 1)) break;
-            cursor++;
-          }
+          if ("|&".includes(alias.value.charAt(cursor)) && alias.value.charAt(cursor) !== alias.value.charAt(cursor + 1)) break;
           cursor++;
         }
         cursor++;

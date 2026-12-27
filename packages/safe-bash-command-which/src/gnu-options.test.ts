@@ -15,6 +15,7 @@ async function run(args: string[], input = "", options: {
     await mkdirFusePath(fs, directory, { recursive: true });
     await writeFuseFile(fs, `${directory}/demo`, new Uint8Array(), { mode: 0o755 });
   }
+  await writeFuseFile(fs, "/bin/other", new Uint8Array(), { mode: 0o755 });
   const values = createCommandArguments(args);
   let stdout = "";
   let stderr = "";
@@ -55,6 +56,50 @@ test("aliases resolve their command words and functions take precedence over PAT
   assert.deepEqual(await run(["-i", "--read-functions", "short"], "alias short='helper | demo'\n" + definitions), {
     stdout: "alias short='helper | demo'\n\thelper ()\n\t{\n\t    echo never-executed;\n\t}\n\t/bin/demo\n",
     stderr: "", exitCode: 0,
+  });
+});
+
+test("alias chains discover commands after AND/OR operators in input order", async () => {
+  const cases: [string, string[]][] = [
+    ["demo && other", ["demo", "other"]],
+    ["demo||other", ["demo", "other"]],
+    ["demo --flag && other extra", ["demo", "other"]],
+    ["demo&&other||demo", ["demo", "other", "demo"]],
+    ["demo || other | demo", ["demo", "other", "demo"]],
+    ["demo | other", ["demo", "other"]],
+    ["demo & other", ["demo", "other"]],
+    ["demo --flag", ["demo"]],
+  ];
+  for (const [value, commands] of cases) {
+    const input = `alias short='${value}'\n`;
+    const bytes = new TextEncoder().encode(input);
+    for (const all of [false, true]) {
+      for (const width of [1, 7, 65536]) {
+        let reserved = 0;
+        const result = await run([...(all ? ["--all"] : []), "--read-alias", "short"], "", { context: {
+          stdin: { async *[Symbol.asyncIterator]() {
+            for (let offset = 0; offset < bytes.length; offset += width) yield bytes.subarray(offset, offset + width);
+          } },
+          memoryBudget: { reserve(size) { reserved += size; return () => { reserved -= size; }; } },
+        } });
+        assert.equal(reserved, 0);
+        assert.deepEqual(result, {
+          stdout: input + commands.map(command => `\t/bin/${command}\n` + (all && command === "demo" ? "\t/other/demo\n" : "")).join(""),
+          stderr: "", exitCode: all ? 1 : 0,
+        }, `${value}, all=${all}, chunk width=${width}`);
+      }
+    }
+  }
+});
+
+test("alias chains retain function lookup, relative paths, and probe limits", async () => {
+  const input = "alias short='demo && helper || demo'\n";
+  assert.deepEqual(await run(["-i", "--read-functions", "short"], input + definitions, { env: { PATH: "./bin" } }), {
+    stdout: input + "\t./bin/demo\n\thelper ()\n\t{\n\t    echo never-executed;\n\t}\n\t./bin/demo\n",
+    stderr: "", exitCode: 0,
+  });
+  assert.deepEqual(await run(["-i", "short"], "alias short='demo && other'\n", { limits: { maxProbes: 1 } }), {
+    stdout: "alias short='demo && other'\n\t/bin/demo\n", stderr: "which: maxProbes limit exceeded\n", exitCode: 1,
   });
 });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type ByteSource } from "safe-bash-contracts";
+import { Session } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { createColrmCommand, type ColrmLimits } from "./index.js";
 
 async function run(input: string | ByteSource, limits: Partial<ColrmLimits> = {}) {
@@ -58,4 +59,13 @@ test("colrm flushes accepted output before an input failure", async () => {
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "aeé界🙂\n");
   assert.equal(result.stderr, "colrm: internal error\n");
+});
+
+
+test("colrm charges printable spans without per-character calls", async context => {
+  const step = context.mock.method(Session.prototype, "step");
+  assert.deepEqual(await run("A".repeat(40000)),
+    { exitCode: 0, stdout: "A".repeat(39997), stderr: "" });
+  assert.equal(step.mock.calls.reduce((sum, call) => sum + (call.arguments[0] ?? 1), 0), 79999);
+  assert.ok(step.mock.callCount() < 400, `stepped ${step.mock.callCount()} individual fragments`);
 });

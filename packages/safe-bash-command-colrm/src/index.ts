@@ -69,8 +69,41 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
       return append(text, size);
     };
     let column = 0n, cutting = false, finished = false;
+    const spans = limits.maxSteps === Infinity && limits.maxOutputBytes === Infinity && (end === 0n || end >= start);
     const consume = async (text: string) => {
-      for (const character of text) {
+      for (let index = 0; index < text.length; index++) {
+        const point = text.codePointAt(index)!;
+        if (spans && point >= 32 && point <= 126 && (!finished || column === end)) {
+          // Bound both the output buffer and work between cancellation checks.
+          // Column distances stay BigInt until bounded by this small span.
+          let maximum = Math.min(text.length, index + 256, index + capacity - pendingBytes);
+          const retain = finished || !cutting && column < start - 1n;
+          if (!finished && (retain || end !== 0n)) {
+            const distance = (retain ? start - 1n : end) - column;
+            if (distance < BigInt(maximum - index)) maximum = index + Number(distance);
+          }
+          let next = index;
+          while (next < maximum && text.charCodeAt(next) >= 32 && text.charCodeAt(next) <= 126) next++;
+          const size = next - index;
+          if (size) {
+            const step = session.step(size * (retain ? 2 : 1)); if (step) await step;
+            if (!finished) {
+              column += BigInt(size);
+              if (!retain) {
+                cutting = true;
+                if (end !== 0n && column >= end) finished = true;
+              }
+            }
+            if (retain) {
+              outputBytes += size;
+              const write = append(text.slice(index, next), size); if (write) await write;
+            }
+            index = next - 1;
+            continue;
+          }
+        }
+        const character = point > 0xffff ? text.slice(index, index + 2) : text[index]!;
+        if (point > 0xffff) index++;
         const step = session.step(); if (step) await step;
         let retained = "";
         if (character === "\n") {
@@ -86,7 +119,7 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
           retained = character;
         } else {
           const width = character === "\t" ? 8n - column % 8n
-            : character === "\b" ? (column > 0n ? -1n : 0n) : BigInt(Math.max(0, portableWidth(character.codePointAt(0)!)));
+            : character === "\b" ? (column > 0n ? -1n : 0n) : BigInt(Math.max(0, portableWidth(point)));
           const previous = column;
           column += width;
           if (!cutting && column < start) retained = character;

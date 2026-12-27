@@ -19,6 +19,32 @@ describe("standalone public npm artifacts", () => {
     expect(fs.readFileSync(command + "/dist/platform/index.js", "utf8")).toBe("JavaScript runtime");
     expect(fs.readFileSync(command + "/dist/platform/LICENSES.txt", "utf8")).toBe("runtime licenses");
   });
+  it.each(["@poe-platform/safe-bash", "@poe-platform/safe-js"])("omits domain parser build caches while retaining runtime, data, declarations and licenses in %s", name => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name }) });
+    const caches = [];
+    for (const name of ["tldts", "tldts-core"]) {
+      const directory = modules + "/" + name;
+      vol.fromJSON({
+        [directory + "/package.json"]: JSON.stringify({ name, main: "dist/cjs/index.js", module: "dist/es6/index.js", types: "dist/types/index.d.ts" }),
+        [directory + "/dist/cjs/index.js"]: "CommonJS runtime",
+        [directory + "/dist/es6/index.js"]: "ES module runtime",
+        [directory + "/dist/es6/src/data/trie.js"]: "public suffix data",
+        [directory + "/dist/types/index.d.ts"]: "public declarations",
+        [directory + "/LICENSE"]: "MIT license"
+      });
+      for (const filename of ["dist/cjs/tsconfig.tsbuildinfo", "dist/es6/tsconfig.bundle.tsbuildinfo"]) {
+        caches.push(directory + "/" + filename);
+      }
+    }
+    const retained = vol.toJSON();
+    vol.fromJSON(Object.fromEntries(caches.map(filename => [filename, "TypeScript incremental build cache"])));
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+  });
   it("makes CSS-tree JSON data available to standalone ESM bundles", () => {
     const root = "/package", css = root + "/dist/node_modules/css-tree";
     const loader = "import { createRequire } from 'module';\n\nconst require = createRequire(import.meta.url);\n";

@@ -64,23 +64,21 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
       }
       const listingNames: string[] = [];
       try {
-        if (options.xzList || options.operands.length > 1) {
+        if (!options.xzList && options.operands.length > 1) {
           plans = [];
           for (const name of options.operands) {
             try {
-              const source = options.xzList && name && name !== "-"
-                ? await realpathFusePath(context.fs, pathOf(context, name), { signal: context.signal }) : name;
-              plans.push(...await planOperands(context, { ...options, operands: [source] }));
+              plans.push(...await planOperands(context, { ...options, operands: [name] }));
               listingNames.push(name);
             } catch (error) {
               context.signal.throwIfAborted();
               if (codeOf(error) === "EROFS") throw error;
               planningFailed = true;
-              if (options.quiet < 2) await diagnostic(context, options.xzList ? listingError(context, name, error) : error);
+              if (options.quiet < 2) await diagnostic(context, error);
             }
           }
-          if (!options.xzList && plans.length > 1) await verifyOperandDestinations(context, plans);
-        } else plans = await planOperands(context, options);
+          if (plans.length > 1) await verifyOperandDestinations(context, plans);
+        } else if (!options.xzList) plans = await planOperands(context, options);
       }
       catch (error) {
         context.signal.throwIfAborted();
@@ -93,15 +91,21 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
       if (verbosity > 1) totals.details = { streams: [], memory: 0, allSizes: true, minVersion: 50000002 };
       let listed = 0;
       let exitCode = planningFailed ? 1 : options.xzWarnings.length ? 2 : 0;
-      for (const plan of plans) {
+      for (let index = 0; index < (options.xzList ? options.operands.length : plans.length); index++) {
+        const operand = options.xzList ? options.operands[index]! : listingNames[index] ?? options.operands[0] ?? plans[index]!.source;
         try {
           if (options.xzList) {
-            const value = await inspectXz(context, plan, options);
-            const name = (listingNames[plans.indexOf(plan)] ?? plan.source).replace(/\p{Cc}/gu, "?");
+            const name = operand.replace(/\p{Cc}/gu, "?");
+            if (verbosity && !options.xzRobot) await output(context, `${index ? "\n" : ""}${name} (${index + 1}/${options.operands.length})\n`);
+            const source = operand && operand !== "-"
+              ? await realpathFusePath(context.fs, pathOf(context, operand), { signal: context.signal }) : operand;
+            const [plan] = await planOperands(context, { ...options, operands: [source] });
+            plans.push(plan!);
+            const value = await inspectXz(context, plan!, options);
             if (!listed && !options.xzRobot && !verbosity) await output(context, "Strms  Blocks   Compressed Uncompressed  Ratio  Check   Filename\n");
             if (options.xzRobot) await output(context, `name\t${name}\nfile\t${value.streams}\t${value.blocks}\t${value.compressed}\t${value.uncompressed}\t${listingRatio(value)}\t${listingChecks(value)}\t${value.padding}\n`);
             else await output(context, verbosity
-              ? `${listed ? "\n" : ""}${name} (${plans.indexOf(plan) + 1}/${options.operands.length})\n${humanListingSummary(value)}`
+              ? humanListingSummary(value)
               : humanListing(value, name));
             if (verbosity) await output(context, verboseListing(value, options.xzRobot ?? false, verbosity));
             if (totals.details && value.details) {
@@ -115,8 +119,9 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
             continue;
           }
           if (verbosity) options.statistics = { inputBytes: 0, outputBytes: 0 };
+          const plan = plans[index]!;
           const warned = await runOperand(context, plan, options, decodedBudget);
-          if (verbosity) await writeBytes(context.stderr, new TextEncoder().encode(progress(listingNames[plans.indexOf(plan)] ?? options.operands[0] ?? plan.source, options)), context.signal);
+          if (verbosity) await writeBytes(context.stderr, new TextEncoder().encode(progress(operand, options)), context.signal);
           if (warned) {
             if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${plan.source}: decompression OK, trailing garbage ignored`));
             if (exitCode === 0) exitCode = 2;
@@ -124,7 +129,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
         } catch (error) {
           context.signal.throwIfAborted();
           if (options.quiet < 2) await diagnostic(context, options.xzList
-            ? listingError(context, listingNames[plans.indexOf(plan)] ?? plan.source, error) : error);
+            ? listingError(context, operand, error) : error);
           exitCode = 1;
           if (decodedBudget.exceeded) break;
         }

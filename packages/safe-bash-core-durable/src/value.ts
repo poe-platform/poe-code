@@ -8,7 +8,7 @@ export function valueBytes(value: Value): Uint8Array {
 }
 
 export function valueFromBytes(bytes: Uint8Array): Value {
-  try { return decoder.decode(bytes); } catch { return Array.from(bytes); }
+  try { return decoder.decode(bytes); } catch { return Array.from(Uint8Array.prototype.values.call(bytes)); }
 }
 
 /** Only syntax and APIs that require Unicode text use this conversion. */

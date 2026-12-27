@@ -11864,3 +11864,24 @@ Append receipt lint and both typechecks now pass. No production changes followed
 the successful full test/build run; the correction only made test getter types
 explicit. Completed 0.0.323 and 0.0.324 installed consumers were purged after
 recording their qualification results.
+
+### Input byte storage and append delivery — 2026-12-27
+
+Append receipt local commit **f726ea6de1f** is verified on remote main as
+**4a243d8c8910f52434a1313d9bb29e0fef94e4c9**. Workflow discovery remains pending
+while the GitHub API rate limit resets at 04:40 UTC; no publication is claimed.
+
+Six new input tests all failed before correction. Stdin used a caller-controlled
+iterator, binary source used that iterator when UTF-8 decoding failed, and
+foreign-realm Uint8Array inputs were rejected. Source/restore admission now
+checks the intrinsic typed-array brand; stdin and undecodable source copy native
+byte storage without observing shadowed iterators or lengths. The Buffer test's
+mutation initially invoked its own shadowed length through `Buffer.fill`; it now
+uses the intrinsic typed-array fill so only runtime observations are counted.
+
+All **21,198 package tests**, **48 focused byte/value checks**, **six Bun checks**,
+lint, both typechecks and the isolated build passed. Fresh-process qualification
+completed **two cases / 17 restarts / zero iterator observations**, preserving
+binary stdin and exact binary source identity. The first harness launch preceded
+build completion and failed to find its entrypoint; rerunning after the completed
+build passed. Snapshot format remains **240**.

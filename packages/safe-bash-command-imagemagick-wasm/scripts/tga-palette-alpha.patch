@@ -1,0 +1,12 @@
+--- a/coders/tga.c
++++ b/coders/tga.c
+@@ -436,6 +436,9 @@
+             pixel.green=(MagickRealType) ScaleAnyToQuantum((1UL*(k & 0x03)
+               << 3)+(1UL*(j & 0xe0) >> 5),range);
+             pixel.blue=(MagickRealType) ScaleAnyToQuantum(1UL*(j & 0x1f),range);
++            if ((tga_info.colormap_size == 16) &&
++                (image->alpha_trait != UndefinedPixelTrait))
++              pixel.alpha=(k & 0x80) ? OpaqueAlpha : TransparentAlpha;
+             break;
+           }
+           case 24:

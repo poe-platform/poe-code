@@ -72,6 +72,7 @@ for (const [directory, name] of [['psi', 'iapi.h'], ['psi', 'ierrors.h'], ['base
   await copyFile(join(ghostscript, directory, name), join(prefix, 'include/ghostscript', name));
 }
 const directory = join(root, 'ImageMagick-7.1.2-38');
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/tga-palette-alpha.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/miff-lzma-output.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/miff-compression.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/miff-lzma-read.patch')]);

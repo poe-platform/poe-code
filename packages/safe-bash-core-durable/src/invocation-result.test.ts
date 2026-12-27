@@ -14,7 +14,7 @@ for (const source of ['probe', 'set -o pipefail; probe | :', 'probe & wait $!'])
     try {
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(execution.result.exitCode, 7);
@@ -36,7 +36,7 @@ for (const restore of [false, true]) test(`execfail retains the selected launch 
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);

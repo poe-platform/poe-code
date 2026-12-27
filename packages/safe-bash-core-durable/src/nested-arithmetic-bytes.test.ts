@@ -19,7 +19,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(Uint8Array.from(fixture.source), { fs, commands, env: { LC_ALL: 'C' }, limits: { maxPipelineBytes: 2 } });
     for (let count = 0; count < 2000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(Uint8Array.from(fixture.source), execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(Uint8Array.from(fixture.source), execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(Array.from(execution.result.stdout), fixture.stdout);

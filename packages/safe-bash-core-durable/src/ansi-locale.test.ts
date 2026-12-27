@@ -84,7 +84,7 @@ for (const entry of cases) test('ANSI-C quoting preserves its parsing locale acr
   try {
     let execution = new DurableExecution(entry.source, { fs, commands, env: { LC_ALL: entry.locale } });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.deepEqual([...execution.result.stdout], entry.stdout);

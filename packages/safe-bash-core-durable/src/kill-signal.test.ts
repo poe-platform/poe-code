@@ -19,7 +19,7 @@ for (const fixture of fixtures) test('KILL cannot be caught, ignored, or deferre
       const event = await execution.step();
       if (fixture.signal && !signalled && event.kind === 'before-dispatch' && event.args[1] === 'start') { execution.deliverSignal('USR1'); signalled = true; }
       if (!killed && event.kind === 'before-dispatch' && event.args[1] === 'ready') { execution.deliverSignal('KILL'); killed = true; }
-      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(killed, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);
     assert.deepEqual(rows, []); assert.equal(execution.result.stderr.length, 0);
@@ -42,7 +42,7 @@ test('KILL cancels an opaque invocation despite a stored trap and preserves canc
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!killed && event.kind === 'command-started') { execution.deliverSignal('KILL'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);
     assert.equal(calls, 1); assert.equal(aborts, 1); assert.equal(records, 0); assert.equal(execution.result.stderr.length, 0);
@@ -61,7 +61,7 @@ test('KILL interrupts redirected errexit cleanup without rerunning the EXIT hand
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!killed && event.kind === 'before-dispatch' && event.args[1] === 'ready') { killed = true; execution.deliverSignal('KILL'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(killed, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);
     assert.equal(records, 0); assert.equal(execution.files.size, 0); assert.equal(execution.result.stderr.length, 0);
@@ -108,7 +108,7 @@ test('KILL cancels owned pipeline stages without running their EXIT handlers', a
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!killed && event.kind === 'command-started' && calls === 2) { execution.deliverSignal('KILL', '0'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(killed, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);
     assert.equal(execution.files.size, 0);
@@ -146,7 +146,7 @@ test('KILL dispositions can be listed by name or number and cannot outrank a que
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!killed && event.kind === 'before-dispatch' && event.args[1] === 'ready') { execution.deliverSignal('USR1'); execution.deliverSignal('KILL'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(calls, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), "trap -- 'record caught' SIGKILL\n");
@@ -185,7 +185,7 @@ for (const body of ['( trap "record inner" EXIT; gate; ); record outer', 'record
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!killed && event.kind === 'command-started' && calls === 2) { execution.deliverSignal('KILL', '0'); killed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(killed, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137);
     assert.equal(execution.files.size, 0);

@@ -90,7 +90,7 @@ for (const fixture of fixtures) test('brace expansion checkpoint recovery: ' + f
   try {
     let execution = new DurableExecution(fixture.source, { fs, commands });
     for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.deepEqual(rows, fixture.rows);
@@ -108,7 +108,7 @@ test('brace variants execute each selected substitution and arithmetic operation
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 650 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 3);
     assert.deepEqual(rows, [['X1a', 'X2b', 'x', 'X3', 'y', '0u', '1v'], ['2']]);
@@ -137,7 +137,7 @@ test('brace checkpoints keep completed words while later variants observe signal
         }
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(rows, [['originala', 'changedb']]);
@@ -155,7 +155,7 @@ test('brace range work stays bounded and its ceiling carries across restores', a
       for (let count = 0; count < 30; count++) {
         const event = await execution.step();
         if (event.kind === 'before-brace-word') boundaries++;
-        execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands });
+        execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, fileOpenings: execution.fileOpenings });
       }
     }, /Pattern work limit/);
     assert.ok(boundaries > 1 && boundaries < 10);
@@ -169,7 +169,7 @@ test('braceexpand options inherit into children and restore the parent setting',
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 650 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['a', 'b'], ['{a,b}'], ['a', 'b'], ['{a,b}'], ['1', '2'], ['{1..2}']]);
@@ -185,7 +185,7 @@ test('raw brace alternatives retain exact bytes through sources and variants', a
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [[[255, 49], [255, 50], [254, 49], [254, 50]], [[255], [254]]]);
@@ -202,7 +202,7 @@ test('redirection brace ambiguity precedes file effects and here input keeps lit
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 3);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/one')), 'retained');
@@ -226,7 +226,7 @@ test('array brace selection survives a later option change and declaration metad
         const state = JSON.parse(execution.snapshot()); state.frames.at(-1).arrays = [];
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i); checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true); assert.equal(checked, true);
     assert.deepEqual(rows, [['[3]=a', '[3]=b', 'd']]);
@@ -255,7 +255,7 @@ test('braced declaration operands glob before assignment and retain plain matche
         }
         checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(checked, true); assert.deepEqual(rows, [['b', '']]);
   } finally { await fs.destroy(); }

@@ -70,7 +70,7 @@ for (const entry of cases) test('command resolution survives every boundary: ' +
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status ?? 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), entry.output ?? '');
@@ -87,7 +87,7 @@ test('lookup progress keeps prior output while a signal changes the next functio
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command-lookup' && ++lookups === 2) execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(lookups, 2);
     assert.equal(execution.result.exitCode, 1); assert.equal(new TextDecoder().decode(execution.result.stdout), 'function\n');
@@ -106,7 +106,7 @@ test('resolved modifiers retain function bypass through signals and registered i
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-command-resolution') { signalled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true); assert.equal(calls, 1);
     assert.equal(execution.result.exitCode, 0); assert.equal(new TextDecoder().decode(execution.result.stdout), 'prefix:yes\n');
@@ -120,7 +120,7 @@ test('lookup output streams through bounded pipes without replay after restorati
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -a result=([0]=":" [1]="umask")\nbuiltin\nbuiltin\nbuiltin\n'); assert.equal(execution.result.stderr.length, 0);
@@ -164,7 +164,7 @@ test('nested command modifiers consume one command budget across restoration', a
   let execution = new DurableExecution(source, { fs, commands, limits: { maxCommands: 1 } });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 1 } });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxCommands: 1 }, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
   } finally { await fs.destroy(); }

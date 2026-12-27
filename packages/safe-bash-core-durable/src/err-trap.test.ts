@@ -576,7 +576,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, stdin: 'false; printf sourced' });
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout, fixture.source);
@@ -611,7 +611,7 @@ test('ERR checkpoints reject a changed failure owner before invoking the handler
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(snapshot), { fs, commands }), /snapshot/i, mutation);
       assert.equal(handlers, 0);
     }
-    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, files: execution.files });
+    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     await resumed.run();
     assert.equal(resumed.executionState, 'finished'); assert.equal(resumed.result.exitCode, 0);
     assert.equal(failures, 1); assert.equal(handlers, 1);
@@ -627,7 +627,7 @@ test('ERR entry and completion events retain their own dynamic source after rest
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'trap-enter' || event.kind === 'after-command' && event.offset === source.indexOf('false')) events.push({ kind: event.kind, source: event.source, offset: event.offset });
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'handled');

@@ -60,7 +60,7 @@ for (const readiness of ['ready', 'blocked', 'unknown'] as const) for (const poi
       ...(point === 'after-file-probe' ? {} : { fileProbeRecoveries: new Map([[request.id, recovery]]) }) });
     assert.equal(recoveries, 0);
     for (let count = 0; count < 80 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: recoveredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(restored.result.exitCode, readiness === 'ready' ? 0 : 1);
     assert.equal(probes, 0); assert.equal(recoveries, point === 'after-file-probe' ? 0 : 1); assert.equal(releases, 1);
@@ -78,7 +78,7 @@ for (const point of ['before-file-probe', 'file-probe-started', 'after-file-prob
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === point) break;
     execution.deliverSignal('USR1', '0');
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['trap', '1'], ['main', '0', 'a']]); assert.equal(probes, 2);
     assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
@@ -108,7 +108,7 @@ test('an accepted probe retains its original descriptor when a trap replaces the
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'after-file-probe') break;
     execution.deliverSignal('USR1', '0');
     for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(probes, 1); assert.equal(JSON.parse(execution.snapshot()).variables.value, 'b');
     assert.deepEqual(await readFuseFile(fs, '/input'), Uint8Array.of(97)); assert.equal(execution.files.size, 0);
@@ -128,8 +128,8 @@ test('KILL before a prepared readiness probe prevents backend dispatch', async (
 });
 
 for (const point of ['before-file-probe', 'after-file-probe']) test(`probe receipts reject tampering and tightened quotas at ${point}`, async () => {
-  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry(), source = 'read -t0 </input'; await writeFuseFile(fs, '/input', Uint8Array.of(97));
-  const execution = new DurableExecution(source, { fs, commands, limits: { maxPendingBytes: 0, maxPendingOperations: 1 } });
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry(), source = 'read -t0'; await writeFuseFile(fs, '/input', Uint8Array.of(97));
+  const execution = new DurableExecution(source, { fs, commands, stdin: { fs, file: await openFuseFile(fs, '/input', { flag: 'r' }) }, limits: { maxPendingBytes: 0, maxPendingOperations: 1 } });
   try {
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === point) break;
     const snapshot = execution.snapshot(), original = JSON.parse(snapshot), frameIndex = original.frames.findIndex((frame: { kind: string }) => frame.kind === 'read'), id = original.frames[frameIndex].probe.descriptor;
@@ -145,13 +145,13 @@ for (const point of ['before-file-probe', 'after-file-probe']) test(`probe recei
       state => { if (point === 'before-file-probe') state.descriptions[id].probe.phase = 'done'; else state.descriptions[id].probe = { id: state.frames[frameIndex].probe.id, phase: 'prepared' }; },
     ] as ((state: ReturnType<typeof JSON.parse>) => void)[]) {
       const state = JSON.parse(snapshot); mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /Invalid/);
       assert.equal(execution.snapshot(), snapshot);
     }
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, limits: { maxPendingOperations: 0 } }), /Invalid/);
-    if (point === 'after-file-probe') assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files,
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, limits: { maxPendingOperations: 0 } }), /Invalid/);
+    if (point === 'after-file-probe') assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings,
       fileProbeRecoveries: new Map([[original.frames[frameIndex].probe.id, () => 'ready']]) }), /Incompatible file probe recovery/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, limits: { maxPendingOperations: 999 } });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, limits: { maxPendingOperations: 999 } });
     await restored.run(); const final = JSON.parse(restored.snapshot()); assert.equal(final.pendingOperations, 0); assert.equal(final.limits.maxPendingOperations, 1);
   } finally { await fs.destroy(); }
 });
@@ -165,11 +165,11 @@ test('file probe ownership rejects stale snapshots and duplicate recovery withou
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-file-probe') break;
     const before = execution.snapshot(); assert.equal((await execution.step()).kind, 'file-probe-started');
     const started = execution.snapshot(), state = JSON.parse(started), request = state.frames.find((frame: { kind: string }) => frame.kind === 'read').probe;
-    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files }), /Incompatible file probe/);
-    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files,
+    assert.throws(() => DurableExecution.restore(source, before, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /Incompatible file probe/);
+    assert.throws(() => DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings,
       fileProbeRecoveries: new Map([[request.id, () => 'ready']]) }), /Incompatible file probe recovery/);
     assert.equal(execution.snapshot(), started);
-    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files });
+    const restored = DurableExecution.restore(source, started, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     assert.throws(() => execution.snapshot(), /transferred/); finish.resolve(); await restored.run();
     assert.equal(probes, 1); assert.equal(restored.files.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
@@ -193,7 +193,7 @@ test('child shells launched by a trap do not inherit ownership of an accepted re
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'after-file-probe') break;
     execution.deliverSignal('USR1', '0');
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['sub', '1'], ['bg', '1'], ['main', '0']]); assert.equal(probes, 3);
     assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0); assert.equal(execution.files.size, 0);
@@ -207,7 +207,7 @@ test('a trap exit retires an accepted readiness receipt during unwind', async ()
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'after-file-probe') break;
     execution.deliverSignal('USR1', '0');
     for (let count = 0; count < 120 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
     assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0); assert.equal(execution.files.size, 0);

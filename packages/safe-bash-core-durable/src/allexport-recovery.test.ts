@@ -14,7 +14,7 @@ test('automatic export stays isolated in concurrent pipeline stages and carries 
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(environments, [{ root: 'child', 'BASH_FUNC_f%%': '() {  :\n}' }, { line: 'first' }, { line: 'second' }, {}]);
@@ -32,7 +32,7 @@ test('signals at arithmetic and read assignment boundaries select the current au
       if ((event.kind === 'before-arithmetic-assignment' || event.kind === 'before-read-assignment') && !delivered.has(event.kind)) {
         delivered.add(event.kind); execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(delivered.size, 2);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- a="2"\ndeclare -- b="word"\n');
@@ -47,7 +47,7 @@ test('a restored declaration operand does not export an earlier binding again af
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-declaration' && event.argument === 'b=two') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- a="one"\ndeclare -- b="two"\n');
@@ -63,7 +63,7 @@ test('prepared command environments retain automatically exported bindings after
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-invocation') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.deepEqual(environments, [{ a: 'one', 'BASH_FUNC_f%%': '() {  :\n}' }, {}]);
@@ -79,7 +79,7 @@ test('source and eval retain automatic export changes and hidden global flags ac
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!replaced && event.kind === 'source-enter') { replaced = true; await writeFuseFile(fs, '/settings', new TextEncoder().encode('set +a; a=wrong')); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(replaced);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- a="inner"\ndeclare -- a="outer"\ndeclare -x a="global"\nf () \n{ \n    :\n}\ndeclare -fx f\n');

@@ -15,7 +15,7 @@ popd -0; popd +1; popd; dirs; record "$PWD" "$OLDPWD"; dirs -c; dirs`;
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [
@@ -40,7 +40,7 @@ pushd -n +1; dirs -v; dirs -c +99; dirs; record "$PWD" "$OLDPWD"`;
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['/home/child', '', '/', '/home/child'], ['/home/child', '/home/child', '/home']]);
@@ -61,7 +61,7 @@ x=$(pushd /two; dirs -c); dirs; { pushd /two; dirs -c; } | copy; dirs; popd`;
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '/one /\n/two /one /\n/one /\n/one /\n/two /one /\n/one /\n/\n');
@@ -81,7 +81,7 @@ dirs -c bad; record "$?" ~1; ! popd +9; record "$?"; dirs -- ignored; popd -- ig
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['/', '1'], ['/', '1'], ['/', '1', '/missing'], ['/', '1', '/'], ['/one', '1'], ['/one', '2'], ['/one', '1'], ['/one', '2', '/'], ['/one', '0']]);
@@ -107,7 +107,7 @@ pushd /one; pushd +1 -- /two /one; record "$?" ~1; popd -; record "$?"; popd -n 
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['/', '0', '/one'], ['/', '1', '/one'], ['/', '0'], ['/', '2'], ['/', '1'], ['/', '0'], ['/', '2'], ['/', '0', '/one'], ['/', '2'], ['/', '0', '~1']]);
@@ -141,7 +141,7 @@ test('directory operations pause before filesystem work and snapshots reject cor
     execution = DurableExecution.restore(source, saved, { fs, commands });
     await execution.step();
     assert.equal(accesses, 1);
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     await execution.run();
     assert.equal(accesses, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '/one /\n/one /\n');

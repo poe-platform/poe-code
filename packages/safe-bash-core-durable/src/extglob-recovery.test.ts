@@ -113,7 +113,7 @@ for (const fixture of cases) for (const restore of [false, true]) test(`extglob 
   try {
     for (let count = 0; count < 1600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -171,7 +171,7 @@ test('extended pathname alternatives protect leading periods independently', asy
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['.hidden', 'a', 'a.hidden', 'b'], ['.hidden', 'a.hidden'], ['.hidden', 'a.hidden'], ['!(a).hidden'], ['a', 'a.hidden'], ['.hidden', 'a.hidden', 'b'], ['[.]hidden']]);
@@ -190,7 +190,7 @@ test('extended pathname selection survives a signal disabling the option', async
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'glob-enter') { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(sent, true);
     assert.deepEqual(rows, [['a', 'b']]); assert.equal(execution.result.exitCode, 1);
@@ -206,7 +206,7 @@ test('extended pathname branches admit explicit dot entries when globskipdots is
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['.', '..'], ['.', '..'], ['!(anything)']]);
@@ -225,7 +225,7 @@ test('streamed source and eval retain extended-pattern parsing across restoratio
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['source'], ['eval']]);
     assert.equal(execution.result.stderr.length, 0);
@@ -243,7 +243,7 @@ test('extended syntax is selected per input unit and retains syntax and work lim
     await assert.rejects(async () => {
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(patternSource, execution.snapshot(), { directories: execution.directories, fs, commands, limits: { maxPatternSteps: 100000 } });
+        execution = DurableExecution.restore(patternSource, execution.snapshot(), { directories: execution.directories, fs, commands, limits: { maxPatternSteps: 100000 }, fileOpenings: execution.fileOpenings });
       }
     }, /Pattern work limit/);
   } finally { await fs.destroy(); }
@@ -283,7 +283,7 @@ for (const fixture of pathCases.cases) for (const restore of [false, true]) test
   try {
     for (let count = 0; count < 1600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);

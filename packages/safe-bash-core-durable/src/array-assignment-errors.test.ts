@@ -59,7 +59,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-array-error') assert.ok(fixture.stderr.includes(typeof event.message === 'string' ? event.message : new TextDecoder().decode(Uint8Array.from(event.message))));
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -76,7 +76,7 @@ test('array target errors keep their selected failure across signals and restore
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-array-error' && !delivered) { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.ok(delivered);
     assert.equal(execution.executionState, 'finished');

@@ -34,7 +34,7 @@ for (const scope of ['root', 'pipeline', 'background']) test('readonly descripto
         assert.equal((await readFuseFile(fs, '/out')).length, 0);
         await writeFuseFile(fs, '/out', new TextEncoder().encode('retained')); marked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.ok(marked); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, scope === 'pipeline' ? 0 : 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), scope === 'background' ? 'ERR' : scope === 'pipeline' ? 'after' : '');
@@ -52,7 +52,7 @@ test('descriptor publication observes readonly protection installed by a signal 
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-descriptor-variable') { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'status:1,value:protected');

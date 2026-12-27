@@ -116,7 +116,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -133,7 +133,7 @@ test('notify changes at its own boundary without replaying an earlier option aft
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-shell-option' && event.name === 'nounset') { sent = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(sent);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o notify\nset -o nounset\n');

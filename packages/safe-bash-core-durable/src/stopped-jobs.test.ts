@@ -22,10 +22,10 @@ test('stopped jobs remain listed and changed-state output records continuation o
         const saved = JSON.parse(execution.snapshot()) as Snapshot;
         for (const stopped of [undefined, { signal: 'TERM', sequence: saved.sequence }, { signal: 'STOP', sequence: saved.sequence + 1 }]) {
           const invalid = structuredClone(saved); Object.assign(invalid.jobs[0]!, { stopped });
-          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations }), /Invalid/);
+          assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid/);
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Stopped                 gate\n[1]+  Running                 gate &\n[1]+  Running                 gate &\n');
@@ -52,9 +52,9 @@ for (const left of ['stop', 'done', 'running']) test('pipeline job state combine
       if (event.kind === 'signal' && event.signal === 'STOP') {
         const invalid = JSON.parse(execution.snapshot()) as Snapshot;
         delete invalid.jobs[0]!.processes!.find(process => process.id === event.task)!.stopped;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations }), /Invalid/);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid/);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     const expected = left === 'running'
@@ -79,7 +79,7 @@ test('a stopped job keeps the current marker when a later running job starts', a
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!stopped && event.kind === 'background-started') { stopped = event.child; execution.deliverSignal('STOP', stopped); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Stopped                 first\n[2]-  Running                 second &\n');
@@ -100,7 +100,7 @@ test('a substitution inherits stopped observations without retiring the owning j
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, ['[1]+  Stopped                 gate']);

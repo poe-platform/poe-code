@@ -26,6 +26,7 @@ export function pipeEndpoints(state: Snapshot, descriptors: Iterable<string>): S
 export function descriptorReferences(state: Snapshot): Set<string> {
   const references = new Set<string>();
   const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
+  for (const opening of Object.values(state.openings)) if (opening.descriptor !== null) references.add(opening.descriptor);
   for (const task of [state, ...Object.values(state.tasks)]) {
     table(task.fds);
     for (const frame of task.frames) {
@@ -54,7 +55,11 @@ export function taskDescriptorReferences(state: Snapshot, owner: string): Set<st
   table(task.fds);
   for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
     if (frame.kind === 'pipeline-join' && frame.last?.stdin) references.add(frame.last.stdin);
-    else if (frame.kind === 'redirect') table(frame.saved);
+    else if (frame.kind === 'redirect') {
+      table(frame.saved);
+      const source = frame.opening && state.openings[frame.opening.id]?.descriptor;
+      if (source) references.add(source);
+    }
     else if ((frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved) table(frame.saved.fds);
     else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
     else if (frame.kind === 'source') { if (frame.stream) references.add(frame.stream.descriptor); if (frame.loading) references.add(frame.loading.descriptor); if (frame.stream?.translationRequest?.catalogue) references.add(frame.stream.translationRequest.catalogue.descriptor); }

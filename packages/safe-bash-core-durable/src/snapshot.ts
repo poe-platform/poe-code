@@ -1,3 +1,4 @@
+import { isErrnoCode } from 'safe-bash-contracts';
 import { selectValue } from './select.js';
 import { scanGetopts, type GetoptsState } from './getopts.js';
 import { aliasName, parseAlias } from './alias.js';
@@ -358,6 +359,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(value.directories) || value.closingDirectory !== null && (typeof value.closingDirectory !== 'string' || !Object.hasOwn(value.directories, value.closingDirectory))) return invalid();
   const directoryOwners = new Set<string>();
   const probeOwners = new Set<string>();
+  const openingOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
   const directoryError = (candidate: unknown): boolean => record(candidate) && Object.keys(candidate).every(key => ['code', 'message'].includes(key)) &&
     ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(candidate.code)) && typeof candidate.message === 'string';
@@ -454,10 +456,28 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       }
     } else if (id !== "stdin" && id !== "stdout" && id !== "stderr" || description.kind !== (id === "stdin" ? "empty" : id)) return invalid();
   }
+  if (!record(value.openings)) return invalid();
+  for (const [id, opening] of Object.entries(value.openings)) {
+    const inherited = record(opening) && typeof opening.descriptor === 'string' ? descriptions[opening.descriptor] : undefined;
+    if (!id || fileOperations.has(id) || !record(opening) || Object.keys(opening).some(key => !['path', 'mode', 'permissions', 'exclusive', 'descriptor', 'cancelled', 'phase', 'error'].includes(key)) ||
+      !shellValue(opening.path) || indexValue(opening.path, '/') !== 0 || indexValue(opening.path, '\0') !== -1 || !['r', 'w', 'a', 'rw'].includes(String(opening.mode)) ||
+      !integer(opening.permissions) || (opening.permissions & ~0o666) !== 0 || typeof opening.exclusive !== 'boolean' || opening.exclusive && opening.mode !== 'w' ||
+      typeof opening.cancelled !== 'boolean' || !['prepared', 'started', 'done'].includes(String(opening.phase)) || opening.phase === 'prepared' && opening.cancelled ||
+      opening.descriptor !== null && (typeof opening.descriptor !== 'string' || opening.descriptor === id || !record(inherited) || inherited.kind !== 'file')) return invalid();
+    fileOperations.add(id);
+    if (opening.phase === 'done') {
+      if (opening.error === null) {
+        const description = descriptions[id];
+        if (!record(description) || description.kind !== 'file' || description.mode !== opening.mode || description.position !== '0' ||
+          (description.bytes as number[]).length || description.cursor !== 0 || description.read !== undefined || description.write !== undefined || description.probe !== undefined) return invalid();
+      } else if (!record(opening.error) || Object.keys(opening.error).some(key => !['message', 'code'].includes(key)) || typeof opening.error.message !== 'string' ||
+        opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
+    } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
+  }
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 246 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 247 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -540,6 +560,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
+  for (const opening of Object.values(value.openings)) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -1659,6 +1680,21 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               (entry.backup === null || integer(entry.backup) && entry.backup >= 10 && entry.backup !== entry.fd)) ||
             (frame.phase === "apply" || frame.phase === "variable") && (frame.index === command.redirects.length || !shellValue(frame.target)) ||
             !fds(frame.saved) || frame.phase === "release" && frame.resources.length === 0) return invalid();
+          if (frame.opening !== undefined) {
+            const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
+            const redirect = command.redirects[Number(frame.index)];
+            if (index < scope || frame.phase !== 'apply' || !frame.admitted || !record(pending) || typeof pending.id !== 'string' || !record(opening) || openingOwners.has(pending.id) ||
+              Object.keys(pending).some(key => !['id', 'fd', 'occupied'].includes(key)) || !integer(pending.fd) || pending.fd > 2147483647 ||
+              pending.occupied !== undefined && (!integer(pending.occupied) || pending.occupied > 2147483647) ||
+              !redirect || !['<', '>', '>>', '<>', '>&'].includes(redirect.operator) ||
+              opening.mode !== (redirect.operator === '<' ? 'r' : redirect.operator === '>>' ? 'a' : redirect.operator === '<>' ? 'rw' : 'w') ||
+              !equalValues(opening.path as Value, indexValue(frame.target as Value, '/') === 0 ? frame.target as Value : joinValues([String(task.cwd), '/', frame.target as Value])) ||
+              opening.exclusive !== (opening.mode === 'w' && task.noclobber === true && redirect.operatorSpelling !== '>|') ||
+              (redirect.variable === undefined ? pending.fd !== redirect.fd : pending.fd < 10) ||
+              opening.permissions !== (0o666 & ~Number(task.umask)) ||
+              (opening.phase === 'done' && opening.error === null) !== (frame.resources as string[]).includes(pending.id)) return invalid();
+            openingOwners.add(pending.id);
+          }
           if (frame.selected !== undefined && (!integer(frame.selected) || !command.redirects[frame.index]?.variable || !['apply', 'variable'].includes(String(frame.phase))) ||
             frame.phase === 'variable' && (!integer(frame.selected) || frame.selected < 10)) return invalid();
           if (frame.close !== undefined && (id === '0' || index !== Number(task.scope) + (task.kind === 'background' ? 2 : 3) + Number(parent.kind === 'subshell') || frame.phase !== 'targets' || typeof frame.close !== 'string' ||
@@ -2549,6 +2585,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
       !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
+  if (Object.keys(root.openings as object).some(id => !openingOwners.has(id))) return invalid();
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
   for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {
     if (pipe.readers !== (endpoints.get(id + ':r') ?? 0) || pipe.writers !== (endpoints.get(id + ':w') ?? 0)) return invalid();

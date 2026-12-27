@@ -546,7 +546,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, stdin: '' });
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout, fixture.source);
@@ -563,7 +563,7 @@ for (const restore of [false, true]) test(`BASH_COMMAND retains raw source bytes
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);
@@ -599,7 +599,7 @@ test('command spelling work is bounded before invocation and retains the ceiling
   const source = 'effect long-command-spelling';
   try {
     const execution = new DurableExecution(source, { fs, commands, limits: { maxPatternSteps: 8 } });
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: 1000 } });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: 1000 }, fileOpenings: execution.fileOpenings });
     assert.equal(JSON.parse(restored.snapshot()).limits.maxPatternSteps, 8);
     await assert.rejects(restored.run(), /Pattern work limit/);
     await assert.rejects(restored.run(), /Pattern work limit/);

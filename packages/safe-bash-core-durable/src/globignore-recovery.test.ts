@@ -310,7 +310,7 @@ for (const fixture of fixtures.cases) for (const restore of [false, true]) test(
   try {
     for (let count = 0; count < 3000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -331,7 +331,7 @@ for (const boundary of ['glob-enter', 'before-glob-directory', 'after-glob-direc
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === boundary) { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(sent, true);
     assert.deepEqual(rows, [['.hidden', 'b'], ['.hidden', 'a']]);
@@ -355,7 +355,7 @@ test('GLOBIGNORE preserves raw ignore patterns and directory entries', async () 
   let execution = new DurableExecution(source, { fs, commands, cwd: '/work' });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[[233], [254]], [[233], [254]]]);
   } finally { await fs.destroy(); }
@@ -370,7 +370,7 @@ test('inherited GLOBIGNORE remains inactive until a shell assignment', async () 
   let execution = new DurableExecution(source, { fs, commands, cwd: '/work', env: { GLOBIGNORE: 'a' } });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, env: { GLOBIGNORE: 'b' } });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, env: { GLOBIGNORE: 'b' }, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['a', 'b'], ['.hidden', 'b']]);
   } finally { await fs.destroy(); }
@@ -407,7 +407,7 @@ test('GLOBIGNORE matching work remains bounded across restores', async () => {
   try {
     await assert.rejects(async () => {
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, limits: { maxPatternSteps: 100000 } });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, limits: { maxPatternSteps: 100000 }, fileOpenings: execution.fileOpenings });
       }
     }, /Pattern work limit/);
   } finally { await fs.destroy(); }

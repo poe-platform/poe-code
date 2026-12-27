@@ -11,7 +11,7 @@ for (const target of ['a[$(effect)]= #ignored[1]', 'a[$(effect)]=; #ignored[1]',
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(effects, 0);
       const invalid = action !== 'unset' && action !== 'unset -f';

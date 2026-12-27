@@ -28,16 +28,16 @@ for (const local of [false, true]) test(`descriptor reference recovery retains c
           assert.equal(saved.frames.at(-1).descriptorReference, 'root[$(key)]');
           for (const replacement of [undefined, 'arr[$(key)]', 4]) {
             const changed = structuredClone(saved); changed.frames.at(-1).descriptorReference = replacement;
-            assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files }), /snapshot/i);
+            assert.throws(() => DurableExecution.restore(source, JSON.stringify(changed), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
           }
           saved.frames.at(-1).descriptorInteger = true;
-          assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files }), /snapshot/i);
+          assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
         } else {
           assert.equal(saved.namerefs.includes('root'), false);
           assert.deepEqual(saved.variables.root, { kind: 'unset' });
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.ok(opened); assert.ok(selected); assert.equal(calls, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);
@@ -59,7 +59,7 @@ for (const restore of [false, true]) test(`local descriptor reference keeps its 
       if (!interrupted && event.kind === 'before-array-assignment' && event.name === 'root' && event.value === '10') {
         execution.deliverSignal('USR1'); interrupted = true;
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -a arr=([0]="10")\ndeclare -a other=([0]="untouched")\ndeclare -n root="other"\n');
@@ -77,7 +77,7 @@ for (const restore of [false, true]) test(`local descriptor reference rejects a 
       if (!interrupted && event.kind === 'before-array-assignment' && event.name === 'root' && event.value === '10') {
         execution.deliverSignal('USR1'); interrupted = true;
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -A arr=([slot]="signal" )\ndeclare -n root="arr"\n');

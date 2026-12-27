@@ -58,7 +58,7 @@ for (const prefix of ['', 'result=$(', '(']) test('external commands cannot inhe
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);

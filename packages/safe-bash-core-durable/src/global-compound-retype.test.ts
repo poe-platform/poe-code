@@ -17,7 +17,7 @@ test('implicit global compound declarations retain quoted operands when rebuildi
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -31,7 +31,7 @@ test('implicit indexed reconstruction diagnoses quoted arithmetic keys before wr
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.deepEqual(JSON.parse(execution.snapshot()).variables.a, { kind: 'indexed', elements: [] });
@@ -45,7 +45,7 @@ test('implicit associative-to-indexed appends fail without reading native uninit
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.deepEqual(JSON.parse(execution.snapshot()).variables.a, { kind: 'associative', elements: [['k', 'root']] });
@@ -62,7 +62,7 @@ test('reconstruction retains byte operands and executes substitutions once acros
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       await execution.step();
       if (!signalled && JSON.parse(execution.snapshot()).frames.at(-1)?.phase === 'retype') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(signalled, true); assert.equal(calls, 1);

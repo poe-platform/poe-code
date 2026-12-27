@@ -20,7 +20,7 @@ for (const suppliedMap of [false, true]) {
       let execution = new DurableExecution('read value', { fs, commands, stdin, files });
       for (let count = 0; count < 40 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore('read value', execution.snapshot(), { fs, commands, files: execution.files });
+        execution = DurableExecution.restore('read value', execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(execution.result.exitCode, 0);

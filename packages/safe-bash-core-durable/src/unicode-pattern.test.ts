@@ -16,7 +16,7 @@ LC_CTYPE=C.UTF-8; LANG=C; record "\${v//[[:lower:]]/X}"; LC_ALL=POSIX; record "\
   try {
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['X🙂XXX', 'A🙂ÉAZ'], ['abcÉ', 'éabc'], ['X2X', '١Xa'], ['X🙂éXX'], ['X🙂éXX'], ['X🙂XXX'], ['X🙂éXX']]);
@@ -44,7 +44,7 @@ test('Unicode shell class membership follows recorded C.UTF-8 classifications', 
       let execution = new DurableExecution(source, { fs, commands, env: { value: String.fromCodePoint(point), LC_ALL: 'C.UTF-8' } });
       for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(rows.join(' '), expected, point.toString(16));
@@ -67,7 +67,7 @@ test('pathname matching saves its selected class locale across filesystem bounda
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /snapshot/i);
         signalled = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['a', 'é'], ['a']]);

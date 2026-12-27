@@ -21,7 +21,7 @@ for (const signal of ['HUP', 'TERM'] as const) for (const caught of [false, true
       if (!stopped && event.kind === 'before-dispatch' && event.args[0] === 'right') { stopped = event.task!; execution.deliverSignal('STOP', stopped); }
       const state = JSON.parse(execution.snapshot()) as Snapshot, first = state.jobs[0]?.processes?.[0];
       if (first?.status === status) { observed = true; assert.equal(first.signal, caught ? undefined : signal); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(observed, true); assert.equal(execution.result.exitCode, 8);
     assert.deepEqual(rows, [[caught ? operand === '%1' ? signal === 'HUP' ? '2' : '1' : '127' : '128', caught && operand !== '%1' ? 'unset' : stopped]]);

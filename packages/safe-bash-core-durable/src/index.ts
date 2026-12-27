@@ -9,3 +9,4 @@ export type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 export type { DirectoryBinding, DirectoryReadRequest, DirectoryReadRecovery } from './directory-read.js';
 export type { FileWriteRequest, FileWriteResult, FileWriteRecovery } from './file-write.js';
 export type { FileProbeRequest, FileProbeResult, FileProbeRecovery } from './file-probe.js';
+export type { FileOpenRequest, FileOpenResult, FileOpenRecovery, FileOpenBinding } from './file-open.js';

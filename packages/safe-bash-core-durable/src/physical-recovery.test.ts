@@ -15,7 +15,7 @@ test('physical options stay isolated in streaming pipeline stages', async () => 
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '/link\n/real/leaf\n');
@@ -31,7 +31,7 @@ test('a signal changes physical mode before a pending directory command without 
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-dispatch' && event.args[0] === 'cd') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.equal(JSON.parse(execution.snapshot()).cwd, '/link');

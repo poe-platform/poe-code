@@ -23,7 +23,7 @@ test('compound declarations accept command-prefix assignments and retain the cor
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -44,7 +44,7 @@ test('local compound conversion errors expand operands once and preserve subsequ
       const source = 'f() { local -a a=(old); ' + fixture.prefix + 'local -A a=([key]=$(effect)); status=$?; local b=after; declare -p status a b; }; f';
       let execution = new DurableExecution(source, { fs, commands }); const before = effects;
       for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(effects - before, 1, source);
       assert.equal(execution.result.exitCode, 0, source);
@@ -63,7 +63,7 @@ test('compound arguments finish before prefix substitutions and remain applied w
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(calls, [['compound'], ['prefix'], ['-A', 'a'], ['compound']]);
@@ -102,7 +102,7 @@ test('global compound conversion failure retains completed operands and exits be
         assert.equal(execution.result.stderr.length, 0);
         assert.deepEqual(calls, [['compound']]);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1); assert.equal(diagnostic, true);
     assert.deepEqual(calls, [['compound']]);
@@ -120,7 +120,7 @@ test('local compound append announces the binding change before applying it', as
       if (event.kind === 'before-array-assignment' && event.key === null) {
         before = true; assert.equal(JSON.parse(execution.snapshot()).variables.a, 'caller');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(before, true);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -A a=([key]="value" )\ndeclare -- a="caller"\n');

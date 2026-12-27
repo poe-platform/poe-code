@@ -24,7 +24,7 @@ test('select retains raw menu and chosen bytes across restore and redirection', 
   let execution = new DurableExecution(source, { fs, commands, stdin: '1\n' });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual([...execution.result.stdout], [...new TextEncoder().encode('1) '), 255, ...new TextEncoder().encode('\n2) plain\n#? '), 255]);
@@ -47,7 +47,7 @@ test('select streams split replies and closes an unbounded producer after break'
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['blue', '02']]); assert.equal(launches, 1); assert.equal(closed, 1);
@@ -64,7 +64,7 @@ for (const signal of ['USR1', 'TERM'] as const) test('select retains a chosen va
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'select-choice') { execution.deliverSignal(signal); delivered = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, signal === 'USR1' ? 0 : 143);
@@ -84,7 +84,7 @@ test('select pauses during a file read and restores without reading the same inp
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'file-read-started') break;
     await started.promise; await execution.pause();
     const snapshot = execution.snapshot(); finish.resolve();
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     assert.equal((await restored.run()).exitCode, 0); assert.equal(reads, 1);
     const state = JSON.parse(restored.snapshot()) as Snapshot;
     assert.equal(state.variables.x, 'blue'); assert.equal(state.variables.tail, 'remaining');
@@ -102,7 +102,7 @@ test('blank select replies consume the cumulative iteration budget across restor
       for (let count = 0; count < 200; count++) {
         assert.notEqual((await execution.step()).kind, 'finished');
         state = JSON.parse(execution.snapshot()) as Snapshot;
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxLoopIterations: 100 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxLoopIterations: 100 }, fileOpenings: execution.fileOpenings });
       }
     }, /Loop iteration limit/);
     assert.equal(state.iterations, 3); assert.equal(state.inputBytes, 2); assert.equal(state.variables.x, undefined);
@@ -119,7 +119,7 @@ test('select input deadlines survive pause and restore', async t => {
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read') break;
     assert.equal((JSON.parse(execution.snapshot()) as Snapshot).frames.at(-1)?.kind, 'read');
     now += 1001;
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     assert.equal((await execution.run()).exitCode, 1);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '\n');
@@ -138,7 +138,7 @@ test('exported select functions remain executable with positional choices after 
     const source = 'f' + body + '\nf red blue';
     let execution = new DurableExecution(source, { fs, commands, stdin: '2\n' });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['blue']]);
   } finally { await fs.destroy(); }

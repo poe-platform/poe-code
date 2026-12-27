@@ -18,7 +18,7 @@ test('a signal preserves the interrupted pipeline statuses across every handler 
       if (!delivered && event.kind === 'after-command' && !('task' in event) && event.offset === source.indexOf('status 7')) {
         delivered = true; execution.deliverSignal('USR1', '0');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['handler', '0', '7', '0'], ['parent', '0', '7', '0']]);

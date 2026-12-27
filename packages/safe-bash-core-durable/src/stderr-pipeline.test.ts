@@ -29,7 +29,7 @@ test('stderr pipelines merge after explicit stage redirects and retain binary or
         if (event.kind === 'before-redirection' && event.fd === 2 && event.target === '1') {
           merges++; assert.equal(producers, 0); assert.equal(event.offset, 0);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(merges, 1);
@@ -53,7 +53,7 @@ test('function-body redirects can override a stderr pipeline and nested pipeline
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -75,7 +75,7 @@ test('a failed implicit stderr duplication skips its command and contributes to 
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
@@ -147,7 +147,7 @@ test('sourced stderr pipelines retain program offsets and restore output before 
       if (event.kind === 'before-redirection' && event.fd === 2 && event.target === '1') {
         assert.equal(event.source, body); assert.equal(event.offset, body.indexOf('produce')); merge = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);

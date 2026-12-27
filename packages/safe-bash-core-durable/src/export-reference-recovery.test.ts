@@ -33,7 +33,7 @@ for (const restore of [false, true]) test(`export reference retains its selected
       if (!interrupted && event.kind === 'before-arithmetic-reference' && event.name === 'target') {
         interrupted = true; execution.deliverSignal('USR1');
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);

@@ -24,7 +24,7 @@ for (const restore of [false, true]) for (const [name, body, operation, expected
   try {
     for (let step = 0; step < 1000 && execution.executionState !== 'finished'; step++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, expected);
     assert.equal(starts, gates); assert.equal(aborted, gates); assert.equal(completed, 0);
@@ -51,7 +51,7 @@ for (const restore of [false, true]) for (const signal of ['TERM', 'USR1']) for 
     try {
       for (let step = 0; step < 1000 && execution.executionState !== 'finished'; step++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(starts, 1); assert.equal(aborted, 0); assert.equal(completed, 1);
@@ -83,7 +83,7 @@ for (const restore of [false, true]) for (const [scope, source, status] of [
       if (!sent && event.kind === 'command-started') {
         sent = true; execution.deliverSignal('USR1', event.task ?? '0'); execution.deliverSignal('TERM', event.task ?? '0');
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(starts, 1); assert.equal(aborted, 1); assert.deepEqual(rows, [['parent', status]]);
@@ -107,7 +107,7 @@ for (const [scope, source, boundary, status] of [
       if (!sent && event.kind === boundary && (event.kind !== 'pipeline-stage-leave' || event.index === 1)) {
         sent = true; execution.deliverSignal('USR1', event.task ?? '0');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['parent', status]]); assert.equal(execution.result.stderr.length, 0);

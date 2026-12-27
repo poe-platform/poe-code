@@ -21,7 +21,7 @@ for (const kind of ['plain', 'buffer', 'foreign'] as const) test(`stdin captures
     Uint8Array.prototype.fill.call(bytes, 7);
     for (let count = 0; count < 30 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore('copy', execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore('copy', execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(Array.from(execution.result.stdout), [0, 255, 65]);
@@ -42,7 +42,7 @@ for (const kind of ['plain', 'buffer', 'foreign'] as const) test(`binary shell s
     assert.deepEqual(JSON.parse(execution.snapshot()).source, Array.from(original));
     for (let count = 0; count < 30 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     source.fill(0);
     assert.equal(execution.executionState, 'finished');

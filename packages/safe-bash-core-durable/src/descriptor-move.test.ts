@@ -106,7 +106,7 @@ for (const fixture of fixtures) test('descriptor moves restore recorded Bash beh
     else {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 1600 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, files: execution.files, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);

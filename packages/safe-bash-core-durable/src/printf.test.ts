@@ -844,7 +844,7 @@ for (const fixture of fixtures) for (const restore of [false, true]) test(`print
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, JSON.parse(JSON.stringify(execution.snapshot())), { fs, commands, files: execution.files, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(fixture.source, JSON.parse(JSON.stringify(execution.snapshot())), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(Buffer.from(execution.result.stdout).toString(), fixture.stdout);

@@ -34,7 +34,7 @@ for (const fixture of fixtures) test('noclobber restores recorded output acquisi
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(output, fixture.stdout);
@@ -64,7 +64,7 @@ test('noclobber uses exclusive creation when another writer wins after the missi
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1); assert.equal(raced, true);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/fresh')), 'winner');
@@ -89,7 +89,7 @@ test('noclobber opens the inspected device inode when its alias becomes a regula
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(effects, 1); assert.equal(swapped, true); assert.equal(execution.files.size, 0);
@@ -110,7 +110,7 @@ test('a retained noclobber device handle survives pause, restore and alias repla
     while ((await execution.step()).kind !== 'after-redirection') { /* The output capability is retained. */ }
     assert.equal(execution.files.size, 1); assert.equal(effects, 0);
     await removeFusePath(fs, '/alias'); await writeFuseFile(fs, '/alias', new TextEncoder().encode('replacement'));
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     assert.equal((await execution.run()).exitCode, 0); assert.equal(effects, 1); assert.equal(execution.files.size, 0);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/alias')), 'replacement');
   } finally { await fs.destroy(); }
@@ -186,7 +186,7 @@ test('noclobber snapshots validate caller and saved child option settings', asyn
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
     }
     await writeFuseFile(fs, '/fresh', new TextEncoder().encode('arrived while paused'));
-    const resumed = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    const resumed = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     assert.equal((await resumed.run()).exitCode, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/fresh')), 'arrived while paused');
   } finally { await fs.destroy(); }

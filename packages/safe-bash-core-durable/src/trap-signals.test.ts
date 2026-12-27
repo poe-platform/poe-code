@@ -17,7 +17,7 @@ for (const option of ['-l', '-lp USR1', '-pl invalid', '-l -- invalid'])
       for (let step = 0; step < 2000 && execution.executionState !== 'finished'; step++) {
         const event = await execution.step();
         if (event.kind === 'before-signal-list') boundaries.push(event.signal);
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), listing + "trap -- ':' SIGUSR1\n");
@@ -45,7 +45,7 @@ test('signal listings stream through a bounded pipe without repeating the consum
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let step = 0; step < 8000 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), listing);
@@ -61,7 +61,7 @@ for (const [source, status, stderr] of [
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let step = 0; step < 3000 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status);
     assert.equal(execution.result.stdout.length, 0); assert.equal(new TextDecoder().decode(execution.result.stderr), stderr);
@@ -97,7 +97,7 @@ for (const signal of ['CHLD', 'URG', 'WINCH'] as const) test(`untrapped ${signal
     execution.deliverSignal(signal);
     const event = await execution.step(); assert.equal(event.kind, 'signal');
     if (event.kind === 'signal') assert.equal(event.action, 'ignore');
-    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands }); await execution.run();
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings }); await execution.run();
     assert.equal(execution.result.exitCode, 0); assert.equal(JSON.parse(execution.snapshot()).variables.value, 'alive');
   } finally { await fs.destroy(); }
 });
@@ -108,7 +108,7 @@ for (const [operand, canonical] of [['RTMIN+0', 'RTMIN'], ['SIGRTMIN+30', 'RTMAX
     let execution = new DurableExecution(source, { fs, commands });
     try {
       for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(execution.result.stdout), `trap -- ':' SIG${canonical}\n`);
@@ -132,7 +132,7 @@ for (const signal of ['ILL', 'CHLD', 'RTMIN', 'RTMAX'] as const)
       for (let step = 0; step < 250 && execution.executionState !== 'finished'; step++) {
         const event = await execution.step();
         if (!sent && event.kind === 'before-dispatch' && event.args[1] === 'marker') { execution.deliverSignal(signal); sent = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(sent, true);
       assert.equal(JSON.parse(execution.snapshot()).variables.result, '1');

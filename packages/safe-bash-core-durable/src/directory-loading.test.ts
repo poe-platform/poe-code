@@ -53,7 +53,7 @@ for (const point of ['before-directory-read', 'directory-read-started', 'after-d
       ...(['before-directory-read', 'directory-read-started'].includes(point) ? { directoryReadRecoveries: new Map([[request.id, recovery]]) } : {}) });
     assert.equal(recoveries, 0);
     for (let count = 0; count < 100 && restored.executionState !== 'finished'; count++) {
-      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, directories: restored.directories, invocations: restored.invocations });
+      await restored.step(); restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, directories: restored.directories, invocations: restored.invocations, fileOpenings: restored.fileOpenings });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(reads, 0); assert.equal(releases, 1);
     assert.equal(recoveries, ['before-directory-read', 'directory-read-started'].includes(point) ? 1 : 0);
@@ -77,7 +77,7 @@ for (const unavailable of [false, true]) test(`directory pagination retains acce
   const source = 'record /dir/*'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 2); assert.equal(releases, 1);
     assert.deepEqual(calls, [unavailable ? ['/dir/a'] : ['/dir/a', '/dir/b']]);
@@ -96,7 +96,7 @@ test('a directory read lets a sibling pipeline complete queued output', async ()
   const source = 'record /dir/* | supply'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['/dir/a']]); assert.equal(new TextDecoder().decode(execution.result.stdout), 'x');
   } finally { response.resolve(); await fs.destroy(); }
@@ -110,7 +110,7 @@ test('retained descriptor directory reads use the restored shell descriptor tabl
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       if (!delivered && event.kind === 'before-directory-read') { delivered = true; execution.deliverSignal('USR1', '0'); }
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(delivered, true);
@@ -145,7 +145,7 @@ for (const child of ['(record child) &', 'record child | :', 'source <(record ch
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'directory-read-started') { execution.deliverSignal('USR1', '0'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(calls.toSorted(), [['/dir/a'], ['child']]); assert.equal(execution.directories.size, 0);
@@ -221,7 +221,7 @@ test('directory pagination cycle detection survives restoration between pages', 
   try {
     await assert.rejects(async () => {
       for (let count = 0; count < 80; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, fileOpenings: execution.fileOpenings });
       }
     }, reason => reason instanceof FsError && reason.code === 'EIO');
     assert.equal(reads, 3); assert.equal(releases, 1); assert.equal(execution.directories.size, 0);

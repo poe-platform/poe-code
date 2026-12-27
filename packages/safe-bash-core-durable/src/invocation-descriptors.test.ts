@@ -29,7 +29,7 @@ test('command filesystem descriptor reads and writes checkpoint through streamin
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 3);
     assert.deepEqual([...execution.result.stdout], [0, 255, 10, 11]); assert.equal(execution.result.exitCode, 0);
@@ -71,7 +71,7 @@ test('descriptor read cancellation while paused retires the request without cons
     await reached.promise; await original.pause(); request.abort(reason); await cancelled.promise;
     const checkpoint = original.snapshot();
     assert.equal((JSON.parse(checkpoint) as Snapshot).inputBytes, 0);
-    const restored = DurableExecution.restore('readfd', checkpoint, { fs, commands, invocations: original.invocations });
+    const restored = DurableExecution.restore('readfd', checkpoint, { fs, commands, invocations: original.invocations, fileOpenings: original.fileOpenings });
     original.resume(); await assert.rejects(running, /transferred/i);
     await restored.run(); assert.equal(new TextDecoder().decode(restored.result.stdout), 'abc');
     assert.equal((JSON.parse(restored.snapshot()) as Snapshot).pendingOperations, 0);
@@ -116,7 +116,7 @@ test('a pending descriptor read recovers explicitly without invoking either comm
     }
     let execution = DurableExecution.restore(source, checkpoint, { fs, commands, recoveries });
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(effects, 2);
     assert.equal(execution.result.exitCode, 7); assert.deepEqual([...execution.result.stdout], [65]);
@@ -142,7 +142,7 @@ test('descriptor output keeps streaming and observes an early reader close as SI
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1, maxOutputBytes: 50 } });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(producers, 1); assert.equal(consumers, 1);
     assert.equal(execution.result.exitCode, 141); assert.deepEqual([...execution.result.stdout], [120]);
@@ -176,10 +176,10 @@ test('descriptor reads retain sizes, allow zero bytes, and reject forged request
           const state = JSON.parse(checkpoint) as Snapshot;
           const frame = state.frames.find(frame => frame.kind === 'simple' && frame.invocation)!;
           assert.equal(frame.kind, 'simple'); corrupt(frame.invocation!.checkpoint.requests[0]!);
-          assert.throws(() => DurableExecution.restore('readfd', JSON.stringify(state), { fs, commands, invocations: execution.invocations }), /Invalid durable shell snapshot/);
+          assert.throws(() => DurableExecution.restore('readfd', JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings }), /Invalid durable shell snapshot/);
         }
       }
-      execution = DurableExecution.restore('readfd', checkpoint, { fs, commands, invocations: execution.invocations });
+      execution = DurableExecution.restore('readfd', checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.ok(checked); assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'ab');
@@ -229,7 +229,7 @@ test('command descriptor opens use retained regular inodes with independent file
         replaced = true; await renameFusePath(fs, '/input', '/moved');
         await writeFuseFile(fs, '/input', new TextEncoder().encode('replacement'));
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(new TextDecoder().decode(execution.result.stdout), 'a');
     const state = JSON.parse(execution.snapshot()); assert.equal(state.variables.first, 'a'); assert.equal(state.variables.second, 'b');

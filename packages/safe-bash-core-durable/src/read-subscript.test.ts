@@ -17,7 +17,7 @@ test('read assigns indexed and associative destinations in order across every ch
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows.pop(), fixture.expected, fixture.source);
     }
@@ -31,7 +31,7 @@ test('an invalid read destination preserves earlier writes and leaves later dest
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1','1','one','untouched']]);
   } finally { await fs.destroy(); }
@@ -51,7 +51,7 @@ test('read subscript evaluation uses temporary prefix variables without leaking 
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows.pop(), fixture.expected, fixture.source);
     }
@@ -69,7 +69,7 @@ test('read arithmetic subscript errors exit their shell scope after retaining ea
     for (const source of fixtures) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
       assert.deepEqual(rows.splice(0), [['1','one']], source);
@@ -88,7 +88,7 @@ test('read subscript substitutions receive temporary exports and are never repla
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.deepEqual(rows, [['7','value','3','unset']]);
@@ -104,7 +104,7 @@ test('read retains the selected index when a signal changes variables before the
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-array-assignment') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(rows, [['7','value','0']]);

@@ -133,7 +133,7 @@ for (const fixture of fixtures) test('wait operand parsing: ' + fixture.source, 
     try {
       for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(execution.result.exitCode, fixture.status);
@@ -151,7 +151,7 @@ for (const option of [[255], [195, 169], [240, 159, 152, 128]]) test('wait optio
   let execution = new DurableExecution(source, { commands, fs });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.deepEqual(rows, [['2']]);
     assert.deepEqual(execution.result.stderr, Uint8Array.from(Buffer.concat([Buffer.from('wait: -'), Buffer.of(option[0]!), Buffer.from(': invalid option\nusage: wait [-fn] [-p var] [id ...]\n')])));

@@ -56,7 +56,7 @@ for (const entry of cases) for (const restore of [false, true]) test(`${restore 
   try {
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { directories: execution.directories, fs, commands });
+      if (restore) execution = DurableExecution.restore(entry.source, execution.snapshot(), { directories: execution.directories, fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.equal(Buffer.from(execution.result.stdout).toString(), entry.stdout);

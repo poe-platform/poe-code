@@ -35,7 +35,7 @@ for (const fixture of fixtures) test('output-word redirection restores recorded 
   let execution = new DurableExecution(fixture.source, { fs, commands });
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -66,7 +66,7 @@ test('output-word redirection pauses with both streams bound to one retained fil
     const checkpoint = execution.snapshot(), state = JSON.parse(checkpoint) as { fds: Record<string, string> };
     assert.equal(state.fds['1'], state.fds['2']); assert.equal(execution.files.size, 1);
     await renameFusePath(fs, '/file', '/moved'); await writeFuseFile(fs, '/file', new TextEncoder().encode('replacement'));
-    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files });
+    const resumed = DurableExecution.restore(source, checkpoint, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings });
     const stopped = new Error('old host stopped'); controller.abort(stopped); await assert.rejects(running, error => error === stopped);
     assert.equal((await resumed.run()).exitCode, 0); assert.equal(selected, 1); assert.equal(effects, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/moved')), 'oe');
@@ -86,7 +86,7 @@ test('output-word redirection releases displaced pipeline endpoints before host 
     for (const source of ['both >&file | copy', 'both >&file |& copy']) {
       let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
       for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(execution.result.stdout.length, 0); assert.equal(execution.result.stderr.length, 0);
@@ -110,7 +110,7 @@ test('byte source output-word filenames retain exact bytes and binary stream out
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(creates, 1);
     assert.deepEqual([...await readFuseFile(fs, '/raw')], [0, 254, 255]); assert.equal(execution.files.size, 0);

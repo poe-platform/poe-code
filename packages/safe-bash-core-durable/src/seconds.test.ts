@@ -67,7 +67,7 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
     let execution = new DurableExecution(fixture.source, { fs, commands, argv0: 'bash' });
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout, fixture.source);
@@ -88,7 +88,7 @@ for (const restore of [false, true]) test(`SECONDS includes elapsed wall time wh
       if (event?.kind === 'before-command' && event.offset === source.indexOf(': marker')) {
         paused = true; now = 1790000002000;
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.ok(paused);
     assert.equal(execution.executionState, 'finished');
@@ -107,7 +107,7 @@ for (const restore of [false, true]) test(`SECONDS keeps its sampled value acros
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event?.kind === 'before-parameter-transform' && !interrupted) { interrupted = true; execution.deliverSignal('USR1'); }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.ok(interrupted);
     assert.equal(execution.executionState, 'finished');
@@ -124,7 +124,7 @@ for (const [imported, expected] of [['12', '12'], ['1+2', '0'], ['bad', '0'], ['
     let execution = new DurableExecution(source, { fs, commands, env: { SECONDS: imported } });
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), expected + '|ix');
@@ -171,7 +171,7 @@ for (const restore of [false, true]) test(`SECONDS child timers remain independe
       for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
         const event = await execution.step(); await new Promise(resolve => setImmediate(resolve));
         if (event?.kind === 'before-command' && event.offset === source.indexOf(': tick')) { ticked = true; now = 1790000001000; }
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
       }
       assert.ok(ticked, source);
       assert.equal(execution.executionState, 'finished', source);
@@ -194,7 +194,7 @@ for (const restore of [false, true]) test(`SECONDS exports the cached value befo
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event?.kind === 'before-command' && event.offset === source.indexOf('observe')) now = 1790000002000;
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(observed, ['7']);

@@ -21,15 +21,15 @@ test('descriptor subscript recovery retains its integer attribute, opened file a
         assert.equal((await readFuseFile(fs, '/out')).length, 0);
         await writeFuseFile(fs, '/out', new TextEncoder().encode('retained')); opened = true;
         saved.frames.at(-1).descriptorInteger = true;
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
       }
       if (event.kind === 'before-array-assignment' && event.name === 'fd' && event.value === '10') {
         assert.equal(saved.integers.includes('fd'), false);
         assert.equal(saved.frames.at(-1).descriptorInteger, true); suspended = true;
         saved.frames.at(-1).descriptorInteger = 'true';
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings }), /snapshot/i);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, invocations: execution.invocations });
     }
     assert.ok(opened); assert.ok(suspended); assert.equal(calls, 1); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0); assert.equal(execution.result.stderr.length, 0);
@@ -46,7 +46,7 @@ for (const readonly of [false, true]) test(`descriptor integer restoration survi
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-array-assignment' && event.name === 'fd' && event.value === '10') { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), readonly ? 'declare -air fd=([0]="5")\n' : 'declare -ai fd=([0]="10")\n');

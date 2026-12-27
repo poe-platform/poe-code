@@ -35,7 +35,7 @@ test('raw and Unicode glob names sort by byte order without collapsing identitie
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, directories: execution.directories, invocations: execution.invocations, fileOpenings: execution.fileOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     const expected = [[100, 101, 118], [195, 169], [196, 128], [233], [239, 191, 189], [255]];
@@ -52,7 +52,7 @@ test("pathname expansion restores sorted matches, dot rules, symlinks and spelle
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 250; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -78,7 +78,7 @@ test("pathname patterns retain quoted parts through splitting, parameters, vecto
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 230; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -106,7 +106,7 @@ test("glob snapshots retain directory results and selected cwd through namespace
         await writeFuseFile(fs, '/c.txt', new Uint8Array());
         execution.deliverSignal('USR1'); changed = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -132,7 +132,7 @@ test("glob traversal snapshots preserve earlier listings but read future directo
         await writeFuseFile(fs, '/dir/new.txt', new Uint8Array());
         changed = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -151,7 +151,7 @@ test("glob redirects reject multiple matches before opening and keep scalar docu
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, files: execution.files, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -184,7 +184,7 @@ test("live glob pauses occur before directory I/O and preserve cumulative enumer
     let restored = DurableExecution.restore(source, checkpoint, { commands, fs, directories: execution.directories, limits: { maxGlobEntries: 1000 } });
     for (let count = 0; count < 30; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { directories: restored.directories, invocations: restored.invocations, commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { directories: restored.directories, invocations: restored.invocations, commands, fs, fileOpenings: restored.fileOpenings });
       if (event.kind === 'after-command') break;
     }
     assert.equal(effects, 1);
@@ -301,7 +301,7 @@ test("glob matching preserves Unicode order, literal backslashes and quoted-only
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -386,7 +386,7 @@ test("signals unwind glob frames without dispatching commands or changing negati
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === 'before-glob-directory' && !delivered) { execution.deliverSignal('USR1'); delivered = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, invocations: execution.invocations, commands, fs, fileOpenings: execution.fileOpenings });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

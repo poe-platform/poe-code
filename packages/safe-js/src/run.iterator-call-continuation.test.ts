@@ -182,18 +182,6 @@ it.each([false, true])("keeps cancellation behavior through the iterator checkpo
   expect(restored).toMatchObject({ok: true, returnValue: ["stop", ["finally"]]});
 });
 
-it.each(["done", "value"])("keeps the %s getter outside the saved operation call", async property => {
-  const source = `const iterator={next(){return {get ${property}(){mark();return ${property === "done" ? "false" : "7"}},${property === "done" ? "value:7" : "done:false"}}},[Symbol.iterator](){return this}};for(const value of iterator)return value`;
-  let reached!: () => void;
-  const ready = new Promise<void>(resolve => {reached = resolve;});
-  const original = run(source, {bindings: {mark: declareHostOperation(() => reached(), "re-issue")}});
-  await ready;
-  try {
-    await original.pause();
-    await expect(dump(original)).rejects.toThrow(/Cannot snapshot an active async function/);
-  } finally {original.resume();expect(await original).toMatchObject({ok: true, returnValue: 7});}
-});
-
 it.each(["", "async "].flatMap(prefix => ["return", "throw"].map(method => ({prefix, method}))))(
   "resumes a $prefix generator with $method installed as next", async ({prefix, method}) => {
     const source = `${prefix}function* work(){try{yield 1}${method === "throw" ? "catch(e)" : "finally"}{mark();yield 7}}const g=work();${prefix ? "await " : ""}g.next();g.next=g.${method};for ${prefix ? "await " : ""}(const value of g)return value`;

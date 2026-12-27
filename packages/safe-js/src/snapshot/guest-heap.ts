@@ -750,12 +750,14 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.call.tail ? {tail: true as const} : {}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}})}
             : expression.kind === "spread" ? {kind: expression.kind, value: encode(expression.value), values: encode(expression.values),
+              ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
-                ...(expression.call.tail ? {tail: true as const} : {}),
+                ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
+              ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read, ...(expression.done === undefined ? {} : {done: expression.done})}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
@@ -786,6 +788,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "for-of-array" ? { ...expression, values: encode(expression.values), current: encode(expression.current), scope: encode(expression.scope) }
             : expression.kind === "for-of-iterator" ? { kind: expression.kind, phase: expression.phase, async: expression.async, index: expression.index,
+              ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),

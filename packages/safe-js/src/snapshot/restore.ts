@@ -2311,13 +2311,15 @@ function restoreGuestGenerator(
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
         : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           values: deserializeValue(expression.values, state) as SandboxValue,
+          ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
-            ...(expression.call.tail ? {tail: true as const} : {}),
+            ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
@@ -2354,6 +2356,7 @@ function restoreGuestGenerator(
         : expression.kind === "for-of-array" ? { ...expression, values: deserializeValue(expression.values, state) as SandboxValue,
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "for-of-iterator" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,

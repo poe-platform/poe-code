@@ -81,12 +81,13 @@ export type SandboxIterator = {
 export type IteratorSnapshot<T = SandboxValue> =
   | { kind: "guest"; value: T; next: T; async: boolean }
   | { kind: "builtin"; value: T; index: number }
-  | { kind: "async-from-sync"; inner: IteratorSnapshot<T> }
+  | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter: T} }
   | { kind: "unsupported" };
 
 export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (value: T) => U): IteratorSnapshot<U> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be portably snapshotted.");
-  if (snapshot.kind === "async-from-sync") return { ...snapshot, inner: mapIteratorSnapshot(snapshot.inner, map) };
+  if (snapshot.kind === "async-from-sync") return { kind: snapshot.kind, inner: mapIteratorSnapshot(snapshot.inner, map),
+    ...(snapshot.read === undefined ? {} : {read: {...snapshot.read, iteration: map(snapshot.read.iteration), getter: map(snapshot.read.getter)}}) };
   return snapshot.kind === "guest" ? { ...snapshot, value: map(snapshot.value), next: map(snapshot.next) }
     : { ...snapshot, value: map(snapshot.value) };
 }
@@ -94,7 +95,7 @@ export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (v
 export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedOperation?: {method: "return" | "throw"; callee: SandboxValue; getter?: true}): Promise<SandboxIterator> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be restored.");
   if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal, savedOperation);
-  if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal, savedOperation), budget, signal, context);
+  if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal, snapshot.read === undefined ? savedOperation : undefined), budget, signal, context, snapshot.read);
   if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
     ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),
@@ -358,8 +359,10 @@ function asyncFromSyncIterator(
   iterator: SandboxIterator,
   budget: Budget,
   signal?: AbortSignal,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  restoredRead?: Extract<IteratorSnapshot, {kind: "async-from-sync"}>["read"]
 ): SandboxIterator {
+  let readState = restoredRead === undefined ? undefined : {...restoredRead};
   const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
     if (state.kind !== "value") throw new TypeError("Invalid async-from-sync await state.");
     try {
@@ -377,14 +380,15 @@ function asyncFromSyncIterator(
     args: [value?: SandboxValue]
   ): Promise<IteratorResult<SandboxValue>> => {
     const adapted = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
-    let done = false;
+    const savedRead = readState;
+    let done = savedRead?.done ?? false;
     try {
       const previous = iterator.invokeOperation;
       let operation: SandboxIterator["next"] | undefined;
       iterator.invokeOperation = wrapper.invokeOperation;
-      try {operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);}
+      try {if (savedRead === undefined) operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);}
       finally {iterator.invokeOperation = previous;}
-      if (operation === undefined) {
+      if (operation === undefined && savedRead === undefined) {
         done = true;
         if (method === "throw") {
           await closeIterator(iterator);
@@ -395,13 +399,30 @@ function asyncFromSyncIterator(
         let result: IteratorResult<SandboxValue>;
         iterator.invokeOperation = wrapper.invokeOperation;
         try {
-          const returned = operation(...args);
-          result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+          if (savedRead !== undefined) result = savedRead.iteration as unknown as IteratorResult<SandboxValue>;
+          else {
+            const returned = operation!(...args);
+            result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+          }
         } finally {iterator.invokeOperation = previous;}
         if ((typeof result !== "object" && typeof result !== "function") || result === null)
           throw new TypeError("Iterator result must be an object.");
-        done = Boolean((await readIteratorResult(iterator, result, "done")).value);
-        const resultValue = (await readIteratorResult(iterator, result, "value")).value;
+        const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+          const invoke: NonNullable<SandboxCallContext["invokeClosure"]> = async (getter, args, receiver) => {
+            readState = {iteration: result as unknown as SandboxValue, property, getter, ...(property === "value" ? {done} : {})};
+            try {
+              return wrapper.invokeOperation === undefined ? await invokeBuiltinClosure(getter, args, budget, context, receiver)
+                : await wrapper.invokeOperation(getter, receiver, args, true);
+            } finally {readState = undefined;}
+          };
+          if (savedRead?.property === property) {
+            if (!isSandboxClosure(savedRead.getter)) throw new TypeError("Invalid async-from-sync result getter.");
+            return {value: await invoke(savedRead.getter, [], result as unknown as SandboxValue)};
+          }
+          return readIteratorResult(iterator, result, property, wrapper.invokeOperation === undefined ? undefined : invoke);
+        };
+        if (savedRead?.property !== "value") done = Boolean((await read("done")).value);
+        const resultValue = (await read("value")).value;
         let source;
         if (isSandboxPromise(resultValue)) source = await prepareAwaitedPromise(resultValue, budget, context);
         else {
@@ -426,9 +447,9 @@ function asyncFromSyncIterator(
     resumeAwait,
     asyncProtocol: true,
     snapshotIndex: iterator.snapshotIndex,
-    snapshot: () => ({ kind: "async-from-sync", inner: iterator.snapshot?.() ?? { kind: "unsupported" } }),
+    snapshot: () => ({ kind: "async-from-sync", inner: iterator.snapshot?.() ?? { kind: "unsupported" }, ...(readState === undefined ? {} : {read: {...readState}}) }),
     get retainedValue() {
-      return iterator.retainedValue;
+      return readState === undefined ? iterator.retainedValue : [iterator.retainedValue, readState.iteration, readState.getter];
     },
     next: (...args) => invoke("next", args),
     return: (...args) => invoke("return", args),

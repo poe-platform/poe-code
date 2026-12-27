@@ -32,6 +32,12 @@ import { retainValues } from "../resources.js";
 import { setSandboxProperty } from "../interpreter.js";
 import { regexSplit } from "../methods/regex-split.js";
 
+type RegexConstructionState = {
+  phase: "match" | "constructor" | "source" | "flags" | "prototype" | "source-string" | "flags-string";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; regexLike: boolean;
+  sourceValue?: SandboxValue; flagsValue?: SandboxValue; prototype?: SandboxValue; source: string;
+};
+
 type RegexMatchAllState = {
   phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
@@ -60,52 +66,67 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
     const operation = budget.acquireCompileOwner(false, selected);
     const compilation = context?.compilation?.owner === operation.owner
       ? context.compilation : new CompileScope(operation.owner);
-    let source = "";
-    let retainedSource: SandboxValue;
-    let retainedFlags: SandboxValue;
-    let retainedPrototype: SandboxValue;
+    const frame = context?.reflectionFrame?.operation === "RegExp.create" ? context.reflectionFrame : undefined;
+    const state: RegexConstructionState = frame?.state as unknown as RegexConstructionState | undefined
+      ?? {phase: "match", property: {phase: "init"}, regexLike: false, source: ""};
+    if (frame !== undefined) frame.state = state as unknown as SandboxValue;
     const retained = {};
-    budget.setRetainedValues(retained, () => [...args, source, retainedSource, retainedFlags, retainedPrototype]);
+    budget.setRetainedValues(retained, () => [...args, state.source, state.prototype, state.conversion?.hook,
+      ...(state.regexLike && !isSandboxRegex(args[0]) ? [state.sourceValue, state.flagsValue] : [])]);
+    const read = async (target: SandboxValue, key: PropertyKey) => {
+      const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(target, key, budget) : undefined;
+      const value = await (context?.getProperty !== undefined
+        ? context.getProperty(target, key, context.sourceReference, state.property)
+        : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, target, context));
+      state.property = {phase: "init"}; return value;
+    };
+    const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
+      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     try {
-      const pattern = args[0];
-      const flags = args[1];
-      const read = (key: PropertyKey) => {
-        const descriptor = getSandboxPropertyDescriptor(pattern, key, budget);
-        if (context?.getProperty !== undefined) return context.getProperty(pattern, key);
-        return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, pattern, context);
-      };
-      let regexLike = false;
-      if (pattern !== null && typeof pattern === "object") {
-        const match = await read(Symbol.match);
-        regexLike = match === undefined ? isSandboxRegex(pattern) : Boolean(match);
+      const pattern = args[0], flags = args[1];
+      if (state.phase === "match") {
+        if (pattern !== null && typeof pattern === "object") {
+          const match = await read(pattern, Symbol.match);
+          state.regexLike = match === undefined ? isSandboxRegex(pattern) : Boolean(match);
+        }
+        state.phase = "constructor";
       }
-      if (!construct && regexLike && flags === undefined && await read("constructor") === constructor) return pattern;
-      let sourceValue: SandboxValue = pattern;
-      let flagsValue: SandboxValue = flags;
-      if (isSandboxRegex(pattern)) {
-        sourceValue = pattern.source;
-        if (flags === undefined) flagsValue = pattern.flags;
-      } else if (regexLike) {
-        sourceValue = retainedSource = await read("source");
-        if (flags === undefined) flagsValue = retainedFlags = await read("flags");
+      if (state.phase === "constructor") {
+        if (!construct && state.regexLike && flags === undefined && await read(pattern, "constructor") === constructor) return pattern;
+        state.phase = "source";
       }
-      if (construct && context?.newTarget !== undefined && context.newTarget !== constructor) {
-        retainedPrototype = context.getProperty !== undefined
-          ? await context.getProperty(context.newTarget, "prototype")
-          : await readPropertyDescriptor(getSandboxPropertyDescriptor(context.newTarget, "prototype", budget) ?? { value: undefined }, context.newTarget, context);
+      if (state.phase === "source") {
+        if (isSandboxRegex(pattern)) {
+          state.sourceValue = pattern.source; state.flagsValue = flags === undefined ? pattern.flags : flags;
+          state.phase = "prototype";
+        } else if (state.regexLike) {
+          state.sourceValue = await read(pattern, "source"); state.phase = "flags";
+        } else {
+          state.sourceValue = pattern; state.flagsValue = flags; state.phase = "prototype";
+        }
       }
-      source = sourceValue === undefined ? "" : await sandboxString(sourceValue, budget, context);
-      retainedSource = undefined;
-      const flagText = flagsValue === undefined ? "" : await sandboxString(flagsValue, budget, context);
-      retainedFlags = undefined;
+      if (state.phase === "flags") {
+        state.flagsValue = flags === undefined ? await read(pattern, "flags") : flags; state.phase = "prototype";
+      }
+      if (state.phase === "prototype") {
+        if (construct && context?.newTarget !== undefined && context.newTarget !== constructor)
+          state.prototype = await read(context.newTarget, "prototype");
+        state.phase = "source-string";
+      }
+      if (state.phase === "source-string") {
+        state.source = state.sourceValue === undefined ? "" : await string(state.sourceValue);
+        delete state.sourceValue; delete state.conversion; state.phase = "flags-string";
+      }
+      const flagText = state.flagsValue === undefined ? "" : await string(state.flagsValue);
+      delete state.flagsValue; delete state.conversion;
       const regex = createSandboxRegex(
-        source,
+        state.source,
         flagText,
         0,
         compilation
       );
       setSandboxPrototype(regex,
-        typeof retainedPrototype === "object" && retainedPrototype !== null ? retainedPrototype
+        typeof state.prototype === "object" && state.prototype !== null ? state.prototype
           : getFunctionRealmPrototype(construct ? context?.newTarget : undefined, "RegExp", prototype),
         budget);
       if (compilation !== context?.compilation) {
@@ -119,6 +140,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
     }
   };
   const constructor = createSandboxClosure({ guest: true, sandbox: true, name: "RegExp", length: 2, call: invoke(false), construct: invoke(true) });
+  reflectionMethods.set(constructor, "RegExp.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "escape", {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "escape", length: 1,
       call: (args, executionContext) => {

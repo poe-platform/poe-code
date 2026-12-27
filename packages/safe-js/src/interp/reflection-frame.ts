@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "RegExp.create": ["RegExp"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
   "String.matchAll": ["String", "prototype", "matchAll"],

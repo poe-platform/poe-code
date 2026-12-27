@@ -49,14 +49,17 @@ it("enforces the array-length budget on zip rows, not just input arrays", async 
 });
 
 it("keeps the zip row realm when next is borrowed from another realm", async () => {
-  const original=(await run("return [Iterator.zip([[1],[2]]),Array.prototype]")).returnValue;
+  const original=(await run("return [Iterator.zip([[1],[2]]),Array.prototype,Object.prototype]")).returnValue;
   const foreign=(await run("return [[].values().map(x=>x).next,Object.prototype,Object.getPrototypeOf]")).returnValue;
   if (!Array.isArray(original) || !Array.isArray(foreign) || !isSandboxClosure(foreign[0]) || !isSandboxClosure(foreign[2]))
     throw new Error("Expected SDK exports");
   const result=await foreign[0].call([],{stack:[],thisValue:original[0]});
   const row=getSandboxPropertyDescriptor(result,"value")?.value;
-  expect(await foreign[2].call([result],{stack:[],thisValue:undefined})).toBe(foreign[1]);
+  // Yield uses the helper context captured by CreateIteratorFromClosure.
+  expect(await foreign[2].call([result],{stack:[],thisValue:undefined})).toBe(original[2]);
   expect(await foreign[2].call([row],{stack:[],thisValue:undefined})).toBe(original[1]);
+  const done=await foreign[0].call([],{stack:[],thisValue:original[0]});
+  expect(await foreign[2].call([done],{stack:[],thisValue:undefined})).toBe(foreign[1]);
 });
 
 it("retains the first close error while subsequent close methods run", async () => {

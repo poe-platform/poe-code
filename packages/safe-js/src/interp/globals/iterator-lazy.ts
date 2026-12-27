@@ -5,7 +5,7 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { type SandboxIterator } from "../iteration.js";
-import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
+import { iteratorHelperStates } from "../iterator-helper.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
@@ -26,16 +26,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
         const receiver=context?.thisValue;
         const state=receiver !== null && typeof receiver === "object" ? iteratorHelperStates.get(receiver) : undefined;
         if (state === undefined) throw new TypeError("Iterator helper method requires a branded receiver.");
-        if (state.method !== "zip" && state.method !== "zipKeyed") return stepIteratorHelper(state,operation,budget,context);
-        if (state.status === "executing") throw new TypeError("Iterator helper is already executing.");
-        if (state.status === "done") return createIteratorResult(undefined,true,budget);
-        state.status=operation === "return" && state.status === "start" ? "done" : "executing";
-        try {
-          const result=await jointOperation(state,operation,context);
-          if (result.done) complete(state);
-          else state.status="yield";
-          return result;
-        } catch(error) {complete(state);throw error}
+        return stepIteratorHelper(state,operation,budget,context);
       }
     })});
   }
@@ -70,7 +61,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
   }});
   iteratorHelperMethods.set(concat,"concat");
   Object.defineProperty(materializeFunctionProperties(constructor),"concat",{value:concat,writable:true,configurable:true});
-  const jointOperation=installJointIteratorHelpers(prototype,constructor,realmBudget,{callContext,adapter,step});
+  installJointIteratorHelpers(prototype,constructor,realmBudget,{callContext,adapter,step});
   registerBuiltinIdentities(realmBudget,{Iterator:constructor,"%IteratorPrototype%":common,"%IteratorHelperPrototype%":prototype});
   for (const method of ["zip", "zipKeyed"]) registerIntrinsicFunction(realmBudget,materializeFunctionProperties(constructor)[method] as SandboxClosure);
   registerIntrinsicFunction(realmBudget,concat);
@@ -111,13 +102,4 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
     };
     return bridge;
   }
-}
-
-function complete(state: IteratorHelperState): void {
-  state.status="done";
-  state.outer=undefined;
-  state.inner=undefined;
-  state.iterables=undefined;
-  state.joint=undefined;
-  state.callback=undefined;
 }

@@ -76,11 +76,13 @@ export function installIteratorHelpers(common:SandboxObject, prototype:SandboxOb
 export async function stepIteratorHelper(state:IteratorHelperState, operation:"next"|"return", realmBudget:Budget, context:SandboxCallContext):Promise<SandboxValue>{
   const budget=realmBudget.forExecution(context.execution?.budget??realmBudget);
   const frame=context.iteratorHelperFrame??createIteratorHelperFrame(operation,context.thisValue);
+  const joint=state.joint;
   if(frame.phase==="init"){
     if(state.status==="executing")throw new TypeError("Iterator helper is already executing.");
     if(state.status==="done")return createIteratorResult(undefined,true,budget);
     state.status=operation==="return" && state.status==="start"?"done":"executing";
     if(state.status==="done")state.callback=undefined;
+    if(joint!==undefined){frame.position=operation==="return"?joint.cursors.length-1:0;frame.value=[];}
     frame.inner=state.inner!==undefined;
     frame.phase=operation==="return"?"close-method":"prepare";
   }
@@ -89,7 +91,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
   const owner=realm===undefined?undefined:intrinsicRealmContexts.get(realm);
   const bodyBudget=state.status==="done"?budget:(owner?.budget.forExecution(budget)??budget);
   iteratorHelperExecutions.set(frame.receiver as object,frame);
-  const finish=()=>{state.status="done";state.outer=undefined;state.inner=undefined;state.batch=undefined;state.creator=undefined;state.callback=undefined;state.iterables=undefined;};
+  const finish=()=>{state.status="done";state.outer=undefined;state.inner=undefined;state.batch=undefined;state.creator=undefined;state.callback=undefined;state.iterables=undefined;state.joint=undefined;};
   const release=retainValues(budget,()=>[frame as unknown as SandboxValue]);
   const checkpoint=createDataCheckpoint(budget,context);
   const yieldValue=(value:SandboxValue)=>{state.status="yield";return createIteratorResult(value,false,bodyBudget);};
@@ -108,11 +110,32 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
   try{
     if(batch?.exhausted){finish();return createIteratorResult(undefined,true,budget);}
     for(;;){
+      if(joint!==undefined && frame.phase==="close-method" && frame.position!<0){
+        if(frame.throwing)throw frame.error;
+        finish();return createIteratorResult(undefined,true,budget);
+      }
       budget.visitNode();
-      const cursor=frame.inner?state.inner:state.outer;
+      const cursor=joint!==undefined?joint.cursors[frame.position!]:(frame.inner?state.inner:state.outer);
       try{
         switch(frame.phase){
           case "prepare":
+            if(joint!==undefined){
+              const values=frame.value as SandboxValue[];
+              if(frame.position===joint.cursors.length){
+                if(frame.checking || joint.cursors.length===0){finish();return createIteratorResult(undefined,true,budget);}
+                let row:SandboxValue;
+                if(joint.keys===undefined){
+                  budget.allocateArrayLength(values.length);row=values;
+                  setSandboxPrototype(row,joint.arrayPrototype as SandboxObject,budget);
+                }else{
+                  const keyed:SandboxObject=Object.create(null);setSandboxPrototype(keyed,null,budget);row=keyed;
+                  for(let index=0;index<joint.keys.length;index++)Object.defineProperty(keyed,joint.keys[index],{value:values[index],writable:true,enumerable:true,configurable:true});
+                }
+                checkpoint(row,0,true);return yieldValue(row);
+              }
+              if(cursor===null){values.push(joint.padding[frame.position!]);frame.position!++;break;}
+              frame.phase="next";break;
+            }
             if(state.method==="concat" && state.outer===undefined){
               if(state.iterables!.length===0){finish();return createIteratorResult(undefined,true,budget);}
               frame.phase="concat-open";break;
@@ -142,6 +165,18 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           case "done":
             if(await context.getProperty!(frame.result,"done")){
+              if(joint!==undefined){
+                joint.cursors[frame.position!]=null;frame.result=undefined;
+                if(joint.mode==="shortest"){frame.position=joint.cursors.length-1;frame.phase="close-method";}
+                else if(joint.mode==="strict"){
+                  if(frame.position!>0 && !frame.checking){close(new TypeError("Joint iterators have different lengths."));frame.position=joint.cursors.length-1;}
+                  else{frame.checking=true;frame.position!++;frame.phase="prepare";}
+                }else{
+                  if(joint.cursors.every(cursor=>cursor===null)){finish();return createIteratorResult(undefined,true,budget);}
+                  (frame.value as SandboxValue[]).push(joint.padding[frame.position!]);frame.position!++;frame.phase="prepare";
+                }
+                break;
+              }
               if(frame.inner){state.inner=undefined;frame.inner=false;frame.result=undefined;frame.phase="prepare";break;}
               if(state.method==="concat"){state.outer=undefined;frame.result=undefined;frame.phase="prepare";break;}
               if(batch!==undefined){
@@ -150,10 +185,17 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
               }
               finish();return createIteratorResult(undefined,true,budget);
             }
+            if(joint!==undefined && frame.checking){
+              close(new TypeError("Joint iterators have different lengths."));frame.position=joint.cursors.length-1;break;
+            }
             if(frame.skipping){frame.result=undefined;frame.phase="prepare";}
             else frame.phase="value";
             break;
           case "value":{
+            if(joint!==undefined){
+              (frame.value as SandboxValue[]).push(await context.getProperty!(frame.result,"value"));
+              frame.result=undefined;frame.position!++;frame.phase="prepare";break;
+            }
             frame.value=await context.getProperty!(frame.result,"value");
             if(frame.inner || state.method==="take" || state.method==="drop" || state.method==="concat")return yieldValue(frame.value);
             if(batch!==undefined){
@@ -194,13 +236,24 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             frame.result=undefined;frame.phase="prepare";
             break;
           case "close-method":case "close":
+            if(joint!==undefined && cursor===null){frame.position!--;break;}
             if(state.method==="concat" && state.outer===undefined){finish();return createIteratorResult(undefined,true,budget);}
             await closeHelperIterator(frame,cursor!.iterator,budget,context);
+            if(joint!==undefined){joint.cursors[frame.position!]=null;frame.position!--;frame.closeMethod=undefined;frame.phase="close-method";break;}
             if(frame.inner){state.inner=undefined;frame.inner=false;frame.closeMethod=undefined;frame.phase="close-method";break;}
             finish();return createIteratorResult(undefined,true,budget);
           default:throw new TypeError("Invalid iterator helper phase.");
         }
       }catch(error){
+        if(joint!==undefined){
+          if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;
+          const closing=frame.phase==="close-method" || frame.phase==="close";
+          joint.cursors[frame.position!]=null;
+          if(!frame.throwing)close(error);
+          frame.position=closing?frame.position!-1:joint.cursors.length-1;
+          frame.closeMethod=undefined;frame.phase="close-method";
+          continue;
+        }
         if(frame.inner || ["callback","inner-method","inner-call","inner-next"].includes(frame.phase)){close(error);continue;}
         throw error;
       }

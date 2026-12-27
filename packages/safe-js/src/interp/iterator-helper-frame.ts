@@ -3,7 +3,7 @@ import type {SandboxClosure, SandboxValue} from "./values.js";
 import {mapSavedCall, type SavedCall} from "./iterator-consumer-state.js";
 
 export const iteratorHelperPaths = {
-  concat: ["Iterator", "concat"],
+  concat: ["Iterator", "concat"], zip: ["Iterator", "zip"], zipKeyed: ["Iterator", "zipKeyed"],
   map: ["%IteratorPrototype%", "map"], filter: ["%IteratorPrototype%", "filter"],
   take: ["%IteratorPrototype%", "take"], drop: ["%IteratorPrototype%", "drop"], flatMap: ["%IteratorPrototype%", "flatMap"],
   chunks: ["%IteratorPrototype%", "chunks"], windows: ["%IteratorPrototype%", "windows"],
@@ -14,6 +14,7 @@ export type IteratorHelperFrame<T = SandboxValue> = {
   operation: IteratorHelperOperation;
   phase: "init" | "concat-method" | "concat-open" | "concat-next" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
   receiver: T; result: T; closeMethod: T; error: T;
+  position?: number; checking?: true;
   value?: T; inner?: boolean; skipping?: boolean; throwing?: true;
   conversion?: PrimitiveConversionState<T>;
   call?: SavedCall<T>;
@@ -29,6 +30,7 @@ export function createIteratorHelperFrame(operation: IteratorHelperOperation, re
 export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(value:T)=>U):IteratorHelperFrame<U> {
   return {operation:frame.operation,phase:frame.phase,receiver:map(frame.receiver),result:map(frame.result),
     closeMethod:map(frame.closeMethod),error:map(frame.error),
+    ...(frame.position===undefined?{}:{position:frame.position}),...(frame.checking?{checking:true as const}:{}),
     ...(frame.value===undefined?{}:{value:map(frame.value)}),...(frame.inner===undefined?{}:{inner:frame.inner}),
     ...(frame.skipping===undefined?{}:{skipping:frame.skipping}),...(frame.throwing?{throwing:true as const}:{}),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};

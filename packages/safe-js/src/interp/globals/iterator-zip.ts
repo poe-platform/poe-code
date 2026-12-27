@@ -5,7 +5,6 @@ import { sandboxGetOwnPropertyDescriptor } from "../guest-proxy-descriptor.js";
 import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
 import { HostCallResumabilityError } from "../host-call.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
-import { createIteratorResult } from "../iterator-result.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
 import { closeIterator, type SandboxIterator } from "../iteration.js";
 import { getSandboxPrototype, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
@@ -21,7 +20,7 @@ type Protocol = {
 
 export function installJointIteratorHelpers(
   prototype: SandboxObject, constructor: SandboxClosure, realmBudget: Budget, protocol: Protocol
-): (state: IteratorHelperState, operation: "next" | "return", context: SandboxCallContext) => Promise<StepResult> {
+): void {
   async function closeAll(records: Array<IteratorWrapperState | null>, context: SandboxCallContext, failure?: { error: unknown }): Promise<void> {
     const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
     let failed = failure !== undefined;
@@ -73,7 +72,7 @@ export function installJointIteratorHelpers(
       const joint: NonNullable<IteratorHelperState["joint"]> = {
         mode, cursors: [], padding: [], ...(method === "zipKeyed" ? { keys: [] } : {arrayPrototype:getSandboxPrototype([],budget) as SandboxObject})
       };
-      iteratorHelperStates.set(helper, { method, status: "start", joint, callback: undefined, remaining: 0, index: 0 });
+      iteratorHelperStates.set(helper, { method, status: "start", joint, creator:closure, callback: undefined, remaining: 0, index: 0 });
       setSandboxPrototype(helper, prototype, budget);
       let outer: IteratorWrapperState | undefined;
       let paddingIterator: IteratorWrapperState | undefined;
@@ -136,64 +135,4 @@ export function installJointIteratorHelpers(
     // Register installation-path identities in the caller before assigning fallback identities.
   }
 
-  return async (state, operation, context) => {
-    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
-    const joint = state.joint!;
-    if (operation === "return") {
-      await closeAll(joint.cursors, context);
-      return createIteratorResult(undefined, true, budget);
-    }
-    const values: SandboxValue[] = [];
-    let row: SandboxValue;
-    const release = retainValues(budget, () => [values, row]);
-    try {
-      if (joint.cursors.length === 0) return createIteratorResult(undefined, true, budget);
-      for (let index = 0; index < joint.cursors.length; index++) {
-        budget.visitNode();
-        const record = joint.cursors[index];
-        if (record === null) { values.push(joint.padding[index]); continue; }
-        let result: StepResult;
-        try { result = await protocol.step(record, context); }
-        catch (error) { joint.cursors[index] = null; throw error; }
-        if (!result.done) { values.push(result.value); continue; }
-        joint.cursors[index] = null;
-        if (joint.mode === "shortest") {
-          await closeAll(joint.cursors, context);
-          return createIteratorResult(undefined, true, budget);
-        }
-        if (joint.mode === "strict") {
-          if (index > 0) throw new TypeError("Joint iterators have different lengths.");
-          for (let remaining = 1; remaining < joint.cursors.length; remaining++) {
-            budget.visitNode();
-            const other = joint.cursors[remaining]!;
-            let checked: StepResult;
-            try { checked = await protocol.step(other, context, true); }
-            catch (error) { joint.cursors[remaining] = null; throw error; }
-            if (!checked.done) throw new TypeError("Joint iterators have different lengths.");
-            joint.cursors[remaining] = null;
-          }
-          return createIteratorResult(undefined, true, budget);
-        }
-        if (joint.cursors.every(cursor => cursor === null)) return createIteratorResult(undefined, true, budget);
-        values.push(joint.padding[index]);
-      }
-      if (joint.keys === undefined) {
-        budget.allocateArrayLength(values.length);
-        row = values;
-        setSandboxPrototype(row, joint.arrayPrototype as SandboxObject, budget);
-      } else {
-        const keyed: SandboxObject = Object.create(null);
-        setSandboxPrototype(keyed, null, budget);
-        row = keyed;
-        for (let index = 0; index < joint.keys.length; index++) {
-          Object.defineProperty(keyed, joint.keys[index], { value: values[index], writable: true, enumerable: true, configurable: true });
-        }
-      }
-      createDataCheckpoint(budget, context)(row, 0, true);
-      return createIteratorResult(row, false, budget);
-    } catch (error) {
-      if (!isFatalSandboxError(error) && !(error instanceof HostCallResumabilityError)) await closeAll(joint.cursors, context, {error});
-      throw error;
-    } finally { release(); }
-  };
 }

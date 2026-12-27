@@ -1100,7 +1100,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const isJoint=node.method === "zip" || node.method === "zipKeyed";
     if (isJoint) {
       if (node.remaining !== 0 || node.index !== 0 || Object.hasOwn(node,"outer") || Object.hasOwn(node,"inner") ||
-          Object.hasOwn(node,"joint") !== (node.status !== "done")) throw new TypeError("Invalid joint iterator state.");
+          Object.hasOwn(node,"joint") !== (node.status !== "done" || node.creator!==undefined)) throw new TypeError("Invalid joint iterator state.");
       if (Object.hasOwn(node,"joint")) {
         const joint=record(node.joint);
         fields(joint,["mode","cursors","padding",node.method === "zipKeyed" ? "keys" : "arrayPrototype"]);
@@ -1114,7 +1114,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Invalid joint iterator padding.");
         for (const entry of cursors) {
           if (entry === null) {
-            if (joint.mode !== "longest" || node.status !== "yield") throw new TypeError("Invalid exhausted joint iterator.");
+            if (node.status === "start" || (node.status === "yield" && joint.mode !== "longest")) throw new TypeError("Invalid exhausted joint iterator.");
           } else {
             const input=record(entry);
             fields(input,["iterator","next"]);
@@ -1422,7 +1422,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion"]);
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking"]);
+    if(node.position!==undefined)integer(node.position);
+    if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
     if(node.throwing!==undefined && node.throwing!==true)throw new TypeError("Invalid helper completion.");
     if(node.conversion!==undefined){

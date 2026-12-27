@@ -773,6 +773,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               excludedKeys: expression.excludedKeys.map(encode), key: encode(expression.key), current: encode(expression.current),
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "array-pattern" ? { kind: "array-pattern", phase: expression.phase, index: expression.index, done: expression.done, current: encode(expression.current),
+                ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
                 ...(expression.values === undefined ? {} : {values: encode(expression.values)}),
                 ...(expression.call === undefined ? {} : {call: {callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                   ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}), ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),

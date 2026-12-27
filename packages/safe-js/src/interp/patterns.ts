@@ -239,12 +239,24 @@ async function bindArrayPattern(
   const next = async (readValue = true): Promise<{ value: SandboxValue }> => {
     if (state.done) return {value: undefined};
     try {
-      const result = await iterator.next();
+      const result = state.iteration === undefined ? await iterator.next() : state.iteration as unknown as IteratorResult<SandboxValue>;
       if ((typeof result !== "object" && typeof result !== "function") || result === null)
         throw new TypeError("Iterator result must be an object.");
-      state.done = Boolean((await readIteratorResult(iterator, result, "done")).value);
-      return state.done || !readValue ? {value: undefined} : await readIteratorResult(iterator, result, "value");
+      state.iteration = result as unknown as SandboxValue;
+      const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+        state.read = property;
+        if (state.call?.getter && context.invokeIterator !== undefined) {
+          const call = state.call;
+          if (!Array.isArray(call.args)) throw new TypeError("Invalid iterator getter arguments.");
+          return {value: await context.invokeIterator(pattern, state, call.callee, call.thisValue, call.args, true)};
+        }
+        return readIteratorResult(iterator, result, property, context.invokeIterator === undefined ? undefined
+          : (callee, args, receiver) => context.invokeIterator!(pattern, state, callee, receiver, args, true));
+      };
+      if (state.read !== "value") state.done = Boolean((await read("done")).value);
+      return state.done || !readValue ? {value: undefined} : await read("value");
     } catch (error) {state.done = true; throw error;}
+    finally {delete state.iteration; delete state.read;}
   };
   const clearReference = () => {
     delete state.referenceObject; delete state.referenceKey; delete state.superReceiver;
@@ -265,7 +277,7 @@ async function bindArrayPattern(
     await closeIterator(iterator, completion.kind === "throw");
     return completion.kind === "normal" ? {ok: true} : {ok: false, result: completion};
   };
-  const release = retainValues(budget, () => [value, iterator.retainedValue, state.current, state.values,
+  const release = retainValues(budget, () => [value, iterator.retainedValue, state.current, state.values, state.iteration,
     state.closeCompletion?.value, state.referenceObject, state.referenceKey, state.superReceiver,
     ...(state.referenceScope?.retainedDataRoots() ?? [])]);
   try {

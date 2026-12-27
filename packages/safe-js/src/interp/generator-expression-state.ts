@@ -14,6 +14,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "array-pattern"; phase: "reference" | "value" | "binding" | "close"; index: number; done: boolean; current: T; iterator: I; values?: T;
+      iteration?: T; read?: "done" | "value";
       call?: {callee: T; thisValue: T; args: T; frame?: T; tail?: true; getter?: true};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }

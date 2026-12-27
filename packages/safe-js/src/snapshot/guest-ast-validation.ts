@@ -414,9 +414,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
         const next = expected.kind === "spread" ? true : expected.kind === "array-pattern" ? expression.phase === "value" : expected.kind === "for-of" ? expression.phase === "next"
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
+        const resultGetter = expected.kind === "array-pattern" && expression.iteration !== undefined;
+        const receiver = resultGetter ? expression.iteration as {id: number} : iterator.value;
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" : expression.phase !== "await" && expression.phase !== "close") || iterator.kind !== "guest" ||
-            (invocation.tail !== true && (iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
-            (next && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)))
+            (invocation.tail !== true && (receiver.id !== (invocation.thisValue as {id?: number})?.id ||
+            (next && !resultGetter && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "array-pattern" && expected?.kind !== "iterator-acquire") ||

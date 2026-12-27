@@ -65,7 +65,8 @@ export type SandboxIterator = {
   getOperation?(method: "next" | "return" | "throw"): Promise<SandboxIterator["next"] | undefined>;
   readResultProperty?(
     result: IteratorResult<SandboxValue>,
-    property: "done" | "value"
+    property: "done" | "value",
+    invoke?: SandboxCallContext["invokeClosure"]
   ): Promise<{ value: SandboxValue }>;
   snapshotIndex?(): number;
   next(value?: SandboxValue): IteratorResult<SandboxValue> | Promise<IteratorResult<SandboxValue>>;
@@ -252,8 +253,9 @@ function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol
         ? undefined
         : (...args) => invoke(operation, args);
     },
-    readResultProperty: async (result, property) => ({
-      value: await context.getProperty!(result as unknown as SandboxValue, property)
+    readResultProperty: async (result, property, invoke) => ({
+      value: await (invoke === undefined ? context.getProperty!(result as unknown as SandboxValue, property)
+        : readIteratorProperty(result as unknown as SandboxValue, property, budget, context, invoke))
     })
   };
   return wrapper;
@@ -262,12 +264,13 @@ function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol
 export async function readIteratorResult(
   iterator: SandboxIterator,
   result: IteratorResult<SandboxValue>,
-  property: "done" | "value"
+  property: "done" | "value",
+  invoke?: SandboxCallContext["invokeClosure"]
 ): Promise<{ value: SandboxValue }> {
   // Box the property value so this runtime await does not assimilate a guest value.
   return iterator.readResultProperty === undefined
     ? { value: result[property] }
-    : iterator.readResultProperty(result, property);
+    : iterator.readResultProperty(result, property, invoke);
 }
 
 export function getSandboxAsyncIterator(

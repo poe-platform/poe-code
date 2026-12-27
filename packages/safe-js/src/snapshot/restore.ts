@@ -2338,6 +2338,7 @@ function restoreGuestGenerator(
           ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue,
             referenceKey: deserializeValue(expression.referenceKey!, state) as SandboxValue } : {}) }
         : expression.kind === "array-pattern" ? { kind: "array-pattern", phase: expression.phase, index: expression.index, done: expression.done, current: deserializeValue(expression.current, state) as SandboxValue,
+          ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue, read: expression.read}),
           ...(expression.values === undefined ? {} : {values: deserializeValue(expression.values, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue, args: deserializeValue(expression.call.args, state) as SandboxValue,

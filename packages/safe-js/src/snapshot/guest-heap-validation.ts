@@ -1564,16 +1564,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             } else if (expression.awaitState !== undefined || expression.completion !== undefined || expression.call !== undefined)
               throw new TypeError("Unexpected delegated iterator continuation fields.");
           } else if (expression.kind === "array-pattern") {
-            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "values", "call", "closeCompletion"]);
+            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "values", "call", "closeCompletion", "iteration", "read"]);
             if ((expression.phase === "value" && expression.call === undefined) ||
                 (expression.phase !== "value" && expression.values !== undefined))
               throw new TypeError("Invalid pattern value continuation.");
+            if (expression.iteration !== undefined) {
+              reference(expression.iteration, objectKinds);
+              if (expression.phase !== "value" || expression.done !== false || !["done", "value"].includes(String(expression.read)) || record(expression.call).getter !== true)
+                throw new TypeError("Invalid iterator result read.");
+            } else if (expression.read !== undefined) throw new TypeError("Missing iterator result.");
             if (expression.values !== undefined) reference(expression.values, ["array", "guest-array"]);
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
               fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
-              if (call.getter !== undefined && (call.getter !== true || expression.phase !== "close")) throw new TypeError("Invalid iterator getter invocation.");
+              if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.iteration === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid pattern iterator arguments.");

@@ -725,6 +725,7 @@ function assignmentTargetContainsAwait(node: AssignmentExpression["left"]): bool
     case "MetaProperty":
       return false;
     case "MemberExpression":
+    case "CallExpression":
       return expressionContainsAwait(node);
     case "ArrayPattern":
     case "ObjectPattern":

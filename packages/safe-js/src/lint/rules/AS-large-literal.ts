@@ -444,6 +444,10 @@ class ASLargeLiteralScanner {
   }
 
   private visitAssignmentTarget(node: AssignmentExpression["left"]): void {
+    if (node.type === "CallExpression") {
+      this.visitExpression(node);
+      return;
+    }
     if (node.type === "MetaProperty") {
       return;
     }

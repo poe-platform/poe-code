@@ -136,8 +136,8 @@ export type Property = BaseNode & {
 };
 
 export type PatternTarget = ArrayPattern | Identifier | MemberExpression | ObjectPattern;
-export type AssignmentTarget = MetaProperty | PatternTarget;
-export type UpdateTarget = Identifier | MemberExpression;
+export type AssignmentTarget = MetaProperty | PatternTarget | CallExpression;
+export type UpdateTarget = Identifier | MemberExpression | CallExpression;
 
 export type AssignmentPattern = BaseNode & {
   type: "AssignmentPattern";
@@ -447,7 +447,7 @@ export type ForStatement = BaseNode & {
 export type ForOfStatement = BaseNode & {
   type: "ForOfStatement";
   await?: boolean;
-  left: PatternTarget | VariableDeclaration;
+  left: PatternTarget | CallExpression | VariableDeclaration;
   right: Expression;
   body: Statement;
   label?: string;
@@ -456,7 +456,7 @@ export type ForOfStatement = BaseNode & {
 
 export type ForInStatement = BaseNode & {
   type: "ForInStatement";
-  left: PatternTarget | VariableDeclaration;
+  left: PatternTarget | CallExpression | VariableDeclaration;
   right: Expression;
   body: Statement;
   label?: string;
@@ -1197,6 +1197,8 @@ class Parser {
     }
 
     const right = this.parseAssignmentExpression();
+    if (left.node.type === "CallExpression" && ["&&=", "||=", "??="].includes(operator))
+      throw invalidAssignmentTargetError(left.node.span.start);
     return {
       node: {
         type: "AssignmentExpression",
@@ -1988,7 +1990,7 @@ class Parser {
     });
   }
 
-  private parseForOfLeft(legacyInitializerEnd?: Token): PatternTarget | VariableDeclaration {
+  private parseForOfLeft(legacyInitializerEnd?: Token): PatternTarget | CallExpression | VariableDeclaration {
     if (this.resourceDeclarationHint() !== undefined && this.peekToken(1).value !== "of") {
       return this.parseResourceDeclaration(true);
     }
@@ -1996,7 +1998,8 @@ class Parser {
       return this.parseForOfDeclaration(legacyInitializerEnd);
     }
 
-    return this.toPatternTarget(this.parseAssignmentTarget());
+    const target = this.parseAssignmentTarget();
+    return target.type === "CallExpression" ? target : this.toPatternTarget(target);
   }
 
   private parseForOfDeclaration(legacyInitializerEnd?: Token): VariableDeclaration {
@@ -3127,6 +3130,7 @@ class Parser {
       return expression;
     }
 
+    if (this.isLegacyCallTarget(expression)) return expression;
     throw invalidAssignmentTargetError(expression.span.start);
   }
 
@@ -4406,6 +4410,11 @@ class Parser {
       throw new Error(`Invalid strict binding target '${identifier.name}'.`);
   }
 
+  private isLegacyCallTarget(node: Expression): node is CallExpression {
+    return node.type === "CallExpression" && this.lexicalContext.grammar?.strict === false &&
+      node.callee.type !== "Super" && !node.optional && !node.continuesOptionalChain;
+  }
+
   private toAssignmentTarget(node: Expression): AssignmentTarget {
     if (node.type === "MetaProperty" && this.moduleSyntax !== undefined)
       throw invalidAssignmentTargetError(node.span.start);
@@ -4428,6 +4437,7 @@ class Parser {
       return this.objectExpressionToPattern(node);
     }
 
+    if (this.isLegacyCallTarget(node)) return node;
     throw invalidAssignmentTargetError(node.span.start);
   }
 
@@ -4441,6 +4451,7 @@ class Parser {
       return node;
     }
 
+    if (this.isLegacyCallTarget(node)) return node;
     throw new Error(
       `Invalid update target at line ${node.span.start.line}, column ${node.span.start.column}.`
     );
@@ -5055,6 +5066,7 @@ class Parser {
   }
 
   private toPatternTarget(target: AssignmentTarget): PatternTarget {
+    if (target.type === "CallExpression") throw invalidAssignmentTargetError(target.span.start);
     if (target.type === "MetaProperty") {
       throw new DisallowedSyntaxError("import.meta assignment", target.span.start);
     }
@@ -5293,6 +5305,7 @@ function isImportMetaAssignmentTarget(
         isImportMetaAssignmentTarget(property.type === "RestElement" ? property : property.value)
       );
     case "Identifier":
+    case "CallExpression":
       return false;
   }
 }

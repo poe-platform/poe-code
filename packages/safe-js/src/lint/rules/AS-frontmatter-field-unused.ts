@@ -462,6 +462,10 @@ class ASFrontmatterFieldUnusedScanner {
   }
 
   private visitAssignmentTarget(node: AssignmentExpression["left"]): void {
+    if (node.type === "CallExpression") {
+      this.visitExpression(node);
+      return;
+    }
     if (node.type !== "MetaProperty") {
       this.visitBindingPattern(node);
     }
@@ -487,9 +491,7 @@ class ASFrontmatterFieldUnusedScanner {
     node: AssignmentExpression["left"] | VariableDeclarator["id"]
   ): void {
     if (node.type !== "ObjectPattern") {
-      if (node.type !== "MetaProperty") {
-        this.visitBindingPattern(node);
-      }
+      this.visitAssignmentTarget(node);
       return;
     }
 

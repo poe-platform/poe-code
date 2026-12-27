@@ -564,6 +564,7 @@ function isImportMetaAssignmentTarget(
         isImportMetaAssignmentTarget(property.type === "RestElement" ? property : property.value)
       );
     case "Identifier":
+    case "CallExpression":
       return false;
   }
 }

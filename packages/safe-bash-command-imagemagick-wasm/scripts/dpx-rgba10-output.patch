@@ -1,0 +1,11 @@
+--- a/MagickCore/quantum-export.c
++++ b/MagickCore/quantum-export.c
+@@ -3642,6 +3642,8 @@ static void ExportRGBAQuantum(const Image *image,QuantumInfo *quantum_info,
+             p+=(ptrdiff_t) GetPixelChannels(image);
+             q+=(ptrdiff_t) quantum_info->pad;
+           }
++          if ((n % 3) != 0)
++            q=PopLongPixel(quantum_info->endian,pixel,q);
+           break;
+         }
+       if (quantum_info->quantum == 32UL)

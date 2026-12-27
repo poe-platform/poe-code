@@ -10,10 +10,14 @@ it.each([
   const execution=run(source,{entryPointArgs:[]});
   await expect(execution).rejects.toMatchObject({name:'TypeError',message:'finished'});
   let snapshot=JSON.parse(await dump(execution,{onFailure:'checkpoint'}));
+  expect(snapshot.pendingAwaits).toBeUndefined();
+  expect(snapshot.loopIterations).toBeUndefined();
   for(let cycle=0;cycle<2;cycle++){
     const restored=run(source,{snapshot,entryPointArgs:[],budget:new Budget({maxSteps:50})});
     await expect(restored).rejects.toMatchObject({name:'TypeError',message:'finished'});
     snapshot=JSON.parse(await dump(restored,{onFailure:'checkpoint'}));
     expect(snapshot.execution).toBeDefined();
+    expect(snapshot.pendingAwaits).toBeUndefined();
+    expect(snapshot.loopIterations).toBeUndefined();
   }
 });

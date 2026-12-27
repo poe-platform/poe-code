@@ -254,6 +254,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         let leaveInputReplay: (() => void) | undefined;
         let sourceGraph: SourceModuleGraph | undefined;
         let executionFrame: SandboxPromise | undefined;
+        let captureExecutionSnapshot: (() => RunSnapshot) | undefined;
         let createFailureSnapshot: (() => RunSnapshot) | undefined;
         let cancellationSnapshot: RunSnapshot | undefined;
         let cancellationSnapshotError: { reason: unknown } | undefined;
@@ -513,7 +514,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
           const captureExecution = (frame: SandboxPromise) => {
             executionFrame = frame;
-            capturePausedSnapshot = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
+            capturePausedSnapshot = captureExecutionSnapshot = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
               bindings: executionScope.snapshot().bindings, execution: frame, clock: options.clock,
               hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random, sourceHash});
           };
@@ -734,10 +735,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             try {
               if (cancellationSnapshotError !== undefined) throw cancellationSnapshotError.reason;
               const snapshot = cancellationSnapshot ?? (
-                !isFatalSandboxError(error) && executionFrame !== undefined &&
+                !isFatalSandboxError(error) && captureExecutionSnapshot !== undefined && executionFrame !== undefined &&
                 asyncFunctionResultOwners.get(executionFrame)?.phase === "done" &&
                 promiseStates.get(executionFrame)?.status === "fulfilled"
-                  ? capturePausedSnapshot!() : createFailureSnapshot());
+                  ? captureExecutionSnapshot() : createFailureSnapshot());
               dumpController.finalize(snapshot);
               await snapshotScheduler.write(snapshot);
             } catch (snapshotError) {

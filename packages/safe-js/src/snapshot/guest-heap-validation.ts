@@ -1542,13 +1542,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
                 fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
-                if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined))) throw new TypeError("Invalid iterator getter invocation.");
+                if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (call.tail !== true && (expression.phase === "close" || call.getter ? args.length !== 0 : args.length !== 1))
+                if (call.tail !== true && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
-                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && !Object.is(args[0], completion.value)) {
+                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
                   const expected = record(completion.value);
                   const entries = Object.entries(expected);
@@ -1623,7 +1623,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
               fields(call, ["callee", "thisValue", "args", "frame"], ["tail", "getter"]);
-              if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined))) throw new TypeError("Invalid iterator getter invocation.");
+              if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
               if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator call arguments.");
@@ -1659,7 +1659,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             let protocol = false;
             while (iterator.kind === "async-from-sync") {
               if (++depth > 1) throw new TypeError("Invalid nested async iterator adapter.");
-              fields(iterator, ["kind", "inner"], ["read"]);
+              fields(iterator, ["kind", "inner"], ["read", "cleanup"]);
+              if (iterator.cleanup !== undefined) {
+                const cleanup = record(iterator.cleanup);
+                fields(cleanup, ["reason", "callee"], ["getter"]);
+                callable(cleanup.callee);
+                if ((expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") || expression.iteration !== undefined || iterator.read !== undefined ||
+                    (expression.kind === "for-of-iterator" ? expression.phase !== "next" : expression.phase !== "await" || record(expression.completion).type === "return") ||
+                    (cleanup.getter !== undefined && cleanup.getter !== true) || cleanup.getter !== record(expression.call).getter)
+                  throw new TypeError("Invalid async-from-sync error cleanup.");
+              }
               if (iterator.read !== undefined) {
                 const read = record(iterator.read);
                 fields(read, ["iteration", "property", "getter"], ["done"]);

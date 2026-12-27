@@ -411,7 +411,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern") {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
-        const adaptedRead = iterator.kind === "async-from-sync" ? (iterator as unknown as {read?: {iteration: {id: number}; getter: {id: number}}}).read : undefined;
+        const adapted = iterator.kind === "async-from-sync" ? iterator as unknown as {
+          read?: {iteration: {id: number}; getter: {id: number}}; cleanup?: {callee: {id: number}}
+        } : undefined;
+        const adaptedRead = adapted?.read;
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
         const next = expected.kind === "spread" ? true : expected.kind === "array-pattern" ? expression.phase === "value" : expected.kind === "for-of" ? expression.phase === "next"
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
@@ -419,8 +422,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read" : expression.phase !== "await" && expression.phase !== "close" && expression.phase !== "read") || iterator.kind !== "guest" ||
             (invocation.tail !== true && (receiver.id !== (invocation.thisValue as {id?: number})?.id ||
-            (next && !resultGetter && iterator.next?.id !== (invocation.callee as {id: number}).id) ||
-            (adaptedRead !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) || evalFrame)))
+            (next && !resultGetter && adapted?.cleanup === undefined && iterator.next?.id !== (invocation.callee as {id: number}).id) ||
+            (adaptedRead !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) ||
+            (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "array-pattern" && expected?.kind !== "iterator-acquire") ||

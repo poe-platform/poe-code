@@ -1878,6 +1878,8 @@ function measureSandboxDataWithSeen(
                   while (iterator?.kind === "async-from-sync") {
                     visit(iterator.read?.iteration, depth + 1);
                     visit(iterator.read?.getter, depth + 1);
+                    visit(iterator.cleanup?.reason, depth + 1);
+                    visit(iterator.cleanup?.callee, depth + 1);
                     iterator = iterator.inner;
                   }
                   if (iterator?.kind === "guest" || iterator?.kind === "builtin") visit(iterator.value, depth + 1);

@@ -14068,3 +14068,45 @@ scopes and eval/source readers, with and without errexit. The output-file conten
 are recorded alongside stdout/status, so EXIT descriptor cleanup is observable.
 Use this to isolate the next correction; do not infer one shared fatal status
 for all parameter failures.
+
+
+Arithmetic recovery publication **0.0.383** is verified: registry gitHead and
+SHA-512 match **14ad14c7aac9d198937b4d220ba67bb44aa60d1a**. The downloaded
+105-file archive passed **1,716 Node / 1,716 Bun checks** and three four-process
+recoveries. The installed consumer was removed. Publisher **52138132805**,
+root CI **52138132781** and Pages **52138132738** passed.
+
+## Fatal parameter cleanup — 2026-12-27
+
+Format **293** preserves the native root-shell distinction: nounset and required
+parameter failures with status 127 restore locals and descriptors before EXIT;
+errexit selects status 1 and keeps the live scope visible to EXIT. Child shells
+retain their existing scope behavior. Integer assignment and `let` failures also
+select the errexit status. A handler changing options cannot change that selected
+fatal status. Integer unwind validation admits the observed streamed-file close
+and completed root cleanup checkpoints while checking the retained failure kind.
+
+The initial native-recorded matrix had **128 failures in 256 tests**. An extra
+40-case native matrix covers integer assignment, arithmetic commands, `let`,
+arithmetic expansion and indexed reads with EXIT changing errexit. These added
+80 direct/restore cases exposed integer unwind snapshot rejection and the separate
+`let` status path. Existing five incorrect EXIT/status assertions were checked
+against native Bash before correction. Evidence is in the fatal-parameter,
+fatal-integer and nounset-expectation audit files under `out/`.
+
+Validation: **27,072 full Node tests** passed, followed by the completed **339-test**
+fatal-cleanup file including three forged-state checks. Bun passed **379 checks**
+in the first focused set and **506** in the integer/arithmetic set. Build, lint
+and both typechecks pass. Three four-process recoveries preserve the native
+EXIT scope/status, one diagnostic and one set of effects for plain, errexit and
+raw-byte sourced input.
+
+Substring recovery is verified on remote main as
+**55196a1ea59a49a7cc704efccd181296cb135f12**. Root CI **52138770714** and Pages
+**52138770617** passed. Publisher **52138770618** failed while parsing registry
+metadata during version selection, before package checks/publication; its failed
+job has been retried. Downloaded artifact verification remains pending.
+
+Rerunning the parameter-error audit against format 293 leaves **84 mismatches
+in 256 cases**, recorded in `out/durable-parameter-routing-audit.json`: external
+redirection recovery and malformed command-substitution fatal status remain.

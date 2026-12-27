@@ -285,9 +285,9 @@ test("document resources unwind with return, expansion errors and default termin
     { name: "copy", execute: async context => { calls.push(["copy"]); for await (const bytes of context.stdin!) await context.stdout.write(bytes); return { exitCode: 0 }; } },
     { name: "record", execute: context => { calls.push([...context.args]); return { exitCode: 0 }; } },
   ]);
-  const fixtures: [string, string[][], number, string][] = [
-    ['f() { return 7; }\nf <<EOF\ninput\nEOF\nrecord "$?"', [["7"]], 0, ""],
-    ['trap copy EXIT; { : ${missing:?required}; } <<EOF >/log\ncleanup\nEOF', [["copy"]], 127, "cleanup\n"],
+  const fixtures: [string, string[][], number, string | null][] = [
+    ['f() { return 7; }\nf <<EOF\ninput\nEOF\nrecord "$?"', [["7"]], 0, null],
+    ['trap copy EXIT; { : ${missing:?required}; } <<EOF >/log\ncleanup\nEOF', [["copy"]], 127, ""],
     ['trap copy EXIT; : <<EOF >/log\ncleanup\nEOF', [["copy"]], 143, "cleanup\n"],
   ];
   try {
@@ -303,7 +303,7 @@ test("document resources unwind with return, expansion errors and default termin
       assert.equal(execution.executionState, "finished", source);
       assert.deepEqual(calls, expected, source);
       assert.equal(execution.result.exitCode, status, source);
-      if (output) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), output);
+      if (output !== null) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), output);
       assert.equal(files.size, 0);
       assert.deepEqual(Object.keys((JSON.parse(execution.snapshot()) as Snapshot).descriptions).sort(), ["stderr", "stdin", "stdout"]);
     }

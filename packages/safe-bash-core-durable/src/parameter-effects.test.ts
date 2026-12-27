@@ -94,8 +94,9 @@ test("parameter errors resume diagnostics and EXIT cleanup from every expansion 
       assert.equal(execution.executionState, "finished", body);
       assert.equal(execution.result.exitCode, 127, body);
       assert.equal(new TextDecoder().decode(execution.result.stderr), "missing: required\n", body);
-      assert.deepEqual(calls, [["cleanup", "127", "held"]], body);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "cleanup|127|held\n", body);
+      assert.deepEqual(calls, [["cleanup", "127", ""]], body);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "", body);
+      assert.equal(new TextDecoder().decode(execution.result.stdout), "cleanup|127|\n", body);
       assert.equal(files.size, 0);
     }
   } finally { await fs.destroy(); }

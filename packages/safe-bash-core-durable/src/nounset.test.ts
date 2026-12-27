@@ -59,7 +59,7 @@ test("nounset exits the current shell scope even in conditions and preserves par
     ['set -e; x=$(record "$missing"); record wrong', 1, []],
     ['(record "$missing"); record "$?"', 0, [['1']]],
     ['record "$missing" | :; record "$?"', 0, [['0']]],
-    ['set -eo pipefail; record "$missing" | :; record wrong', 127, []],
+    ['set -eo pipefail; record "$missing" | :; record wrong', 1, []],
     ['f() { record "$missing"; }; if f; then record wrong; fi; record wrong', 127, []],
   ];
   try {
@@ -80,7 +80,7 @@ test("nounset exits the current shell scope even in conditions and preserves par
   } finally { await fs.destroy(); }
 });
 
-test("nounset checkpoints compound expansion failures and releases retained redirects after EXIT", async () => {
+test("nounset checkpoints compound expansion failures and releases retained redirects before EXIT", async () => {
   const fs = createMemoryFuseFileSystem();
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: async context => {
@@ -89,7 +89,7 @@ test("nounset checkpoints compound expansion failures and releases retained redi
   try {
     for (const body of ['for x in "$missing"; do record wrong; done', 'case "$missing" in x) :;; esac', 'case x in "$missing") :;; esac',
       '{ record wrong; } >"$missing"', ': <<END\n$missing\nEND', 'x=$missing', ': "${x:=$missing}"']) {
-      const source = `set -u; trap 'record "$local" "$?"; exit 0' EXIT; f() { local local=inside; ${body}\n}; f >/out; record wrong`;
+      const source = `set -u; trap 'record "\${local-unset}" "$?"; exit 0' EXIT; f() { local local=inside; ${body}\n}; f >/out; record wrong`;
       rows.length = 0;
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 180; count++) {
@@ -99,8 +99,9 @@ test("nounset checkpoints compound expansion failures and releases retained redi
       }
       assert.equal(execution.executionState, 'finished', body);
       assert.equal(execution.result.exitCode, 0, body);
-      assert.deepEqual(rows, [['inside', '127']], body);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'inside|127', body);
+      assert.deepEqual(rows, [['unset', '127']], body);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), '', body);
+      assert.equal(new TextDecoder().decode(execution.result.stdout), 'unset|127', body);
       assert.equal(execution.files.size, 0);
     }
   } finally { await fs.destroy(); }
@@ -119,7 +120,7 @@ test("nounset options retain positional arguments, child isolation and shared fu
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 127);
+    assert.equal(execution.result.exitCode, 1);
     assert.deepEqual(rows, [['original'], [''], [''], ['changed', ''], ['']]);
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.nounset, true);

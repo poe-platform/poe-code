@@ -542,6 +542,11 @@ options may precede `--` and new arguments. `set -o pipefail` enables pipeline
 failure aggregation; `set +o pipefail` disables it. Combined forms such as
 `set -euo pipefail` are accepted. `set -u` / `set +u` enable or disable nounset;
 `set -o nounset` / `set +o nounset` are equivalent.
+A fatal missing value in the root shell exits with status 127 after restoring
+local bindings and redirections, so `EXIT` sees the restored scope. With errexit
+enabled, it exits with status 1 and `EXIT` sees the active scope. Child shells
+retain their own fatal-error scope. Pausing during cleanup or inside `EXIT`
+preserves the chosen status, even if the handler changes shell options.
 `set -a` / `set -o allexport` automatically export subsequent scalar assignments
 and function definitions. This includes scalar `read` and loop bindings,
 parameter default assignments, arithmetic scalar writes and named descriptor

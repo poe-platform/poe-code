@@ -8,18 +8,23 @@ before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)
 
 // Netpbm 11.5.2 pnmtopalm/palmtopnm preserve red, red/blue, and the three
 // primaries exactly using an 8-bit custom table. Low-depth Palm is grayscale.
+// Its partial gray palettes also retain their actual levels, not palette ranks.
 const fixtures = [
   { name: 'red', colors: [[255, 0, 0]], depth: 8 },
   { name: 'red/blue', colors: [[255, 0, 0], [0, 0, 255]], depth: 8 },
   { name: 'primaries', colors: [[255, 0, 0], [0, 255, 0], [0, 0, 255]], depth: 8 },
   { name: '16 custom colors', colors: Array.from({ length: 16 }, (_, i) => [17 * i, 13, 231]), depth: 8 },
   { name: 'black/white', colors: [[0, 0, 0], [255, 255, 255]], depth: 1 },
+  { name: 'partial 2-bit gray', colors: [85, 170].map(v => [v, v, v]), depth: 2 },
+  { name: 'partial 4-bit gray', colors: [17, 34, 51].map(v => [v, v, v]), depth: 4 },
+  { name: 'single gray', colors: [[85, 85, 85]], depth: 2 },
+  { name: 'custom gray', colors: [18, 36].map(v => [v, v, v]), depth: 8 },
   { name: '4 gray levels', colors: [0, 85, 170, 255].map(v => [v, v, v]), depth: 2 },
   { name: '16 gray levels', colors: Array.from({ length: 16 }, (_, i) => [17 * i, 17 * i, 17 * i]), depth: 4 },
 ];
 
 for (const fixture of fixtures) for (const palette of [false, true]) {
-  for (const [width, compression] of [[7, 'None'], [16, 'RLE'], [33, 'Fax']] as const) {
+  for (const [width, compression] of [[7, 'None'], [16, 'None'], [16, 'RLE'], [33, 'Fax']] as const) {
     test(`Palm writes ${fixture.name}, ${width}x3, ${compression}, palette=${palette}`, async () => {
       const fs = createMemoryFuseFileSystem();
       const input = Buffer.from(Array.from({ length: width * 3 }, (_, i) =>

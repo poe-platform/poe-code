@@ -1,0 +1,55 @@
+--- a/coders/palm.c
++++ b/coders/palm.c
+@@ -814,13 +814,22 @@
+     if (bits_per_pixel > 16)
+       bits_per_pixel=16;
+     /* Palm depths below 8 bits encode gray levels, not arbitrary colors. */
+-    if ((bits_per_pixel < 8) &&
+-        (IdentifyImageGray(image,exception) == UndefinedType))
++    if (bits_per_pixel < 8)
+       {
+         bits_per_pixel=8;
+-        status=SetImageType(image,PaletteType,exception);
+-        if (status == MagickFalse)
+-          break;
++        if (IdentifyImageGray(image,exception) != UndefinedType)
++          {
++            /* Select a fixed gray ramp that preserves the sample values. */
++            count=GetImageDepth(image,exception);
++            if ((count == 1) || (count == 2) || (count == 4))
++              bits_per_pixel=count;
++          }
++        if (bits_per_pixel == 8)
++          {
++            status=SetImageType(image,PaletteType,exception);
++            if (status == MagickFalse)
++              break;
++          }
+       }
+     bytes_per_row=((image->columns+(16/bits_per_pixel-1))/(16/
+       bits_per_pixel))*2;
+@@ -829,12 +838,6 @@
+       {
+         quantize_info=DestroyQuantizeInfo(quantize_info);
+         ThrowWriterException(ImageError,"WidthOrHeightExceedsLimit");
+-      }
+-    if (bits_per_pixel < 8)
+-      {
+-        (void) TransformImageColorspace(image,GRAYColorspace,exception);
+-        (void) SetImageType(image,PaletteType,exception);
+-        (void) SortColormapByIntensity(image,exception);
+       }
+     if ((image->storage_class == PseudoClass) && (image->colors > 256))
+       (void) SetImageStorageClass(image,DirectClass,exception);
+@@ -1029,8 +1032,9 @@
+             if (bits_per_pixel >= 8)
+               color=(unsigned char) ((ssize_t) GetPixelIndex(image,p));
+             else
+-              color=(unsigned char) (GetPixelIndex(image,p)*
+-                ((one << bits_per_pixel)-1)/MagickMax(1*image->colors-1,1));
++              color=(unsigned char) (((one << bits_per_pixel)-1)-
++                PalmScaleQuantum(GetPixelRed(image,p),
++                  (unsigned int) ((one << bits_per_pixel)-1)));
+             byte|=(unsigned char) (color << bit);
+             if (bit != 0)
+               bit-=(int) bits_per_pixel;

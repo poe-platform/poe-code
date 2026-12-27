@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand } from "../src/commands/imagemagick/index.js";
 
-const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp").default;
 
 test("bundled Optimize GIF keeps partial-alpha palette colors visible", async () => {
     const fs = createMemoryFuseFileSystem();

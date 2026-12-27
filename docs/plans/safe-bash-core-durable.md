@@ -11168,3 +11168,38 @@ typechecks. Build and its 174-case source restart sweep are next.
 
 Malformed-subscript build passed. The 174-case source restart sweep is active
 in six ranges. The package remains standalone with unchanged dependency pins.
+
+
+Nested-quoting publisher **52040223677**, root CI **52040223666** and Pages
+**52040223679** passed. Downloaded **0.0.312** matches remote source
+`9bd792b232a795e1da01d9ac46fbb08f1bd99200`, passed payload and installation
+checks, **686 installed Node tests**, the same **686 Bun tests**, and seven
+background-recovery checks. Its 254-case installed restart sweep is running.
+SHA-512: `6DH1cmsyJpvZP+Yyr2nJedVSoysNhXycoyGoWc+UqzC/rRuN4bXJlsG3SHRGfTCYD0wBKackn9r307XTI5hzDQ==`.
+
+Malformed-subscript local `1278edd1ee78` is verified on remote main as
+`c9b9f08b038fa860499da3bb177e3bd4c4f586fc`. Its source sweep passed **174 cases /
+3,875 fresh-process restarts**. Publisher **52040849399**, root **52040849496**
+and Pages **52040849432** are being monitored.
+
+### Arithmetic numeric lookahead and subscript adjacency (2026-12-27)
+
+A 63-script comparison reproduced **44 mismatches**; the maintained tests
+failed **88 of 126 checks**. For `let 'arr[i++] 09'`, Bash rejects the invalid
+octal token before incrementing `i`; the core incremented `i` and emitted a
+later syntax error. Invalid bases and digits have the same ordering issue.
+Whitespace before `[` was also incorrectly accepted as an array subscript.
+
+Numeric tokens encountered during name lookahead now use the existing bounded
+integer parser before reference evaluation. Lookahead after completed operands
+retains those effects, including postfix increments. Brackets must immediately
+follow the name to become subscripts. The expanded recorded matrix covers
+**81 scripts / 162 checks**, including spaces, tabs and newlines. The initial
+lookahead/error-token/malformed-subscript checks passed **492 tests**. Format
+**235** retains the new arithmetic error-node structure. Full checks, source
+restart checks and delivery remain pending.
+
+
+Numeric-lookahead final package checks passed **18,684 tests**, lint, both
+typechecks and build. The 81-case source restart sweep is active. Malformed
+subscript root CI **52040849496** passed; publication remains active.

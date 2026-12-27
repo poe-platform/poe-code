@@ -44,7 +44,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
     if (typeof character === 'string' && ' \t\n'.includes(character)) { position++; continue; }
     const start = position;
     let value = character;
-    if (character === '[' && identifier(tokens.at(-1)?.value ?? '')) {
+    if (character === '[' && identifier(tokens.at(-1)?.value ?? '') && tokens.at(-1)!.offset + tokens.at(-1)!.value.length === position) {
       const ends = [']'];
       position++;
       const content = position;
@@ -161,6 +161,10 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       else left = { kind: 'name', name: token.value };
       const next = afterNames();
       if (next?.value === 'unclosed-subscript') return failure('bad array subscript', next.offset);
+      if (next && typeof next.value === 'string' && next.value[0]! >= '0' && next.value[0]! <= '9') {
+        const number = integer(next.value, next.offset);
+        if (number.kind === 'error') return number;
+      }
       else if (next && (typeof next.value !== 'string' || !identifier(next.value) && !(next.value[0]! >= '0' && next.value[0]! <= '9') &&
         !Object.hasOwn(precedence, next.value) && !['++', '--', '(', ')', ':', '!', '~'].includes(next.value))) left = failure('syntax error: invalid arithmetic operator', next.offset);
     }
@@ -170,6 +174,10 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       const operator = current();
       const next = afterNames();
       if (next?.value === 'unclosed-subscript') return failure('bad array subscript', next.offset, left);
+      if (next && typeof next.value === 'string' && next.value[0]! >= '0' && next.value[0]! <= '9') {
+        const number = integer(next.value, next.offset);
+        if (number.kind === 'error') return { ...number, operand: left };
+      }
       const invalidOperator = tokens[cursor - 1]?.value === ')' ? 'syntax error: operand expected' : 'syntax error: invalid arithmetic operator';
       if (typeof operator !== 'string') return failure(invalidOperator, tokens[cursor]!.offset, left);
       if (operator === '++' || operator === '--') {

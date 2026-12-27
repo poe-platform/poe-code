@@ -99,10 +99,18 @@ pub fn render(
     let scaled_power;
     let output_precision;
     if let Some(base) = base {
-        let base = binary(base.into(), 1.into(), 0);
-        while compare(&printed.absolute(), &base) != Ordering::Less {
-            printed = divide(&printed, &base);
-            unit_power += 1;
+        let binary_base = binary(base.into(), 1.into(), 0);
+        if base == 1024 {
+            // Each IEC unit is exactly ten binary exponent bits. The value is
+            // already rounded to its significand, so scaling loses no bits.
+            unit_power = ((printed.exponent + printed.coefficient.bits() as i32 - 1) / 10)
+                .max(0) as usize;
+            printed.exponent -= (unit_power * 10) as i32;
+        } else {
+            while compare(&printed.absolute(), &binary_base) != Ordering::Less {
+                printed = divide(&printed, &binary_base);
+                unit_power += 1;
+            }
         }
         scaled = printed.clone();
         scaled_power = unit_power;
@@ -112,8 +120,8 @@ pub fn render(
         );
         let factor = power(10, adjustment);
         printed = divide(&round(&multiply(&printed, &factor), rounding), &factor);
-        if compare(&printed.absolute(), &base) != Ordering::Less {
-            printed = divide(&printed, &base);
+        if compare(&printed.absolute(), &binary_base) != Ordering::Less {
+            printed = divide(&printed, &binary_base);
             unit_power += 1;
         }
         output_precision = precision.map_or_else(

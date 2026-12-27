@@ -82,3 +82,35 @@ fn scaled_conversion_keeps_rounding_carries_and_magnitude_limits() {
     let excessive = binary(1.into(), 1.into(), 110);
     assert!(render(&excessive, None, 0, Some(1024), Rounding::FromZero, false).is_err());
 }
+
+#[test]
+fn iec_scaling_preserves_the_exact_binary_value_at_every_unit_boundary() {
+    use safe_bash_command_numfmt::{compare, divide};
+    use std::cmp::Ordering;
+    let base = binary(1024.into(), 1.into(), 0);
+    for exponent in -20..=109 {
+        for coefficient in [1_i128, 3, 1023, 1025, 9007199254740993, 18446744073709551615] {
+            for sign in [-1, 1] {
+                let value = binary((coefficient * sign).into(), 1.into(), exponent - 64);
+                let mut scaled = value.clone();
+                let mut power = 0;
+                while compare(&scaled.absolute(), &base) != Ordering::Less {
+                    scaled = divide(&scaled, &base);
+                    power += 1;
+                }
+                let actual = render(&value, None, 0, Some(1024), Rounding::FromZero, false).unwrap();
+                assert_eq!(actual.scaled.coefficient, scaled.coefficient);
+                assert_eq!(actual.scaled.exponent, scaled.exponent);
+                assert_eq!(actual.scaled.negative_zero, scaled.negative_zero);
+                assert_eq!(actual.scaled_power, power);
+            }
+        }
+    }
+    for negative in [false, true] {
+        let value = decimal(b"0", b"", 0, negative);
+        let actual = render(&value, None, 0, Some(1024), Rounding::FromZero, false).unwrap();
+        assert_eq!(actual.scaled.exponent, value.exponent);
+        assert_eq!(actual.scaled.negative_zero, negative);
+        assert_eq!(actual.scaled_power, 0);
+    }
+}

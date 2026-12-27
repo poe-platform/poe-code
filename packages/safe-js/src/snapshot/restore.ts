@@ -2372,6 +2372,9 @@ function restoreGuestGenerator(
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
           ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue) }
+        : expression.kind === "unary" ? {kind: "unary", value: deserializeValue(expression.value, state) as SandboxValue,
+          conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue},
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)})}
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,

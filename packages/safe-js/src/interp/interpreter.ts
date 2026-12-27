@@ -724,9 +724,9 @@ export async function evaluateNode(
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "iterator-acquire" || resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate" || resumedExpression.kind === "spread")
-    ? resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined
-    : "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
+  const resumingCall = resumedExpression !== undefined && (
+    "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
+    "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
@@ -3371,11 +3371,15 @@ async function evaluateUnaryExpression(
     return {
       kind: "normal",
       hasValue: true,
-      value: await applyUnaryOperator("typeof", value, context)
+      value: applyUnaryOperator("typeof", value, context)
     };
   }
 
-  const argument = await evaluateNode(node.argument, context);
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined && restored.kind !== "unary") throw new TypeError("Invalid unary conversion continuation.");
+  const argument = restored === undefined ? await evaluateNode(node.argument, context)
+    : {kind: "normal" as const, value: restored.value};
   if (argument.kind !== "normal") {
     return argument;
   }
@@ -3388,11 +3392,23 @@ async function evaluateUnaryExpression(
     };
   }
 
-  return {
-    kind: "normal",
-    hasValue: true,
-    value: await applyUnaryOperator(node.operator, argument.value, context)
-  };
+  let value = argument.value;
+  const release = retainValues(context.budget, () => [value]);
+  try {
+    if (["+", "-", "~"].includes(node.operator) && value !== null && typeof value === "object") {
+      const state: Extract<GeneratorExpressionState, {kind: "unary"}> = restored ?? {
+        kind: "unary", value, conversion: {phase: "exotic-get", index: 0, hook: undefined}
+      };
+      if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
+        ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
+      };
+      const callContext = {...createCoercionContext(context),
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, state, context, context.callStack) : {})};
+      value = await toNumericPrimitive(value, context, "number", callContext, state.conversion);
+    }
+    return {kind: "normal", hasValue: true, value: applyUnaryOperator(node.operator, value, context)};
+  } finally { release(); }
 }
 
 async function evaluateDeleteExpression(
@@ -4426,11 +4442,11 @@ async function evaluateSetMethodCall(
   }
 }
 
-async function applyUnaryOperator(
+function applyUnaryOperator(
   operator: UnaryExpression["operator"],
   value: InterpreterValue,
   context: EvaluationContext
-): Promise<InterpreterValue> {
+): InterpreterValue {
   switch (operator) {
     case "!":
       return !value;
@@ -4441,14 +4457,12 @@ async function applyUnaryOperator(
     case "void":
       return undefined;
     case "+":
-      return toNumber(await toNumericPrimitive(value, context));
+      return toNumber(value);
     case "-": {
-      const primitive = await toNumericPrimitive(value, context);
-      return typeof primitive === "bigint" ? bigIntOperation("-", 0n, primitive, context.budget) : -toNumber(primitive);
+      return typeof value === "bigint" ? bigIntOperation("-", 0n, value, context.budget) : -toNumber(value);
     }
     case "~": {
-      const primitive = await toNumericPrimitive(value, context);
-      return typeof primitive === "bigint" ? bigIntOperation("^", primitive, -1n, context.budget) : ~toNumber(primitive);
+      return typeof value === "bigint" ? bigIntOperation("^", value, -1n, context.budget) : ~toNumber(value);
     }
   }
 }
@@ -5208,7 +5222,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5328,7 +5342,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5390,7 +5404,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}
@@ -5414,7 +5428,8 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "AssignmentExpression" && node.type !== "BinaryExpression" && node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type === "CallExpression" || node.type === "NewExpression" || node.type === "TaggedTemplateExpression")
+        state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

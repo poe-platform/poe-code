@@ -1448,6 +1448,10 @@ export class Evaluator {
         if (candidate) output.push(candidate);
         continue;
       }
+      if (name === "is_key") {
+        output.push(this.child(scalar(yaml, this.work, input.keyNode === true), input));
+        continue;
+      }
       if (name === "key") {
         if (input.ancestry && input.keyNode === undefined) {
           const { key } = input.ancestry;

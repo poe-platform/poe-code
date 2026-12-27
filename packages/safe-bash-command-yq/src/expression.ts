@@ -283,7 +283,9 @@ export function compileExpression(source: string, security: { readonly disableEn
       }
       if (peek().text === ".") {
         if (result.kind === "literal" && (typeof result.value === "number" || typeof result.value === "bigint")) throw new MikeError("bad expression, please check expression syntax");
-        take(); const key = take();
+        take();
+        if (peek().text === "[") continue;
+        const key = take();
         if (key.kind !== "name" && key.kind !== "string") throw new MikeError("bad expression, please check expression syntax");
         result = { kind: "field", base: result, key: key.kind === "string" ? string(key.text, true) : literal(key.text) }; continue;
       }

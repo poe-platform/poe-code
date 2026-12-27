@@ -97,7 +97,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
         try {
           if (options.xzList) {
             const value = await inspectXz(context, plan, options);
-            const name = listingNames[plans.indexOf(plan)] ?? plan.source;
+            const name = (listingNames[plans.indexOf(plan)] ?? plan.source).replace(/\p{Cc}/gu, "?");
             if (!listed && !options.xzRobot && !verbosity) await output(context, "Strms  Blocks   Compressed Uncompressed  Ratio  Check   Filename\n");
             if (options.xzRobot) await output(context, `name\t${name}\nfile\t${value.streams}\t${value.blocks}\t${value.compressed}\t${value.uncompressed}\t${listingRatio(value)}\t${listingChecks(value)}\t${value.padding}\n`);
             else await output(context, verbosity

@@ -51,6 +51,8 @@ flowchart LR
 
 `dither` without options applies triangular dither when reducing WAV PCM to 8, 16, or 24 bits, including after volume scaling: `sox -D input.wav -b 16 output.wav vol .333 dither`. It preserves PCM when output precision does not decrease, including PCM16 → PCM16 after `trim`, and skips output precision above 24 bits. Sample-changing effects conservatively use 32-bit precision. Noise shaping and dither options remain unsupported.
 
+`downsample [factor]` keeps input frames 0, factor, 2 × factor, and so on, preserving every channel and the final selected frame. The factor defaults to 2 and must be an integer from 1 to 16384; 1 preserves all frames. It divides the signal's sample rate without filtering or interpolation. For a 12000 Hz input, `sox -D input.wav -r 6000 output.wav downsample 2` keeps frames 0, 2, 4, and so on. Set the output rate explicitly to avoid automatic resampling back to the input rate. Use this for already filtered audio or deliberate frequency translation.
+
 `sox --temp . in.wav out.wav` (also `--temp=.`) accepts a temporary-directory hint. Processing stays bounded in memory and creates no temporary files; the option never accesses a host directory or enables disk spilling.
 
 ## Use in Safe Bash

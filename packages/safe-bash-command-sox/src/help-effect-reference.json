@@ -65,6 +65,10 @@
       "supportedUsage": "dither"
     },
     {
+      "name": "downsample",
+      "nativeUsage": "downsample [factor (2)]"
+    },
+    {
       "name": "earwax",
       "nativeUsage": "earwax"
     },

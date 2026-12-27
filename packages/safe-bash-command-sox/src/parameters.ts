@@ -37,6 +37,7 @@ export const effects = new Map([
   ["deemph", "deemph"],
   ["delay", "delay {position}"],
   ["dither", "dither"],
+  ["downsample", "downsample [factor (2)]"],
   ["earwax", "earwax"],
   ["echo", "echo gain-in gain-out delay decay [ delay decay ... ]"],
   ["echos", "echos gain-in gain-out delay decay [ delay decay ... ]"],

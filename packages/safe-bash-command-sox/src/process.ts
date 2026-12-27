@@ -378,7 +378,7 @@ function* processAudioSteps(
       // Sample selection and the supported identity effects retain precision.
       // Other DSP conservatively uses SoX's 32-bit internal sample precision.
       if (!["dither", "trim", "pad", "delay", "repeat", "reverse", "swap", "stat", "stats",
-        "bend", "splice", "stretch", "loudness", "speed"].includes(effect)) precision = 32;
+        "bend", "splice", "stretch", "loudness", "speed", "downsample"].includes(effect)) precision = 32;
       const next = () => args[++i];
       const optional = () => i + 1 < args.length && !effects.has(args[i + 1]!);
       const effectArgs = () => {
@@ -806,6 +806,26 @@ function* processAudioSteps(
             const result = 1 / (1 / sample + Math.sign(sample) * limiter);
             return result / 2 ** 31;
           }))) };
+      } else if (effect === "downsample") {
+        const values = effectArgs();
+        const factor = numeric(values[0] ?? "2", "downsample factor");
+        if (values.length > 1 || !Number.isInteger(factor) || factor < 1 || factor > 16384)
+          throw new Error("downsample factor must be an integer from 1 to 16384");
+        // Preserve the CLI output rate unless explicitly changed by -r or rate.
+        defaultRate ??= source.sampleRate;
+        if (factor !== 1) {
+          const length = Math.ceil(frames() / factor);
+          check(length);
+          const selected = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
+          for (let block = 0; block < length; block += 4096) {
+            charge(0);
+            for (let channel = 0; channel < selected.length; channel++)
+              for (let frame = block; frame < Math.min(length, block + 4096); frame++)
+                selected[channel]![frame] = pcm.channels[channel]![frame * factor]!;
+            yield;
+          }
+          pcm = { sampleRate: pcm.sampleRate / factor, channels: selected };
+        }
       } else if (effect === "speed") {
         const values = effectArgs();
         if (values.length !== 1) throw new Error("Expected speed factor[c]");

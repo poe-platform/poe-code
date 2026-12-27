@@ -791,7 +791,7 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
     const processLine = (lineBytes: Uint8Array) => {
       context.signal.throwIfAborted();
       const currentKey = key(lineBytes);
-      if (previousKey && compareByteArrays(previousKey, currentKey) === 0) {
+      if (previousKey && previousKey.length === currentKey.length && compareByteArrays(previousKey, currentKey) === 0) {
         count++;
         if (expanded) {
           if (allRepeated && count === 2) {

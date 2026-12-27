@@ -10715,3 +10715,74 @@ Direct nameref-root verification passed **16,985 full-suite tests**, lint, both
 typechecks and build. The original red regression run failed **62 / 66 checks**.
 The **49-case format-226 source sweep** is active (0:25 and 25:49); keep dist
 unchanged until both workers finish. The change is ready for delivery.
+
+
+Direct nameref-root local commit `54dd7b3e8396` is verified on remote main as
+`5c34ceedf98d2211bf2f9f7f47a7b10d353c29dd`. Publisher **52026143153**, root
+CI **52026143210** and Pages **52026143151** are active. The source fresh-process
+sweep remains active. Purged 77 superseded verification files for the completed
+0.0.299–0.0.302 descriptor releases; their qualification summaries remain above.
+
+
+The **49-case format-226 source sweep** passed **1,823 fresh-process restarts**,
+including one host-key invocation across three recovery handoffs and retained
+file effects. Root CI **52026143210** passed. Publication and exact-artifact
+qualification remain pending for the direct nameref-root change.
+
+
+Direct nameref-root publisher **52026143153** succeeded with **0.0.304**. Root
+CI and Pages passed. The downloaded artifact matched source revision
+`5c34ceedf98d2211bf2f9f7f47a7b10d353c29dd` and SHA-512, passed payload/install
+checks, **109 installed Node tests**, and seven background-recovery scenarios.
+Bun tests and the **49-case installed fresh sweep** are active; retain
+`out/durable-descriptor-nameref-root-artifact` until all four sweep workers finish.
+
+
+The **0.0.304 installed fresh sweep** passed **49 cases / 1,823 restarts**,
+matching source, with one host-key invocation across three recovery handoffs
+and the file marker retained. The same **109 installed tests passed in Bun**.
+All four sweep workers exited successfully; the installed consumer was removed.
+This completes exact-artifact qualification for both changes delivered in this
+turn. Source and dist are format **226**, package source is clean, and only this
+plan's final verification notes remain uncommitted. The 96-hour goal stays active
+through 2026-12-28 04:51:24 UTC. No known failing maintained test is pending.
+
+Published SHA-512 receipts:
+- **0.0.303**: `H9iAPnh2vbOV9nB5nZFUH0P9nBrWNB3iEg99Zqua+ng33j02lEbzjaMOcIkeArAN7XEklmN9V/YLhw7s5M0+rA==`
+- **0.0.304**: `6KPyumTOihtvJz7nUhMqQqginGQxDxmBYlF8uPPJ2qG0/fbV9m39e+GvXIntgtQ365hOya+Q15dQz+k6hwFzAQ==`
+
+Completed verification logs/receipts were purged after recording the results.
+Retained `out/durable-descriptor-nameref-root-fresh.mjs` as the current format-226
+fresh-process harness for subsequent work; shared artifact/delivery helpers
+remain available. No durable-core dependency was added to existing consumers.
+
+
+The next continuation reproduced invalid indexed arrays after a host signal
+changed a descriptor target's type between selection and publication. Normal
+execution threw a BigInt conversion exception; restoring rejected the corrupted
+snapshot. Mid-subscript signals could also discard pending arithmetic progress.
+The initial regression suite failed **16 / 16 checks**.
+
+Descriptor-target frames now retain their array kind during arithmetic evaluation
+(format **227**), and restore requires an indexed kind for saved arithmetic.
+Direct and name-reference descriptor writes reject incompatible array types
+with ordinary command-failure diagnostics, preserve handler data/attributes, and
+release opened descriptors. Invalid indices retain diagnostic precedence;
+readonly failures retain their fatal behavior under errexit. Arithmetic side
+effects continue exactly once. Native Bash probes confirmed it defers these
+traps until after descriptor publication; the finer host-signal boundaries are
+covered by explicit durability and state-validity invariants.
+
+Added nine interruption scenarios in uninterrupted/restored modes and nine
+recovery tests, including root/pipeline/background/subshell file cleanup,
+negation/errexit, selected-type validation and readonly precedence. Additional
+red tests caught stale integer attributes being copied onto replacement arrays;
+those assignments now preserve the replacement's attributes. **139 focused
+checks** pass. Full package checks and source fresh-process verification follow.
+
+
+Type-change verification passed **17,012 full-suite tests**, lint, both typechecks
+and build. The **18-case format-227 source fresh-process sweep** is active
+(0:9, 9:18). The fixture driver checks arithmetic and array-assignment signal
+boundaries separately, including a real pending host-key invocation and retained
+file effects. Keep dist unchanged until both source workers finish.

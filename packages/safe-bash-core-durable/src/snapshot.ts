@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 226 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 227 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -701,11 +701,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
       if (frame.phase === 'write' ? !shellValue(frame.key) || frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' ||
         frame.arrayKind === 'indexed' && (frame.key === '@' || frame.key === '*' ? frame.key !== frame.expression : !number(frame.key))
-        : frame.key !== null || frame.arrayKind !== null) return invalid();
+        : frame.key !== null || (frame.kind === 'descriptor-target' && (frame.phase === 'evaluate' || frame.phase === 'error') ? frame.arrayKind !== null && frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) return invalid();
       if ((frame.phase === 'expand' || frame.phase === 'subscript') && (frame.expression !== '' || frame.evaluation !== null) ||
         frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word' && !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.reference === frame.reference)) return invalid();
       if (frame.evaluation !== null) {
-        if (!['evaluate', 'write', 'error'].includes(String(frame.phase))) return invalid();
+        if (frame.kind === 'descriptor-target' && frame.arrayKind !== 'indexed' || !['evaluate', 'write', 'error'].includes(String(frame.phase))) return invalid();
         checkArithmetic(frame.evaluation, frame.expression, frame.phase === 'write' ? 'finish' : String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
       } else if (frame.phase === 'error') return invalid();
       continue;

@@ -1,3 +1,4 @@
+import {classConstructorNode, implicitConstructorCalls} from "../parse/class-constructor.js";
 import {invokeRawClosure} from "./values.js";
 import {TailCallHandoff, runCallTrampoline, type InvocationResult} from "./tail-call.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
@@ -45,7 +46,6 @@ import type {
   BlockStatement,
   BooleanLiteral,
   CallExpression,
-  ClassElement,
   ConditionalExpression,
   ContinueStatement,
   DoWhileStatement,
@@ -3715,7 +3715,14 @@ async function evaluateCallExpression(
     if (construction === undefined)
       throw new ReferenceError("Super constructor binding is unavailable.");
     const call = createCallContinuation(node, undefined, context, restored?.kind === "call" ? restored.thisValue : undefined);
-    const args = await evaluateCallArguments(node.arguments, call.context, call.state);
+    let args: {ok: true; value: SandboxValue[]} | {ok: false; result: EvaluationResult};
+    if (implicitConstructorCalls.has(node)) {
+      const original = context.scope.lookup("arguments");
+      if (!original.found || !isSandboxArguments(original.value)) throw new TypeError("Missing implicit constructor arguments.");
+      const values = original.value;
+      args = {ok: true, value: restored?.kind === "call" ? restored.args as SandboxValue[]
+        : Array.from({length: values.length as number}, (_value, index) => values[index])};
+    } else args = await evaluateCallArguments(node.arguments, call.context, call.state);
     if (!args.ok) return args.result;
     const callee = restored?.kind === "call" && restored.frame !== undefined ? restored.callee : construction.superConstructor();
     if (!isSandboxClosure(callee) || (callee.construct === undefined && call.state.tail !== true)) throw new TypeError("Super constructor is not a constructor.");
@@ -5254,7 +5261,7 @@ function createCallFrameExecutor(
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
   const construct = state.tail !== true && (node.type === "NewExpression" || (node.type === "CallExpression" && node.callee.type === "Super"));
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
-  const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
+  const functionNode = origin?.node ?? (classOrigin === undefined ? undefined : classConstructorNode(classOrigin.node));
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
   const evalCall = node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);

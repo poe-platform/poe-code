@@ -30,11 +30,11 @@ for (const flag of ["-l", "-lv", "-lq"]) {
       const count = frames.length;
       assert.equal(result.stdout.toString(), flag === "-lv"
         ? `a.zst \n# Zstandard Frames: ${count}\nDictID: ${dictionary}\nWindow Size: 16.0 KiB (16384 B)\n`
-          + `Compressed Size: ${count === 3 ? "1.025 KiB" : `${350 * count} B`} (${350 * count} B)\n`
+          + `Compressed Size: ${count === 3 ? "1.03 KiB" : `${350 * count} B`} (${350 * count} B)\n`
           + `Decompressed Size: ${(16 * count).toFixed(1)} KiB (${16384 * count} B)\nRatio: 46.8114\n`
           + `Check: XXH64${count === 1 ? " fe6b1b0e" : ""}\n\n`
         : "Frames  Skips  Compressed  Uncompressed  Ratio  Check  Filename\n"
-          + `     ${count}      0 ${count === 3 ? "  1.025 KiB" : `    ${350 * count}   B`}      ${(16 * count).toFixed(1)} KiB  46.811  XXH64  a.zst\n`);
+          + `     ${count}      0 ${count === 3 ? "   1.03 KiB" : `    ${350 * count}   B`}      ${(16 * count).toFixed(1)} KiB  46.811  XXH64  a.zst\n`);
       assert.deepEqual(Buffer.from(await readFuseFile(fs, "/a.zst")), bytes);
     });
   }

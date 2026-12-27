@@ -107,7 +107,7 @@ function sizeText(bytes: number): string {
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
   let unit = 0;
   while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
-  return `${(unit ? bytes.toFixed(bytes < 10 ? 3 : bytes < 100 ? 1 : 0) : String(bytes)).padStart(7)} ${units[unit]!.padStart(3)}`;
+  return `${(unit ? bytes.toFixed(bytes >= 100 ? 0 : bytes >= 10 ? 1 : bytes > 1 ? 2 : 3) : String(bytes)).padStart(7)} ${units[unit]!.padStart(3)}`;
 }
 
 export function formatZstdListing(listing: ZstdListing, name: string, showCheck = true): string {

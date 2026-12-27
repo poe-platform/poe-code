@@ -405,8 +405,9 @@ export class RetainedCommonMarkBlocks {
         }
         await finish();
       }
-      if (extensions.pipe_tables && leaf?.kind === "paragraph" && (await this.node(leaf.node)).lineCount === 1) {
-        const previous = await this.node(leaf.node), header = await this.pipeRow((await this.line(previous.firstLine)).range), delimiter = await this.pipeRow(await line.rawFrom(offset));
+      if (extensions.pipe_tables && leaf?.kind === "paragraph" && (!extensions.pandoc_pipe_tables || (await this.node(leaf.node)).lineCount === 1)) {
+        const previous = await this.node(leaf.node), headerLine = await this.line(previous.lastLine);
+        const header = await this.pipeRow(headerLine.range), delimiter = await this.pipeRow(await line.rawFrom(offset));
         if (header && delimiter && (await this.node(header)).lineCount === (await this.node(delimiter)).lineCount) {
           let valid = true, headerCell = (await this.node(header)).firstLine;
           for await (const cell of this.lines(delimiter)) {
@@ -418,9 +419,21 @@ export class RetainedCommonMarkBlocks {
             await this.put(headerCell + 40, [left ? right ? 3 : 1 : right ? 2 : 0]); headerCell = (await this.line(headerCell)).next;
           }
           if (valid) {
-            context.charge("tableCells", (await this.node(header)).lineCount); await this.put(leaf.node, [kinds.indexOf("table")]);
-            await this.set(leaf.node, "firstLine", 0); await this.set(leaf.node, "lastLine", 0); await this.set(leaf.node, "lineCount", 0);
-            await this.append(leaf.node, header); await end(leaf.node, line); leaf = {kind: "table", node: leaf.node}; continue;
+            context.charge("tableCells", (await this.node(header)).lineCount);
+            let node = leaf.node;
+            if (previous.lineCount > 1) {
+              let last = await this.line(previous.firstLine);
+              while (last.next !== headerLine.position) {await context.cooperate(0); last = await this.line(last.next);}
+              await this.put(last.position + 32, [0]);
+              await this.set(node, "lastLine", last.position); await this.set(node, "lineCount", previous.lineCount - 1);
+              await this.set(node, "endLine", last.line); await this.set(node, "endColumn", last.column + last.range.end - last.range.start - 1);
+              await finish();
+              node = await add("table", line, offset, {startLine: headerLine.line, startColumn: headerLine.column});
+            } else {
+              await this.put(node, [kinds.indexOf("table")]);
+              await this.set(node, "firstLine", 0); await this.set(node, "lastLine", 0); await this.set(node, "lineCount", 0);
+            }
+            await this.append(node, header); await end(node, line); leaf = {kind: "table", node}; continue;
           }
         }
       }

@@ -21,6 +21,15 @@ function fixture(args: string[] = [], input = "") {
 }
 
 const shortTable = "| A | B | C | D |\n| - | - | - | - |\n| x |\n| y |\n";
+test("mdq selects a GFM table immediately after paragraph text", async () => {
+  const f = fixture(["-o", "json", ":-: * :-: *"], "intro\ncontinued\n| A | B |\n| --- | --- |\n| x | y |\n");
+  const result = await mdq(f.context);
+  assert.equal(result.exitCode, 0, f.error());
+  assert.deepEqual(JSON.parse(f.text()).items, [{ table: {
+    alignments: ["none", "none"], rows: [["A", "B"], ["x", "y"]]
+  } }]);
+});
+
 for (const quiet of [false, true]) for (const tableCells of [6, 11, 12]) {
   test(`mdq admits normalized table cells at ${tableCells}, quiet=${quiet}`, async () => {
     const f = fixture(["-o", "json", ...(quiet ? ["-q"] : []), ":-: * :-: *"], shortTable);

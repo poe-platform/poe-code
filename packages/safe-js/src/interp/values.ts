@@ -1959,6 +1959,9 @@ function measureSandboxDataWithSeen(
             if (continuation.call !== undefined) {
               visit(continuation.call.callee, depth + 1); visit(continuation.call.thisValue, depth + 1);
               visit(continuation.call.args, depth + 1); visit(continuation.call.frame, depth + 1);
+              visit(continuation.call.consumer, depth + 1); visit(continuation.call.property, depth + 1);
+              visit(continuation.call.proxyTarget, depth + 1); visit(continuation.call.newTarget, depth + 1);
+              visit(continuation.call.constructThis, depth + 1); visit(continuation.call.construction, depth + 1);
             }
             visit(continuation.source, depth + 1);
             visit(continuation.onFulfilled, depth + 1);

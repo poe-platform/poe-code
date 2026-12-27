@@ -3,8 +3,6 @@ import {invokeJobCall} from "./interpreter.js";
 import {createPromiseThenFrame,promiseThenMethods} from "./promise-then-frame.js";
 import {invokeRawClosure} from "./values.js";
 import {runCallTrampoline} from "./tail-call.js";
-import {getClosureOrigin, getGeneratorOrigin} from "./closure-origin.js";
-import {executionCheckpoint, type GeneratorCompletion} from "./generator.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
@@ -14,14 +12,14 @@ import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
-import { startAsyncFunction, asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
+import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
-import { SandboxJobQueue, captureJobAttribution, runPromiseJob } from "./jobs.js";
+import { captureJobAttribution, runPromiseJob } from "./jobs.js";
 import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
@@ -1328,64 +1326,12 @@ async function invokeReactionClosure(
     continuation = undefined;
   }
   try {
-    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline(continuation?.call ?? {callee: handler, args, thisValue}, (target, hop, executionBudget) => {
-      const call = continuation === undefined || getClosureOrigin(target.callee) === undefined ? undefined
-        : continuation.call ?? {callee: target.callee, args: target.args, thisValue: target.thisValue};
-      if (call !== undefined) {
-        call.callee = target.callee; call.args = target.args; call.thisValue = target.thisValue;
-        if (hop > 0) call.tail = true;
-        if (getter) call.getter = true;
-        continuation!.call = call;
-      }
-      const executeSyncFrame: SandboxCallContext["executeSyncFrame"] = call === undefined ? undefined : async frame => {
-        call.frame = frame;
-        const origin = getGeneratorOrigin(frame);
-        let handedOff = false;
-        let input: GeneratorCompletion = frame.state === "suspended" && origin?.signal?.aborted
-          ? {type: "throw", value: origin.signal.reason} : {type: "normal", value: undefined};
-        const advance = async () => {
-          for (;;) {
-            frame.state = "running";
-            const result = await frame.channel[input.type === "normal" ? "next" : input.type](input.value, false);
-            if (result.done || origin?.asyncFunction && result.yieldedResult !== executionCheckpoint) return result;
-            if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid promise callback suspension.");
-            frame.state = "suspended";
-            continuation!.phase = "checkpoint";
-            input = {type: "normal", value: undefined};
-            try {await SandboxJobQueue.checkpoint();}
-            catch (error) {input = {type: "throw", value: error};}
-            finally {continuation!.phase = "running";}
-          }
-        };
-        try {
-          if (origin?.asyncFunction !== true) return (await advance()).value as import("./tail-call.js").InvocationResult;
-          const promise = startAsyncFunction(async (_onSuspend, driver) => {
-            driver.generator = frame;
-            try {return {generator: frame, firstStep: {result: await advance()}};}
-            catch (error) {
-              if (isFatalSandboxError(error)) throw error;
-              return {generator: frame, firstStep: {error}};
-            } finally {delete origin.syncFrame;}
-          }, executionBudget ?? budget ?? new Budget(), invocation, origin.signal);
-          handedOff = true;
-          await promise.synchronousPrefix;
-          return promise;
-        } finally {if (!handedOff) frame.state = "done"; delete call.frame;}
-      };
-      const invocation = {...context, stack: [], thisValue: target.thisValue,
-        sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined, executeSyncFrame};
-      if (call?.frame !== undefined) return executeSyncFrame!(call.frame);
-      return guestProxyStates.has(target.callee)
-        ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), invocation, target.thisValue)
-        : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
-    }, budget, next => {
-      if (continuation?.call !== undefined) continuation.call = {callee: next.callee, args: next.args, thisValue: next.thisValue, tail: true, ...(getter ? {getter} : {})};
-    });
-    if (handler.async !== true || continuation !== undefined) result = await result;
-    if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
-      await result.synchronousPrefix;
-    }
-    return {value: result};
+    if (continuation === undefined)
+      return {value: await callPromiseClosure(handler, args, thisValue, budget ?? new Budget(), context)};
+    const call = continuation.call ??= {callee: handler, args: [...args], thisValue};
+    if (getter) call.getter = true;
+    continuation.phase = call.frame !== undefined || call.consumer !== undefined ? "checkpoint" : "running";
+    return {value: await invokeJobCall(continuation as {phase: "running" | "checkpoint"; call: import("./iterator-consumer-state.js").SavedCall}, budget ?? new Budget(), context)};
   } catch (error) {
     throw isCapturedException(error) ? error.reason : error;
   } finally {if (continuation !== undefined) delete continuation.call;}

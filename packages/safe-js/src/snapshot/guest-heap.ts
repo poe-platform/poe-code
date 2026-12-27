@@ -139,7 +139,7 @@ export type GuestHeapNode<T> =
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
-      iterator?: {done: boolean; close?: IteratorSnapshot<T>}; call?: {callee: T; thisValue: T; args: T; frame: T; tail?: true; getter?: true};
+      iterator?: {done: boolean; close?: IteratorSnapshot<T>}; call?: SavedCall<T>;
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
   | { kind: "guest-boxed"; value: T; state: GuestObjectState<T> }
@@ -491,7 +491,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (unrepresentedPromiseContinuations.has(value))
       throw new TypeError("Cannot serialize host reference: unrepresented promise continuation.");
     if (continuation?.kind === "reaction" && (continuation.phase === "running" ||
-        continuation.phase === "checkpoint" && continuation.call?.frame === undefined))
+        continuation.phase === "checkpoint" && continuation.call?.frame === undefined && continuation.call?.consumer === undefined))
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
     const imported = importedPromiseOrigins.get(value);
     if (imported !== undefined)
@@ -533,10 +533,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     }
     if (continuation?.kind === "reaction" && (continuation.phase === "waiting" || continuation.phase === "checkpoint"))
       return {kind: "promise-reaction", source: encode(continuation.source),
-        ...(continuation.call?.frame === undefined ? {} : {call: {callee: encode(continuation.call.callee), thisValue: encode(continuation.call.thisValue),
-          args: encode(continuation.call.args), frame: encode(continuation.call.frame), ...(continuation.call.tail ? {tail: true as const} : {}),
-          ...(continuation.call.getter ? {getter: true as const} : {})}}),
-        ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)}),
+        ...(continuation.call === undefined ? {} : {call: mapSavedCall(continuation.call, encode)}),
         ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close

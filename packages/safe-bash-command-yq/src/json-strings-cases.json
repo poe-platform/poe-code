@@ -1,0 +1,191 @@
+[
+  {
+    "input": "{\"duplicate\":\"first\",\"duplicate\":\"second\",\"\\u0061\":\"a\",\"a\":\"b\"}",
+    "expression": ".",
+    "expected": [
+      0,
+      "{\"duplicate\":\"first\",\"duplicate\":\"second\",\"a\":\"a\",\"a\":\"b\"}\n",
+      ""
+    ]
+  },
+  {
+    "input": "{\"__proto__\":\"value\",\"constructor\":\"next\"}",
+    "expression": ".",
+    "expected": [
+      0,
+      "{\"__proto__\":\"value\",\"constructor\":\"next\"}\n",
+      ""
+    ]
+  },
+  {
+    "input": "[9007199254740993,9223372036854775807,1.20,1e3,1e-7,-0.0]",
+    "expression": ".",
+    "expected": [
+      0,
+      "[9007199254740992,9223372036854775807,1.2,1000,1e-07,0]\n",
+      ""
+    ]
+  },
+  {
+    "input": "{\"key\":\"\\ud800x\\udc00\",\"\\ud800\":\"\\udc00\",\"\\ud800\\udc00\":\"é😀\",\"bom\":\"\\ufeffx\"}",
+    "expression": ".",
+    "expected": [
+      0,
+      "{\"key\":\"�x�\",\"�\":\"�\",\"𐀀\":\"é😀\",\"bom\":\"﻿x\"}\n",
+      ""
+    ]
+  },
+  {
+    "input": "{\"escaped\":\"a\\n\\t\\b\\f\\r\\/\\\"\\\\\"}",
+    "expression": ".",
+    "expected": [
+      0,
+      "{\"escaped\":\"a\\n\\t\\b\\f\\r/\\\"\\\\\"}\n",
+      ""
+    ]
+  },
+  {
+    "input": "{\"nested\":[\"value\"]}",
+    "expression": ".nested[0] | [path, tag, style, line, column]",
+    "expected": [
+      1,
+      "",
+      "Error: 1:33: lexer: invalid input text \"line, column]\"\n"
+    ]
+  },
+  {
+    "input": "\"\\x\"",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': invalid JSON input\n"
+    ]
+  },
+  {
+    "input": "\"\\u00x0\"",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': invalid JSON input\n"
+    ]
+  },
+  {
+    "input": "\"raw\ncontrol\"",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': invalid JSON input\n"
+    ]
+  },
+  {
+    "input": "{\"a\":",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': json: object of object unexpected end of JSON input\n"
+    ]
+  },
+  {
+    "input": "[\"incomplete",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': invalid JSON input\n"
+    ]
+  },
+  {
+    "input": "{\"a\" \"b\"}",
+    "expression": ".",
+    "expected": [
+      1,
+      "",
+      "Error: bad file '-': invalid JSON input\n"
+    ]
+  },
+  {
+    "input": "[\"good\"]\n{\"a\":",
+    "expression": ".",
+    "expected": [
+      1,
+      "[\"good\"]\n",
+      "Error: bad file '-': json: object of object unexpected end of JSON input\n"
+    ]
+  },
+  {
+    "input": "[\"four\",\"éé\",\"\\ud800\"]",
+    "expression": ".",
+    "limits": {
+      "maxScalarBytes": 4
+    },
+    "expected": [
+      0,
+      "[\"four\",\"éé\",\"�\"]\n",
+      ""
+    ]
+  },
+  {
+    "input": "[\"four\",\"éé\",\"\\ud800\"]",
+    "expression": ".",
+    "limits": {
+      "maxScalarBytes": 3
+    },
+    "expected": [
+      1,
+      "",
+      "Error: yq limit exceeded: maxScalarBytes\n"
+    ]
+  },
+  {
+    "input": "[\"\\ud800\"]",
+    "expression": ".",
+    "limits": {
+      "maxScalarBytes": 2
+    },
+    "expected": [
+      1,
+      "",
+      "Error: yq limit exceeded: maxScalarBytes\n"
+    ]
+  },
+  {
+    "input": "{\"a\":\"b\",\"c\":\"d\"}",
+    "expression": ".",
+    "limits": {
+      "maxNodes": 4
+    },
+    "expected": [
+      1,
+      "",
+      "Error: yq limit exceeded: maxNodes\n"
+    ]
+  },
+  {
+    "input": "{\"a\":\"b\",\"c\":\"d\"}",
+    "expression": ".",
+    "limits": {
+      "maxParserNodes": 4
+    },
+    "expected": [
+      1,
+      "",
+      "Error: yq limit exceeded: maxParserNodes\n"
+    ]
+  },
+  {
+    "input": "{\"a\":\"b\",\"c\":\"d\"}",
+    "expression": ".",
+    "limits": {
+      "maxSteps": 270
+    },
+    "expected": [
+      1,
+      "",
+      "Error: yq limit exceeded: maxSteps\n"
+    ]
+  }
+]

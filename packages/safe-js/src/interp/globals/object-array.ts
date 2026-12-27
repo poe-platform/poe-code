@@ -1,3 +1,4 @@
+import {reflectionKey} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
@@ -140,10 +141,10 @@ export function createObjectArrayGlobals(options: {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (value === null || value === undefined)
               throw new TypeError("Cannot convert undefined or null to object.");
-            const name = toPropertyKey(key, budget, context);
+            const name = reflectionKey(key, budget, context);
             const finish = (property: PropertyKey) => {
               if (typeof value === "object" && guestProxyStates.has(value))
-                return Promise.resolve(sandboxGetOwnPropertyDescriptor(value, property, budget, context))
+                return Promise.resolve(sandboxGetOwnPropertyDescriptor(value, property, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined))
                   .then(descriptor => descriptor !== undefined);
               return hasOwnSandboxProperty(value, property, false);
             };
@@ -159,9 +160,9 @@ export function createObjectArrayGlobals(options: {
           call: async ([value, key], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             const properties = reflectionProperties(value);
-            const property = await toPropertyKey(key, budget, context);
+            const property = await reflectionKey(key, budget, context);
             const descriptor = typeof value === "object" && value !== null && guestProxyStates.has(value)
-              ? await sandboxGetOwnPropertyDescriptor(value, property, budget, context)
+              ? await sandboxGetOwnPropertyDescriptor(value, property, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)
               : Object.getOwnPropertyDescriptor(properties, property);
             if (descriptor === undefined) return undefined;
             return allocateProducedSandboxValue(
@@ -176,41 +177,37 @@ export function createObjectArrayGlobals(options: {
           sandbox: true,
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-            const descriptors = Object.create(null) as SandboxObject;
-            const prototype = getSandboxPrototype(descriptors, budget);
-            if (prototype !== null) setSandboxPrototype(descriptors, prototype, budget);
-            const properties = reflectionProperties(value);
-            if (typeof value === "object" && value !== null && guestProxyStates.has(value)) {
-              return (async () => {
-                let keys: Array<string | symbol> = [];
-                const release = retainValues(budget, () => [value, keys, descriptors]);
-                try {
-                  keys = await sandboxOwnKeys(value, budget, context);
-                  for (const key of keys) {
-                    budget.visitNode();
-                    const descriptor = await sandboxGetOwnPropertyDescriptor(value, key, budget, context);
-                    if (descriptor !== undefined)
-                      defineOwnDataProperty(descriptors, key, exposePropertyDescriptor(descriptor, budget));
-                  }
-                  return allocateProducedSandboxValue(descriptors, budget);
-                } finally {
-                  release();
+            const frame=context?.reflectionFrame;
+            const state=(frame===undefined?{}:frame.state ??= {}) as {descriptors?:SandboxObject;keys?:Array<string|symbol>;index?:number};
+            const descriptors=state.descriptors ??= Object.create(null) as SandboxObject;
+            const prototype=getSandboxPrototype(descriptors,budget);
+            if(prototype!==null)setSandboxPrototype(descriptors,prototype,budget);
+            const properties=reflectionProperties(value);
+            if(typeof value==="object" && value!==null && guestProxyStates.has(value))return (async()=>{
+              const release=retainValues(budget,()=>[value,descriptors,state.keys]);
+              try {
+                state.keys ??= await sandboxOwnKeys(value,budget,context,frame?.property as PropertyOperationState|undefined);
+                if(state.index===undefined){state.index=0;if(frame!==undefined)frame.property={phase:"init"};}
+                for(;state.index<state.keys.length;state.index++) {
+                  budget.visitNode();const key=state.keys[state.index];
+                  const descriptor=await sandboxGetOwnPropertyDescriptor(value,key,budget,context,frame?.property as PropertyOperationState|undefined);
+                  if(frame!==undefined)frame.property={phase:"init"};
+                  if(descriptor!==undefined)defineOwnDataProperty(descriptors,key,exposePropertyDescriptor(descriptor,budget));
                 }
-              })();
-            }
-            for (const key of [...Object.getOwnPropertyNames(properties), ...ownSandboxSymbolKeys(value)])
-              defineOwnDataProperty(descriptors, key, exposePropertyDescriptor(Object.getOwnPropertyDescriptor(properties, key)!, budget));
-            return allocateProducedSandboxValue(descriptors, budget);
-          },
-          name: "getOwnPropertyDescriptors",
-          length: 1
+                return allocateProducedSandboxValue(descriptors,budget);
+              }finally{release();}
+            })();
+            for(const key of [...Object.getOwnPropertyNames(properties),...ownSandboxSymbolKeys(value)])
+              defineOwnDataProperty(descriptors,key,exposePropertyDescriptor(Object.getOwnPropertyDescriptor(properties,key)!,budget));
+            return allocateProducedSandboxValue(descriptors,budget);
+          },name:"getOwnPropertyDescriptors",length:1
         }),
         getOwnPropertyNames: createSandboxClosure({
           sandbox: true,
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (typeof value === "object" && value !== null && guestProxyStates.has(value))
-              return Promise.resolve(sandboxOwnKeys(value, budget, context)).then(keys =>
+              return Promise.resolve(sandboxOwnKeys(value, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)).then(keys =>
                 allocateReflectionResult(keys.filter(key => typeof key === "string"), budget));
             return allocateReflectionResult(Object.getOwnPropertyNames(reflectionProperties(value)), budget);
           },
@@ -222,7 +219,7 @@ export function createObjectArrayGlobals(options: {
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (typeof value === "object" && value !== null && guestProxyStates.has(value))
-              return Promise.resolve(sandboxOwnKeys(value, budget, context)).then(keys =>
+              return Promise.resolve(sandboxOwnKeys(value, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)).then(keys =>
                 allocateReflectionResult(keys.filter(key => typeof key === "symbol"), budget));
             return allocateReflectionResult(ownSandboxSymbolKeys(value), budget);
           },
@@ -374,7 +371,7 @@ export function createObjectArrayGlobals(options: {
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             return typeof value === "object" && value !== null && guestProxyStates.has(value)
-              ? sandboxIsExtensible(value, budget, context) :
+              ? sandboxIsExtensible(value, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined) :
             Object.isExtensible(isSandboxGenerator(value) ? getGeneratorProperties(value) : isSandboxPromise(value) ? getPromiseProperties(value) : isSandboxClosure(value) ? materializeFunctionProperties(value) : isSandboxRegex(value) ? getRegexProperties(value) : isSandboxMap(value) || isSandboxSet(value) ? getCollectionProperties(value) : value);
           },
           name: "isExtensible",
@@ -1280,35 +1277,39 @@ export async function getOwnEnumerableProperties(
   budget: Budget,
   context?: SandboxCallContext
 ): Promise<SandboxArray> {
-  const entries: SandboxArray = [];
-  const proxy = typeof value === "object" && value !== null && guestProxyStates.has(value);
-  let keys: Array<string | symbol> = [];
-  const release = retainValues(budget, () => [value, entries, keys]);
+  if (value !== null && value !== undefined && typeof value !== "object")
+    value = createSandboxBox(value);
+  const frame=context?.reflectionFrame;
+  const initial={phase:"keys",keys:[],entries:[],index:0};
+  const state=(frame===undefined?initial:frame.state ??= initial) as {
+    phase:"keys"|"descriptor"|"value";keys:Array<string|symbol>;entries:SandboxArray;index:number;property?:PropertyOperationState
+  };
+  const proxy=typeof value==="object" && value!==null && guestProxyStates.has(value);
+  const release=retainValues(budget,()=>[value,state.entries,state.keys,state.property]);
   try {
-    keys = proxy
-      ? await sandboxOwnKeys(value, budget, context)
-      : isGuestHostObject(value)
-        ? getOwnEnumerableKeys(value)
-        : Object.getOwnPropertyNames(reflectionProperties(value));
-    for (const key of keys) {
-      budget.visitNode();
-      if (typeof key !== "string") continue;
-      const enumerable = proxy
-        ? (await sandboxGetOwnPropertyDescriptor(value, key, budget, context))?.enumerable
-        : hasOwnSandboxProperty(value, key, true);
-      if (!enumerable) continue;
-      if (kind === "key") entries.push(key);
-      else {
-        const entry = await (context?.getProperty !== undefined
-          ? context.getProperty(value, key)
-          : getSandboxDataProperty(value, key, budget));
-        entries.push(kind === "value" ? entry : [key, entry]);
-      }
+    if(state.phase==="keys") {
+      state.keys=proxy?await sandboxOwnKeys(value,budget,context,state.property ??= {phase:"init"})
+        :isGuestHostObject(value)?getOwnEnumerableKeys(value):Object.getOwnPropertyNames(reflectionProperties(value));
+      delete state.property;state.phase="descriptor";
     }
-    return entries;
-  } finally {
-    release();
-  }
+    for(;state.index<state.keys.length;state.index++) {
+      budget.visitNode();const key=state.keys[state.index];
+      if(typeof key!=="string")continue;
+      if(state.phase==="descriptor") {
+        const enumerable=proxy?(await sandboxGetOwnPropertyDescriptor(value,key,budget,context,state.property ??= {phase:"init"}))?.enumerable
+          :hasOwnSandboxProperty(value,key,true);
+        delete state.property;
+        if(!enumerable)continue;
+        if(kind==="key"){state.entries.push(key);continue;}
+        state.phase="value";
+      }
+      const entry=await(context?.getProperty!==undefined
+        ?context.getProperty(value,key,context.sourceReference,state.property ??= {phase:"init"}):getSandboxDataProperty(value,key,budget));
+      state.entries.push(kind==="value"?entry:[key,entry]);
+      delete state.property;state.phase="descriptor";
+    }
+    return state.entries;
+  } finally {release();}
 }
 
 export function allocateReflectionResult(value: SandboxArray, budget: Budget, entries = false): SandboxValue {

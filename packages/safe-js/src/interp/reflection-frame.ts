@@ -1,0 +1,42 @@
+import type {Budget} from "./budget.js";
+import {mapSavedCall,type SavedCall} from "./iterator-consumer-state.js";
+import {toPropertyKey} from "./property-key.js";
+import type {PropertyOperationState} from "./property-operation-state.js";
+import type {PrimitiveConversionState} from "./string-coercion.js";
+import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
+
+export const reflectionPaths = {
+  "Object.keys":["Object","keys"],"Object.values":["Object","values"],"Object.entries":["Object","entries"],
+  "Object.getOwnPropertyNames":["Object","getOwnPropertyNames"],"Object.getOwnPropertySymbols":["Object","getOwnPropertySymbols"],
+  "Object.getOwnPropertyDescriptor":["Object","getOwnPropertyDescriptor"],"Object.getOwnPropertyDescriptors":["Object","getOwnPropertyDescriptors"],
+  "Object.hasOwn":["Object","hasOwn"],"Object.isExtensible":["Object","isExtensible"],
+  "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
+  "Reflect.get":["Reflect","get"],"Reflect.has":["Reflect","has"],"Reflect.isExtensible":["Reflect","isExtensible"]
+} as const;
+export type ReflectionOperation=keyof typeof reflectionPaths;
+export type ReflectionFrame<T=SandboxValue>={
+  operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
+  conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;
+};
+export const reflectionMethods=new WeakMap<SandboxClosure,ReflectionOperation>();
+export const reflectionFrames=new WeakSet<object>();
+export function createReflectionFrame(operation:ReflectionOperation):ReflectionFrame {
+  const frame:ReflectionFrame={operation,phase:"key",key:undefined,property:{phase:"init"},state:undefined};
+  reflectionFrames.add(frame);return frame;
+}
+export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T)=>U):ReflectionFrame<U>{
+  return {operation:frame.operation,phase:frame.phase,key:map(frame.key),property:map(frame.property),state:map(frame.state),
+    ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),
+    ...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
+}
+export function reflectionKey(value:SandboxValue,budget:Budget,context?:SandboxCallContext):string|symbol|Promise<string|symbol>{
+  const frame=context?.reflectionFrame;
+  if(frame?.phase==="read")return frame.key as string|symbol;
+  const conversion=context===undefined || frame===undefined?context:{...context,getProperty:async(value:SandboxValue,key:PropertyKey)=>{
+    const result=await context.getProperty!(value,key,context.sourceReference,frame.property as PropertyOperationState);
+    frame.property={phase:"init"};return result;
+  }};
+  const result=toPropertyKey(value,budget,conversion,frame===undefined?undefined:frame.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+  const finish=(key:string|symbol)=>{if(frame!==undefined){frame.key=key;frame.phase="read";frame.property={phase:"init"};delete frame.conversion;}return key;};
+  return typeof result==="string" || typeof result==="symbol"?finish(result):result.then(finish);
+}

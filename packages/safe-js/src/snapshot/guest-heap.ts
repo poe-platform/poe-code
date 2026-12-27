@@ -1,3 +1,4 @@
+import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
 import {mapSavedCall,type SavedCall} from "../interp/iterator-consumer-state.js";
@@ -101,6 +102,7 @@ export type PrivateElementData<T> = { name: T } & (
 
 export type GuestHeapNode<T> =
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
+  | ({kind: "reflection-frame"} & ReflectionFrame<T>)
   | ({kind: "iterator-helper-frame"} & IteratorHelperFrame<T>)
   | ({kind: "native-string-frame"} & NativeStringFrame<T>)
   | ({kind: "iterator-consumer"} & IteratorConsumerState<T>)
@@ -377,6 +379,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
       state: captureObjectState(value, encode)!};
   }
+  if (reflectionFrames.has(value)) return {kind:"reflection-frame",...mapReflectionFrame(value as ReflectionFrame,encode)};
   if (iteratorHelperFrames.has(value)) return {kind:"iterator-helper-frame",...mapIteratorHelperFrame(value as IteratorHelperFrame,encode)};
   if (promiseThenFrames.has(value)) return {kind:"promise-then-frame",...mapPromiseThenFrame(value as PromiseThenFrame,encode)};
   if (nativeStringFrames.has(value)) return {kind: "native-string-frame", ...mapNativeStringFrame(value as NativeStringFrame, encode)};

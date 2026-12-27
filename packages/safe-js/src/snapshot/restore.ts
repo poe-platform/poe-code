@@ -1,3 +1,4 @@
+import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
 import {mapSavedCall} from "../interp/iterator-consumer-state.js";
@@ -470,7 +471,7 @@ export function restore(
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
         const callerFrames = new Set<SandboxGenerator>();
         for (const value of state.heapValueById.values()) {
-          if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value) || promiseThenFrames.has(value) || iteratorHelperFrames.has(value))) {
+          if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value) || promiseThenFrames.has(value) || iteratorHelperFrames.has(value) || reflectionFrames.has(value))) {
             const frame = (value as unknown as IteratorConsumerState).call?.frame;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
@@ -1400,6 +1401,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       set.values.add(deserializeValue(entry, state) as SandboxValue);
     }
     return set;
+  }
+
+  if (serialized.kind === "reflection-frame") {
+    const frame={} as ReflectionFrame;reflectionFrames.add(frame);
+    state.heapValueById.set(id,frame as unknown as SandboxValue);
+    state.initializeIterators.push(()=>Object.assign(frame,mapReflectionFrame(serialized,value=>deserializeValue(value,state) as SandboxValue)));
+    return frame as unknown as SandboxValue;
   }
 
   if (serialized.kind === "iterator-helper-frame") {

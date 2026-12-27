@@ -1,3 +1,5 @@
+import {reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {createCoercionContext} from "../interpreter.js";
 import {TailCallHandoff, type InvocationResult} from "../tail-call.js";
 import type { Budget } from "../budget.js";
@@ -25,13 +27,13 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
   const methods: Record<string, { length: number; call(args: readonly SandboxValue[], context: SandboxCallContext): InvocationResult | Promise<InvocationResult> }> = {
     ownKeys: { length: 1, call: async ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return allocateReflectionResult(await sandboxOwnKeys(target, budget, context), budget);
+      return allocateReflectionResult(await sandboxOwnKeys(target, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined), budget);
     } },
     getOwnPropertyDescriptor: { length: 2, call: async ([target, key], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target);
-      const property = await toPropertyKey(key, budget, context);
-      const descriptor = await sandboxGetOwnPropertyDescriptor(target, property, budget, context);
+      const property = await reflectionKey(key, budget, context);
+      const descriptor = await sandboxGetOwnPropertyDescriptor(target, property, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
       return descriptor === undefined ? undefined : allocateProducedSandboxValue(exposePropertyDescriptor(descriptor, budget), budget);
     } },
     getPrototypeOf: { length: 1, call: ([target], context) => {
@@ -41,11 +43,11 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
     has: { length: 2, call: async ([target, key], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (!isGuestHostObject(target)) objectProperties(target);
-      return sandboxHasProperty(target, await toPropertyKey(key, budget, context), budget, context);
+      return sandboxHasProperty(target, await reflectionKey(key, budget, context), budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     isExtensible: { length: 1, call: ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return sandboxIsExtensible(target, budget, context);
+      return sandboxIsExtensible(target, budget, context, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     preventExtensions: { length: 1, call: ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -61,8 +63,8 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const [target, key] = args;
       if (!isGuestHostObject(target)) objectProperties(target);
-      const property = await toPropertyKey(key, budget, context);
-      return sandboxGetProperty(target, property, args.length > 2 ? args[2] : target, budget, context);
+      const property = await reflectionKey(key, budget, context);
+      return sandboxGetProperty(target, property, args.length > 2 ? args[2] : target, budget, context, undefined, context.reflectionFrame?.property as PropertyOperationState | undefined);
     } },
     defineProperty: { length: 3, call: async ([target, key, input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -125,6 +127,8 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
         } finally { release(); }
       }
     });
+    const operation=`Reflect.${name}`;
+    if(Object.hasOwn(reflectionPaths,operation))reflectionMethods.set(closure,operation as ReflectionOperation);
     Object.defineProperty(reflect,name,{value:closure,writable:true,configurable:true});
   }
   Object.defineProperty(reflect,Symbol.toStringTag,{value:"Reflect",configurable:true});

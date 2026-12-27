@@ -1,3 +1,4 @@
+import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
 import { getGeneratorProperties } from "../generator-properties.js";
@@ -49,6 +50,10 @@ import { getFunctionRealmPrototype } from "../function-realm.js";
 import { defineDataProperty, objectProperties } from "./object-array.js";
 
 export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget): SandboxClosure {
+  for(const [name,method] of Object.entries(methods)) {
+    const operation=`Object.${name}`;
+    if(Object.hasOwn(reflectionPaths,operation) && isSandboxClosure(method))reflectionMethods.set(method,operation as ReflectionOperation);
+  }
   const construct = ([value]: readonly SandboxValue[], context?: SandboxCallContext): SandboxValue => {
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (value === null || value === undefined) {

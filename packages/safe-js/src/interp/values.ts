@@ -254,6 +254,7 @@ export type SandboxCallContext = {
   readonly iteratorConsumer?: SandboxValue;
   readonly promiseThenFrame?: import("./promise-then-frame.js").PromiseThenFrame;
   readonly iteratorHelperFrame?: import("./iterator-helper-frame.js").IteratorHelperFrame;
+  readonly reflectionFrame?: import("./reflection-frame.js").ReflectionFrame;
   readonly nativeStringFrame?: import("./native-string-frame.js").NativeStringFrame;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];

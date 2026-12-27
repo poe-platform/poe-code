@@ -15402,3 +15402,40 @@ Expanded array comparisons also exposed a separate diagnostic mismatch for
 empty associative keys: the runtime reports the variable name instead of the
 selected quoted entry. Ten original failures and a broader 90-case reference
 matrix are retained in temporary audit output for the next atomic fix.
+
+### Empty associative-key rejection — 2026-12-27
+
+Recorded comparisons reproduced **160 failures / 224 tests**. Ordinary
+associative assignments expanded values whose keys were already invalid; Bash
+rejects those entries before value expansion and reports their source spelling.
+Declarations expand the operand first and report the selected quoted key/value.
+
+An explicit `key-warning` frame phase now pauses before the early diagnostic.
+A completed rejection records an empty field list so recovery skips the value
+and advances exactly once, including incremental appends. Diagnostics retain
+canonical nested command spelling without executing it. Snapshot validation
+admits skipped fields only for rejected ordinary associative keys and rejects
+forged keys, pending values, phases and array kinds. Format **314** binds the
+new continuation semantics.
+
+The final regression passes **282 Node tests**, including readonly/nameref and
+nounset behavior, local declarations, raw diagnostic bytes, signal interruption,
+old-format rejection and bounded pipelines with capacities one and three.
+The full **32,559 Node tests** passed before the final two pipeline additions;
+those additions pass under Node and Bun. **2,204 surrounding Node tests** and
+**1,436 focused Bun tests** pass. Build, lint and source/test typechecks pass
+after correcting a TypeScript narrowing error in the snapshot validator.
+Eight four-process recoveries preserve exactly-once effects through early
+rejection, signal entry and subsequent command admission; skipped value commands
+remain unexecuted after recovery.
+
+Control-byte local **397681269f2b** is verified on remote main as
+**8f7bc61f4f5d46face286aac7548584266fc3ab0**. Root **52183240369** passed;
+publisher **52183240196** is running. Delimiter publisher **52181867300**
+passed with **0.0.412**. Its downloaded artifact passes **4,295 Node / 4,295 Bun
+tests**; fresh-process verification remains in progress.
+
+A separate 15-case audit now reproduces 13 mismatches for unkeyed entries after
+an explicit associative entry, including substitutions that should be skipped.
+Those records are retained for the next atomic fix; this change addresses empty
+explicit keys.

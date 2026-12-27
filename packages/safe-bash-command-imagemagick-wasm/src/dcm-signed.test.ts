@@ -79,10 +79,14 @@ for (const fixture of fixtures.filter(value => value.id.startsWith('signed-'))) 
           assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input.dcm')), input);
         }
         assert.equal(outputs[0]!.length, fixture.codes.length * 8);
-        // The independent DICOM LINEAR window-boundary defect remains: compare
-        // equivalent signed/unsigned physical values, not the incorrect formula
-        // against a newly recorded golden result.
+        // Equivalent signed/unsigned physical values must render identically.
+        // These full-range windows also have exact integral LINEAR results.
         assert.deepEqual(outputs[0], outputs[1]);
+        if (!modality) {
+          const max = (1 << fixture.stored) - 1;
+          assert.deepEqual(fixture.codes.map((_, i) =>
+            Math.round(outputs[0]!.readUInt16BE(i * 8) * max / 65535)), fixture.codes);
+        }
         assert.ok(outputs[0]!.readUInt16BE(0) < outputs[0]!.readUInt16BE(outputs[0]!.length - 8));
       } finally { await fs.destroy(); }
     });

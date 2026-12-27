@@ -1,5 +1,8 @@
 import { FsError, validateExitCode, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 
+const byteArrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+const byteArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
+
 export interface InvocationHandleState { id: number; fd: number; mode: 'r' | 'w' | 'rw' }
 export interface InvocationHandle extends Readonly<InvocationHandleState> {
   read(size: number, signal?: AbortSignal): Promise<Uint8Array | null>;
@@ -204,11 +207,14 @@ export class Invocation {
     }
     let release = (): void => {};
     try {
+      const bytes = operation.kind === 'write' ? operation.bytes : null;
+      if (bytes !== null && !Array.isArray(bytes) && byteArrayType.call(bytes) !== 'Uint8Array') throw new TypeError('Command output must be a Uint8Array');
+      const size = bytes === null ? 0 : Array.isArray(bytes) ? bytes.length : byteArrayLength.call(bytes) as number;
       // Closing uses its handle's reservation, so a full budget never prevents release.
-      if (operation.kind !== 'close') release = this.#reserve(operation.kind === 'write' ? operation.bytes.length : 0);
+      if (operation.kind !== 'close') release = this.#reserve(size);
       const id = operation.id;
       const request: IORequest = operation.kind !== 'write' ? { ...operation }
-        : { ...operation, bytes: Array.from(operation.bytes) };
+        : { ...operation, bytes: Array.from(Array.isArray(operation.bytes) ? operation.bytes : Uint8Array.prototype.values.call(operation.bytes)) };
       this.#requests.push(request); this.#waiting.set(id, { resolve, reject, release });
       if (signal) {
         const abort = (): void => {

@@ -11733,3 +11733,30 @@ consumers and the temporary evidence for versions 0.0.317–0.0.320 were purged
 after recording their completed results. Reentry root CI **52053824119** passed.
 Numeric-literal publisher **52052990759** passed; its exact registry revision and
 downloaded artifact remain to be qualified.
+
+### Abort cleanup delivery and command-byte admission — 2026-12-27
+
+Abort-listener local commit **4946eabaad62** is verified on remote main as
+**02af4b27cacbb109b078615d20dd2db4dcef09c5**. Publisher **52054468323** is monitored.
+Root CI **52054468380** and Pages **52054468348** were cancelled before jobs ran;
+no successful root/Pages result is claimed for this revision.
+
+Numeric-literal **0.0.321** matches its expected source revision/SHA-512 and the
+**77-file** payload. Its installed **382 Node checks**, **382 Bun checks**, and
+seven background recovery checks passed. Full fresh-process comparison is running.
+
+A command-byte admission audit reproduced **two failures in five new checks**:
+shadowed Uint8Array metadata could reserve zero bytes while its overridden
+iterator supplied different output. Admission now reads the actual typed-array
+brand/byte length and copies its intrinsic iterator after reserving that size.
+Plain JSON arrays remain the representation of restored receipts. All **26
+focused invocation/descriptor checks** and **five Bun checks** pass, covering
+quota failure, immutable checkpoint bytes, view offsets, Buffers, foreign realms
+and detached buffers. Full tests, lint/typechecks and the normal package build
+are running. The older format-238 source run is complete, so the normal build
+can now replace `packages/safe-bash-core-durable/dist` with current format 240.
+
+Command-byte admission passed all **21,164 package tests**, lint, both typechecks
+and the normal build. Two source fresh-process cases completed **19 restarts**,
+**2 host invocations**, and **6 recovery acknowledgements**, with exact bytes
+and pending-byte limits preserved across stdout and redirected stderr.

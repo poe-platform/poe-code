@@ -1,0 +1,42 @@
+--- a/coders/exr.c
++++ b/coders/exr.c
+@@ -352,6 +352,8 @@
+   return(SyncAuthenticPixels(image, exception));
+ }
+ 
++extern MagickBooleanType ReadEXRChromaImage(Image *,int,ExceptionInfo *);
++
+ static MagickBooleanType ReadEXRScanlineImage(exr_context_t ctxt,int part_index,
+   exr_attr_box2i_t data_window,Image *image,ExceptionInfo* exception)
+ {  
+@@ -382,6 +384,30 @@
+   
+   uint8_t
+     *data;
++
++  const exr_attr_chlist_t
++    *channels;
++
++  MagickBooleanType
++    luminance = MagickFalse,
++    chroma = MagickFalse;
++
++  int
++    c;
++
++  result=exr_get_channels(ctxt,part_index,&channels);
++  if (result != EXR_ERR_SUCCESS)
++    ThrowBinaryException(CorruptImageError,"CorruptImage",image->filename);
++  for (c=0; c < channels->num_channels; c++)
++  {
++    const char *name=channels->entries[c].name.str;
++    if (strcmp(name,"Y") == 0)
++      luminance=MagickTrue;
++    else if ((strcmp(name,"RY") == 0) || (strcmp(name,"BY") == 0))
++      chroma=MagickTrue;
++  }
++  if ((luminance != MagickFalse) && (chroma != MagickFalse))
++    return(ReadEXRChromaImage(image,part_index,exception));
+ 
+   result=exr_get_scanlines_per_chunk(ctxt,part_index,&scans_per_chunk);
+   if (result == EXR_ERR_SUCCESS)

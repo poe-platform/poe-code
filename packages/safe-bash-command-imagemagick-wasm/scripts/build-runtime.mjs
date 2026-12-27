@@ -76,6 +76,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-luminance.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-inclusive-window.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-part-selection.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/exr-chroma.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dds-channel-masks.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dds-arrays.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/dpx-rgba10.patch')]);
@@ -139,6 +140,10 @@ run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disab
   '--with-quantum-depth=16', '--enable-hdri', '--with-bzlib=yes', '--with-lzma=yes', '--with-png=yes', '--with-jpeg=yes', '--with-webp=yes', '--with-freetype=yes',
   '--with-lcms=yes', '--with-tiff=yes', '--with-heic=yes', '--with-gslib=yes', '--with-xml=yes', '--with-openexr=yes', '--with-fftw=yes', '--without-fontconfig'], directory);
 run('make', ['-j4', 'MagickCore/libMagickCore-7.Q16HDRI.la', 'MagickWand/libMagickWand-7.Q16HDRI.la', 'utilities/magick.o'], directory);
+run(join(emscripten, 'em++'), ['-O2', '-fexceptions', '-DMAGICKCORE_QUANTUM_DEPTH=16',
+  '-DMAGICKCORE_HDRI_ENABLE=1', '-I' + directory,
+  ...run('pkg-config', ['--cflags', 'OpenEXR']).trim().split(/\s+/),
+  '-c', join(packageRoot, 'scripts/exr-chroma.cpp'), '-o', join(root, 'exr-chroma.o')]);
 const assets = join(root, 'assets');
 await mkdir(assets);
 await writeFile(join(assets, 'fallback.otf'), defaultCaptionFont);
@@ -155,6 +160,7 @@ await writeFile(join(assets, 'delegates.xml'), '<delegatemap>' +
 const destination = join(packageRoot, 'dist/runtime');
 await mkdir(destination, { recursive: true });
 run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities/magick.o'),
+  join(root, 'exr-chroma.o'),
   join(directory, 'MagickWand/.libs/libMagickWand-7.Q16HDRI.a'), join(directory, 'MagickCore/.libs/libMagickCore-7.Q16HDRI.a'),
   ...['fftw3', 'gs', 'xml2', 'OpenEXR-3_5', 'OpenEXRCore-3_5', 'Iex-3_5', 'IlmThread-3_5', 'Imath-3_2', 'deflate',
     'heif', 'de265', 'kvazaar', 'aom', 'tiff', 'lcms2', 'freetype', 'jpeg', 'png16', 'webpmux', 'webpdemux', 'webp', 'sharpyuv', 'lzma', 'bz2', 'z'].map(name => join(prefix, 'lib', 'lib' + name + '.a')),

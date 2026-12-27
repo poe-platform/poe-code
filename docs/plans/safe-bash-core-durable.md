@@ -13133,3 +13133,30 @@ both typechecks and build. Three fresh processes invoke the index command once,
 assign the replacement array `[7]`, and preserve the original `[3, 4]`. Restoring
 at every boundary, TERM/KILL cancellation, malformed roots and missing read-root
 state are covered. This increment is ready for scoped delivery.
+
+
+Read-root commit **6e75cd4e5f6** is verified on remote main as
+**ed5e557246300ce74beb9bfb39f3fa3d1842819e**. Root **52100018151** passed;
+publisher **52100018197** is running. The disposable delivery checkout was removed.
+
+Published **0.0.356** is verified with **532 installed Node / 532 installed Bun**
+tests and three-process warning recovery. Published **0.0.357** matches
+**3956ae4e50e1c25e27592a0305065d1915011a7f**, its SHA-512 and **103 archive files**;
+**543 installed Node / 543 installed Bun** tests and three-process negative-index
+recovery pass. Its publisher **52098711406**, root and Pages all passed.
+
+## Arithmetic circular warning order — 2026-12-27
+
+Recorded warning-order cases initially failed **42 executions**. Reads now retain
+both warnings before subscript effects; rejected writes retain their second
+warning after those effects. A cycle reached through another root emits no
+arithmetic-root warning, matching the six additional failing recorded cases.
+Delayed warnings belong to the explicit reference frame and are validated on
+restore; TERM/KILL skip the interrupted effect and pending warning.
+
+Format **268** passes **23,031 full tests**, **729 focused Bun tests**, build and
+three-process warning recovery with one subscript invocation. Final lint and both
+typechecks also passed. The broader scope audit in
+`out/durable-circular-root-warning-scope-audit.log` also reproduces assignment
+differences when a local reference targets a global circular or uninitialized
+root. Keep those mutation/empty-root cases as the next test-first increment.

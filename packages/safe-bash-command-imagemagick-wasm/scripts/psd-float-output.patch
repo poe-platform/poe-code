@@ -1,0 +1,112 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -3233,13 +3233,14 @@
+       count+=(ssize_t) WriteCompressionStart(psd_info,image,layer,
+         compression,1);
+     }
+-  if (layer->depth > 8)
+-    layer->depth=16;
++  layer->depth=image->depth;
+   monochrome=IsImageMonochrome(image) && (image->depth == 1) ?
+     MagickTrue : MagickFalse;
+   quantum_info=AcquireQuantumInfo(image_info,layer);
+   if (quantum_info == (QuantumInfo *) NULL)
+     return(0);
++  if (layer->depth == 32)
++    (void) SetQuantumFormat(layer,quantum_info,FloatingPointQuantumFormat);
+   if (quantum_type == MultispectralQuantum)
+     (void) SetQuantumMetaChannel(layer,quantum_info,meta_channel);
+   pixels=(unsigned char *) GetQuantumPixels(quantum_info);
+@@ -3358,7 +3359,7 @@
+   unsigned char
+     *compact_pixels;
+ 
+-  packet_size=image->depth > 8UL ? 2UL : 1UL;
++  packet_size=GetPSDPacketSize(image);
+   compact_pixels=(unsigned char *) AcquireQuantumMemory((9*
+     image->columns)+1,packet_size*sizeof(*compact_pixels));
+   if (compact_pixels == (unsigned char *) NULL)
+@@ -4083,6 +4084,8 @@
+   (void) WriteBlob(image,4,(const unsigned char *) "8BPS");
+   (void) WriteBlobMSBShort(image,psd_info.version);  /* version */
+   (void) WriteBlobPadding(image,6,'\0');  /* 6 bytes of reserved */
++  if ((image->depth == 32) && (image->storage_class == PseudoClass))
++    (void) SetImageStorageClass(image,DirectClass,exception);
+   if ((GetImageProfile(image,"icc") == (StringInfo *) NULL) &&
+       (SetImageGray(image,exception) != MagickFalse))
+     num_channels=1;
+@@ -4115,15 +4118,19 @@
+       */
+       monochrome=IsImageMonochrome(image) && (image->depth == 1) ?
+         MagickTrue : MagickFalse;
+-      (void) WriteBlobMSBShort(image,(unsigned short)
+-        (monochrome != MagickFalse ? 1 : image->depth > 8 ? 16 : 8));
++      image->depth=monochrome != MagickFalse ? 1 :
++        image->depth == 32 ? 32 : image->depth > 8 ? 16 : 8;
++      (void) WriteBlobMSBShort(image,(unsigned short) image->depth);
+       (void) WriteBlobMSBShort(image,(unsigned short)
+         (monochrome != MagickFalse ? BitmapMode : GrayscaleMode));
+     }
+   else
+     {
+-      (void) WriteBlobMSBShort(image,(unsigned short) (image->storage_class ==
+-        PseudoClass ? 8 : image->depth > 8 ? 16 : 8));
++      image->depth=image->storage_class == PseudoClass ? 8 :
++        ((image->depth == 32) && (image->colorspace != CMYKColorspace) &&
++         (image_info->colorspace != CMYKColorspace)) ? 32 :
++        image->depth > 8 ? 16 : 8;
++      (void) WriteBlobMSBShort(image,(unsigned short) image->depth);
+ 
+       if (((image_info->colorspace != UndefinedColorspace) ||
+            (image->colorspace != CMYKColorspace)) &&
+@@ -4140,7 +4147,24 @@
+           (void) WriteBlobMSBShort(image,CMYKMode);
+         }
+     }
+-  if ((IsImageGray(image) != MagickFalse) ||
++  if (image->depth == 32)
++    {
++      /* Default HDR toning descriptor for a 32-bit Photoshop document. */
++      static const unsigned char
++        hdr_toning[] = {
++        0x68,0x64,0x72,0x74,0x00,0x00,0x00,0x03,0x3f,0x00,0x00,0x00,
++        0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x08,0x00,0x44,0x00,0x65,
++        0x00,0x66,0x00,0x61,0x00,0x75,0x00,0x6c,0x00,0x74,0x00,0x00,
++        0x00,0x02,0x00,0x02,0x00,0x00,0x00,0x00,0x00,0xff,0x00,0xff,
++        0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x41,0x80,
++        0x00,0x00,0x00,0x00,0x00,0x01,0x00,0x00,0x00,0x00,0x3f,0x80,
++        0x00,0x00
++        };
++
++      (void) WriteBlobMSBLong(image,sizeof(hdr_toning));
++      (void) WriteBlob(image,sizeof(hdr_toning),hdr_toning);
++    }
++  else if ((IsImageGray(image) != MagickFalse) ||
+       (image->storage_class == DirectClass) || (image->colors > 256))
+     (void) WriteBlobMSBLong(image,0);
+   else
+@@ -4223,11 +4247,21 @@
+       option=GetImageOption(image_info,"psd:write-layers");
+       if (IsStringFalse(option) != MagickTrue)
+         {
++          if (image->depth == 32)
++            {
++              (void) SetPSDSize(&psd_info,image,0);  /* empty layer info */
++              (void) WriteBlobMSBLong(image,0);  /* global layer mask */
++              (void) WriteBlobString(image,"8BIMLr32");
++            }
+           status=WritePSDLayersInternal(image,image_info,&psd_info,&size,
+             exception);
+-          (void) WritePSDSize(&psd_info,image,size+
+-            (psd_info.version == 1 ? 8 : 12),size_offset);
+-          (void) WriteBlobMSBLong(image,0);  /* user mask data */
++          if (image->depth == 32)
++            (void) WriteBlobPadding(image,(4-(size % 4)) % 4,'\0');
++          else
++            (void) WriteBlobMSBLong(image,0);  /* global layer mask */
++          (void) WritePSDSize(&psd_info,image,(MagickSizeType)
++            (TellBlob(image)-size_offset-(psd_info.version == 1 ? 4 : 8)),
++            size_offset);
+         }
+       /*
+         Write composite image.

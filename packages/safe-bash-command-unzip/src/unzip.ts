@@ -320,9 +320,8 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
               const bytes = new Uint8Array(chunk.length);
               let size = 0;
               for (const byte of chunk) {
-                if (byte === 26) continue;
                 if (byte === 13) bytes[size++] = 10;
-                else if (byte !== 10 || !carriageReturn) bytes[size++] = byte;
+                else if (byte !== 26 && (byte !== 10 || !carriageReturn)) bytes[size++] = byte;
                 carriageReturn = byte === 13;
               }
               if (size) yield bytes.subarray(0, size);

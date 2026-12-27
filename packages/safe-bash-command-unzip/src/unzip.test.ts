@@ -1052,6 +1052,24 @@ test("unzip -X restores optional Unix ownership without restoring privileged mod
   assert.deepEqual(owners, [{ type: "file", uid: 123456, gid: 234567 }, { type: "directory", uid: 123456, gid: 234567 }]);
 });
 
+for (const method of [0, 8]) for (const readSize of [1, 7, 65536]) {
+  for (const option of ["-a", "-aa", "-b"]) for (const output of ["-p", "-qq"]) {
+    test(`unzip text CR adjacency: method ${method}, read ${readSize}, ${option} ${output}`, async () => {
+      const prefix = "x".repeat(510);
+      const body = prefix + "a\r\x1a\nb\r\x1a\x1a\nc\r\nd\re\nf\x1ag\x1a";
+      // Info-ZIP removes Ctrl-Z, but only coalesces CR and LF adjacent in the input.
+      const expected = option === "-b" ? body : prefix + "a\n\nb\n\nc\nd\ne\nfg";
+      const memory = await fixture([{ name: "file", body, method, internalAttributes: option === "-aa" ? 0 : 1 }]);
+      const fs = wrapped(memory, {
+        read(ino, fh, offset, length, options) { return memory.read(ino, fh, offset, Math.min(length, readSize), options); },
+      });
+      const result = await run(fs, [option, output, "sample.zip", "file"], "", { limits: { chunkSize: 512 } });
+      assert.deepEqual(result, { exitCode: 0, stdout: output === "-p" ? expected : "", stderr: "" });
+      if (output === "-qq") assert.deepEqual(Buffer.from(await readFuseFile(memory, "/work/file")), Buffer.from(expected));
+    });
+  }
+}
+
 test("unzip converts text across chunk boundaries and preserves raw CRC and byte limits", async () => {
   const body = "x".repeat(511) + "\r\ny\rz\x1a";
   const fs = await fixture([{ name: "file", body, internalAttributes: 1 }]);

@@ -21,6 +21,10 @@ shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
 color management, FreeType, FFTW 3.3.10, and a fallback font. Fourier transforms
 (`-fft`, `+fft`, `-ift`, `+ift`) run inside the module without host libraries.
+Write a single APNG animation with an `.apng` output filename or `APNG:output.png`,
+including intermediate `-write` operations and `APNG:-` stdout. Output uses
+8-bit RGBA frames, the first frame's delay for every frame, and the requested
+`-loop` count, matching the native video delegate's timing convention.
 Read APNG animations with `magick APNG:input.png -coalesce frame-%d.png` or
 `identify APNG:input.png`. Frames retain their timing, blending and disposal;
 an optional static default image is omitted. Ordinary `input.png` reads the

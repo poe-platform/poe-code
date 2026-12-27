@@ -1,0 +1,175 @@
+--- a/coders/video.c
++++ b/coders/video.c
+@@ -55,6 +55,7 @@
+ #include "MagickCore/magick.h"
+ #include "MagickCore/memory_.h"
+ #include "MagickCore/module.h"
++#include "MagickCore/monitor.h"
+ #include "MagickCore/option.h"
+ #include "MagickCore/policy.h"
+ #include "MagickCore/policy-private.h"
+@@ -65,6 +66,10 @@
+ #include "MagickCore/transform.h"
+ #include "MagickCore/utility.h"
+ #include "MagickCore/utility-private.h"
++#if defined(MAGICKCORE_PNG_DELEGATE)
++#include <png.h>
++#include <zlib.h>
++#endif
+ 
+ /*
+   Global declarations.
+@@ -81,6 +86,10 @@
+ */
+ static MagickBooleanType
+   WriteVIDEOImage(const ImageInfo *,Image *,ExceptionInfo *);
++#if defined(MAGICKCORE_PNG_DELEGATE)
++static MagickBooleanType
++  WriteAPNGImage(const ImageInfo *,Image *,ExceptionInfo *);
++#endif
+ 
+ /*
+ %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+@@ -384,4 +393,8 @@
++#if defined(MAGICKCORE_PNG_DELEGATE)
++  entry->encoder=(EncodeImageHandler *) WriteAPNGImage;
++#else
+   entry->encoder=(EncodeImageHandler *) WriteVIDEOImage;
++#endif
+   entry->magick=(IsImageFormatHandler *) IsPNG;
+   entry->mime_type=ConstantString("image/apng");
+   entry->flags&=~CoderBlobSupportFlag;
+@@ -639,3 +652,133 @@
+       "UnableToWriteFile","`%s'",destination);
+   return((status != MagickFalse) && (i != 0) ? MagickTrue : MagickFalse);
+ }
++
++#if defined(MAGICKCORE_PNG_DELEGATE)
++/* APNG uses the PNG encoder in-process; no external video delegate is needed. */
++static MagickBooleanType WriteAPNGChunk(Image *image,const char *type,
++  const unsigned char *data,const size_t length,const unsigned int sequence)
++{
++  unsigned char prefix[4];
++  uLong crc;
++  MagickBooleanType frame;
++
++  frame=strcmp(type,"fdAT") == 0 ? MagickTrue : MagickFalse;
++  crc=crc32(0,(const Bytef *) type,4);
++  if ((WriteBlobMSBLong(image,(unsigned int) (length+(frame ? 4 : 0))) != 4) ||
++      (WriteBlob(image,4,(const unsigned char *) type) != 4))
++    return(MagickFalse);
++  if (frame != MagickFalse)
++    {
++      png_save_uint_32(prefix,sequence);
++      crc=crc32(crc,prefix,4);
++      if (WriteBlob(image,4,prefix) != 4)
++        return(MagickFalse);
++    }
++  if (length != 0)
++    {
++      crc=crc32(crc,data,(uInt) length);
++      if (WriteBlob(image,length,data) != (ssize_t) length)
++        return(MagickFalse);
++    }
++  return(WriteBlobMSBLong(image,(unsigned int) crc) == 4 ? MagickTrue : MagickFalse);
++}
++
++static MagickBooleanType WriteAPNGImage(const ImageInfo *image_info,
++  Image *image,ExceptionInfo *exception)
++{
++  Image *images,*frame;
++  ImageInfo *write_info;
++  MagickBooleanType status;
++  size_t count,numerator,denominator,a,b,scale,scene;
++  unsigned int sequence=0;
++  unsigned char control[26];
++
++  images=CoalesceImages(image,exception);
++  if (images == (Image *) NULL)
++    return(MagickFalse);
++  count=GetImageListLength(images);
++  if ((count > 0x7fffffffU) || (image->iterations > 0xffffffffU))
++    {
++      images=DestroyImageList(images);
++      ThrowWriterException(ResourceLimitError,"ListLengthExceedsLimit");
++    }
++  /* Match the video delegate: the first delay controls every frame; its
++     default input rate is 25 fps. APNG stores a pair of unsigned shorts. */
++  numerator=image->delay != 0 ? image->delay : 1;
++  denominator=image->delay != 0 ? MagickMax(image->ticks_per_second,1) : 25;
++  for (a=numerator,b=denominator; b != 0; )
++    { size_t remainder=a % b; a=b; b=remainder; }
++  numerator/=a;
++  denominator/=a;
++  scale=MagickMax(numerator,denominator)/65535+1;
++  if (scale > 1)
++    {
++      numerator=MagickMax(numerator/scale,1);
++      denominator=MagickMax(denominator/scale,1);
++    }
++  write_info=CloneImageInfo(image_info);
++  write_info->adjoin=MagickFalse;
++  write_info->interlace=NoInterlace;
++  write_info->depth=8;
++  write_info->file=(FILE *) NULL;
++  (void) CopyMagickString(write_info->magick,"PNG32",MagickPathExtent);
++  (void) CopyMagickString(write_info->filename,"PNG32:",MagickPathExtent);
++  (void) SetImageOption(write_info,"png:color-type","6");
++  (void) SetImageOption(write_info,"png:bit-depth","8");
++  status=OpenBlob(image_info,image,WriteBinaryBlobMode,exception);
++  for (frame=images,scene=0; (status != MagickFalse) &&
++       (frame != (Image *) NULL); frame=GetNextImageInList(frame),scene++)
++  {
++    unsigned char *blob;
++    size_t length,offset;
++
++    blob=ImageToBlob(write_info,frame,&length,exception);
++    if (blob == (unsigned char *) NULL)
++      { status=MagickFalse; break; }
++    if (scene == 0)
++      status=WriteBlob(image,8,blob) == 8 ? MagickTrue : MagickFalse;
++    for (offset=8; (status != MagickFalse) && (offset+12 <= length); )
++    {
++      size_t size=png_get_uint_32(blob+offset);
++      const unsigned char *type=blob+offset+4,*data=blob+offset+8;
++
++      if ((size > 0x7ffffffbU) || (size > length-offset-12))
++        { status=MagickFalse; break; }
++      if ((scene == 0) && (memcmp(type,"IHDR",4) == 0))
++        {
++          status=WriteAPNGChunk(image,"IHDR",data,size,0);
++          png_save_uint_32(control,(png_uint_32) count);
++          png_save_uint_32(control+4,(png_uint_32) image->iterations);
++          if (status != MagickFalse)
++            status=WriteAPNGChunk(image,"acTL",control,8,0);
++        }
++      if (memcmp(type,"IHDR",4) == 0)
++        {
++          (void) memset(control,0,sizeof(control));
++          png_save_uint_32(control,sequence++);
++          png_save_uint_32(control+4,(png_uint_32) images->columns);
++          png_save_uint_32(control+8,(png_uint_32) images->rows);
++          png_save_uint_16(control+20,(unsigned int) numerator);
++          png_save_uint_16(control+22,(unsigned int) denominator);
++          /* Coalesced full-canvas frames: NONE disposal, SOURCE blending. */
++          if (status != MagickFalse)
++            status=WriteAPNGChunk(image,"fcTL",control,26,0);
++        }
++      if (memcmp(type,"IDAT",4) == 0)
++        status=WriteAPNGChunk(image,scene == 0 ? "IDAT" : "fdAT",data,size,
++          scene == 0 ? 0 : sequence++);
++      offset+=size+12;
++    }
++    blob=(unsigned char *) RelinquishMagickMemory(blob);
++    if (status != MagickFalse)
++      status=SetImageProgress(image,SaveImagesTag,(MagickOffsetType) scene,count);
++  }
++  if (status != MagickFalse)
++    status=WriteAPNGChunk(image,"IEND",(const unsigned char *) NULL,0,0);
++  write_info=DestroyImageInfo(write_info);
++  images=DestroyImageList(images);
++  if (CloseBlob(image) == MagickFalse)
++    status=MagickFalse;
++  return(status);
++}
++#endif

@@ -93,6 +93,8 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./icon-directory.patch', import.meta.url))]);
 await copyFile(join(packageRoot, 'scripts/apng-reader.c'), join(directory, 'coders/apng-reader.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/apng-read.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./apng-encode.patch', import.meta.url))]);
 console.log('Building ImageMagick 7.1.2-38 Q16 HDRI');
 env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -lz';
 env.CXXFLAGS = '-O2 -fexceptions';

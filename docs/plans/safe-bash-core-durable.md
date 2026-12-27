@@ -13799,3 +13799,42 @@ retain completed commands and invoke the producer only once. The package passes
 build. Two four-process recovery cases reparse the later input unit, stop before
 the trailing-backslash command, then complete it and resume the caller without
 repeating either command effect.
+
+
+Fatal-source publication **0.0.377** is verified against remote
+**4ee04e009db8ff25964ba1409b4d06c5d8fd9de3**: downloaded SHA-512 and gitHead,
+103 archive files, **686 Node / 686 Bun checks**, and four four-process recoveries.
+The installed consumer was removed.
+
+Trailing-escape commit **95710bc0b75** is verified on remote main as
+**53844c58814de75ca7b0abf418ed28542abccf5a**. Publisher **52129884552**,
+root **52129884557**, and Pages **52129884540** passed. Downloaded **0.0.378**
+passed integrity/source checks, **430 Node / 430 Bun checks**, and two
+four-process recoveries; its installed consumer was removed.
+
+## Regular source-file NUL preprocessing — 2026-12-27
+
+The initial 48-case fixture reproduced **42 failing checks**. Format **287**
+removes isolated NULs from regular sourced-file parsing, preserves the native
+consecutive-NUL termination behavior, and rejects the 257th removed NUL with
+status 126. Empty effective files retain empty-source signal handling. Binary
+rejection preserves prior status, arguments and temporary bindings for RETURN.
+
+Original source text/bytes remain in snapshots and events. Parser units retain
+their original offsets, and ignored tails cannot become later input units.
+File-input mode is part of compilation identity and validated source lineage;
+eval, prompts, arithmetic references and captured backticks retain their own
+parsing modes. A tampered-mode test failed before the validation correction.
+
+**75 new tests** cover text and raw bytes, UTF-16/byte offsets, source-entry
+signals, binary thresholds, arithmetic, substitutions, functions, ignored tails,
+and restoration after every step. **24,699 full Node tests** and **641 focused
+Node / 641 Bun checks** pass. Two four-process recovery cases retain completed
+effects and source bytes without recreating the sourced file after the first
+process. Lint, both typechecks and build pass.
+
+A further 24-case Bash comparison found two remaining mismatches: effective
+`set -e` inside a function loses FUNCNAME in EXIT after binary-file rejection.
+The same mismatch occurs for an ordinary failing command: investigate fatal
+cleanup's call-stack lifetime next. Incremental stream NUL handling also remains
+separate work; do not replace streaming source execution with EOF buffering.

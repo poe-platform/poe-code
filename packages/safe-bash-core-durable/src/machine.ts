@@ -1,3 +1,4 @@
+import { sourceInput } from './source-input.js';
 import { PredicateCheck, filePredicateOperators, type PredicateCheckBinding, type PredicateCheckCheckpoint, type PredicateCheckRecovery } from './predicate-check.js';
 import type { DirectoryChangeState } from './directory-change.js';
 import { DirectoryCheck, type DirectoryCheckBinding, type DirectoryCheckCheckpoint, type DirectoryCheckRecovery } from './directory-check.js';
@@ -227,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 286;
+  version: 287;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -249,7 +250,7 @@ export interface Snapshot {
   source: Value;
   rootLocale: boolean;
   rootTranslation?: TranslationLocale & Translation;
-  sources: ({ literal?: true; indexed?: true; prompt?: true; translation?: TranslationLocale & Translation; translatedFrom?: number; lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
+  sources: ({ file?: true; literal?: true; indexed?: true; prompt?: true; translation?: TranslationLocale & Translation; translatedFrom?: number; lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -579,7 +580,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 286, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 287, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1127,7 +1128,7 @@ export class DurableExecution {
               (child.kind === 'for' || child.kind === 'select') && child.phase === 'body' || child.kind === 'arithmetic-for' && child.phase === 'body') ||
             child?.kind === 'mapfile' && child.phase === 'callback-body' && callback?.kind === 'eval' && callback.phase === 'body' ||
             child?.kind === 'eval' && ['body', 'finish'].includes(child.phase) ||
-            child?.kind === 'source' && (child.stream || child.source === null || child.source.length > 0) && ['start', 'body', 'input', 'parse', 'finish'].includes(child.phase)) {
+            child?.kind === 'source' && ['start', 'body', 'input', 'parse', 'finish'].includes(child.phase) && (child.stream || child.stacked || child.body !== null || child.source === null || !sourceInput(child.source).empty)) {
             delete owner.deferredSignals; continue;
           }
           const expanding = child?.kind === 'simple' && (child.phase === 'arguments' || child.phase === 'assignments') &&
@@ -5207,8 +5208,10 @@ export class DurableExecution {
               return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
             if (frame.kind === 'source') {
-              if (frame.source!.length === 0) {
-                frame.emptyStatus = state.status; state.status = 0; frame.phase = 'finish';
+              const input = sourceInput(frame.source!);
+              if (input.empty) {
+                frame.emptyStatus = state.status; state.status = input.binary ? 126 : 0; frame.phase = 'finish';
+                if (input.binary) await this.#diagnostic(joinValues(['source: ', frame.path, ': cannot execute binary file\n']));
                 return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
               }
               frame.phase = 'start'; continue;
@@ -9304,6 +9307,10 @@ export class DurableExecution {
   }
 
   #compile(source: Value, syntax: boolean | 'indexed' | 'indexed-source' | 'literal' = false, offset = 0, backtick?: number, filename?: Value | null, lineOffset?: number, prompt = false): number {
+    const frame = this.#task.frames.at(-1);
+    const file = syntax === false && !prompt && backtick === undefined && (offset > 0
+      ? this.#state.sources.findLast(entry => entry.script <= (frame?.script ?? 0))?.file === true
+      : frame?.kind === 'source' && !frame.stream && frame.phase === 'start');
     const literal = syntax === 'literal', indexed = syntax === 'indexed' || syntax === 'indexed-source', reference = syntax === true || syntax === 'indexed' || literal;
     lineOffset ??= offset > 0 || backtick !== undefined ? this.#state.sources.findLast(entry => entry.script <= (backtick ?? this.#task.frames.at(-1)?.script ?? 0))?.lineOffset ?? 0 : 0;
     filename ??= this.#state.sources.findLast(entry => entry.script <= (this.#task.frames.at(-1)?.script ?? 0))?.filename ?? null;
@@ -9312,12 +9319,12 @@ export class DurableExecution {
     const byteLocale = (backtick === undefined ? undefined : this.#program[backtick]!.backtick!.byteLocale) ?? aliasLocale;
     const aliases = this.#task.expand_aliases ? [...this.#task.aliases] : [];
     let translation: (TranslationLocale & Translation) | undefined;
-    const existing = this.#state.sources.find(entry => (entry.literal === true) === literal && (entry.indexed === true) === indexed && (entry.prompt === true) === prompt && entry.translatedFrom === undefined && (entry.translation === undefined || JSON.stringify(entry.translation) === JSON.stringify(translation ??= this.#translationLocale())) && entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
+    const existing = this.#state.sources.find(entry => (entry.file === true) === file && (entry.literal === true) === literal && (entry.indexed === true) === indexed && (entry.prompt === true) === prompt && entry.translatedFrom === undefined && (entry.translation === undefined || JSON.stringify(entry.translation) === JSON.stringify(translation ??= this.#translationLocale())) && entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
-    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
-    const origin = offset > 0 || backtick !== undefined ? lineOffset === 0 && filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => entry.lineOffset === lineOffset && entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
-    this.#state.sources.push({ ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
+    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { ...(file ? { file: true } : {}), ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
+    const origin = offset > 0 || backtick !== undefined ? lineOffset === 0 && filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => (backtick !== undefined || (entry.file === true) === file) && entry.lineOffset === lineOffset && entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
+    this.#state.sources.push({ ...(file ? { file: true } : {}), ...(literal ? { literal: true } : {}), ...(indexed ? { indexed: true } : {}), ...(prompt ? { prompt: true } : {}), lineOffset, filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
     if (this.#program[script]!.translation) this.#state.sources.at(-1)!.translation = translation ?? this.#translationLocale();
     return script;
   }
@@ -9417,7 +9424,7 @@ export class DurableExecution {
 
   #enterCallStack(frame: Extract<Frame, { kind: 'call' | 'source' }>, name: Value): void {
     if (frame.kind === 'call') this.#task.diagnosticName = name;
-    const stacked = frame.kind === 'call' || Boolean(frame.stream || frame.source!.length);
+    const stacked = frame.kind === 'call' || Boolean(frame.stream || !sourceInput(frame.source!).empty);
     if (stacked) for (const variable of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
       const value = this.#task.variables[variable];
       if (!isArrayVariable(value) || !value.callStack) continue;

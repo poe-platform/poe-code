@@ -237,6 +237,11 @@ remain hidden from `jobs` and `wait -n`. Snapshots retain partial pipe contents,
 child AST frames and endpoint ownership. Host commands inside either task use
 the same explicit invocation recovery as ordinary pipeline commands.
 
+Regular sourced files follow Bash's NUL removal and binary-file detection.
+Checkpoints retain the original file bytes and event offsets, including bytes
+ignored by parsing. Binary rejection returns status 126 after the RETURN trap
+has run with the source's arguments and temporary bindings.
+
 `source <(producer)` and `source /dev/stdin` execute complete input units as
 bytes arrive. `source` also follows normalized, relative and symlinked descriptor
 paths while preserving descriptors supplied by the host filesystem. The producer

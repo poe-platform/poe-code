@@ -1,3 +1,4 @@
+import { sourceInput } from './source-input.js';
 import { formatShell } from './display.js';
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
@@ -140,7 +141,7 @@ class SubscriptParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { file?: true; literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -163,12 +164,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
   offsets.push(offset);
+  if (inputUnit?.file) {
+    const file = sourceInput(input);
+    if (file.binary) throw new SyntaxError('Cannot parse binary source file');
+    const retained = offsets.slice(0, -1).map((offset, index) => ({ offset, unit: source[index]! }))
+      .filter(({ offset }) => offset < file.end && !file.omitted.has(offset));
+    source = retained.map(({ unit }) => unit);
+    offsets = [...retained.map(({ offset }) => offset), file.end];
+  }
   if (inputUnit?.backtick) {
     source = [...inputUnit.backtick.units]; offsets = [...inputUnit.backtick.offsets];
     if (maxSyntaxDepth !== undefined) maxSyntaxDepth -= inputUnit.backtick.depth;
   }
   if (inputUnit) {
-    position = offsets.indexOf(inputUnit.offset);
+    position = inputUnit.file ? offsets.findIndex(offset => offset >= inputUnit.offset) : offsets.indexOf(inputUnit.offset);
     if (position < 0) throw new SyntaxError('Invalid source input offset');
   }
   // Alias text has its own lexical addresses. Original source offsets remain
@@ -1740,7 +1749,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) grammar("Empty compound command body");
     if (depth === 0 && inputUnit && !reference) {
       if (inputUnit.partial && (!complete || position === source.length && source.at(-1) !== '\n')) throw new IncompleteSource('Incomplete source input unit');
-      scripts[id]!.next = offsets[position]!;
+      scripts[id]!.next = inputUnit.file && position === source.length ? input.length : offsets[position]!;
     }
     return id;
     } finally { expandingPrompt = prompt; }

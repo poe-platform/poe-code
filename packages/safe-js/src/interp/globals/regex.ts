@@ -1,3 +1,5 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import {nativeStringMethods} from "../native-string-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -29,6 +31,12 @@ import { normalizeLastIndex } from "../regex/engine.js";
 import { retainValues } from "../resources.js";
 import { setSandboxProperty } from "../interpreter.js";
 import { regexSplit } from "../methods/regex-split.js";
+
+type RegexMatchAllState = {
+  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue; cursor?: number;
+};
 
 export function installRegExpIteratorPrototype(budget: Budget): void {
   const prototype: SandboxObject = createIntrinsicObject();
@@ -222,46 +230,60 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
         const target = context?.thisValue;
         if (target === null || typeof target !== "object") throw new TypeError("RegExp matchAll requires an object receiver.");
-        let input: SandboxValue = args[0];
-        let string: string | undefined;
-        let species: SandboxValue;
-        let field: SandboxValue;
-        let flags: string | undefined;
-        let matcher: SandboxValue;
-        const release = retainValues(budget, () => [target, input, string, species, field, flags, matcher]);
-        const read = (value: SandboxValue, key: PropertyKey) => {
-          if (context?.getProperty !== undefined) return context.getProperty(value, key);
-          const descriptor = getSandboxPropertyDescriptor(value, key, budget);
-          return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
+        const frame = context?.reflectionFrame?.operation === "RegExp.matchAll" ? context.reflectionFrame : undefined;
+        const state: RegexMatchAllState = frame?.state as unknown as RegexMatchAllState | undefined
+          ?? {phase: "input", property: {phase: "init"}};
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [target, state.phase === "input" ? args[0] : undefined,
+          state.string, state.species, state.field, state.flags, state.matcher, state.conversion?.hook]);
+        const read = async (value: SandboxValue, key: PropertyKey) => {
+          const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(value, key, budget) : undefined;
+          const result = await (context?.getProperty !== undefined
+            ? context.getProperty(value, key, context.sourceReference, state.property)
+            : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context));
+          state.property = {phase: "init"}; return result;
         };
+        const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         try {
-          string = await sandboxString(input, budget, context);
-          input = undefined;
-          field = await read(target, "constructor");
-          species = constructor;
-          if (field !== undefined) {
-            if (field === null || typeof field !== "object") throw new TypeError("Invalid RegExp species constructor.");
-            species = await read(field, Symbol.species);
-            if (species === null || species === undefined) species = constructor;
+          if (state.phase === "input") {
+            state.string = await string(args[0]); delete state.conversion; state.phase = "constructor";
           }
-          field = undefined;
-          if (!isSandboxClosure(species) || species.construct === undefined) throw new TypeError("RegExp species must be a constructor.");
-          field = await read(target, "flags");
-          flags = await sandboxString(field, budget, context);
-          field = undefined;
-          matcher = await invokeBuiltinClosure(species, [target, flags], budget, context, undefined, true);
-          field = await read(target, "lastIndex");
-          const cursor = normalizeLastIndex(await sandboxNumber(field, budget, context));
-          field = undefined;
-          await setSandboxProperty(matcher, "lastIndex", cursor, budget, true, context);
-          return restoreSandboxRegExpIterator({ matcher, input: string, exhausted: false,
-            global: flags.includes("g"), unicode: flags.includes("u") || flags.includes("v") }, undefined, budget);
-        } finally {
-          release();
-        }
+          if (state.phase === "constructor") {
+            state.field = await read(target, "constructor"); state.species = constructor; state.phase = "species";
+          }
+          if (state.phase === "species") {
+            if (state.field !== undefined) {
+              if (state.field === null || typeof state.field !== "object") throw new TypeError("Invalid RegExp species constructor.");
+              state.species = await read(state.field, Symbol.species);
+              if (state.species === null || state.species === undefined) state.species = constructor;
+            }
+            delete state.field;
+            if (!isSandboxClosure(state.species) || state.species.construct === undefined) throw new TypeError("RegExp species must be a constructor.");
+            state.phase = "flags";
+          }
+          if (state.phase === "flags") {state.field = await read(target, "flags"); state.phase = "flags-string";}
+          if (state.phase === "flags-string") {
+            state.flags = await string(state.field); delete state.field; delete state.conversion; state.phase = "construct";
+          }
+          if (state.phase === "construct") {
+            state.matcher = await invokeBuiltinClosure(state.species as SandboxClosure, [target, state.flags], budget, context, undefined, true);
+            state.phase = "cursor";
+          }
+          if (state.phase === "cursor") {state.field = await read(target, "lastIndex"); state.phase = "cursor-number";}
+          if (state.phase === "cursor-number") {
+            state.cursor = normalizeLastIndex(await sandboxNumber(state.field, budget, context, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+            delete state.field; delete state.conversion; state.phase = "set";
+          }
+          await setSandboxProperty(state.matcher, "lastIndex", state.cursor!, budget, true, context, true, state.property);
+          return restoreSandboxRegExpIterator({matcher: state.matcher, input: state.string!, exhausted: false,
+            global: state.flags!.includes("g"), unicode: state.flags!.includes("u") || state.flags!.includes("v")}, undefined, budget);
+        } finally { release(); }
       } }),
     writable: true, configurable: true
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, Symbol.matchAll)!.value, "RegExp.matchAll");
   Object.defineProperty(prototype, Symbol.split, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.split]", length: 2,
       call: (args, context) => {

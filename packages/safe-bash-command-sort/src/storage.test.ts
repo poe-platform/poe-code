@@ -134,3 +134,32 @@ for (const args of [[], ["-S", "2M"], ["--buffer-size=2M"], ["-S", "2048"], ["-S
     for (const cache of caches) assert.equal(cache.residentBytes, 0);
   });
 }
+
+for (const first of ["source", "cleanup"] as const) {
+  test(`storage cancellation retains the first reason (${first})`, async () => {
+    const controller = new AbortController(), reason = new Error("source stopped");
+    const resources = new SortStorage({ ...context(), signal: controller.signal }, resolveSortLimits());
+    resources.throwIfAborted();
+    if (first === "source") controller.abort(reason);
+    await resources.close();
+    const firstReason = resources.context.signal.reason;
+    if (first === "cleanup") controller.abort(reason);
+    assert.throws(() => resources.throwIfAborted(), error => error === firstReason);
+    if (first === "source") assert.equal(firstReason, reason);
+  });
+}
+
+test("storage observes source cancellation inside an earlier abort listener", async () => {
+  const controller = new AbortController(), reason = new Error("source stopped");
+  let observed: unknown;
+  controller.signal.addEventListener("abort", event => {
+    event.stopImmediatePropagation();
+    try { resources.throwIfAborted(); } catch (error) { observed = error; }
+  });
+  const resources = new SortStorage({ ...context(), signal: AbortSignal.any([controller.signal]) }, resolveSortLimits());
+  try {
+    controller.abort(reason);
+    assert.equal(observed, reason);
+    assert.throws(() => resources.throwIfAborted(), error => error === reason);
+  } finally { await resources.close(); }
+});

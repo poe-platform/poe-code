@@ -18,7 +18,7 @@ export async function packedSort(
   let count = 0, size = 0, start = 0;
   const work = resources.work;
   const compare = (left: number, right: number): number | Promise<number> => {
-    resources.context.signal.throwIfAborted();
+    resources.throwIfAborted();
     const a = left ? ends[left - 1]! : 0, b = right ? ends[right - 1]! : 0;
     const al = ends[left]! - a, bl = ends[right]! - b;
     const length = Math.min(al, bl);
@@ -33,7 +33,7 @@ export async function packedSort(
     return checkpoint ? checkpoint.then(() => order) : order;
   };
   const order = async () => {
-    resources.context.signal.throwIfAborted();
+    resources.throwIfAborted();
     for (let i = 0; i < count; i++) {
       const checkpoint = work.charge();
       if (checkpoint) await checkpoint;
@@ -44,7 +44,7 @@ export async function packedSort(
   const records = async function* (): AsyncGenerator<SortRecord> {
     const ids = await order();
     for (const id of ids) {
-      resources.context.signal.throwIfAborted();
+      resources.throwIfAborted();
       const offset = id ? ends[id - 1]! : 0;
       const length = ends[id]! - offset;
       try { yield new SortRecord(length, bytes.subarray(offset, offset + length), undefined, 0); }
@@ -59,7 +59,7 @@ export async function packedSort(
       const block = new Uint8Array(16 * 1024);
       let used = 0;
       for (const id of ids) {
-        resources.context.signal.throwIfAborted();
+        resources.throwIfAborted();
         const offset = id ? ends[id - 1]! : 0;
         const length = ends[id]! - offset;
         const checkpoint = work.charge(length + 2);
@@ -169,7 +169,7 @@ export async function packedSort(
       let used = 0, previousLength = -1;
       for await (const block of packed.finish()) {
         for (let offset = 0; offset + 2 <= block.length;) {
-          resources.context.signal.throwIfAborted();
+          resources.throwIfAborted();
           const length = block[offset]! + 256 * block[offset + 1]!;
           if (length === 65535) break;
           offset += 2;
@@ -208,7 +208,7 @@ export async function packedSort(
     const separator = Uint8Array.of(delimiter);
     let used = 0, previous: number | undefined;
     for (const id of ordered) {
-      resources.context.signal.throwIfAborted();
+      resources.throwIfAborted();
       const offset = id ? ends[id - 1]! : 0;
       const length = ends[id]! - offset;
       resources.admission.release(length);

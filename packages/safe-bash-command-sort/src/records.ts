@@ -22,6 +22,7 @@ export class SortStorage {
   private readonly cache: PagedStorageCache;
   private readonly cachePages: number | undefined;
   private readonly controller = new AbortController();
+  private readonly sourceSignal: AbortSignal;
   private readonly stores = new Set<PagedStorage>();
   private readonly readers = new Set<() => Promise<void>>();
   private closing: Promise<void> | undefined;
@@ -30,6 +31,7 @@ export class SortStorage {
   private nextDirectory = 0;
 
   constructor(context: CommandContext, readonly limits: SortLimits, readonly work = new SortWork(context.signal), private readonly directories: readonly string[] = []) {
+    this.sourceSignal = context.signal;
     this.context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, this.controller.signal]) } }) as CommandContext;
     // The inherited cache gets half the default working budget; explicit budgets
     // retain their quarter-cache allocation. All live stores share that allocation.
@@ -40,8 +42,14 @@ export class SortStorage {
     context.registerCleanup?.(() => this.close());
   }
 
+  throwIfAborted(): void {
+    // Check both sources without repeatedly refreshing the composite source list.
+    // Keep the composite's cancellation reason when either source aborts.
+    if (this.controller.signal.aborted || this.sourceSignal.aborted) this.context.signal.throwIfAborted();
+  }
+
   acquire(pages = this.cachePages): PagedStorage {
-    this.context.signal.throwIfAborted();
+    this.throwIfAborted();
     const directory = this.directories.length ? this.directories[this.nextDirectory++ % this.directories.length] : undefined;
     const context = directory === undefined ? this.context : Object.create(this.context, {
       env: { value: { ...this.context.env, TMPDIR: directory } },
@@ -57,7 +65,7 @@ export class SortStorage {
   }
 
   reader(source: ByteSource): { iterator: AsyncIterator<Uint8Array>; close(): Promise<void> } {
-    this.context.signal.throwIfAborted();
+    this.throwIfAborted();
     const iterator = source[Symbol.asyncIterator]();
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => closing ??= Promise.resolve().then(async () => {
@@ -74,13 +82,13 @@ export class SortStorage {
   }
 
   admitInput(bytes: number): void {
-    this.context.signal.throwIfAborted();
+    this.throwIfAborted();
     if (bytes > this.limits.maxInputBytes - this.inputBytes) throw new FsError("EFBIG", { message: "sort input byte limit exceeded" });
     this.inputBytes += bytes;
   }
 
   admitRecord(length: number): void {
-    this.context.signal.throwIfAborted();
+    this.throwIfAborted();
     if (this.inputRecords >= this.limits.maxRecords) throw new FsError("EFBIG", { message: "sort input record limit exceeded" });
     this.admission.admit(length);
     this.inputRecords++;
@@ -176,7 +184,7 @@ export async function* readRecords(source: ByteSource, delimiter: number, resour
   };
   try {
     while (true) {
-      resources.context.signal.throwIfAborted();
+      resources.throwIfAborted();
       const next = await iterator.next();
       if (next.done) break;
       const chunk = next.value;
@@ -200,7 +208,7 @@ export async function* readRecords(source: ByteSource, delimiter: number, resour
         start = end + 1;
       }
     }
-    resources.context.signal.throwIfAborted();
+    resources.throwIfAborted();
     if (length) yield finish();
   } catch (error) { failed = true; throw error;
   } finally {

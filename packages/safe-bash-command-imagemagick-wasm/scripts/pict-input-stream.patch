@@ -1,0 +1,19 @@
+--- a/coders/pict.c
++++ b/coders/pict.c
+@@ -1665,6 +1665,8 @@
+   entry->decoder=(DecodeImageHandler *) ReadPICTImage;
+   entry->encoder=(EncodeImageHandler *) WritePICTImage;
+   entry->flags^=CoderAdjoinFlag;
++  /* Header detection and raster bounds require the complete input length. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   entry->flags|=CoderEncoderSeekableStreamFlag;
+   entry->magick=(IsImageFormatHandler *) IsPICT;
+   (void) RegisterMagickInfo(entry);
+@@ -1672,6 +1674,7 @@
+   entry->decoder=(DecodeImageHandler *) ReadPICTImage;
+   entry->encoder=(EncodeImageHandler *) WritePICTImage;
+   entry->flags^=CoderAdjoinFlag;
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   entry->flags|=CoderEncoderSeekableStreamFlag;
+   entry->magick=(IsImageFormatHandler *) IsPICT;
+   (void) RegisterMagickInfo(entry);

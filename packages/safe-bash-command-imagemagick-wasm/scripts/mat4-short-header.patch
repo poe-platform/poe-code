@@ -1,0 +1,20 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -952,7 +952,7 @@
+    */
+   quantum_info=(QuantumInfo *) NULL;
+   clone_info=(ImageInfo *) NULL;
+-  if (ReadBlob(image,124,(unsigned char *) &MATLAB_HDR.identific) != 124)
++  if (ReadBlob(image,6,(unsigned char *) &MATLAB_HDR.identific) != 6)
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+   if (strncmp(MATLAB_HDR.identific,"MATLAB",6) != 0)
+     {
+@@ -969,6 +969,8 @@
+         }
+       goto END_OF_READING;
+     }
++  if (ReadBlob(image,118,(unsigned char *) MATLAB_HDR.identific+6) != 118)
++    ThrowReaderException(CorruptImageError,"ImproperImageHeader");
+   MATLAB_HDR.Version = ReadBlobLSBShort(image);
+   if(ReadBlob(image,2,(unsigned char *) &MATLAB_HDR.EndianIndicator) != 2)
+     ThrowReaderException(CorruptImageError,"ImproperImageHeader");

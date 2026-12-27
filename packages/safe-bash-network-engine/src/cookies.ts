@@ -78,8 +78,10 @@ export function learnCookies(cookies: Cookie[], headers: HttpHeaders, url: URL, 
         if (!domain || !(url.hostname === domain || domain.includes(".") && url.hostname.endsWith(`.${domain}`))) valid = false;
         cookie.domain = domain;
         cookie.subdomains = true;
-      } else if (name === "path" && value.startsWith("/")) cookie.path = value;
-      else if (name === "secure") cookie.secure = true;
+      } else if (name === "path") {
+        if (value.startsWith("/")) cookie.path = value;
+        else if (cookie.name.startsWith("__Host-")) valid = false;
+      } else if (name === "secure") cookie.secure = true;
       else if (name === "httponly") cookie.httpOnly = true;
       else if (name === "expires") {
         const expires = Date.parse(value) / 1000;

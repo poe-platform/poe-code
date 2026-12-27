@@ -39,6 +39,16 @@ test("accumulated cookie state respects the host buffer limit", () => {
  assert.equal(cookies.length, 1);
 });
 
+for (const path of ["", "relative"]) test(`host-prefix cookies reject explicit Path=${path} before storage`, () => {
+ const cookies: Cookie[] = [];
+ const url = new URL("https://example.test/set");
+ learnCookies(cookies, [["Set-Cookie", `__Host-session=secret; Secure; Path=${path}`]], url, 0);
+ assert.equal(cookies.length, 0);
+ learnCookies(cookies, [["Set-Cookie", "__Host-session=original; Secure; Path=/"]], url, 1024);
+ learnCookies(cookies, [["Set-Cookie", `__Host-session=deleted; Secure; Path=${path}; Max-Age=0`]], url, 1024);
+ assert.equal(cookies[0]!.value, "original");
+});
+
 test("wget cookie jars omit session cookies unless explicitly retained", () => {
  const cookies: Cookie[] = [{ domain: "example.test", name: "session", value: "s" },
   { domain: "example.test", name: "persistent", value: "p", expires: 4102444800 }];

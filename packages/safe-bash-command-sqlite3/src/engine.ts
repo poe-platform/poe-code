@@ -58,7 +58,7 @@ export interface QueryResultSet {
   rows: SqlValue[][];
 }
 
-type SourceMetadata = { columns: Pick<ColumnDef, "name" | "type" | "collate">[]; fts5?: boolean | undefined };
+type SourceMetadata = TableDef | { columns: Pick<ColumnDef, "name" | "type" | "collate">[]; fts5?: boolean | undefined };
 
 type CteScope = Map<string, QueryResultSet | (() => SqlSteps<QueryResultSet>)>;
 
@@ -2342,7 +2342,7 @@ export class SqliteDatabase {
     signal: AbortSignal,
     positionalParams: SqlValue[] = []
   ): Promise<QueryResultSet | null> {
-    return runCooperatively(this.executeStatementSteps(sql, positionalParams), signal);
+    return this.nameResultColumns(await runCooperatively(this.executeStatementSteps(sql, positionalParams), signal));
   }
 
   private readonly rowTables = new WeakMap<Record<string, SqlValue>, SourceMetadata>();
@@ -2885,6 +2885,7 @@ export class SqliteDatabase {
       yield;
       const res = yield* this.executeStatementSteps(stmt, positionalParams);
       if (res) {
+        this.nameResultColumns(res);
         results.push(res);
       }
     }
@@ -2896,7 +2897,15 @@ export class SqliteDatabase {
     positionalParams: SqlValue[] = [],
     cteScope: CteScope = new Map()
   ): QueryResultSet | null {
-    return runSynchronously(this.executeStatementSteps(rawSql, positionalParams, cteScope));
+    return this.nameResultColumns(runSynchronously(this.executeStatementSteps(rawSql, positionalParams, cteScope)));
+  }
+
+  private nameResultColumns(result: QueryResultSet | null): QueryResultSet | null {
+    // Display labels can differ from the expression names used to bind a
+    // subquery, CTE or view. Apply them only when returning a public result.
+    const metadata = result && this.resultMetadata.get(result);
+    if (metadata) result!.columns = metadata.columns.map(column => column.name);
+    return result;
   }
 
   private *executeStatementSteps(
@@ -6100,7 +6109,10 @@ export class SqliteDatabase {
       const tmpScope = new Map(cteScope);
       tmpScope.set("__compound_res__", acc);
       const wrapToks = [...tokenizeSql("SELECT * FROM __compound_res__"), ...tailClauses];
-      return yield* this.executeSingleSelect(wrapToks, positionalParams, tmpScope);
+      const result = yield* this.executeSingleSelect(wrapToks, positionalParams, tmpScope);
+      const metadata = this.resultMetadata.get(acc);
+      if (metadata) this.resultMetadata.set(result, metadata);
+      return result;
     }
 
     return acc;
@@ -6474,11 +6486,27 @@ export class SqliteDatabase {
     }
 
     const result: QueryResultSet = { columns: selectTargets.map(target => target.alias), rows: [] };
-    this.resultMetadata.set(result, { columns: selectTargets.map((target, index) => ({
-      name: target.alias,
-      type: this.expressionDeclaredType(target.expr, collationContext) ?? "",
-      collate: resultCollations[index]
-    })) });
+    this.resultMetadata.set(result, { columns: selectTargets.map((target, index) => {
+      let name = target.alias;
+      const expr = target.expr;
+      if (!target.explicitAlias && expr.kind === "column" && ["rowid", "_rowid_", "oid"].includes(expr.name.toLowerCase())) {
+        const sources = expr.table
+          ? sourceSchema.filter(source => source.tableAlias.toLowerCase() === expr.table!.toLowerCase())
+          : sourceSchema;
+        // Declared columns shadow hidden rowids, including across joins.
+        const declared = sources.flatMap(source => source.columns).find(column => column.toLowerCase() === expr.name.toLowerCase());
+        const table = sources[0]?.table;
+        if (declared !== undefined) name = declared;
+        else if (table && "primaryKeyCols" in table && !table.withoutRowId) {
+          name = table.columns.find(column => column.primaryKey && column.type.toUpperCase() === "INTEGER" && table.primaryKeyCols.length === 1)?.name ?? "rowid";
+        }
+      }
+      return {
+        name,
+        type: this.expressionDeclaredType(target.expr, collationContext) ?? "",
+        collate: resultCollations[index]
+      };
+    }) });
     let predicate = whereExpr;
     if (whereExpr && (!this.preparing || recursiveCte)) {
       // Expand aliases into their expressions so affinity and collation survive.

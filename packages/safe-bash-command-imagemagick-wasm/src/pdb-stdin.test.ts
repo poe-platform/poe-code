@@ -44,12 +44,18 @@ for (const fixture of fixtures) for (const mode of ['filename', 'stdin', 'pipeli
   });
 }
 
-for (const malformed of ['signature', 'truncated header']) for (const stream of [false, true]) {
+for (const malformed of ['signature', 'truncated header', 'incomplete RLE']) for (const stream of [false, true]) {
   test(`PDB invalid ${malformed} via ${stream ? 'stdin' : 'filename'} preserves files`, async () => {
     const fs = createMemoryFuseFileSystem();
     let input = Buffer.from(fixtures[0]!.source, 'base64');
     if (malformed === 'signature') input.fill(0, 60, 68);
-    else input = input.subarray(0, 100);
+    else if (malformed === 'truncated header') input = input.subarray(0, 100);
+    else {
+      input = Buffer.from(fixtures[1]!.source, 'base64').subarray(0, 146);
+      // A complete literal run supplies only one of the six required bytes.
+      input[144] = 0;
+      input[145] = 0xaa;
+    }
     const sentinel = Buffer.from('existing output');
     let stderr = '';
     try {
@@ -62,7 +68,7 @@ for (const malformed of ['signature', 'truncated header']) for (const stream of 
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       assert.notEqual(result.exitCode, 0);
-      assert.match(stderr, /improper image header|insufficient image data/i);
+      assert.match(stderr, malformed === 'incomplete RLE' ? /RLEDecoderError/ : /improper image header|insufficient image data/i);
       assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input.pdb')), input);
       assert.deepEqual(Buffer.from(await readFuseFile(fs, '/out.rgba')), sentinel);
     } finally { await fs.destroy(); }

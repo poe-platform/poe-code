@@ -1473,17 +1473,14 @@ async function evaluateMemberAssignmentExpression(
       if (member.superReceiver === undefined && (member.object === null || member.object === undefined)) {
         throw new TypeError("Cannot assign properties of null or undefined.");
       }
-      property = member.privateName === undefined ? await toPropertyKey(
-        member.property,
-        context.budget,
-        createCoercionContext(context)
-      ) : undefined;
-      current = member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, context) : await getPropertyValue(
-        member.object,
-        property!,
-        context,
-        member.superReceiver === undefined ? member.object : member.superReceiver.value
-      );
+      const read = createMemberOperationContinuation(node.left as MemberExpression, member, context);
+      property = member.privateName === undefined
+        ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
+      current = member.privateName !== undefined
+        ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
+        : await getPropertyValue(member.object, property!, read.context,
+          member.superReceiver === undefined ? member.object : member.superReceiver.value,
+          read.callContext, read.frame.property as PropertyOperationState);
     }
 
     if (node.operator === "&&=" && !isTruthy(current)) {
@@ -1510,52 +1507,43 @@ async function evaluateMemberAssignmentExpression(
       };
     }
 
+    const state: Extract<GeneratorExpressionState, {kind: "member-assignment"}> = {
+      ...restored, kind: "member-assignment", object: member.object, property: member.property, current,
+      ...(member.privateName === undefined ? {} : { privateName: member.privateName.description }),
+      ...(property === undefined ? {} : { key: property }),
+      ...(member.superReceiver === undefined ? {} : { superReceiver: member.superReceiver.value }) };
     if (context.generatorYield !== undefined && node.nodeId !== undefined) {
-      const state = { kind: "member-assignment" as const, object: member.object, property: member.property, current,
-        ...(member.privateName === undefined ? {} : { privateName: member.privateName.description }),
-        ...(property === undefined ? {} : { key: property }),
-        ...(member.superReceiver === undefined ? {} : { superReceiver: member.superReceiver.value }) };
       context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
     }
     let operands: SandboxValue[] = [current, property, member.object, member.property, member.superReceiver?.value];
     const release = retainValues(context.budget, () => operands);
     try {
-      const right = await evaluateNode(node.right, context);
-      if (right.kind !== "normal") {
-        return right;
+      if (state.frame === undefined) {
+        const right = await evaluateNode(node.right, context);
+        if (right.kind !== "normal") return right;
+        operands.push(right.value);
+        state.value = node.operator === "=" || node.operator === "&&=" || node.operator === "||=" || node.operator === "??="
+          ? right.value : await applyCompoundAssignmentOperator(node.operator, current, right.value, context);
+        state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
       }
-
-      operands.push(right.value);
-      const value =
-        node.operator === "=" ||
-        node.operator === "&&=" ||
-        node.operator === "||=" ||
-        node.operator === "??="
-          ? right.value
-          : await applyCompoundAssignmentOperator(node.operator, current, right.value, context);
+      const value = state.value;
+      const frame = state.frame as unknown as ReflectionFrame;
+      const callContext = {...createCoercionContext(context), reflectionFrame: frame,
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, frame, context, context.callStack) : {})};
 
       if (member.superReceiver === undefined && (member.object === null || member.object === undefined)) {
         throw new TypeError("Cannot assign properties of null or undefined.");
       }
       operands = [value, member.object, member.property, member.superReceiver?.value];
-      if (member.privateName === undefined) property ??= await toPropertyKey(
-        member.property,
-        context.budget,
-        createCoercionContext(context)
-      );
-      if (member.privateName !== undefined) await writePrivateValue(member.object, member.privateName, value, context);
+      if (member.privateName === undefined) property ??= await reflectionKey(member.property, context.budget, callContext);
+      if (member.privateName !== undefined) await writePrivateValue(member.object, member.privateName, value, context, callContext);
       else if (member.superReceiver === undefined)
-        await setSandboxProperty(
-          member.object,
-          property!,
-          value,
-          context.budget,
-          true,
-          createCoercionContext(context),
-          context.strict !== false
-        );
+        await setSandboxProperty(member.object, property!, value, context.budget, true, callContext,
+          context.strict !== false, frame.property as PropertyOperationState);
       else
-        await setSuperProperty(member.object, member.superReceiver.value, property!, value, context);
+        await setSuperProperty(member.object, member.superReceiver.value, property!, value, context, callContext,
+          frame.property as PropertyOperationState);
 
       return {
         kind: "normal",
@@ -3608,12 +3596,12 @@ async function readPrivateValue(receiver: SandboxValue, name: PrivateName, conte
   return invokeBuiltinClosure(element.get, [], context.budget, callContext, receiver);
 }
 
-async function writePrivateValue(receiver: SandboxValue, name: PrivateName, value: SandboxValue, context: EvaluationContext): Promise<void> {
+async function writePrivateValue(receiver: SandboxValue, name: PrivateName, value: SandboxValue, context: EvaluationContext, callContext = createCoercionContext(context)): Promise<void> {
   const element = findPrivateElement(receiver, name);
   if (element === undefined) throw new TypeError(`Receiver does not declare #${name.description}.`);
   if (element.kind === "field") { element.value = value; return; }
   if (element.kind === "method" || element.set === undefined) throw new TypeError(`Private element #${name.description} is not writable.`);
-  await invokeBuiltinClosure(element.set, [value], context.budget, createCoercionContext(context), receiver);
+  await invokeBuiltinClosure(element.set, [value], context.budget, callContext, receiver);
 }
 
 function getPropertyValue(
@@ -4889,10 +4877,15 @@ export function setSandboxProperty(
   budget: Budget,
   checkInherited = true,
   context?: SandboxCallContext,
-  throwOnFailure = true
+  throwOnFailure = true,
+  progress?: PropertyOperationState
 ): void | Promise<void> {
+  if (progress !== undefined && (progress.phase !== "init" || progress.proxy !== undefined))
+    return sandboxSetProperty(typeof target === "object" ? target : createSandboxBox(target), property, value, target, budget, context, progress).then(success => {
+      if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
+    });
   if (target !== null && target !== undefined && typeof target !== "object") {
-    return sandboxSetProperty(createSandboxBox(target), property, value, target, budget, context).then(success => {
+    return sandboxSetProperty(createSandboxBox(target), property, value, target, budget, context, progress).then(success => {
       if (!success && throwOnFailure) throw new TypeError("Cannot assign a primitive property.");
     });
   }
@@ -4905,12 +4898,17 @@ export function setSandboxProperty(
         const descriptor = getSandboxPropertyDescriptor(prototype as SandboxValue, property, budget,
           proxy => { exoticBoundary = proxy; }, typed => { exoticBoundary = typed; });
         if (exoticBoundary !== undefined) {
-          return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context).then(success => {
+          return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context, progress).then(success => {
             if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
           });
         }
         if (descriptor !== undefined) {
-          if (!("value" in descriptor)) return writePropertyDescriptor(descriptor, target, value, context);
+          if (!("value" in descriptor)) {
+            if (progress !== undefined) return sandboxSetProperty(prototype as SandboxValue, property, value, target, budget, context, progress).then(success => {
+              if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
+            });
+            return writePropertyDescriptor(descriptor, target, value, context);
+          }
           if (descriptor.writable === false) {
             if (throwOnFailure) throw new TypeError("Inherited property is not writable.");
             return;
@@ -4931,13 +4929,16 @@ export function setSandboxProperty(
     const descriptor = getSandboxPropertyDescriptor(target, property, budget,
           proxy => { exoticBoundary = proxy; }, typed => { exoticBoundary = typed; });
     if (exoticBoundary !== undefined) {
-      return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context).then(success => {
+      return sandboxSetProperty(exoticBoundary as SandboxValue, property, value, target, budget, context, progress).then(success => {
         if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
       });
     }
     if (descriptor !== undefined) {
       if (!("value" in descriptor)) {
         if (!throwOnFailure && descriptor.set === undefined) return;
+        if (progress !== undefined) return sandboxSetProperty(target, property, value, target, budget, context, progress).then(success => {
+          if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
+        });
         return writePropertyDescriptor(descriptor, target, value, context);
       }
       if (!throwOnFailure && descriptor.writable === false) return;
@@ -4948,6 +4949,7 @@ export function setSandboxProperty(
   if (isSandboxGenerator(target)) target = getGeneratorProperties(target);
   if (isSandboxMap(target) || isSandboxSet(target)) target = getCollectionProperties(target);
   if (isNumericTypedArray(target)) {
+    if (progress !== undefined) return sandboxSetProperty(target, property, value, target, budget, context, progress).then(() => undefined);
     return setTypedArrayMember(target, property, value, budget, context);
   }
   if (isSandboxRegex(target)) {
@@ -4966,6 +4968,9 @@ export function setSandboxProperty(
         if (!throwOnFailure) return;
         throw new TypeError("Cannot assign to read only property 'length'.");
       }
+      if (progress !== undefined) return sandboxSetProperty(target, property, value, target, budget, context, progress).then(success => {
+        if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
+      });
       const result = defineDataProperty(target, key, { value }, budget, context, throwOnFailure);
       if (result instanceof Promise) return result.then(() => undefined);
       return;
@@ -5017,11 +5022,13 @@ function setSuperProperty(
   receiver: SandboxValue,
   key: PropertyKey,
   value: SandboxValue,
-  context: EvaluationContext
+  context: EvaluationContext,
+  callContext = createCoercionContext(context),
+  progress?: PropertyOperationState
 ): void | Promise<void> {
   if (typeof base !== "object" || base === null)
     throw new TypeError("Cannot assign a property of null.");
-  return sandboxSetProperty(base, key, value, receiver, context.budget, createCoercionContext(context)).then(success => {
+  return sandboxSetProperty(base, key, value, receiver, context.budget, callContext, progress).then(success => {
     if (!success && context.strict !== false) throw new TypeError("Cannot assign a super property.");
   });
 }
@@ -5215,7 +5222,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5335,7 +5342,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5397,7 +5404,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}
@@ -5421,7 +5428,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "BinaryExpression" && node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "AssignmentExpression" && node.type !== "BinaryExpression" && node.type !== "MemberExpression" && node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && node.type !== "ArrayPattern") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

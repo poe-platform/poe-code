@@ -2458,7 +2458,8 @@ function restoreGuestGenerator(
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceKind !== "object" ? {} : {referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue}) }
         : expression.kind === "member-assignment" ? { kind: "member-assignment", object: deserializeValue(expression.object, state) as SandboxValue,
-          ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
+          ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, value: deserializeValue(expression.value!, state) as SandboxValue}),
+              ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
           property: deserializeValue(expression.property, state) as SandboxValue, current: deserializeValue(expression.current, state) as SandboxValue,
           ...(Object.hasOwn(expression, "key") ? { key: deserializeValue(expression.key!, state) as SandboxValue } : {}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }

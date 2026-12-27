@@ -840,6 +840,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceKind !== "object" ? {} : {referenceObject: encode(expression.referenceObject)}) }
             : expression.kind === "member-assignment" ? { kind: "member-assignment", object: encode(expression.object), property: encode(expression.property), current: encode(expression.current),
+              ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), value: encode(expression.value)}),
               ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}),
               ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: encode(expression.superReceiver) } : {}) }

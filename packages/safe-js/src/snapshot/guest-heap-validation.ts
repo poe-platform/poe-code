@@ -2015,7 +2015,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid assignment object reference.");
           }
         } else if (expression.kind === "member-assignment") {
-          fields(expression, ["kind", "object", "property", "current"], ["key", "superReceiver", "privateName"]);
+          fields(expression, ["kind", "object", "property", "current"], ["key", "superReceiver", "privateName", "frame", "value"]);
+          if ((expression.frame !== undefined) !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid assignment write progress.");
+          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set")
+            throw new TypeError("Invalid assignment write frame.");
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || Object.hasOwn(expression, "key") || Object.hasOwn(expression, "superReceiver"))) throw new TypeError("Invalid private assignment reference.");
           if (Object.hasOwn(expression, "key") && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
         } else if (expression.kind === "member") {

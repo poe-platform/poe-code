@@ -9,7 +9,7 @@ before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)
 
 // Decode the PNG scanlines independently of ImageMagick, including all five
 // filters. Each APNG frame uses the full canvas with SOURCE blending.
-function checkAnimation(bytes: Buffer, colors: number[][], plays: number) {
+function checkAnimation(bytes: Buffer, colors: number[][], plays: number, delay = 0.2) {
   assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   const frames: Buffer[][] = [];
   let sequence = 0, ended = false, animation = false;
@@ -34,7 +34,7 @@ function checkAnimation(bytes: Buffer, colors: number[][], plays: number) {
       assert.equal(data.readUInt32BE(8), 2);
       assert.equal(data.readUInt32BE(12), 0);
       assert.equal(data.readUInt32BE(16), 0);
-      assert.equal(data.readUInt16BE(20) / data.readUInt16BE(22), 0.2);
+      assert.equal(data.readUInt16BE(20) / data.readUInt16BE(22), delay);
       assert.deepEqual([...data.subarray(24)], [0, 0]);
       frames.push([]);
     } else if (type === 'IDAT') {
@@ -76,6 +76,24 @@ function checkAnimation(bytes: Buffer, colors: number[][], plays: number) {
 
 const colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
 const input = ['-size', '2x2', '-delay', '20', 'xc:red', '-delay', '40', 'xc:lime', '-delay', '20', 'xc:blue'];
+
+for (const [delay, seconds] of [['65535x1', 65535], ['65536x1', 65535], ['1x65536', 1 / 65535]] as const) {
+  test(`APNG delay ${delay} respects the unsigned-short boundary`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const stdout: Uint8Array[] = [];
+    let stderr = '';
+    try {
+      const result = await createMagickCommand().execute({
+        command: 'magick', args: ['-size', '2x2', '-delay', delay, 'xc:red', '-loop', '0', 'APNG:-'],
+        fs, cwd: '/', env: {}, stdin: toByteSource(''), signal: AbortSignal.timeout(10000),
+        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      checkAnimation(Buffer.concat(stdout), colors.slice(0, 1), 0, seconds);
+    } finally { await fs.destroy(); }
+  });
+}
 
 for (const output of ['APNG:/out', '/out.apng', '/out.APNG', 'APNG:-']) {
   for (const count of [1, 3]) for (const plays of [0, 2]) test(`writes one ${count}-frame APNG to ${output}, plays=${plays}`, async () => {

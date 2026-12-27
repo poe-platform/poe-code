@@ -39,7 +39,7 @@
    entry->magick=(IsImageFormatHandler *) IsPNG;
    entry->mime_type=ConstantString("image/apng");
    entry->flags&=~CoderBlobSupportFlag;
-@@ -639,6 +652,136 @@
+@@ -639,6 +652,137 @@
        "UnableToWriteFile","`%s'",destination);
    return((status != MagickFalse) && (i != 0) ? MagickTrue : MagickFalse);
  }
@@ -80,7 +80,8 @@
 +  Image *images,*frame;
 +  ImageInfo *write_info;
 +  MagickBooleanType status;
-+  size_t count,numerator,denominator,a,b,scale,scene;
++  size_t count,numerator,denominator,a,b,scene;
++  double scale;
 +  unsigned int sequence=0;
 +  unsigned char control[26];
 +
@@ -101,11 +102,11 @@
 +    { size_t remainder=a % b; a=b; b=remainder; }
 +  numerator/=a;
 +  denominator/=a;
-+  scale=MagickMax(numerator,denominator)/65535+1;
++  scale=(double) MagickMax(numerator,denominator)/65535.0;
 +  if (scale > 1)
 +    {
-+      numerator=MagickMax(numerator/scale,1);
-+      denominator=MagickMax(denominator/scale,1);
++      numerator=(size_t) MagickMax(floor(numerator/scale+0.5),1.0);
++      denominator=(size_t) MagickMax(floor(denominator/scale+0.5),1.0);
 +    }
 +  write_info=CloneImageInfo(image_info);
 +  write_info->adjoin=MagickFalse;

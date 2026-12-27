@@ -10955,3 +10955,26 @@ is a shell syntax error. Global/local name references allow the parenthesized
 arithmetic form. A separate nested indexed-subscript quoting discrepancy also
 remains: `arr[nested['(1+1)']]` loses quotes while Bash rejects the arithmetic.
 Keep these follow-ups separate from the delivered top-level quoting change.
+
+
+The indexed-quoting source sweep passed **108 cases / 4,020 fresh-process
+restarts**, with six host invocations and eighteen recovery handoffs. Local
+commit `4e0db27dd403` is verified on remote main as
+`cb0cf49276e74905048b6d36ceb642a1308d1b89`. Root CI **52035242513** passed;
+package publisher **52035242485** and Pages **52035242329** are being monitored.
+
+### Arithmetic carriage returns (2026-12-27)
+
+The lexical follow-up exposed shared arithmetic handling that discarded carriage
+returns. An independent recorded Bash matrix failed **12/22 checks**: leading,
+trailing, infix and increment/decrement carriage returns were accepted instead
+of producing syntax errors. Arithmetic tokenization, unary lookahead and error
+formatting now preserve that character; spaces, tabs and newlines still work.
+All **22 uninterrupted/restored checks** pass. Snapshot format **231** prevents
+restoring arithmetic frames compiled under the older whitespace rules.
+Full package checks and an eleven-case fresh-process sweep qualify this atomic
+correction before the descriptor lexer change resumes. Its own new tests and
+parser patch are temporarily retained under `out/`, outside this commit.
+
+Arithmetic correction validation passed **17,507 tests**, lint, both typechecks
+and build. Its eleven-case source restart sweep is active against format 231.

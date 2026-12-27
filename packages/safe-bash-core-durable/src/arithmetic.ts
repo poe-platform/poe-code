@@ -79,7 +79,7 @@ function binary(operator: string, left: bigint, right: bigint, work: (amount: nu
 
 
 class ArithmeticSyntax extends Error {
-  constructor(readonly reason: string, readonly offset: number) { super(reason); }
+  constructor(readonly reason: string, readonly offset: number, readonly end?: number) { super(reason); }
 }
 
 // Tokens retain their lexical mode. Evaluation may change that mode before a
@@ -122,20 +122,25 @@ export function arithmeticToken(source: Value, position: number, context: Arithm
   if (typeof character === 'string' && character >= '0' && character <= '9') {
     while (++position < source.length && typeof unit(position) === 'string' && '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_#'.includes(unit(position) as string)) work(1);
     const text = sliceValue(source, start, position) as string;
-    let base = 10, digits = text;
-    const marker = text.indexOf('#');
-    if (marker >= 0) {
-      const radix = text.slice(0, marker); base = Number(radix);
-      if (radix.startsWith('0') || ![...radix].every(character => character >= '0' && character <= '9') || base < 2 || base > 64) throw new ArithmeticSyntax('invalid arithmetic base', start);
-      digits = text.slice(marker + 1);
-      if (!digits) throw new ArithmeticSyntax('invalid integer constant', start);
-    } else if (text.startsWith('0x') || text.startsWith('0X')) { base = 16; digits = text.slice(2) || '0'; }
-    else if (text.startsWith('0') && text.length > 1) { base = 8; digits = text.slice(1); }
-    let result = 0n;
-    for (const character of digits) {
+    let base = 10, cursor = 0, specified = false, result = 0n;
+    const invalid = (reason: string): never => { throw new ArithmeticSyntax(reason, start, position); };
+    if (text.startsWith('0') && text.length > 1) {
+      specified = true;
+      if (text[1] === 'x' || text[1] === 'X') { base = 16; cursor = 2; }
+      else { base = 8; cursor = 1; }
+    }
+    for (; cursor < text.length; cursor++) {
       work(1);
+      const character = text[cursor]!;
+      if (character === '#') {
+        if (specified) invalid('invalid number');
+        if (result < 2n || result > 64n) invalid('invalid arithmetic base');
+        base = Number(result); result = 0n; specified = true;
+        if (cursor + 1 === text.length || text[cursor + 1] === '#') invalid('invalid integer constant');
+        continue;
+      }
       const digit = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'.indexOf(base <= 36 ? character.toLowerCase() : character);
-      if (digit < 0 || digit >= base) throw new ArithmeticSyntax('value too great for base', start);
+      if (digit < 0 || digit >= base) invalid('value too great for base');
       result = BigInt.asIntN(64, result * BigInt(base) + BigInt(digit));
     }
     return { ...token, kind: 'literal', text, end: position, value: String(result) };
@@ -200,8 +205,9 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     const frame = state.frames.at(-1)!;
     const program = (frame.kind === 'program' ? frame : state.frames.findLast(entry => entry.kind === 'program' && entry.program === frame.program)) as Extract<ArithmeticFrame, { kind: 'program' }>;
     const source = state.sources[frame.program]!;
-    const syntax = (reason: string, offset: number): ReturnType<typeof fail> => {
-      const result = fail(joinValues([trimLeading(source), `: ${reason} (error token is "`, sliceValue(source, offset), '")']));
+    const syntax = (reason: string, offset: number, end?: number): ReturnType<typeof fail> => {
+      const selected = end === undefined ? source : sliceValue(source, 0, end);
+      const result = fail(joinValues([trimLeading(selected), `: ${reason} (error token is "`, sliceValue(selected, offset), '")']));
       if (reason !== 'division by 0' && reason !== 'exponent less than 0') state.error!.syntax = true;
       return result;
     };
@@ -355,7 +361,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       throw new Error('Invalid arithmetic expression continuation');
     } catch (reason) {
       if (!(reason instanceof ArithmeticSyntax)) throw reason;
-      return syntax(reason.reason, reason.offset);
+      return syntax(reason.reason, reason.offset, reason.end);
     }
   }
   return { kind: 'done' };

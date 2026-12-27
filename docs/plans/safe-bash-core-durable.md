@@ -11613,3 +11613,45 @@ The grouping diagnostic follow-up passed all **20,687 package tests**, lint,
 both typechecks and its isolated build. The original **1,200-case** generated
 arithmetic comparison now matches Bash with zero mismatches. Fresh-process
 qualification and publication remain separate outstanding checks.
+
+### Grouping delivery and incremental recovery verification — 2026-12-27
+
+Grouping-diagnostic local commit **583e39959b20** is verified on remote main as
+**1102b4044861ee9efbf15267a3d2c7c3c7adf2a9**. Publisher **52052355440**, root CI
+**52052355582** and Pages **52052355464** are monitored. An additional **800-case**
+precedence/conditional comparison matched Bash with zero mismatches.
+
+The increment source harness completed **124 cases / 4,053 fresh-process
+restarts**, with exactly **6 host invocations / 18 recovery acknowledgements**.
+The exponent source harness completed **110 cases / 2,397 restarts**, with
+**2 host invocations / 6 recovery acknowledgements**. Increment publisher
+**52051300855** passed and registry metadata binds **0.0.318** to the expected
+remote revision. Downloaded artifact qualification is running; these source
+results do not yet establish installed-artifact equivalence.
+
+### Numeric literal parsing and source recovery — 2026-12-27
+
+The grouping source harness completed **78 cases / 1,893 fresh-process restarts**.
+Increment artifact **0.0.318** matches its expected revision and SHA-512, contains
+the expected **77-file** payload, and passed **258 installed Node checks**,
+**258 Bun checks** and seven background recovery cases. Its full fresh-process
+source/artifact comparison remains active. Skipped-exponent publisher
+**52051767005** passed; downloaded verification is next.
+
+A numeric-literal comparison exposed incorrect base-prefix ordering, missing
+64-bit wrapping before radix selection, and diagnostic suffixes extending beyond
+the failed token. For example, Bash accepts `18446744073709551618#1` as base 2.
+The **188-script / 376-check** recorded regression matrix failed **156 checks**
+before implementation. Parsing now consumes digits and radix markers in order,
+wraps accumulated values to signed 64 bits, and retains the failed token end for
+diagnostics. No snapshot fields changed; format remains 239.
+
+All **712 focused checks** passed, as did the full **21,063-test** suite and the
+isolated build. Three additional host-command scripts passed **six checks**,
+including restore after a completed subscript command and lexical errors that
+prevent that command from starting. The expanded literal file passes **382
+checks**. A further **500-case** generated numeric comparison has zero mismatches.
+The **191-case** fresh-process source harness is running.
+
+Numeric-literal lint and both typechecks also passed. The full suite ran before
+the six additional host checks; those passed separately. No tests were skipped.

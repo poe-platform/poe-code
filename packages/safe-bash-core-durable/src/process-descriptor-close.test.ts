@@ -6,7 +6,8 @@ import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
 // Recorded Bash 5.2 behavior: final external commands can replace process substitutions.
-for (const body of ['cat <&4', ':; cat <&4', ': && cat <&4', 'false || cat <&4', ':\ncat <&4', 'command cat <&4', 'trap : DEBUG; cat <&4', 'trap : RETURN; cat <&4', 'set -e; cat <&4'])
+for (const body of ['cat <&4', ':; cat <&4', ': && cat <&4', 'false || cat <&4', ':\ncat <&4', 'command cat <&4', 'trap : DEBUG; cat <&4', 'trap : RETURN; cat <&4', 'set -e; cat <&4',
+  'trap \'trap "printf exit" EXIT\' DEBUG; cat <&4'])
   for (const restore of [false, true]) test(`process substitution releases flagged writers at its final command: ${JSON.stringify(body)}, restore=${restore}`, { timeout: 1000 }, async context => {
     const fs = createMemoryFuseFileSystem(); let calls = 0;
     const commands = new CommandRegistry([createPrintfCommand(), { name: 'false', execute: () => ({ exitCode: 1 }) }, { name: 'cat', async execute(command) {
@@ -35,6 +36,10 @@ for (const [body, expected] of [
   ['trap : ERR; inspect', false], ["trap '' ERR; inspect", false],
   ['trap : USR1; inspect', false], ["trap '' USR1; inspect", true],
   ['trap : DEBUG; inspect', true], ['trap : RETURN; inspect', true],
+  ['trap \'trap "printf exit" EXIT\' DEBUG; inspect', true],
+  ['trap \'trap "printf err" ERR\' DEBUG; inspect', true],
+  ['trap \'trap : USR1\' DEBUG; inspect', true],
+  ['trap : EXIT; trap \'trap - EXIT\' DEBUG; inspect', false],
   ['f(){ inspect; }; f', true], ['f(){ inspect; :; }; f', false], ['f(){ inspect; }; f; :', false],
   ['trap : EXIT; f(){ inspect; }; f', false], ['f(){ trap : EXIT; inspect; }; f', true],
   ['f(){ if :; then inspect; fi; }; f', false], ['f(){ local value=x; inspect; }; f', true],

@@ -14779,3 +14779,37 @@ RETURN, installed EXIT, nested functions) each pass through four separate
 launches, pausing at function entry, endpoint release and command completion:
 one marker, one consuming command, output `x`, status zero, no remaining pipes.
 Build, lint, source typecheck and test typecheck pass.
+
+
+The terminal-function fix is local commit **f6867b445421**, verified on remote
+main as **c74425df1c331915f08809ec7147f55de471b7f7**. Root CI **52162869125**
+and publisher **52162869154** are running. The delivery checkout was removed.
+
+## Process-substitution DEBUG selection — 2026-12-27
+
+Four descriptor-lease cases and ten output cases failed before the fix. The
+final direct command now records its replacement decision before DEBUG runs,
+then preserves it across redirection setup, invocation, missing-command failure
+and unwind. A DEBUG handler that installs EXIT/ERR or a signal handler cannot
+retroactively retain the shell; removing an existing trap does not retroactively
+select replacement. Terminal functions still recheck their own entry-time trap
+state, matching recorded Bash behavior. Snapshot format is **302**.
+
+The expanded direct-command and DEBUG matrices pass **72 tests**, including
+one-byte streaming deadlock regression, every-event restore, handler controls,
+explicit exec, missing commands, failed descriptors and forged selection
+locations. Full package, Bun, build and lint/typecheck verification is running.
+
+
+The final full Node suite passes **30,037 tests**; focused Bun checks pass
+**395 tests** across six files. Three four-process recoveries pause before DEBUG,
+before endpoint release and after command completion for EXIT, ERR and signal
+handler installation. Each finishes with one marker and one consuming command,
+output `x`, status zero and no remaining pipes. Build, lint, source and test
+typechecks pass after an explicit annotation in the new test. Root CI **52162869125** passed for the terminal-function release.
+
+A separate nested-substitution audit reproduced three further deadlocks:
+`cat < <(cat < <(:) <&4)`, its DEBUG variant and its terminal-function variant.
+Bash finishes each with `x`; the current durable core retains its inherited
+writer while nested process endpoints are present. This is the next validated
+endpoint-lifetime follow-up, separate from DEBUG selection timing.

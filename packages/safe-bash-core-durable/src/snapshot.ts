@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 301 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 302 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -829,7 +829,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.returning !== undefined && (frame.kind !== 'call' && frame.kind !== 'source' || (frame.phase !== 'finish' && !(frame.kind === 'source' && frame.phase === 'body' && record(frame.returning) && frame.returning.handled === false && frame.returning.status === 2 &&
       record(value.frames[index + 1]) && value.frames[index + 1].kind === 'script' && program[Number(value.frames[index + 1].script)]?.error !== undefined)) || !record(frame.returning) ||
       !shellStatus(frame.returning.status) || !shellStatus(frame.returning.prior) || typeof frame.returning.handled !== 'boolean')) return invalid();
-    if (frame.replacement !== undefined && frame.kind !== 'call' && frame.kind !== 'unwind' && frame.kind !== 'subshell') return invalid();
+    if (frame.replacement !== undefined && frame.kind !== 'call' && frame.kind !== 'unwind' && frame.kind !== 'subshell' && frame.kind !== 'simple') return invalid();
     if (frame.returnStatus !== undefined && (frame.kind !== 'unwind' || frame.action !== 'return' || !shellStatus(frame.returnStatus))) return invalid();
     const localOptions = frame.localOptions;
     if (localOptions !== undefined && (!['call', 'subshell', 'substitution', 'pipeline', 'background'].includes(String(frame.kind)) ||
@@ -1690,7 +1690,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.replacement !== undefined) {
         const owner = value.frames[scope];
         if (frame.replacement !== true || frame.action !== 'exit' || frame.interrupt !== null || id === '0' || frame.target !== scope ||
-          owner?.kind !== 'background' || !record(owner.substitution) || ![...functions.keys()].some(body => { const group = program[body]?.functionBody; return group?.kind === 'group' && group.body === frame.script; }) ||
+          owner?.kind !== 'background' || !record(owner.substitution) || frame.script !== owner.substitution.body && units.get(frame.script)?.backtick !== owner.substitution.body && ![...functions.keys()].some(body => { const group = program[body]?.functionBody; return group?.kind === 'group' && group.body === frame.script; }) ||
           command?.kind !== 'simple' || command.negate || frame.list !== script.lists.length - 1 ||
           frame.command !== script.lists[frame.list]!.commands.length - 1 || script.lists[frame.list]!.background) return invalid();
       }
@@ -2590,7 +2590,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             child.redirectFailure !== undefined || (frame.phase === "start" ? child.redirecting !== true : child.redirecting !== undefined || parent.phase !== "body" || parent.index !== command.redirects.length || parent.target !== null)) return invalid();
         } else if (frame.kind === "subshell") {
           if (frame.replacement !== undefined && (frame.replacement !== true || frame.externalRedirection !== true ||
-            index > scope && !functionReplacesCommand(program, task as unknown as Snapshot['tasks'][string], index))) return invalid();
+            index > scope && !processTailEnvironment(program, task as unknown as Snapshot['tasks'][string], index) && !functionReplacesCommand(program, task as unknown as Snapshot['tasks'][string], index))) return invalid();
           if (frame.externalRedirection !== undefined && (frame.externalRedirection !== true || command.kind !== 'simple' || !command.redirects.length || frame.redirectionOnly !== undefined || frame.redirecting !== undefined || frame.redirectFailure !== undefined)) return invalid();
           if (frame.externalRedirection && (frame.phase === 'enter' || frame.phase === 'start')) {
             const redirect = value.frames[index - 2];
@@ -2715,6 +2715,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (frame.resolution !== undefined && (!['command', 'builtin'].includes(String(frame.resolution)) || ['arguments', 'assignments', 'dispatch'].includes(String(frame.phase)))) return invalid();
           if (frame.phase === 'invoke' ? typeof frame.external !== 'boolean' || frame.exec !== undefined && !frame.external : frame.external !== undefined) return invalid();
           if (frame.phase === 'execute' && frame.args[0] !== 'exec') return invalid();
+          if (frame.replacement !== undefined && (frame.replacement !== true || frame.debugged !== true ||
+            !value.frames.slice(0, index).some(entry => entry.kind === 'background' && record(entry.substitution)) ||
+            index > scope && !processTailEnvironment(program, task as unknown as Snapshot['tasks'][string], index))) return invalid();
           const taskScope = value.frames[scope];
           const first = scope + (task.kind === 'background' ? taskScope?.kind === 'background' && taskScope.foreground === true ? 1 : 2 : 3);
           const outer = value.frames[first];

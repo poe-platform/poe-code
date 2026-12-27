@@ -16,11 +16,12 @@ export function subshellReplacesCommand(program: Script[], outer: Command | unde
 /** Environment selected by a final direct process-substitution command. */
 export function processTailEnvironment(program: Script[], task: Snapshot['tasks'][string], index: number): Pick<Snapshot, 'traps'> | null {
   const scope = task.frames[task.scope], script = task.frames[task.scope + 1], list = task.frames[task.scope + 2], frame = task.frames[index];
-  if (scope?.kind !== 'background' || !scope.substitution || script?.kind !== 'script' || list?.kind !== 'and-or' || frame?.kind !== 'simple' && frame?.kind !== 'call' ||
-    frame.script !== script.script || list.script !== script.script || frame.list !== list.list || list.processes?.length) return null;
+  const externalScope = frame?.kind === 'subshell' && frame.externalRedirection;
+  if (scope?.kind !== 'background' || !scope.substitution || script?.kind !== 'script' || list?.kind !== 'and-or' || frame?.kind !== 'simple' && frame?.kind !== 'call' && !externalScope ||
+    frame.script !== script.script || list.script !== script.script || frame.list !== list.list) return null;
   const wrapper = task.frames[task.scope + 3];
   const redirected = wrapper?.kind === 'subshell' && wrapper.externalRedirection ? wrapper.saved : null;
-  if (index !== task.scope + (redirected ? 5 : wrapper?.kind === 'redirect' ? 4 : 3) || redirected && task.frames[index - 1]?.kind !== 'redirect') return null;
+  if (index !== task.scope + (externalScope ? frame.phase === 'enter' || frame.phase === 'start' ? 5 : 3 : redirected ? 5 : wrapper?.kind === 'redirect' ? 4 : 3) || !externalScope && redirected && task.frames[index - 1]?.kind !== 'redirect') return null;
   const body = program[script.script]!, commands = body.lists[frame.list]!, command = commands.commands[frame.command]!;
   const end = program[scope.substitution.body]?.backtick?.offsets.at(-1);
   if (body.error || body.next !== undefined && (end === undefined || body.next < end) || script.list !== body.lists.length ||
@@ -30,8 +31,8 @@ export function processTailEnvironment(program: Script[], task: Snapshot['tasks'
 
 /** The final direct command of a process substitution can replace its shell. */
 export function processReplacesCommand(program: Script[], task: Snapshot['tasks'][string], index: number): boolean {
-  const environment = processTailEnvironment(program, task, index);
-  return environment !== null && processTrapsAllowReplacement(environment.traps);
+  const frame = task.frames[index], list = task.frames[task.scope + 2];
+  return frame?.kind === 'simple' && frame.replacement === true && processTailEnvironment(program, task, index) !== null && list?.kind === 'and-or' && !list.processes?.length;
 }
 
 export function processTrapsAllowReplacement(traps: Snapshot['traps']): boolean {

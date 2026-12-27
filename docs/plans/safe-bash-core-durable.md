@@ -13776,3 +13776,26 @@ across direct, eval, regular and streamed input. The NUL audit confirms isolated
 NUL removal, consecutive-NUL behavior and binary-input rejection in native
 Bash 5.2.21; those semantics need their own source-input correction rather than
 a parser-wide NUL policy change.
+
+
+Fatal-source commit **5dc210ef73a** is verified on remote main as
+**4ee04e009db8ff25964ba1409b4d06c5d8fd9de3**, with matching package and plan
+trees. Root **52129073811** passed; Pages **52129073653** was cancelled.
+Publisher **52129073755** is running.
+
+## Trailing escape at end of input — 2026-12-27
+
+The recorded comparison reproduced **32 failing checks** with and without
+restoration. Format **286** retains an end-of-input backslash as a literal
+word character. Unfinished quotes and parameter/arithmetic expansions still
+raise their enclosing syntax errors. Partial streamed input remains incomplete
+until EOF or more input arrives.
+
+**84 new tests** cover direct source, eval, regular files, streamed descriptors,
+line continuations, assignment values, incomplete enclosing syntax, raw byte
+arguments and restoration at every step. One-byte process-substitution pipes
+retain completed commands and invoke the producer only once. The package passes
+**24,624 full Node tests**, **460 focused Bun tests**, lint, both typechecks and
+build. Two four-process recovery cases reparse the later input unit, stop before
+the trailing-backslash command, then complete it and resume the caller without
+repeating either command effect.

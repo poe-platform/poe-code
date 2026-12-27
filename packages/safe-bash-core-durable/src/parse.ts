@@ -659,8 +659,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (character === "\\") {
         const next = source[position + 1];
         if (next === undefined) {
-          if (expandingPrompt) { text('\\', true); position++; continue; }
-          syntax("Trailing escape");
+          text('\\', true); position++; continue;
         }
         if (quote === '"' && typeof next === 'string' && !'$`"\\\n'.includes(next)) strip?.add(offsets[position]!);
         if (next !== '\n') plain = false;

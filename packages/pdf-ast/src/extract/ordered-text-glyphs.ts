@@ -7,7 +7,7 @@ import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph}
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
 /** recordPosition borrows the immutable glyph record in the caller backing. */
-export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly recordPosition:number;readonly lineStart:boolean;readonly wordStart?:boolean};
+export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly run:number;readonly recordPosition:number;readonly lineStart:boolean;readonly wordStart?:boolean};
 /** Normalize before sorting, retain UTF-16 code units without decoding lone
  * surrogates, and order each geometric line separately. No glyph/line array is
  * collected. The caller keeps record storage alive through the last yield. */
@@ -191,9 +191,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
           const glyph = await read(position), space = glyph.unicode === ' ' || glyph.unicode === '\t';
           const gap = previous ? textDirection(glyph, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).advance : 0;
           // A wider block spacing must not bridge separate lines across a gutter.
-          // Match buffered extraction: compact source spaces within one run
-          // must not create a recurring column gutter in logical output.
-          if (previous && !space && ((previous.run !== glyph.run && gap < -Math.min(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * 0.2) || (options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * Math.min(options.colSpacing ?? (options.mode === 'logical' && previous.run === glyph.run ? 1.5 : 0.7), 1.5)))) {
+          if (previous && !space && ((previous.run !== glyph.run && gap < -Math.min(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * 0.2) || (options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * Math.min(options.colSpacing ?? 0.7, 1.5)))) {
             yield* emit(); count = 0; spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
           }
           count++;

@@ -14,6 +14,10 @@ const cases = [
   ['table-one-space', 'Item Count\nApples 12\nPears 7', 'Item Count\nApples 12\nPears 7'],
   ['aligned', 'Label Value\nLabel Value\nLabel Value', 'Label   Value\nLabel   Value\nLabel   Value'],
   ['two-rows', 'Item Count\nApples 12', 'Item     Count\nApples    12'],
+  ['spaces1', 'Item Count', 'Item Count'],
+  ['spaces2', 'Item Count', 'Item Count'],
+  ['spaces5', 'Item\n\nCount', 'Item   Count'],
+  ['spaces10', 'Item\n\nCount', 'Item   Count'],
 ] as const;
 
 for (const [name, expected, layout] of cases) for (const mode of ['logical', 'raw', 'layout'] as const) {
@@ -33,6 +37,6 @@ for (const [name, expected, layout] of cases) for (const mode of ['logical', 'ra
       expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
       await fs.destroy();
     }
-    expect(output).toBe(mode === 'layout' ? layout : expected);
+    expect(output).toBe(mode === 'layout' ? layout : mode === 'raw' ? expected.replace(/\n\n/g, ' ') : expected);
   });
 }

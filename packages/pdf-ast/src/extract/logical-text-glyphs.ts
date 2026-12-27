@@ -14,11 +14,12 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
   const signal=options.signal??new AbortController().signal;
   const buffer=new Uint8Array(24),view=new DataView(buffer.buffer),io={signal};
   let firstLine=-1,lastLine=-1,count=0,directionBalance=0;
-  let first=-1,last=-1,box:PdfRect|undefined,reference:PdfOrderedTextGlyph|undefined,fontSize=0,numeric=true;
-  async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,...logicalLineGeometry(box,reference!),fontSize,numeric},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
+  let first=-1,last=-1,box:PdfRect|undefined,reference:PdfOrderedTextGlyph|undefined,fontSize=0,numeric=true,sourceRun=-1;
+  async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,...logicalLineGeometry(box,reference!),fontSize,numeric,sourceRun},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
   for await(const glyph of input){
     options.signal?.throwIfAborted();
-    if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;reference=glyph;fontSize=glyph.fontSize;}
+    if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;reference=glyph;fontSize=glyph.fontSize;sourceRun=glyph.run;}
+    if(glyph.run!==sourceRun)sourceRun=-1;
     for await(const part of glyphText(glyph,signal)){directionBalance+=textDirectionBalance(part);if(numeric&&!numericTextPart(part))numeric=false;}
     // The reserved tail keeps logical links on the glyph's page. The original
     // record, including its run/duplicate links and text prefix, stays intact.

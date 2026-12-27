@@ -1,7 +1,7 @@
 import type { PdfRect } from '../ast.js';
 import { textDirection, type PdfTextGeometry } from './text-glyphs.js';
 
-export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean; orientation: number }
+export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean; orientation: number; sourceRun?: number | undefined }
 export type LogicalOrderRequest =
   | { kind: 'line'; index: number }
   | { kind: 'assign'; index: number; region: number; join: boolean };
@@ -45,6 +45,7 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
     const area: (typeof pending)[number] = pending.pop()!;
     let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1, bandTop = Infinity, bandFont = 0, bottomFont = 0;
     let left = Infinity, right = -Infinity;
+    let compact = colSpacing === undefined, compactRows = 0, compactBaseline = Infinity, previousCell: LogicalLine | undefined;
     for (let index = area.first; index < area.end; index++) {
       const line = (yield { kind: 'line', index }) as LogicalLine;
       if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
@@ -55,8 +56,18 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
       }
       left = Math.min(left, line.bbox[0]); right = Math.max(right, line.bbox[2]);
       entries++; if (line.numeric) numbers++;
+      if (previousCell && Math.abs(previousCell.baseline - line.baseline) <= 4) {
+        compact &&= line.sourceRun !== undefined && line.sourceRun >= 0 && line.sourceRun === previousCell.sourceRun
+          && Math.abs(previousCell.fontSize - line.fontSize) < 0.1
+          && line.bbox[0] >= previousCell.bbox[2] && line.bbox[0] - previousCell.bbox[2] <= line.fontSize * 1.5;
+        if (Math.abs(compactBaseline - line.baseline) > 4) { compactRows++; compactBaseline = line.baseline; }
+      }
+      previousCell = line;
     }
     if (!entries) continue;
+    // Repeated compact gaps inside continuous source runs identify table rows.
+    // A lone spaced line and separately positioned prose columns stay split.
+    compact &&= compactRows >= 2;
     // Connected horizontal extents leave a gutter only when no line crosses it.
     let edge = left, gapLeft = left, gapRight = left;
     while (edge < right) {
@@ -92,8 +103,8 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
     }
     // Preserve rows of numeric results. A table is a relationship between
     // cells on the same baseline, not independent prose flows.
-    let table = numbers >= 2 && numbers * 3 >= entries;
-    if (table) {
+    let table = compact || numbers >= 2 && numbers * 3 >= entries;
+    if (table && !compact) {
       let numericTop = -Infinity;
       for (let index = first; index < area.end; index++) {
         const line = (yield { kind: 'line', index }) as LogicalLine;
@@ -201,7 +212,7 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
         }
         region += remaining;
       }
-      let join = false;
+      let join = compact && previous !== undefined && Math.abs(previous.baseline - line.baseline) <= 4;
       // A recurring gutter already separates regions. Within a region, a
       // nearby prose line crossing a modest word gap identifies justification.
       // Explicit column spacing remains authoritative.

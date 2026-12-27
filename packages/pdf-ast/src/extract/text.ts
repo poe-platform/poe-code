@@ -60,6 +60,7 @@ export function extractPageFromDisplayList(
   }
 
   const lines: PdfTextLine[] = [];
+  const lineRuns: number[] = [];
   const type3 = options.wordBreakThreshold === undefined && options.mode !== "raw" && glyphs.some(g => g.type3FontSize !== undefined) && glyphs.every(g => !g.vertical && g.matrix[0] > 0 && g.matrix[1] === 0);
   if (type3) {
     const pool: Type3Word[] = [], words: PdfTextWord[] = [];
@@ -124,7 +125,7 @@ export function extractPageFromDisplayList(
     if (options.mode !== "raw") {
       group.sort((a, b) => compareTextRuns(a, b, options.preserveMirroredOrder));
     }
-    const subLines: PdfPlacedGlyph[][] = [];
+    const subLines: PdfTextRunGlyph[][] = [];
     let previous: PdfTextRunGlyph | undefined;
     for (const g of group) {
       const prev = previous;
@@ -138,10 +139,7 @@ export function extractPageFromDisplayList(
       }
       const gap = textDirection(g, options.preserveMirroredOrder).along - (textDirection(prev, options.preserveMirroredOrder).along + textDirection(prev, options.preserveMirroredOrder).advance);
       // Column spacing can combine blocks beyond the maximum inter-word gap.
-      // Compact source spaces stay in their continuous run. Splitting them
-      // here would turn repeated table rows into independent prose columns.
-      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize))
-        * Math.min(options.colSpacing ?? (options.mode === 'logical' && prev.run === g.run ? 1.5 : 0.7), 1.5);
+      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * Math.min(options.colSpacing ?? 0.7, 1.5);
       if ((options.mode !== "raw" && prev.run !== g.run && gap < -Math.min(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * 0.2) || ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold)) {
         subLines.push([g]);
       } else {
@@ -206,6 +204,7 @@ export function extractPageFromDisplayList(
           baselineY: options.mode === "layout" ? baseline.baselineY : sl[0]!.baselineY,
           words,
         });
+        lineRuns.push(sl.every(glyph => glyph.run === sl[0]!.run) ? sl[0]!.run : -1);
       }
     }
   }
@@ -218,7 +217,7 @@ export function extractPageFromDisplayList(
     const program = logicalTextOrder(lines.length, options.colSpacing, primaryLR); let reply: LogicalOrderReply;
     for (let step = program.next(); !step.done; step = program.next(reply)) {
       const request = step.value; reply = undefined;
-      if (request.kind === "line") { const line = lines[request.index]!; reply = { ...logicalLineGeometry(line.bbox, line.words[0]!.glyphs[0]!), numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
+      if (request.kind === "line") { const line = lines[request.index]!; reply = { ...logicalLineGeometry(line.bbox, line.words[0]!.glyphs[0]!), sourceRun: lineRuns[request.index], numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
       else { assignments[request.index] = request.region; joins[request.index] = request.join; }
     }
     const ordered = lines.map((line, index) => ({ line, region: assignments[index]!, join: joins[index]! }));

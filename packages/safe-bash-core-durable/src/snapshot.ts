@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 313 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 314 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1079,11 +1079,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (array) array = { ...array, elements: arrayElements(array, frame.braceexpand === true) };
       if (!array || typeof frame.braceexpand !== 'boolean' || parent?.kind !== 'simple' && parent?.kind !== 'declaration' || parent.phase !== (parent.kind === 'simple' ? frame.scope === undefined ? 'assignments' : 'arguments' : 'array') || frame.word !== parent.word || frame.script !== parent.script ||
         frame.list !== parent.list || frame.command !== parent.command || !Array.isArray(parent.args) ||
-        !['target-error', 'value', 'expand-key', 'retype', 'reset', 'subscript', 'evaluate', 'write', 'warning', 'conversion', 'error', 'invalid', 'finish'].includes(String(frame.phase)) ||
+        !['target-error', 'value', 'expand-key', 'key-warning', 'retype', 'reset', 'subscript', 'evaluate', 'write', 'warning', 'conversion', 'error', 'invalid', 'finish'].includes(String(frame.phase)) ||
         frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' ||
         !Array.isArray(frame.values) || !frame.values.every(values) || frame.values.length > array.elements.length ||
         !Array.isArray(frame.keys) || !frame.keys.every((key, index) => array.elements[index]?.subscript === null ? key === null : shellValue(key)) ||
-        frame.keys.length !== (array.compound ? frame.values.length + (frame.phase === 'value' ? 1 : 0) : 0) ||
+        frame.keys.length !== (array.compound ? frame.values.length + (frame.phase === 'value' || frame.phase === 'key-warning' ? 1 : 0) : 0) ||
         !integer(frame.index) || frame.index > array.elements.length || !integer(frame.field) ||
         typeof frame.next !== 'string' || !decimal(frame.next) || String(BigInt(frame.next)) !== frame.next || BigInt(frame.next) > 9223372036854775808n ||
         frame.key !== null && !shellValue(frame.key) || !shellValue(frame.expression)) return invalid();
@@ -1094,12 +1094,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const paired = associative && array.elements[0]?.subscript === null;
       const incremental = associative && command?.kind === 'simple' && command.words[frame.word as number]!.assignment!.endsWith('+') && parent.kind === 'simple' && frame.scope === undefined;
       const end = incremental ? Math.min(array.elements.length, frame.index + (paired ? 2 : 1)) : array.elements.length;
-      if (associative && frame.values.some(fields => fields.length !== 1) || paired && frame.field !== 0) return invalid();
+      const keys = frame.keys;
+      if (associative && frame.values.some((fields, index) => fields.length !== 1 && !(fields.length === 0 && !paired && parent.kind === 'simple' && frame.scope === undefined && array!.elements[index]!.subscript !== null && keys[index] === '')) || paired && frame.field !== 0) return invalid();
+      if (frame.phase === 'key-warning' && (!associative || paired || parent.kind !== 'simple' || frame.scope !== undefined || frame.keys[frame.values.length] !== '' || array.elements[frame.values.length]?.subscript === null || frame.evaluation !== null || frame.key !== null)) return invalid();
       if (paired && frame.index < array.elements.length && frame.index % 2 !== 0) return invalid();
       const element = integer(frame.index) ? array.elements[frame.index] : undefined;
       const emptySubscript = element?.subscript !== null && element?.subscript !== undefined && !array.words[element.subscript]!.parts.length;
       if (frame.phase === 'warning' && ((!associative && !(array.compound && emptySubscript)) || frame.evaluation !== null || frame.key !== (paired || array.elements[frame.index]?.subscript !== null ? '' : null))) return invalid();
-      if (frame.phase === 'value' || frame.phase === 'expand-key' ? frame.values.length >= end || !incremental && frame.index !== 0 || frame.field !== 0
+      if (frame.phase === 'value' || frame.phase === 'expand-key' || frame.phase === 'key-warning' ? frame.values.length >= end || !incremental && frame.index !== 0 || frame.field !== 0
         : frame.values.length !== end) return invalid();
       if (frame.conversion !== undefined && frame.phase !== 'conversion' || frame.phase === 'conversion' && (frame.scope === undefined || frame.evaluation !== null || frame.expression !== '')) return invalid();
       if ((frame.phase === 'reset' || frame.phase === 'conversion' || frame.phase === 'retype') && (frame.index !== 0 || frame.field !== 0 || frame.key !== null || !array.compound || frame.scope === undefined && parent.kind === 'simple' && parent.args.length !== 0)) return invalid();

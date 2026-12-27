@@ -682,7 +682,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           ? ["guest-generator", "reflection-frame", "native-string-frame", "promise-then-frame", "iterator-helper-frame"] : ["iterator-consumer"]);
         const args = array(reference(call.args, ["array"]).items);
         if (frame.kind === "guest-generator") {
-          if (callee.kind !== "guest-function" || frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
+          if (frame.syncFrame !== undefined && frame.executionRoot !== undefined) {
+            const source = reference(frame.dynamicSource, ["guest-script"]);
+            const scope = reference(frame.scope, ["scope-frame"]);
+            const parent = reference(frame.closureScope, ["scope-frame"]);
+            if (callee.kind !== "intrinsic" || callee.id !== '["eval"]' || frame.state !== "suspended" || frame.realm !== callee.realm ||
+                args[0] !== source.body || scope.functionBoundary !== record(frame.executionRoot).strict ||
+                reference(scope.parent) !== parent || (callee.globalScope !== undefined ? reference(callee.globalScope) !== parent
+                  : parent.globalEnvironment !== true && !absent(parent.parent)))
+              throw new TypeError("Invalid promise eval frame owner.");
+          } else if (callee.kind !== "guest-function" || frame.syncFrame === undefined || frame.state !== "suspended" || frame.astNodeId !== callee.astNodeId || frame.realm !== callee.realm ||
               reference(frame.closureScope) !== reference(callee.scope) ||
               (frame.dynamicSource === undefined ? callee.dynamicSource !== undefined : reference(frame.dynamicSource) !== reference(callee.dynamicSource)))
             throw new TypeError("Invalid promise callback frame owner.");

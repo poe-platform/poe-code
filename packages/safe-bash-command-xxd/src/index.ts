@@ -55,6 +55,7 @@ Options:
 
 class UsageError extends PublicDiagnostic {}
 class SeekError extends PublicDiagnostic {}
+class BackwardsSeekError extends PublicDiagnostic {}
 class OutputError extends Error {
   constructor(cause: unknown) { super("output failed", { cause }); }
 }
@@ -453,7 +454,8 @@ async function padToAddress(context: CommandContext, start: number, address: num
     seekOutput(address);
     return;
   }
-  if (!Number.isSafeInteger(address) || address < start) throw new PublicDiagnostic("invalid input: cannot seek backwards on output stream");
+  if (!Number.isSafeInteger(address)) throw new PublicDiagnostic("invalid input: cannot seek backwards on output stream");
+  if (address < start) throw new BackwardsSeekError("Sorry, cannot seek backwards.");
   while (start < address) {
     const length = Math.min(blockSize, address - start);
     await output(context, new Uint8Array(length));
@@ -584,6 +586,7 @@ function defineCommand(name: string, handler: CommandHandler): CommandDefinition
         );
         if (outputFailure) return { exitCode: 3 };
         if (error instanceof SeekError) return { exitCode: 4 };
+        if (error instanceof BackwardsSeekError) return { exitCode: 5 };
         if (error instanceof PublicDiagnostic || error instanceof CommandArgumentIdentityError || error instanceof FsError && error.code === "EFBIG") {
           return { exitCode: 1 };
         }

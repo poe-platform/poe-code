@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 291 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 292 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1644,6 +1644,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { if (frame.interrupt === 'arithmetic') { failure = true; if (part.kind === 'arithmetic') discardFailure = true; } words.push(part.word); }
           if (part.kind === "parameter") {
             if (frame.interrupt === 'parameter' && !part.subscript) failure = true;
+            if (frame.interrupt === 'parameter' && part.operator === ':') discardFailure = true;
             if (part.subscript) { words.push(part.subscript); if (frame.interrupt === 'arithmetic' || frame.interrupt === 'nounset') failure = true; }
             if ((frame.interrupt === "parameter" || frame.interrupt === 'readonly') && (part.indirect || part.operator === "=" || part.length && part.subscript || part.operator === "?" || part.operator === ':' || part.operator === '@invalid')) failure = true;
             if (frame.interrupt === "nounset" && (part.indirect || (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
@@ -1671,7 +1672,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (!integer(frame.target) || frame.target >= index) return invalid();
         const target = value.frames[frame.target], redirect = value.frames[frame.target - 1];
         if (target.kind === 'simple') {
-          if (frame.interrupt !== 'arithmetic' || target.script !== frame.script || target.list !== frame.list || target.command !== frame.command ||
+          if (frame.interrupt !== 'arithmetic' && frame.interrupt !== 'parameter' || target.script !== frame.script || target.list !== frame.list || target.command !== frame.command ||
             target.phase !== 'dispatch' || redirect?.kind !== 'redirect' || redirect.phase !== 'targets' || redirect.script !== frame.script || redirect.list !== frame.list || redirect.command !== frame.command ||
             !integer(redirect.index) || !command.redirects[redirect.index]) return invalid();
         } else {

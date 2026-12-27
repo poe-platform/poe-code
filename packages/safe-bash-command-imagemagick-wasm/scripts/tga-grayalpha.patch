@@ -1,0 +1,35 @@
+--- a/coders/tga.c
++++ b/coders/tga.c
+@@ -273,7 +273,13 @@
+     image->storage_class=PseudoClass;
+   if ((tga_info.image_type == TGAMonochrome) ||
+       (tga_info.image_type == TGARLEMonochrome))
+-    (void) SetImageColorspace(image,GRAYColorspace,exception);
++    {
++      (void) SetImageColorspace(image,GRAYColorspace,exception);
++      image->depth=8;
++      if ((tga_info.bits_per_pixel == 16) &&
++          ((tga_info.attributes & 0x0f) == 8))
++        image->alpha_trait=BlendPixelTrait;
++    }
+   image->compression=NoCompression;
+   if ((tga_info.image_type == TGARLEColormap) ||
+       (tga_info.image_type == TGARLEMonochrome) ||
+@@ -584,6 +590,17 @@
+             */
+             if (ReadBlob(image,2,pixels) != 2)
+               ThrowReaderException(CorruptImageError,"UnableToReadImageData");
++            if ((tga_info.bits_per_pixel == 16) &&
++                ((tga_info.image_type == TGAMonochrome) ||
++                 (tga_info.image_type == TGARLEMonochrome)))
++              {
++                /* 8-bit luminance followed by 8-bit alpha. */
++                pixel.red=(MagickRealType) ScaleCharToQuantum(pixels[0]);
++                pixel.green=pixel.red;
++                pixel.blue=pixel.red;
++                pixel.alpha=(MagickRealType) ScaleCharToQuantum(pixels[1]);
++                break;
++              }
+             j=pixels[0];
+             k=pixels[1];
+             range=GetQuantumRange(5UL);

@@ -25,7 +25,7 @@ import {
   type SandboxRegex,
   type SandboxValue
 } from "../values.js";
-import { executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray } from "./regex.js";
+import { executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray, type RegexExecState } from "./regex.js";
 import { restoreSandboxRegExpIterator } from "../regexp-iterator.js";
 import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js";
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
@@ -377,7 +377,7 @@ type StringReplacementState = {
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
   field?: SandboxValue; hook?: SandboxValue; value?: string; search?: string | SandboxRegex;
   replacement?: string | SandboxClosure; useRegex?: boolean;
-  offset?: number; copiedThrough?: number; output?: string;
+  offset?: number; copiedThrough?: number; output?: string; regex?: RegexReplacementState;
 };
 
 function callReplaceLikeMethod(
@@ -459,7 +459,11 @@ function callReplaceLikeMethod(
       state.replacement = isSandboxClosure(replacement) ? replacement : await string(replacement);
       delete state.conversion; state.phase = "replace";
     }
-    if (isSandboxRegex(state.search)) return await replaceRegex(state.value!, state.search, state.replacement!, budget, callClosure, context);
+    if (isSandboxRegex(state.search)) {
+      release();
+      return await regexReplace(state.value!, state.search, state.replacement!, budget, callClosure, context,
+        state.regex ??= {phase: "input", property: {phase: "init"}, matches: [], captures: [], index: 0, copiedThrough: 0, output: ""});
+    }
     if (typeof state.replacement === "string")
       return callReplaceLikeMethod(state.value!, methodName, [state.search!, state.replacement], budget, callClosure, context);
     if (state.phase === "replace") {
@@ -529,50 +533,69 @@ function literalReplacementLength(
     + suffixes * (count * (value.length - search.length) - positions);
 }
 
+type FastRegexReplacementState = {
+  phase: "init" | "cursor" | "callback" | "result"; cursor?: SandboxValue; global?: boolean;
+  matches?: ReturnType<typeof collectRegexMatches>; index: number; copiedThrough: number; output: string;
+  field?: SandboxValue; conversion?: PrimitiveConversionState;
+};
+
 async function replaceRegex(
   value: string,
   regex: SandboxRegex,
   replacement: string | SandboxClosure,
   budget: Budget,
   callClosure: (closure: SandboxClosure, args: readonly SandboxValue[]) => Promise<SandboxValue>,
-  context?: SandboxCallContext
+  context: SandboxCallContext | undefined,
+  state: FastRegexReplacementState
 ): Promise<string> {
-  if (getSandboxRegexPattern(regex).groups !== undefined || hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget))
-    return regexReplace(value, regex, replacement, budget, callClosure, context);
-  if (regex.flags.includes("g")) regex.lastIndex = 0;
-  const cursor = regex.lastIndex;
-  let result = "";
-  const retained = {};
-  budget.setRetainedValues(retained, () => [value, regex, cursor, replacement, result]);
+  const release = retainValues(budget, () => [value, regex, state.cursor, replacement, state.output, state.matches, state.field, state.conversion?.hook]);
   try {
-    const lastIndex = await sandboxNumber(cursor, budget, context);
-    const matches = collectRegexMatches(regex, value, regex.flags.includes("g"), budget, lastIndex);
-    let copiedThrough = 0;
-    for (const match of matches) {
-      result += value.slice(copiedThrough, match.index);
-      result +=
-        typeof replacement === "string"
-          ? await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context)
-          : await sandboxString(
-              await callClosure(replacement, [match.text, ...match.captures, match.index, value]),
-              budget,
-              context
-            );
-      copiedThrough = match.index + match.text.length;
+    if (state.phase === "init") {
+      state.global = regex.flags.includes("g");
+      if (state.global) regex.lastIndex = 0;
+      state.cursor = regex.lastIndex; state.phase = "cursor";
     }
-    result += value.slice(copiedThrough);
-    return budget.allocateString(result);
-  } finally {
-    budget.setRetainedValues(retained, undefined);
-  }
+    if (state.phase === "cursor") {
+      const lastIndex = await sandboxNumber(state.cursor, budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion; delete state.cursor;
+      state.matches = collectRegexMatches(regex, value, state.global!, budget, lastIndex);
+      state.phase = "callback";
+    }
+    for (; state.index < state.matches!.length; state.index++) {
+      const match = state.matches![state.index];
+      let text: string;
+      if (typeof replacement === "string") text = await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context);
+      else {
+        if (state.phase === "callback") {
+          state.field = await callClosure(replacement, [match.text, ...match.captures, match.index, value]); state.phase = "result";
+        }
+        text = await sandboxString(state.field, budget, context, undefined,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete state.conversion; delete state.field;
+      }
+      state.output = budget.allocateString(state.output + value.slice(state.copiedThrough, match.index) + text);
+      state.copiedThrough = match.index + match.text.length; state.phase = "callback";
+    }
+    return budget.allocateString(state.output + value.slice(state.copiedThrough));
+  } finally { release(); }
 }
 
-function readReplacementProperty(target: SandboxValue, key: string, budget: Budget, context?: SandboxCallContext): SandboxValue | Promise<SandboxValue> {
-  if (context?.getProperty !== undefined) return context.getProperty(target, key);
+function readReplacementProperty(target: SandboxValue, key: string, budget: Budget, context?: SandboxCallContext, progress?: PropertyOperationState): SandboxValue | Promise<SandboxValue> {
+  if (context?.getProperty !== undefined) return context.getProperty(target, key, context.sourceReference, progress);
   const descriptor = getSandboxPropertyDescriptor(target, key, budget);
   if (descriptor !== undefined) return readPropertyDescriptor(descriptor, target, context);
   return isSandboxRegex(target) ? getRegexMember(target, key, budget, context) : undefined;
 }
+
+type RegexReplacementState = {
+  phase: "input" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
+  value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
+  global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
+  matched?: string; count?: number; position?: number; captures: (string | undefined)[]; groups?: SandboxValue;
+  index: number; copiedThrough: number; output: string; text?: string; substitution?: SubstitutionState;
+};
 
 export async function regexReplace(
   input: SandboxValue,
@@ -580,104 +603,134 @@ export async function regexReplace(
   replacementInput: SandboxValue,
   budget: Budget,
   callClosure: (closure: SandboxClosure, args: readonly SandboxValue[]) => Promise<SandboxValue>,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: RegexReplacementState
 ): Promise<string> {
   if (regex === null || typeof regex !== "object") throw new TypeError("RegExp replace requires an object receiver.");
-  let value: string | undefined;
-  let replacement: string | SandboxClosure | undefined;
-  const matches: SandboxValue[] = [];
-  let current: SandboxValue;
-  let field: SandboxValue;
-  let groups: SandboxValue;
-  let matched: string | undefined;
-  let captures: (string | undefined)[] = [];
-  let result = "";
-  let flags: string | undefined;
-  const release = retainValues(budget, () => [input, value, regex, replacementInput, replacement, matches, current, field, groups, matched, captures, result, flags]);
+  const frame = context?.reflectionFrame?.operation === "RegExp.replace" ? context.reflectionFrame : undefined;
+  const state: RegexReplacementState = progress ?? frame?.state as unknown as RegexReplacementState | undefined
+    ?? {phase: "input", property: {phase: "init"}, matches: [], captures: [], index: 0, copiedThrough: 0, output: ""};
+  if (frame !== undefined && progress === undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [state.phase === "input" ? input : undefined, state.value, regex,
+    state.phase === "input" || state.phase === "replacement" ? replacementInput : undefined, state.replacement,
+    state.matches, state.current, state.field, state.groups, state.matched, state.captures, state.output, state.conversion?.hook]);
+  const read = async (target: SandboxValue, key: string) => {
+    const value = await readReplacementProperty(target, key, budget, context, state.property);
+    state.property = {phase: "init"}; return value;
+  };
+  const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
+    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  const number = (value: SandboxValue) => sandboxNumber(value, budget, context, false,
+    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   try {
-    value = await sandboxString(input, budget, context);
-    input = undefined;
-    replacement = isSandboxClosure(replacementInput) ? replacementInput : await sandboxString(replacementInput, budget, context);
-    replacementInput = undefined;
-    if (isSandboxRegex(regex) && getSandboxRegexPattern(regex).groups === undefined && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget)) {
+    if (state.phase === "input") {state.value = await string(input); delete state.conversion; state.phase = "replacement";}
+    if (state.phase === "replacement") {
+      state.replacement = isSandboxClosure(replacementInput) ? replacementInput : await string(replacementInput);
+      delete state.conversion; state.phase = "dispatch";
+    }
+    const value = state.value!, replacement = state.replacement!;
+    if (state.phase === "dispatch") {
+      state.phase = isSandboxRegex(regex) && getSandboxRegexPattern(regex).groups === undefined
+        && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget) ? "fast" : "flags";
+    }
+    if (state.phase === "fast") {
       release();
-      return await replaceRegex(value, regex, replacement, budget, callClosure, context);
+      return await replaceRegex(value, regex as SandboxRegex, replacement, budget, callClosure, context,
+        state.fast ??= {phase: "init", index: 0, copiedThrough: 0, output: ""});
     }
-    field = await readReplacementProperty(regex, "flags", budget, context);
-    flags = await sandboxString(field, budget, context);
-    field = undefined;
-    const global = flags.includes("g");
-    const fullUnicode = flags.includes("u") || flags.includes("v");
-    flags = undefined;
-    if (global) await setSandboxProperty(regex, "lastIndex", 0, budget, true, context);
-    while (true) {
-      budget.visitNode();
-      current = await regexExec(regex, value, budget, context);
-      if (current === null) break;
-      budget.allocateArrayLength(matches.length + 1);
-      matches.push(current);
-      if (!global) break;
-      field = await readReplacementProperty(current, "0", budget, context);
-      matched = await sandboxString(field, budget, context);
-      field = undefined;
-      if (matched.length === 0) {
-        field = await readReplacementProperty(regex, "lastIndex", budget, context);
-        const index = normalizeLastIndex(await sandboxNumber(field, budget, context));
-        const point = fullUnicode ? value.codePointAt(index) : undefined;
-        await setSandboxProperty(regex, "lastIndex", index + (point !== undefined && point > 0xffff ? 2 : 1), budget, true, context);
-        field = undefined;
-      }
-      matched = undefined;
-      current = undefined;
+    if (state.phase === "flags") {state.field = await read(regex, "flags"); state.phase = "flags-string";}
+    if (state.phase === "flags-string") {
+      const flags = await string(state.field); state.global = flags.includes("g"); state.unicode = flags.includes("u") || flags.includes("v");
+      delete state.field; delete state.conversion; state.phase = "reset";
     }
-    let copiedThrough = 0;
-    for (current of matches) {
-      field = await readReplacementProperty(current, "length", budget, context);
-      const count = Math.max(normalizeLastIndex(await sandboxNumber(field, budget, context)) - 1, 0);
-      field = await readReplacementProperty(current, "0", budget, context);
-      matched = await sandboxString(field, budget, context);
-      field = await readReplacementProperty(current, "index", budget, context);
-      const number = await sandboxNumber(field, budget, context);
-      const position = Math.min(Math.max(Number.isNaN(number) ? 0 : Math.trunc(number), 0), value.length);
-      field = undefined;
-      captures = [];
-      budget.allocateArrayLength(count);
-      for (let index = 1; index <= count; index++) {
+    if (state.phase === "reset") {
+      if (state.global) await setSandboxProperty(regex, "lastIndex", 0, budget, true, context, true, state.property);
+      state.property = {phase: "init"}; state.phase = "exec";
+    }
+    while (["exec", "empty", "empty-string", "lastIndex", "lastIndex-number", "advance"].includes(state.phase)) {
+      if (state.phase === "exec") {
         budget.visitNode();
-        field = await readReplacementProperty(current, String(index), budget, context);
-        captures.push(field === undefined ? undefined : await sandboxString(field, budget, context));
-        field = undefined;
+        state.current = await regexExec(regex, value, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
+        delete state.exec;
+        if (state.current === null) {state.phase = "count"; break;}
+        budget.allocateArrayLength(state.matches.length + 1); state.matches.push(state.current);
+        state.phase = state.global ? "empty" : "count";
+        if (!state.global) break;
       }
-      groups = await readReplacementProperty(current, "groups", budget, context);
-      let text: string;
-      if (typeof replacement === "string") {
-        if (groups === null) throw new TypeError("Replacement groups cannot be null.");
-        if (groups !== undefined && typeof groups !== "object") {
-          groups = createSandboxBox(groups);
-          budget.chargeDataUsage(measureSandboxData([groups]));
-        }
-        text = await expandReplacement(replacement, matched, captures, value, position, budget, context, groups);
-      } else {
-        const args: SandboxValue[] = [matched, ...captures, position, value];
-        if (groups !== undefined) args.push(groups);
-        budget.allocateArrayLength(args.length);
-        field = await callClosure(replacement, args);
-        text = await sandboxString(field, budget, context);
-        field = undefined;
+      if (state.phase === "empty") {state.field = await read(state.current, "0"); state.phase = "empty-string";}
+      if (state.phase === "empty-string") {
+        const match = await string(state.field); delete state.field; delete state.conversion;
+        state.phase = match.length === 0 ? "lastIndex" : "exec";
       }
-      if (position >= copiedThrough) {
-        result = budget.allocateString(result + value.slice(copiedThrough, position) + text);
-        copiedThrough = position + matched.length;
+      if (state.phase === "lastIndex") {state.field = await read(regex, "lastIndex"); state.phase = "lastIndex-number";}
+      if (state.phase === "lastIndex-number") {
+        const index = normalizeLastIndex(await number(state.field));
+        state.position = advanceStringIndex(value, index, state.unicode!);
+        delete state.field; delete state.conversion; state.phase = "advance";
       }
-      matched = undefined;
-      captures = [];
-      groups = undefined;
+      if (state.phase === "advance") {
+        await setSandboxProperty(regex, "lastIndex", state.position!, budget, true, context, true, state.property);
+        state.property = {phase: "init"}; state.phase = "exec";
+      }
     }
-    return budget.allocateString(result + value.slice(copiedThrough));
-  } finally {
-    release();
-  }
+    for (; state.index < state.matches.length; state.index++) {
+      state.current = state.matches[state.index];
+      if (state.phase === "count") {state.field = await read(state.current, "length"); state.phase = "count-number";}
+      if (state.phase === "count-number") {
+        state.count = Math.max(normalizeLastIndex(await number(state.field)) - 1, 0);
+        delete state.field; delete state.conversion; state.phase = "match";
+      }
+      if (state.phase === "match") {state.field = await read(state.current, "0"); state.phase = "match-string";}
+      if (state.phase === "match-string") {
+        state.matched = await string(state.field); delete state.field; delete state.conversion; state.phase = "position";
+      }
+      if (state.phase === "position") {state.field = await read(state.current, "index"); state.phase = "position-number";}
+      if (state.phase === "position-number") {
+        const index = await number(state.field); state.position = Math.min(Math.max(Number.isNaN(index) ? 0 : Math.trunc(index), 0), value.length);
+        delete state.field; delete state.conversion; budget.allocateArrayLength(state.count!); state.phase = "captures";
+      }
+      while (state.captures.length < state.count!) {
+        if (state.phase === "captures") {
+          budget.visitNode(); state.field = await read(state.current, String(state.captures.length + 1)); state.phase = "capture-string";
+        }
+        state.captures.push(state.field === undefined ? undefined : await string(state.field));
+        delete state.field; delete state.conversion; state.phase = "captures";
+      }
+      if (state.phase === "captures") state.phase = "groups";
+      if (state.phase === "groups") {state.groups = await read(state.current, "groups"); state.phase = "replace";}
+      if (state.phase === "replace") {
+        if (typeof replacement === "string") {
+          if (state.groups === null) throw new TypeError("Replacement groups cannot be null.");
+          if (state.groups !== undefined && typeof state.groups !== "object") {
+            state.groups = createSandboxBox(state.groups); budget.chargeDataUsage(measureSandboxData([state.groups]));
+          }
+          state.phase = "append";
+        } else state.phase = "callback";
+      }
+      if (state.phase === "callback") {
+        const args: SandboxValue[] = [state.matched!, ...state.captures, state.position!, value];
+        if (state.groups !== undefined) args.push(state.groups);
+        budget.allocateArrayLength(args.length); state.field = await callClosure(replacement as SandboxClosure, args); state.phase = "result";
+      }
+      if (state.phase === "result") {state.text = await string(state.field); delete state.field; delete state.conversion; state.phase = "append";}
+      const text = typeof replacement === "string"
+        ? await expandReplacement(replacement, state.matched!, state.captures, value, state.position!, budget, context, state.groups,
+          state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}})
+        : state.text!;
+      if (state.position! >= state.copiedThrough) {
+        state.output = budget.allocateString(state.output + value.slice(state.copiedThrough, state.position) + text);
+        state.copiedThrough = state.position! + state.matched!.length;
+      }
+      delete state.matched; state.captures = []; delete state.groups; delete state.text; delete state.substitution; state.phase = "count";
+    }
+    return budget.allocateString(state.output + value.slice(state.copiedThrough));
+  } finally { release(); }
 }
+
+type SubstitutionState = {
+  phase: "scan" | "get" | "string"; index: number; output: string;
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; field?: SandboxValue;
+};
 
 async function expandReplacement(
   replacement: string,
@@ -687,61 +740,67 @@ async function expandReplacement(
   matchIndex: number,
   budget: Budget,
   context?: SandboxCallContext,
-  groups?: SandboxValue
+  groups?: SandboxValue,
+  state: SubstitutionState = {phase: "scan", index: 0, output: "", property: {phase: "init"}}
 ): Promise<string> {
-  let result = "";
-  const release = retainValues(budget, () => [replacement, match, captures, input, groups, result]);
+  const release = retainValues(budget, () => [replacement, match, captures, input, groups, state.output, state.field, state.conversion?.hook]);
   try {
-    for (let index = 0; index < replacement.length; index += 1) {
+    for (; state.index < replacement.length; state.index += 1) {
       budget.visitNode();
-      budget.allocateString(result);
-      const character = replacement.charAt(index);
+      budget.allocateString(state.output);
+      const character = replacement.charAt(state.index);
       if (character !== "$") {
-        result += character;
+        state.output += character;
         continue;
       }
 
-      const token = replacement.charAt(index + 1);
+      const token = replacement.charAt(state.index + 1);
       if (token === "$") {
-        result += "$";
+        state.output += "$";
       } else if (token === "&") {
-        result += match;
+        state.output += match;
       } else if (token === "`") {
-        result += input.slice(0, matchIndex);
+        state.output += input.slice(0, matchIndex);
       } else if (token === "'") {
-        result += input.slice(matchIndex + match.length);
+        state.output += input.slice(matchIndex + match.length);
       } else if (token === "<" && groups !== undefined) {
-        const end = replacement.indexOf(">", index + 2);
+        const end = replacement.indexOf(">", state.index + 2);
         if (end === -1) {
-          result += "$";
+          state.output += "$";
           continue;
         }
-        const capture = await readReplacementProperty(groups, replacement.slice(index + 2, end), budget, context);
-        if (capture !== undefined) result += await sandboxString(capture, budget, context);
-        index = end;
+        if (state.phase === "scan") state.phase = "get";
+        if (state.phase === "get") {
+          state.field = await readReplacementProperty(groups, replacement.slice(state.index + 2, end), budget, context, state.property);
+          state.property = {phase: "init"}; state.phase = "string";
+        }
+        if (state.field !== undefined) state.output += await sandboxString(state.field, budget, context, undefined,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete state.field; delete state.conversion; state.phase = "scan";
+        state.index = end;
         continue;
       } else if (token >= "0" && token <= "9") {
         let captureIndex = Number(token);
-        const nextDigit = replacement.charAt(index + 2);
+        const nextDigit = replacement.charAt(state.index + 2);
         if (nextDigit >= "0" && nextDigit <= "9") {
           const twoDigitIndex = Number(token + nextDigit);
           if (twoDigitIndex > 0 && twoDigitIndex <= captures.length) {
             captureIndex = twoDigitIndex;
-            index += 1;
+            state.index += 1;
           }
         }
         if (captureIndex === 0 || captureIndex > captures.length) {
-          result += "$";
+          state.output += "$";
           continue;
         }
-        result += captures[captureIndex - 1] ?? "";
+        state.output += captures[captureIndex - 1] ?? "";
       } else {
-        result += "$";
+        state.output += "$";
         continue;
       }
-      index += 1;
+      state.index += 1;
     }
-    return budget.allocateString(result);
+    return budget.allocateString(state.output);
   } finally {
     release();
   }

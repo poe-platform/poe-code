@@ -324,6 +324,7 @@ function localeSettings(env: Readonly<Record<string, string>>): { utf8: boolean;
       return compare(left, right, folding ?? true);
     }
     if (!collator || !decoder) return compare(left, right);
+    if (left.length === right.length && compare(left, right) === 0) return 0;
     let first: string | undefined, second: string | undefined;
     try { first = decoder.decode(left); } catch { /* Invalid bytes follow valid text. */ }
     try { second = decoder.decode(right); } catch { /* Preserve byte ordering for invalid text. */ }

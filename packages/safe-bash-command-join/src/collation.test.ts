@@ -233,3 +233,22 @@ test("join retains UTF-8 field splitting with a locale modifier", async () => {
  const result = await run(["/a", "/b"], { "/a": "é\u2003L\n", "/b": "é\u2003R\n" }, { LC_ALL: "de_DE.UTF-8@euro" });
  assert.deepEqual(result, { exitCode: 0, stdout: Buffer.from("é L R\n"), stderr: "" });
 });
+
+for (const key of [Buffer.from("é".repeat(256)), Buffer.alloc(512, 255)]) {
+ test(`join compares repeated identical ${key[0] === 255 ? "invalid" : "UTF-8"} keys without decoding them`, async t => {
+  const decode = TextDecoder.prototype.decode;
+  let keyDecodes = 0;
+  t.mock.method(TextDecoder.prototype, "decode", function(this: TextDecoder, input?: AllowSharedBufferSource, options?: TextDecodeOptions) {
+   if (input?.byteLength === key.length) keyDecodes++;
+   return decode.call(this, input, options);
+  });
+  const result = await run(["--check-order", "/a", "/b"], {
+   "/a": Buffer.concat([key, Buffer.from(" L1\n"), key, Buffer.from(" L2\n")]),
+   "/b": Buffer.concat([key, Buffer.from(" R\n")]),
+  }, { LC_ALL: "en_US.UTF-8" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.stdout, Buffer.concat([key, Buffer.from(" L1 R\n"), key, Buffer.from(" L2 R\n")]));
+  assert.equal(result.stderr, "");
+  assert.equal(keyDecodes, 0);
+ });
+}

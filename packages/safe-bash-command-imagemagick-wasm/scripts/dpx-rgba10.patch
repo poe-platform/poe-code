@@ -1,0 +1,55 @@
+--- a/MagickCore/quantum-import.c
++++ b/MagickCore/quantum-import.c
+@@ -3858,13 +3858,14 @@
+       unsigned int
+         pixel;
+ 
++      range=GetQuantumRange(quantum_info->depth);
+       pixel=0;
+       if (quantum_info->pack == MagickFalse)
+         {
+           ssize_t
+             i;
+ 
+-          size_t
++          Quantum
+             quantum;
+ 
+           ssize_t
+@@ -3881,29 +3882,26 @@
+                 case 0:
+                 {
+                   p=PushLongPixel(quantum_info->endian,p,&pixel);
+-                  quantum=(size_t) (ScaleShortToQuantum((unsigned short)
+-                    (((pixel >> 22) & 0x3ff) << 6)));
++                  quantum=ScaleAnyToQuantum((pixel >> 22) & 0x3ff,range);
+                   break;
+                 }
+                 case 1:
+                 {
+-                  quantum=(size_t) (ScaleShortToQuantum((unsigned short)
+-                    (((pixel >> 12) & 0x3ff) << 6)));
++                  quantum=ScaleAnyToQuantum((pixel >> 12) & 0x3ff,range);
+                   break;
+                 }
+                 case 2:
+                 {
+-                  quantum=(size_t) (ScaleShortToQuantum((unsigned short)
+-                    (((pixel >> 2) & 0x3ff) << 6)));
++                  quantum=ScaleAnyToQuantum((pixel >> 2) & 0x3ff,range);
+                   break;
+                 }
+               }
+               switch (i)
+               {
+-                case 0: SetPixelRed(image,(Quantum) quantum,q); break;
+-                case 1: SetPixelGreen(image,(Quantum) quantum,q); break;
+-                case 2: SetPixelBlue(image,(Quantum) quantum,q); break;
+-                case 3: SetPixelAlpha(image,(Quantum) quantum,q); break;
++                case 0: SetPixelRed(image,quantum,q); break;
++                case 1: SetPixelGreen(image,quantum,q); break;
++                case 2: SetPixelBlue(image,quantum,q); break;
++                case 3: SetPixelAlpha(image,quantum,q); break;
+               }
+               n++;
+             }

@@ -1,0 +1,20 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1030,6 +1030,8 @@
+       if(image2==NULL) continue;
+       image2->endian = image->endian;  /* honor the header's byte order */
+       MATLAB_HDR.DataType = ReadBlobXXXLong(image2); /* replace compressed object type. */
++      /* Consume the complete inner tag before reading the array flags. */
++      MATLAB_HDR.ObjectSize = ReadBlobXXXLong(image2);
+     }
+ #endif
+
+@@ -1051,8 +1053,6 @@
+     MATLAB_HDR.StructureFlag = (MATLAB_HDR.unknown5>>8) & 0xFF;
+
+     MATLAB_HDR.unknown3 = ReadBlobXXXLong(image2);
+-    if(image!=image2)
+-      MATLAB_HDR.unknown4 = ReadBlobXXXLong(image2);  /* ??? don't understand why ?? */
+     MATLAB_HDR.unknown4 = ReadBlobXXXLong(image2);
+     MATLAB_HDR.DimFlag = ReadBlobXXXLong(image2);
+     MATLAB_HDR.SizeX = ReadBlobXXXLong(image2);

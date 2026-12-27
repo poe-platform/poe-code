@@ -11592,3 +11592,24 @@ harness (108 recorded scripts and two host-call cases) is running against that
 fixed build. The host cases distinguish a completed selected-branch mutation
 from an entirely skipped subscript command. All earlier source/artifact restart
 runs remain in progress against their original builds.
+
+### Skipped-exponent delivery and grouping diagnostics — 2026-12-27
+
+Skipped-exponent commit **e0e1e5e7043c** is verified on remote main as
+**719855dde1ce7a9248f68afa923b478a3c8e0f77**. Its root CI **52051767071** passed;
+publisher **52051767005** and Pages **52051766934** are monitored. Publication
+is queued behind the increment-token revision, whose publisher remains active.
+
+The final generated-corpus mismatch prompted a recorded grouping/conditional
+syntax matrix: **78 scripts / 156 checks**, with **108 failures** before the fix.
+Missing parentheses and conditional colons now retain Bash's diagnostic wording
+and last token at EOF. Empty conditional arms report `expression expected`,
+while errors inside a nonempty arm keep their operand diagnostic. Earlier
+mutations remain applied. All **1,576 focused arithmetic checks** pass; full
+checks and an isolated `out/durable-group-build` build are running. Format
+remains 239; this change adds no snapshot fields.
+
+The grouping diagnostic follow-up passed all **20,687 package tests**, lint,
+both typechecks and its isolated build. The original **1,200-case** generated
+arithmetic comparison now matches Bash with zero mismatches. Fresh-process
+qualification and publication remain separate outstanding checks.

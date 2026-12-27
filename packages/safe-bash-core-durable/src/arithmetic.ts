@@ -270,6 +270,10 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         if (increment) { readToken(frame.program, frame.skip, frame.postfix ? 'postfix' : 'prefix'); continue; }
       }
       if (frame.phase === 'enter') {
+        const parent = state.frames.at(-2);
+        if (parent?.kind === 'node' && parent.role === 'expression' &&
+          (parent.phase === 'yes' && (token.kind === 'end' || token.text === ':') || parent.phase === 'no' && token.kind === 'end'))
+          return syntax('expression expected', token.kind === 'end' ? program.previous : token.start);
         if (token.kind === 'literal' || token.kind === 'name') {
           frame.left = token.value; frame.selected = token.selected; frame.target = token.kind === 'name' ? token : null;
           // Increment writes precede the next real token read.
@@ -297,7 +301,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         push(expression(frame.program, frame.operator === '(' ? 1 : 15, frame.skip)); continue;
       }
       if (frame.phase === 'group') {
-        if (token.text !== ')') return syntax('expected closing arithmetic parenthesis', token.start);
+        if (token.text !== ')') return syntax("missing `)'", token.kind === 'end' ? program.previous : token.start);
         frame.left = state.value; frame.target = null; frame.selected = null; frame.operator = null; frame.phase = 'loop';
         readToken(frame.program, frame.skip); continue;
       }
@@ -307,7 +311,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         frame.target = null; frame.selected = null; frame.operator = null; frame.phase = 'loop';
       }
       if (frame.phase === 'yes') {
-        if (token.text !== ':') return syntax('expected arithmetic colon', token.start);
+        if (token.text !== ':') return syntax("`:' expected for conditional expression", token.kind === 'end' ? program.previous : token.start);
         frame.branch = state.value; frame.phase = 'no';
         push(expression(frame.program, 3, frame.skip || frame.left !== '0')); readToken(frame.program, frame.skip || frame.left !== '0'); continue;
       }

@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 314 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 315 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1092,14 +1092,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         frame.evaluation !== null || frame.expression !== '')) return invalid();
       const associative = frame.arrayKind === 'associative' && array.compound && (frame.scope !== undefined || parent.kind === 'declaration' || parent.args.length === 0);
       const paired = associative && array.elements[0]?.subscript === null;
+      if (frame.phase === 'value' && associative && !paired && (array.elements[frame.values.length]?.subscript === null || parent.kind === 'simple' && frame.scope === undefined && frame.keys[frame.values.length] === '')) return invalid();
       const incremental = associative && command?.kind === 'simple' && command.words[frame.word as number]!.assignment!.endsWith('+') && parent.kind === 'simple' && frame.scope === undefined;
       const end = incremental ? Math.min(array.elements.length, frame.index + (paired ? 2 : 1)) : array.elements.length;
       const keys = frame.keys;
-      if (associative && frame.values.some((fields, index) => fields.length !== 1 && !(fields.length === 0 && !paired && parent.kind === 'simple' && frame.scope === undefined && array!.elements[index]!.subscript !== null && keys[index] === '')) || paired && frame.field !== 0) return invalid();
-      if (frame.phase === 'key-warning' && (!associative || paired || parent.kind !== 'simple' || frame.scope !== undefined || frame.keys[frame.values.length] !== '' || array.elements[frame.values.length]?.subscript === null || frame.evaluation !== null || frame.key !== null)) return invalid();
+      if (associative && frame.values.some((fields, index) => fields.length !== 1 && !(fields.length === 0 && !paired && parent.kind === 'simple' && frame.scope === undefined && keys[index] === (array!.elements[index]!.subscript === null ? null : ''))) || paired && frame.field !== 0) return invalid();
+      if (frame.phase === 'key-warning' && (!associative || paired || parent.kind !== 'simple' || frame.scope !== undefined || frame.keys[frame.values.length] !== (array.elements[frame.values.length]?.subscript === null ? null : '') || frame.evaluation !== null || frame.key !== null)) return invalid();
       if (paired && frame.index < array.elements.length && frame.index % 2 !== 0) return invalid();
       const element = integer(frame.index) ? array.elements[frame.index] : undefined;
       const emptySubscript = element?.subscript !== null && element?.subscript !== undefined && !array.words[element.subscript]!.parts.length;
+      if (associative && !paired && element?.subscript === null && ['subscript', 'evaluate', 'write', 'error', 'invalid'].includes(String(frame.phase))) return invalid();
       if (frame.phase === 'warning' && ((!associative && !(array.compound && emptySubscript)) || frame.evaluation !== null || frame.key !== (paired || array.elements[frame.index]?.subscript !== null ? '' : null))) return invalid();
       if (frame.phase === 'value' || frame.phase === 'expand-key' || frame.phase === 'key-warning' ? frame.values.length >= end || !incremental && frame.index !== 0 || frame.field !== 0
         : frame.values.length !== end) return invalid();

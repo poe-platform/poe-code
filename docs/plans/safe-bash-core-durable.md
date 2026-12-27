@@ -15433,9 +15433,32 @@ Control-byte local **397681269f2b** is verified on remote main as
 **8f7bc61f4f5d46face286aac7548584266fc3ab0**. Root **52183240369** passed;
 publisher **52183240196** is running. Delimiter publisher **52181867300**
 passed with **0.0.412**. Its downloaded artifact passes **4,295 Node / 4,295 Bun
-tests**; fresh-process verification remains in progress.
+tests** plus selected fresh-process recovery checks; its isolated consumer was removed.
 
 A separate 15-case audit now reproduces 13 mismatches for unkeyed entries after
 an explicit associative entry, including substitutions that should be skipped.
 Those records are retained for the next atomic fix; this change addresses empty
 explicit keys.
+
+
+### Unkeyed associative entries — 2026-12-27
+
+Recorded comparisons reproduced 88 failures among 94 initial tests: invalid
+unkeyed entries in explicit associative lists executed substitutions and other
+expansion effects. Ordinary assignments now reject these entries before expansion;
+declarations retain their literal spelling and defer diagnostics until valid
+operands finish expanding. The existing rejection frame preserves both timings.
+Snapshot format **315** rejects forged expansion/write phases for skipped entries.
+
+The final regression passes **126 tests**, including recorded Bash behavior,
+parameter/arithmetic side effects, declaration aliases, readonly/nameref, raw
+bytes, signals and forged snapshots. Full **32,687 Node tests**, **1,368 focused
+Bun tests**, lint, both typechecks and build pass. Eight four-process recovery
+scenarios retain completed effects once, preserve diagnostic ordering and never
+execute the rejected substitution.
+
+Empty-key local **2037a0313c9c** is verified on remote main as
+**f7f9ba89576ac0903930773e1a51786f44a5e5f2**; root **52184574855** passed.
+Publishers **52183240196** and **52184574908** remain running/pending.
+Quoted compound declaration arguments are separately reproduced as literal
+scalar assignment rather than runtime compound parsing; they are the next fix.

@@ -175,12 +175,13 @@ for (const declaration of [false, true]) for (const append of [false, true]) for
         assert.deepEqual(calls, declaration ? ['before', 'key', 'value', 'tail'] : ['before', 'key']);
         const previous = JSON.parse(execution.snapshot()); previous.version = 313;
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(previous), { fs, commands }), /snapshot/i);
-        if (!declaration) for (const change of ['key', 'value', 'kind', 'phase']) {
+        if (!declaration) for (const change of ['key', 'value', 'kind', 'phase', 'expand']) {
           const state = JSON.parse(execution.snapshot()), frame = state.frames.at(-1);
           assert.equal(frame.phase, 'key-warning');
           if (change === 'key') frame.keys[frame.values.length] = 'forged';
           if (change === 'value') frame.values.push(['forged']);
           if (change === 'kind') frame.arrayKind = 'indexed';
+          if (change === 'expand') frame.phase = 'value';
           if (change === 'phase') { frame.phase = 'write'; frame.key = 'forged'; }
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i, change);
         }

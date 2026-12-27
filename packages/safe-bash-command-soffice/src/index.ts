@@ -125,7 +125,7 @@ import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
-import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
+import { plainTextDecoder, plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
@@ -7538,7 +7538,7 @@ function* runSofficeSteps(
         })!;
       } else {
         // Plain text / Markdown / HTML input uses the selected document writer.
-        const rawText = new TextDecoder().decode(inputBytes);
+        const rawText = plainTextDecoder(inputBytes).decode(inputBytes);
         const preserveEmptyLines = targetExt === "pdf" && lowerIn.endsWith(".txt");
         const lines = rawText.split(/\r?\n/);
         if (preserveEmptyLines && lines.at(-1) === "") lines.pop();

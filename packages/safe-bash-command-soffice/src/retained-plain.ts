@@ -10,6 +10,12 @@ export const plainTextStories: DocxStories<never> = {
   margins: {left: 1134 / 20, right: 1134 / 20, top: 1134 / 20, bottom: 1134 / 20, header: 0, footer: 0}
 };
 
+/** Writer detects Unicode byte order from the text file's signature. */
+export function plainTextDecoder(bytes: Uint8Array): TextDecoder {
+  return new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8");
+}
+
 /** Decoded text and line spans use caller backing; no line length affects memory. */
 export class RetainedPlainText {
   private readonly pages: IntegerTable;
@@ -21,7 +27,8 @@ export class RetainedPlainText {
   }
   async retain(position: number, size: number, plainText: boolean, markdown: boolean): Promise<RetainedTextSnapshot> {
     const { storage, signal, pages, blocks } = this, firstPage = this.page, firstBlock = this.count;
-    const decoder = new TextDecoder(), encoder = new TextEncoder(), buffer = new Uint8Array(4096);
+    const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
+    let decoder: TextDecoder | undefined;
     let used = 0, length = 0, start = 0, prefix = "", visible = false, hasTab = false, trimStart = -1, trimEnd = 0, pendingCr = false;
     const flush = async () => {
       if (!used) return;
@@ -60,10 +67,12 @@ export class RetainedPlainText {
     };
     for (let offset = 0; offset < size; offset += 4096) {
       signal.throwIfAborted();
-      await consume(decoder.decode(await storage.read(position + offset, Math.min(4096, size - offset)), { stream: true }));
+      const bytes = await storage.read(position + offset, Math.min(4096, size - offset));
+      decoder ??= plainTextDecoder(bytes);
+      await consume(decoder.decode(bytes, { stream: true }));
       await yieldTurn(signal);
     }
-    await consume(decoder.decode()); if (pendingCr) await character("\r");
+    await consume(decoder?.decode() ?? ""); if (pendingCr) await character("\r");
     if (length > start) await line();
     await flush();
     return { firstPage, firstBlock, count: this.count - firstBlock };

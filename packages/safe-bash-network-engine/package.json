@@ -99,7 +99,9 @@
     "test": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts src/fetch-credentials.test.ts src/chunked-response.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts src/fetch-credentials.test.ts src/chunked-response.test.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "tldts": "https://registry.npmjs.org/tldts/-/tldts-7.6.10.tgz"
+  },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.69",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",

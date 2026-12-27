@@ -13442,3 +13442,38 @@ pass. The final implementation passes **23,514 full package tests**, **1,383
 focused Bun tests**, lint, both typechecks, build and four-process recovery.
 The handler runs its final effect once after resetting the queued trap, then
 terminates with status **140** before the following command.
+
+Nested-handler publisher **52111394167**, root **52111394120** and Pages
+**52111394066** passed. Downloaded **0.0.366** matches source
+**b9c5adb7bf7c5c4aaf8d1ec29d0566e10c3eee71**, SHA-512 and **103 archive files**;
+**215 installed Node / 215 installed Bun** checks and fresh-process recovery passed.
+
+Pending-mutation commit **bee578d40524** is verified on remote main as
+**98668ddc3bfe1073c473cb11726f8fec042b82b4**. Publisher **52111982651**, root
+**52111982695** and Pages **52111982607** passed. Downloaded **0.0.367** matches
+that revision, SHA-512 and **103 archive files**; **227 installed Node / 227
+installed Bun** checks and four-process recovery passed. Both verified consumer
+directories have been removed.
+
+## Compound command signal boundaries — 2026-12-27
+
+Recorded comparisons reproduced pending shell signals running before a loop
+variable assignment, before conditional status publication, and before compound
+redirections were installed. Format **276** retains those signals on their
+owning AST list through expansion, assignment, evaluation and redirect cleanup.
+Compound bodies release them after descriptor installation; conditional and
+arithmetic commands release them after completion and descriptor cleanup.
+
+**100 new tests** cover loops, select, conditions, arithmetic, compound redirects,
+failed redirects, negation, readonly assignments, nested handlers, child
+notifications, ERR ordering, hostile snapshots, host overrides, cancellation,
+termination and STOP/CONT. Recorded cases restore after every step. The package
+passes **23,614 full Node tests**, **1,483 focused Bun tests**, lint, both
+typechecks and build. Three four-process recovery cases retain loop assignment,
+conditional status and redirected handler output; each completed effect runs
+once.
+
+The next validated discrepancy is loop transfer timing: a shell trap triggered
+by for-word expansion can request `break` or `continue` before the first body.
+Bash executes that body before applying the transfer; the current core skips
+it. The recorded reproductions are retained for the next atomic fix.

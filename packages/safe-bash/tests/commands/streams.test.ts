@@ -592,6 +592,7 @@ for (const syncInput of [false, true]) for (const syncOutput of [false, true]) {
 
 for (const [command, args] of [
   ["tr", ["a", "b"]], ["tr", ["-s", "a", "b"]],
+  ["tr", ["-d", "x"]], ["tr", ["-s", "a"]], ["tr", ["-ds", "x", "a"]],
   ["head", ["-n", "10"]], ["head", ["-n", "1"]], ["tail", ["-c", "+2"]],
 ] as const) {
   for (const syncClose of [true, false]) {

@@ -812,12 +812,25 @@ async function executeTrAsync(
             continue;
           }
           let count = 0;
-          for (let index = 0; index < chunk.length; index++) {
-            const byte = chunk[index]!;
-            if (removed[byte]) continue;
-            const translated = mapping[byte]!;
-            if (translated === previous && squeezed[translated]) continue;
-            buf[count++] = translated; previous = translated;
+          if (!squeezing) {
+            for (let index = 0; index < chunk.length; index++) {
+              const byte = chunk[index]!;
+              if (!removed[byte]) buf[count++] = byte;
+            }
+          } else if (!deleting) {
+            for (let index = 0; index < chunk.length; index++) {
+              const translated = mapping[chunk[index]!]!;
+              if (translated === previous && squeezed[translated]) continue;
+              buf[count++] = translated; previous = translated;
+            }
+          } else {
+            for (let index = 0; index < chunk.length; index++) {
+              const byte = chunk[index]!;
+              if (removed[byte]) continue;
+              const translated = mapping[byte]!;
+              if (translated === previous && squeezed[translated]) continue;
+              buf[count++] = translated; previous = translated;
+            }
           }
           if (count) {
             const p = outputRange(context, buf, count);

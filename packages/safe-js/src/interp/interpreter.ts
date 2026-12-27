@@ -3960,7 +3960,8 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Eval realm has no execution context.");
     if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) {
-      context = inheritExecution(owner, context);
+      context = {...inheritExecution(owner, context), sourceReference: context.sourceReference ??
+        (context.scope.lookupModuleEnvironment() === undefined ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()}))};
       direct = false;
     }
   }
@@ -4709,7 +4710,9 @@ function compileGuestDynamicFunction(context: EvaluationContext, kind: import(".
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Dynamic function realm has no execution context.");
-    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) context = inheritExecution(owner, context);
+    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm))
+      context = {...inheritExecution(owner, context), sourceReference: context.sourceReference ??
+        (context.scope.lookupModuleEnvironment() === undefined ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()}))};
   }
   return compileDynamicFunction(context, evaluateNode, kind, parameters, body);
 }

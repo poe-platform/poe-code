@@ -218,9 +218,8 @@ function extendedNumeric(mantissa: string, power: bigint, hex: boolean, negative
 async function generalNumeric(view: View): Promise<GeneralNumeric> {
   let offset = 0;
   while (true) { const byte = await view.at(offset); if (byte === 32 || byte !== undefined && byte >= 9 && byte <= 13) offset++; else break; }
-  const decimalStart = offset;
   const first = await view.at(offset);
-  let negative = first === 45;
+  const negative = first === 45;
   if (first === 45 || first === 43) offset++;
   let token = "";
   for (let i = 0; i < 3; i++) token += String.fromCharCode(await view.at(offset + i) ?? 0).toLowerCase();
@@ -228,20 +227,6 @@ async function generalNumeric(view: View): Promise<GeneralNumeric> {
   if (token === "inf") return { rank: negative ? 2 : 4, value: 0n };
   const hex = token.startsWith("0x");
   if (hex) offset += 2;
-  else {
-    // Preserve the decimal fallback's Latin-1 whitespace grammar.
-    offset = decimalStart;
-    while (true) {
-      const byte = await view.at(offset);
-      if (byte === 32 || byte === 160 || byte !== undefined && byte >= 9 && byte <= 13) offset++;
-      else break;
-    }
-    const sign = await view.at(offset); negative = sign === 45;
-    if (sign === 43 || sign === 45) offset++;
-    let infinity = "";
-    for (let i = 0; i < 8; i++) infinity += String.fromCharCode(await view.at(offset + i) ?? 0);
-    if (infinity === "Infinity") return { rank: negative ? 2 : 4, value: 0n };
-  }
   let count = 0, whole = 0, firstNonzero = -1, mantissa = "", sticky = false, dot = false;
   // Binary80 decimal midpoints have fewer than 12,000 significant digits.
   // Hex needs at most 17 digits; retain one extra plus a sticky discarded tail.

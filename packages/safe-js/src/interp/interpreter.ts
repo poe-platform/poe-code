@@ -113,6 +113,7 @@ import {
   evaluateAwaitExpression,
   emitResumeBreakpoint,
   suspendAsyncFunctionValue,
+  suspendAwaitedExpression,
   createInterpretedClosure,
   normalizeClosureResult,
   type AsyncEvaluationContext,
@@ -3160,7 +3161,7 @@ async function evaluateReturnStatement(
     kind: "return",
     hasValue: argument.hasValue,
     value: context.asyncGeneratorFrame !== undefined
-      ? await suspendAsyncFunctionValue(argument.value, node, context, undefined, createCoercionContext(context), "return")
+      ? await suspendAwaitedExpression(argument.value, node, context, undefined, "return")
       : context.asyncGenerator ? await suspendJob(awaitSandboxValue(argument.value, context.signal, context.budget, createCoercionContext(context)))
       : argument.value
   };
@@ -3205,16 +3206,19 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
   const frame = context.asyncGeneratorFrame;
   const origin = frame === undefined ? undefined : getGeneratorOrigin(frame);
   const resuming = context.generatorResume?.completed !== true && context.generatorResume?.yieldNodeId === node.nodeId;
-  if (frame !== undefined && resuming && origin?.awaitPhase === "resume-return") {
+  const preparing = resuming && node.nodeId !== undefined ? context.restoredGeneratorExpressionStates?.get(node.nodeId) : undefined;
+  if (frame !== undefined && resuming && (origin?.awaitPhase === "resume-return" || preparing?.kind === "await" && preparing.phase === "resume-return")) {
     try {
-      return {type: "return", value: await suspendAsyncFunctionValue(undefined, node, context, undefined, createCoercionContext(context), "resume-return")};
+      return {type: "return", value: node.delegate
+        ? await suspendAsyncFunctionValue(undefined, node, context, undefined, createCoercionContext(context), "resume-return")
+        : await suspendAwaitedExpression(undefined, node, context, undefined, "resume-return")};
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
       return {type: "throw", value: createThrowCompletion(error, context.budget, context.callStack, node.span).value};
     }
   }
-  if (frame !== undefined && !node.delegate && (!resuming || origin?.awaitPhase === "yield"))
-    value = await suspendAsyncFunctionValue(value, node, context, undefined, createCoercionContext(context), "yield");
+  if (frame !== undefined && !node.delegate && (!resuming || origin?.awaitPhase === "yield" || preparing?.kind === "await"))
+    value = await suspendAwaitedExpression(value, node, context, undefined, "yield");
   else if (frame === undefined && context.asyncGenerator && !node.delegate)
     value = await suspendJob(awaitSandboxValue(value, context.signal, context.budget, createCoercionContext(context)));
   if (frame !== undefined) {
@@ -3237,7 +3241,8 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
     try {
       return { type: "return", value: frame === undefined
         ? await suspendJob(awaitSandboxValue(completion.value as SandboxValue, context.signal, context.budget, createCoercionContext(context)))
-        : await suspendAsyncFunctionValue(completion.value as SandboxValue, node, context, undefined, createCoercionContext(context), "resume-return") };
+        : node.delegate ? await suspendAsyncFunctionValue(completion.value as SandboxValue, node, context, undefined, createCoercionContext(context), "resume-return")
+        : await suspendAwaitedExpression(completion.value as SandboxValue, node, context, undefined, "resume-return") };
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
       return { type: "throw", value: createThrowCompletion(error, context.budget, context.callStack, node.span).value };
@@ -5353,7 +5358,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  callNode?: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5474,7 +5479,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5536,7 +5541,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: AwaitExpression | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

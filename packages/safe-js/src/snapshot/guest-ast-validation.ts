@@ -81,7 +81,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
 
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = {kind: "await"; operation: "Promise.resolve"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
+  type ExpressionPosition = {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
     | { kind: "class"; phase: "heritage" | "keys"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
@@ -114,7 +114,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
-    const awaitBoundary = representedAsync && node.type === "AwaitExpression" &&
+    const awaitBoundary = (representedAsync && node.type === "AwaitExpression" || record.async === true && record.driver !== undefined &&
+      (node.type === "ReturnStatement" && node.argument !== undefined || node.type === "YieldExpression" && node.delegate !== true)) &&
       (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "await";
     const importBoundary = node.type === "ImportExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
@@ -175,7 +176,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
           {kind: "array-pattern", index: progress.index, ...assignmentReference(elements[progress.index])}]]);
       }
-      if (awaitBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "await", operation: "Promise.resolve"}]]);
+      if (awaitBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "await", operation: "Promise.resolve",
+        phase: node.type === "AwaitExpression" ? "await" : node.type === "ReturnStatement" ? "return"
+          : (record.expressionStates as Record<string, {phase?: string}>)[String(node.nodeId)].phase === "resume-return" ? "resume-return" : "yield"}]]);
       if (bindingBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binding",
         operation: bindingState!.phase === "delete" ? "Reflect.deleteProperty" : bindingState!.phase === "has" ||
           bindingState!.phase === "resolve" && bindingState!.lookupPhase === "has" ? "Reflect.has" : "Reflect.get"}]]);
@@ -597,6 +600,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
+        (expected.kind === "await" && expected.phase !== (expression.phase ?? "await")) ||
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||
           expected.privateName !== expression.privateName || expected.superReceiver !== Object.hasOwn(expression, "superReceiver") ||
           expected.conversion !== (expression.frame === undefined))) ||

@@ -2396,7 +2396,7 @@ function restoreGuestGenerator(
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {right: deserializeValue(expression.right!, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue}),
           ...mapBinaryConversionState(expression, (value, field) => restoreContinuationValue(value, state, field)) }
-        : expression.kind === "await" ? {kind: "await", value: deserializeValue(expression.value, state) as SandboxValue,
+        : expression.kind === "await" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           frame: deserializeValue(expression.frame, state) as SandboxValue}
         : expression.kind === "unary" ? {kind: "unary", value: deserializeValue(expression.value, state) as SandboxValue,
           conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue},

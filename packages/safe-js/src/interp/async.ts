@@ -1,7 +1,9 @@
+import type {YieldExpression} from "../parse/parser.js";
 import {TailCallHandoff, tailCallPositions, type InvocationResult} from "./tail-call.js";
 import type {
   ArrowFunctionExpression,
   AwaitExpression,
+  ReturnStatement,
   BlockStatement,
   FunctionDeclaration,
   FunctionExpression,
@@ -529,8 +531,8 @@ export async function evaluateAwaitExpression(
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode
 ): Promise<AsyncEvaluationResult> {
-  const restored = context.generatorResume === undefined || node.nodeId === undefined
-    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  const restored = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId && node.nodeId !== undefined
+    ? context.restoredGeneratorExpressionStates?.get(node.nodeId) : undefined;
   if (restored !== undefined && restored.kind !== "await") throw new TypeError("Invalid await preparation continuation.");
   if (restored === undefined && (context.asyncFunction || context.asyncGeneratorFrame !== undefined) && context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId) {
     return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(undefined, node, context)};
@@ -541,15 +543,7 @@ export async function evaluateAwaitExpression(
   if (argument.kind !== "normal") return argument;
 
   if (context.asyncFunction || context.asyncGeneratorFrame !== undefined) {
-    const frame = restored?.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Promise.resolve");
-    const state: Extract<GeneratorExpressionState, {kind: "await"}> = {kind: "await", value: argument.value, frame: frame as unknown as SandboxValue};
-    if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
-      generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
-    const services = {...createCoercionContext(context), reflectionFrame: frame,
-      ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
-    const release = retainValues(context.budget, () => [state.value, state.frame]);
-    try {return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(argument.value, node, context, replayState, services)};}
-    finally {release();}
+    return {kind: "normal", hasValue: true, value: await suspendAwaitedExpression(argument.value, node, context, replayState)};
   }
 
   context.onSuspend?.();
@@ -575,6 +569,24 @@ export async function evaluateAwaitExpression(
   } finally {
     leaveAwait();
   }
+}
+
+export async function suspendAwaitedExpression(value: SandboxValue, node: AwaitExpression | ReturnStatement | YieldExpression,
+  context: AsyncEvaluationContext, replayState = context.captureReplayState?.(), phase: "await" | "yield" | "return" | "resume-return" = "await"): Promise<SandboxValue> {
+  const restored = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId && node.nodeId !== undefined
+    ? context.restoredGeneratorExpressionStates?.get(node.nodeId) : undefined;
+  if (restored !== undefined && restored.kind !== "await") throw new TypeError("Invalid await preparation continuation.");
+  if (restored !== undefined) value = restored.value;
+  const frame = restored?.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("Promise.resolve");
+  const state: Extract<GeneratorExpressionState, {kind: "await"}> = {kind: "await", value, frame: frame as unknown as SandboxValue,
+    ...(phase === "await" ? {} : {phase})};
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
+    generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
+  const services = {...createCoercionContext(context), reflectionFrame: frame,
+    ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
+  const release = retainValues(context.budget, () => [state.value, state.frame]);
+  try {return await suspendAsyncFunctionValue(value, node, context, replayState, services, phase);}
+  finally {release();}
 }
 
 export type AsyncSuspensionContext = Pick<AsyncEvaluationContext, "scope" | "captureGeneratorScope" | "generatorBlockScopes" |

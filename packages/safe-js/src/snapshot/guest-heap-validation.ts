@@ -2082,7 +2082,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid numeric update value.");
           }
         } else if (expression.kind === "await") {
-          fields(expression, ["kind", "value", "frame"]);
+          fields(expression, ["kind", "value", "frame"], ["phase"]);
+          if (expression.phase !== undefined && !["yield", "return", "resume-return"].includes(String(expression.phase)))
+            throw new TypeError("Invalid await preparation phase.");
           if (reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
             throw new TypeError("Invalid await preparation frame.");
         } else if (expression.kind === "unary") {

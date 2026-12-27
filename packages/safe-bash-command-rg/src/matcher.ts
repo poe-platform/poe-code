@@ -2,6 +2,7 @@ import { RegexExecutionError, type RegexSession } from "safe-bash-regex-engine/e
 import { trustedInputRows, type Row, type SearchDescriptor } from "safe-bash-regex-engine/execution/protocol";
 import { prepareErgonomicRegex, type Match, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError, type Arguments } from "./options.js";
+import { SlicedLine } from "./shared.js";
 
 export type { Match } from "safe-bash-search-engine/ergonomic-regex";
 
@@ -176,8 +177,21 @@ export class Matcher {
     // The bounded delegated profile requires non-NUL UTF-8. The scalar VM
     // skips invalid bytes without changing output bytes or match offsets.
     // Keep injected providers authoritative and retain the ASCII fast path.
-    const vm = this.vm ?? (this.byteSubjectVm && rows.some(row => row.bytes.some(byte => byte === 0 || byte >= 128))
-      ? this.byteSubjectVm() : undefined);
+    let vm = this.vm;
+    if (!vm && this.byteSubjectVm) {
+      for (const row of rows) {
+        const sliced = row instanceof SlicedLine;
+        const bytes = sliced ? row.chunk : row.bytes;
+        const end = sliced ? row.searchEnd : bytes.length;
+        for (let index = sliced ? row.start : 0; index < end; index++) {
+          if (bytes[index] === 0 || bytes[index]! >= 128) {
+            vm = this.byteSubjectVm();
+            break;
+          }
+        }
+        if (vm) break;
+      }
+    }
     if (vm && rows.length > 0) {
       const results = vm.batchSync(rows);
       if (this.emptyPattern) {

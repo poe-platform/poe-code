@@ -477,7 +477,7 @@ export interface Line {
   readonly offset: number;
 }
 
-class SlicedLine implements Line {
+export class SlicedLine implements Line {
   rawLength: number;
   all: boolean;
   terminated: boolean;

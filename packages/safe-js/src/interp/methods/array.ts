@@ -227,6 +227,8 @@ export async function callArrayMethod(
     return copyArray(receiver, methodName, args, options);
   if (methodName === "fill" || methodName === "copyWithin") return writeArrayRange(receiver, methodName, args, options);
   if (methodName === "reverse") return reverseArray(receiver, options);
+  if (methodName === "push" || methodName === "pop" || methodName === "shift" || methodName === "unshift")
+    return changeArrayEnds(receiver, methodName, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
     getRequiredCallback(methodName, args[0]);
   }
@@ -436,76 +438,7 @@ async function callArrayMethodUnlocked(
       budgetProducedValue(value, options.budget);
       return removed;
     }
-    case "push": {
-      const nextLength = await appendArrayValues(value, args, options);
-      budgetProducedValue(value, options.budget);
-      return nextLength;
-    }
-    case "pop":
-    case "shift": {
-      const length = value.length;
-      if (length === 0) {
-        await writeArrayProperty(value, "length", 0, options);
-        return undefined;
-      }
-      const result = await readArrayElement(value, methodName === "pop" ? length - 1 : 0, options);
-      const retained = {};
-      options.budget.setRetainedValues(retained, () => [result]);
-      try {
-        if (methodName === "shift")
-          for (let index = 1; index < length; index++)
-            await moveArrayElement(value, index, index - 1, options);
-        await deleteArrayElement(value, length - 1, options);
-        await writeArrayProperty(value, "length", length - 1, options);
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        options.budget.setRetainedValues(retained, undefined);
-      }
-    }
-    case "unshift": {
-      const nextLength = await prependArrayValues(value, args, options);
-      budgetProducedValue(value, options.budget);
-      return nextLength;
-    }
   }
-}
-
-async function appendArrayValues(
-  target: ArrayLikeValue,
-  values: readonly SandboxValue[],
-  options: ArrayMethodOptions
-): Promise<number> {
-  let length = target.length;
-  if (length + values.length > Number.MAX_SAFE_INTEGER)
-    throw new TypeError("Array-like length exceeds the safe integer limit.");
-  for (const value of values) {
-    const pending = writeArrayProperty(target, length++, value, options);
-    if (pending !== undefined) await pending;
-  }
-  await writeArrayProperty(target, "length", length, options);
-  return length;
-}
-
-async function prependArrayValues(
-  target: ArrayLikeValue,
-  values: readonly SandboxValue[],
-  options: ArrayMethodOptions
-): Promise<number> {
-  const originalLength = target.length;
-  const length = originalLength + values.length;
-  if (length > Number.MAX_SAFE_INTEGER)
-    throw new TypeError("Array-like length exceeds the safe integer limit.");
-
-  for (let index = values.length === 0 ? -1 : originalLength - 1; index >= 0; index -= 1) {
-    const targetIndex = index + values.length;
-    await moveArrayElement(target, index, targetIndex, options);
-  }
-
-  for (let index = 0; index < values.length; index += 1) {
-    await writeArrayProperty(target, index, values[index], options);
-  }
-  await writeArrayProperty(target, "length", length, options);
-  return length;
 }
 
 function isCallbackArrayMethod(methodName: ArrayMethodName): boolean {
@@ -607,6 +540,96 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArrayEndState = {
+  receiver: SandboxValue; phase: "init" | "length" | "length-number" | "result" | "move" | "has" | "get" | "set" | "delete" | "insert" | "remove" | "final-length";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  raw?: SandboxValue; current?: SandboxValue; result?: SandboxValue;
+  length: number; nextLength: number; index: number; argument: number;
+};
+
+async function changeArrayEnds(receiver: SandboxValue, method: "push" | "pop" | "shift" | "unshift",
+  args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === `Array.${method}` ? options.context.reflectionFrame : undefined;
+  const state: ArrayEndState = frame?.state as unknown as ArrayEndState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, nextLength: 0, index: 0, argument: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const adding = method === "push" || method === "unshift";
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.receiver, key, options.budget)
+    : options.context.getProperty(state.receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.raw, state.current, state.result, state.conversion?.hook, ...args]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "length";
+    }
+    if (state.phase === "length") {
+      const pending = read("length");
+      state.raw = pending instanceof Promise ? await pending : pending;
+      state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const pending = sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      const length = pending instanceof Promise ? await pending : pending;
+      state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+      assertCollectionMutable(state.receiver as object);
+      state.nextLength = adding ? state.length + args.length : Math.max(state.length - 1, 0);
+      if (state.nextLength > Number.MAX_SAFE_INTEGER) throw new TypeError("Array-like length exceeds the safe integer limit.");
+      state.index = method === "shift" ? 1 : args.length === 0 ? -1 : state.length - 1;
+      delete state.raw; delete state.conversion;
+      state.phase = method === "push" ? "insert" : method === "unshift" ? "move" : state.length === 0 ? "final-length" : "result";
+    }
+    if (state.phase === "result") {
+      state.result = await read(method === "pop" ? state.length - 1 : 0);
+      state.property = {phase: "init"}; state.phase = method === "pop" ? "remove" : "move";
+    }
+    while (state.phase === "move" || state.phase === "has" || state.phase === "get" || state.phase === "set" || state.phase === "delete") {
+      if (state.phase === "move") {
+        if (method === "shift" ? state.index >= state.length : state.index < 0) {
+          state.phase = method === "shift" ? "remove" : "insert";
+          break;
+        }
+        options.budget.visitNode(); state.phase = "has";
+      }
+      if (state.phase === "has") {
+        const exists = await hasArrayElement(state.receiver as ArrayLikeValue, state.index, options, state.property);
+        state.property = {phase: "init"}; state.phase = exists ? "get" : "delete";
+      }
+      if (state.phase === "get") {
+        state.current = await read(state.index); state.property = {phase: "init"}; state.phase = "set";
+      }
+      const target = method === "shift" ? state.index - 1 : state.index + args.length;
+      if (state.phase === "set")
+        await writeArrayProperty(state.receiver as ArrayLikeValue, target, state.current, options, state.property);
+      else if (state.phase === "delete")
+        await deleteArrayElement(state.receiver as ArrayLikeValue, target, options, state.property);
+      state.property = {phase: "init"}; delete state.current;
+      state.index += method === "shift" ? 1 : -1; state.phase = "move";
+    }
+    if (state.phase === "insert") {
+      while (state.argument < args.length) {
+        const target = method === "push" ? state.length + state.argument : state.argument;
+        const pending = writeArrayProperty(state.receiver as ArrayLikeValue, target, args[state.argument], options, state.property);
+        if (pending !== undefined) await pending;
+        state.property = {phase: "init"}; state.argument++;
+      }
+      state.phase = "final-length";
+    }
+    if (state.phase === "remove") {
+      await deleteArrayElement(state.receiver as ArrayLikeValue, state.length - 1, options, state.property);
+      state.property = {phase: "init"}; state.phase = "final-length";
+    }
+    await writeArrayProperty(state.receiver as ArrayLikeValue, "length", state.nextLength, options, state.property);
+    if (adding) { budgetProducedValue(state.receiver, options.budget); return state.nextLength; }
+    return budgetProducedValue(state.result, options.budget);
+  } finally { release(); }
 }
 
 type ArrayReverseState = {

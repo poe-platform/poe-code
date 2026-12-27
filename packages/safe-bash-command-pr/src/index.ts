@@ -38,7 +38,7 @@ const getSyncPrDummyContext = (): CommandContext => ({
   signal: getSyncPrSignal(),
 } as unknown as CommandContext);
 
-const prSyncDecoder = new TextDecoder("utf-8", { fatal: true });
+const prSyncDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const prSyncCache = new Map<string, string>();
 
 export function evalSyncPr(

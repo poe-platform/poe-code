@@ -1,0 +1,299 @@
+[
+  {
+    "id": "pgx2-ML-b7-w1",
+    "bits": 7,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      27,
+      127
+    ],
+    "input": "UEcgTUwgKyA3IDEgMwoAG38="
+  },
+  {
+    "id": "pgx2-ML-b7-w3",
+    "bits": 7,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      27,
+      37,
+      47,
+      57,
+      67,
+      77,
+      87,
+      127
+    ],
+    "input": "UEcgTUwgKyA3IDMgMwoAGyUvOUNNV38="
+  },
+  {
+    "id": "pgx2-ML-b8-w1",
+    "bits": 8,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      255
+    ],
+    "input": "UEcgTUwgKyA4IDEgMwoAmv8="
+  },
+  {
+    "id": "pgx2-ML-b8-w3",
+    "bits": 8,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      36,
+      173,
+      55,
+      192,
+      74,
+      211,
+      255
+    ],
+    "input": "UEcgTUwgKyA4IDMgMwoAmiStN8BK0/8="
+  },
+  {
+    "id": "pgx2-ML-b9-w1",
+    "bits": 9,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      511
+    ],
+    "input": "UEcgTUwgKyA5IDEgMwoAAACaAf8="
+  },
+  {
+    "id": "pgx2-ML-b9-w3",
+    "bits": 9,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      291,
+      428,
+      54,
+      191,
+      328,
+      465,
+      511
+    ],
+    "input": "UEcgTUwgKyA5IDMgMwoAAACaASMBrAA2AL8BSAHRAf8="
+  },
+  {
+    "id": "pgx2-ML-b12-w1",
+    "bits": 12,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      4095
+    ],
+    "input": "UEcgTUwgKyAxMiAxIDMKAAAAmg//"
+  },
+  {
+    "id": "pgx2-ML-b12-w3",
+    "bits": 12,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      291,
+      428,
+      565,
+      702,
+      839,
+      976,
+      4095
+    ],
+    "input": "UEcgTUwgKyAxMiAzIDMKAAAAmgEjAawCNQK+A0cD0A//"
+  },
+  {
+    "id": "pgx2-ML-b15-w1",
+    "bits": 15,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      32767
+    ],
+    "input": "UEcgTUwgKyAxNSAxIDMKAAAAmn//"
+  },
+  {
+    "id": "pgx2-ML-b15-w3",
+    "bits": 15,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      291,
+      428,
+      565,
+      702,
+      839,
+      976,
+      32767
+    ],
+    "input": "UEcgTUwgKyAxNSAzIDMKAAAAmgEjAawCNQK+A0cD0H//"
+  },
+  {
+    "id": "pgx2-ML-b16-w1",
+    "bits": 16,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      65535
+    ],
+    "input": "UEcgTUwgKyAxNiAxIDMKAAAAmv//"
+  },
+  {
+    "id": "pgx2-ML-b16-w3",
+    "bits": 16,
+    "width": 3,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      291,
+      428,
+      565,
+      702,
+      839,
+      976,
+      65535
+    ],
+    "input": "UEcgTUwgKyAxNiAzIDMKAAAAmgEjAawCNQK+A0cD0P//"
+  },
+  {
+    "id": "ML-b17-w3",
+    "bits": 17,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32767,
+      49151
+    ],
+    "input": "UEcgTUwgKyAxNyAzIDIKAAAAAAAAqqoAAf//AABJJAAA//8AAX//"
+  },
+  {
+    "id": "ML-b24-w3",
+    "bits": 24,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32767,
+      49151
+    ],
+    "input": "UEcgTUwgKyAyNCAzIDIKAAAAAABVVVUA////ACSSSQB///8Av///"
+  },
+  {
+    "id": "ML-b31-w3",
+    "bits": 31,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32767,
+      49151
+    ],
+    "input": "UEcgTUwgKyAzMSAzIDIKAAAAACqqqqp/////Ekkkkj////9f////"
+  },
+  {
+    "id": "ML-b32-w3",
+    "bits": 32,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32767,
+      49151
+    ],
+    "input": "UEcgTUwgKyAzMiAzIDIKAAAAAFVVVVX/////JJJJJH////+/////"
+  },
+  {
+    "id": "ML-b33-w3",
+    "bits": 33,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32767,
+      49151
+    ],
+    "input": "UEcgTUwgKyAzMyAzIDIKAAAAAAAAAAAAAAAAqqqqqgAAAAH/////AAAAAEkkkkkAAAAA/////wAAAAF/////"
+  },
+  {
+    "id": "ML-b63-w3",
+    "bits": 63,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32768,
+      49151
+    ],
+    "input": "UEcgTUwgKyA2MyAzIDIKAAAAAAAAAAAqqqqqqqqqqn//////////Ekkkkkkkkkk//////////1//////////"
+  },
+  {
+    "id": "ML-b64-w3",
+    "bits": 64,
+    "width": 3,
+    "height": 2,
+    "values": [
+      0,
+      21845,
+      65535,
+      9362,
+      32768,
+      49151
+    ],
+    "input": "UEcgTUwgKyA2NCAzIDIKAAAAAAAAAABVVVVVVVVVVf//////////JJJJJJJJJJJ//////////7//////////"
+  },
+  {
+    "id": "ML-b12-padding",
+    "bits": 12,
+    "width": 1,
+    "height": 3,
+    "values": [
+      0,
+      154,
+      4095
+    ],
+    "input": "UEcgTUwgKyAxMiAxIDMK8ADwmv//"
+  }
+]

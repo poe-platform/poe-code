@@ -465,19 +465,29 @@ async function padToAddress(context: CommandContext, start: number, address: num
 async function reversePlain(context: CommandContext, files: readonly string[], maxInputBytes: number, seek: number, seekOutput?: (address: number) => void): Promise<void> {
   await padToAddress(context, 0, seek, seekOutput);
   let high = -1;
+  let previous = 0;
+  let ignoreGarbage = true;
+  let skipLine = false;
   for await (const chunk of sources(context, files, maxInputBytes)) {
     const pending: number[] = [];
     for (const byte of chunk) {
-      if (byte === 32 || (byte >= 9 && byte <= 13)) continue;
-      const digit = hexDigit(byte);
-      if (digit < 0) {
-        high = -1;
+      if (skipLine) {
+        if (byte === 10) { skipLine = false; ignoreGarbage = true; }
         continue;
       }
-      if (high < 0) high = digit;
-      else {
-        pending.push((high << 4) | digit);
+      if (byte === 32 || byte === 9 || byte === 10 || byte === 13) continue;
+      const beforePrevious = previous;
+      previous = high;
+      const digit = hexDigit(byte);
+      high = digit;
+      if (digit < 0 && ignoreGarbage) continue;
+      ignoreGarbage = false;
+      if (previous >= 0 && digit >= 0) {
+        pending.push((previous << 4) | digit);
         high = -1;
+      } else if (digit < 0 && previous < 0 && beforePrevious < 0) {
+        // Match huntype(): adjacent garbage after decoded data ends the line.
+        skipLine = true;
       }
     }
     if (pending.length) await output(context, Uint8Array.from(pending));

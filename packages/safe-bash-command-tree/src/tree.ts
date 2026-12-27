@@ -169,16 +169,24 @@ class Walker {
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
     try {
       const observed = entry.stat?.type === "symlink" ? this.observedDirectories : ancestors;
-      for (const ancestor of observed) {
-        const same = await this.budget.fs(async () => {
+      if (observed.length) {
+        const cycle = await this.budget.fs(async () => {
           const current = await resolveFusePath(context.fs, entry.path, { signal: context.signal });
           try {
-            const parent = await resolveFusePath(context.fs, ancestor.path, { signal: context.signal });
-            try { return await compareCopyIdentity(context.fs, current, parent, { signal: context.signal }); }
-            finally { await parent.forget(); }
+            for (const [index, ancestor] of observed.entries()) {
+              const compare = async () => {
+                const parent = await resolveFusePath(context.fs, ancestor.path, { signal: context.signal });
+                try { return await compareCopyIdentity(context.fs, current, parent, { signal: context.signal }); }
+                finally { await parent.forget(); }
+              };
+              // Keep one work charge and cancellation/yield boundary per comparison.
+              const same = index === 0 ? await compare() : await this.budget.fs(compare);
+              if (same === "same") return true;
+            }
+            return false;
           } finally { await current.forget(); }
         });
-        if (same === "same") { entry.cycle = true; return []; }
+        if (cycle) { entry.cycle = true; return []; }
       }
       if (depth === this.args.level) return [];
       if (this.args.follow) this.observedDirectories.push(entry);
@@ -291,8 +299,9 @@ class Walker {
     entry.children = await this.children(entry, ancestors, depth);
     entry.size = entry.stat?.size ?? 0n;
     const retained: Entry[] = [];
+    const childAncestors = entry.children.length ? [...ancestors, entry] : ancestors;
     for (const child of entry.children) {
-      const size = await this.collect(child, [...ancestors, entry], depth + 1);
+      const size = await this.collect(child, childAncestors, depth + 1);
       const matched = this.args.matchdirs && this.args.include.some(pattern =>
         matches(pattern, child.name, this.budget, directory(child), this.args.ignoreCase));
       if (this.args.prune && directory(child) && !child.children?.length && !matched && !child.error && !child.limited) continue;
@@ -305,6 +314,7 @@ class Walker {
 
   async visit(entry: Entry, ancestors: readonly Entry[], prefix: string, last: boolean, depth: number): Promise<void> {
     const children = entry.children ?? await this.children(entry, ancestors, depth);
+    const childAncestors = children.length ? [...ancestors, entry] : ancestors;
     if (this.args.rerun && depth === this.args.level && !entry.input && directory(entry) && !entry.error && !entry.cycle && !entry.crossDevice &&
       (type(entry) !== "symlink" || this.args.follow)) {
       const page = { ...entry };
@@ -347,7 +357,7 @@ class Walker {
         await this.write(`,"contents":[${this.newline()}`);
         for (let index = 0; index < children.length; index++) {
           if (index) await this.write(`,${this.newline()}`);
-          await this.visit(children[index]!, [...ancestors, entry], "", index === children.length - 1, depth + 1);
+          await this.visit(children[index]!, childAncestors, "", index === children.length - 1, depth + 1);
         }
         await this.write(`${this.newline()}${this.padding(depth + 1)}]`);
       }
@@ -359,7 +369,7 @@ class Walker {
       if (annotation ?? entry.limited) await this.write(`<error>${markup((annotation ?? entry.limited)!, this.budget, ascii)}</error>`);
       if (children.length) {
         await this.write("\n");
-        for (const child of children) await this.visit(child, [...ancestors, entry], "", true, depth + 1);
+        for (const child of children) await this.visit(child, childAncestors, "", true, depth + 1);
         await this.write(this.padding(depth + 1));
       }
       await this.write(`</${tag}>${this.newline()}`);
@@ -395,7 +405,7 @@ class Walker {
         }
       }
       for (let index = 0; index < children.length; index++) {
-        await this.visit(children[index]!, [...ancestors, entry], childPrefix, index === children.length - 1, depth + 1);
+        await this.visit(children[index]!, childAncestors, childPrefix, index === children.length - 1, depth + 1);
       }
     }
   }

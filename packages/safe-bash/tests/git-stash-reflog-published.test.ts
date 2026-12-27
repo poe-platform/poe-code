@@ -19,6 +19,8 @@ test("bundled Git keeps stash selectors and append-order reflogs coherent", asyn
     const read = async (path: string) => new TextDecoder().decode(await readFuseFile(fs, `/repo/${path}`));
     const log = (await read(".git/logs/refs/stash")).trimEnd().split("\n");
     assert.equal(log.length, 2);
+    assert.ok(log[0]);
+    assert.ok(log[1]);
     assert.equal(log[0].split("\t")[1], "On main: first");
     assert.equal(log[1].split("\t")[1], "On main: second");
     assert.equal(log[1].split(" ")[0], log[0].split(" ")[1]);

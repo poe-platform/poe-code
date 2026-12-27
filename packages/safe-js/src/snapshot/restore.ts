@@ -1,4 +1,4 @@
-import {mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
+import {mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -2368,7 +2368,10 @@ function restoreGuestGenerator(
           keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue) });
         continue;
       }
-      expressions.set(Number(id), expression.kind === "update"
+      expressions.set(Number(id), expression.kind === "binding"
+        ? mapBindingExpression(expression, value => deserializeValue(value, state) as SandboxValue,
+          value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
+        : expression.kind === "update"
         ? mapUpdateExpression(expression, value => deserializeValue(value, state) as SandboxValue,
           value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
         : expression.kind === "binary"
@@ -2463,6 +2466,7 @@ function restoreGuestGenerator(
           activeScope: state.guestScopes.get((expression.activeScope as SerializedReferenceValue).id)! }
         : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: deserializeValue(expression.current, state) as SandboxValue,
           ...mapBinaryConversionState(expression, value => deserializeValue(value, state) as SandboxValue),
+          ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, value: deserializeValue(expression.value!, state) as SandboxValue}),
           ...(expression.referenceKind === undefined ? {} : {referenceKind: expression.referenceKind}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceKind !== "object" ? {} : {referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue}) }

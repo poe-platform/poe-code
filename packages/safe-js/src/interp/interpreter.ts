@@ -1299,6 +1299,15 @@ async function evaluateBinaryExpression(
       return {kind: "normal", hasValue: true, value: await sandboxHasProperty(rightValue, key, context.budget,
         callContext, frame.property as PropertyOperationState)};
     }
+    if (node.operator === "instanceof") {
+      const frame = state.frame as unknown as ReflectionFrame | undefined ?? createReflectionFrame("instanceof");
+      state.right = rightValue;
+      state.frame = frame as unknown as SandboxValue;
+      const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+      const callContext = {...createCoercionContext(context), reflectionFrame: frame,
+        ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
+      return {kind: "normal", hasValue: true, value: await evaluateInstanceof(leftValue, rightValue, context.budget, callContext)};
+    }
     const value = await evaluateBinaryOperation(node, leftValue, rightValue, context, state);
 
     return {
@@ -1362,16 +1371,17 @@ async function evaluateAssignmentExpression(
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && restored.kind !== "identifier-assignment") throw new TypeError("Invalid identifier assignment continuation.");
+  const binding = restored === undefined ? await evaluateBinding(node.left, context, node.operator === "=" ? "resolve" : "get") : undefined;
   const reference: BindingReference = restored?.referenceKind === "object"
     ? {kind: "object", name: node.left.name, object: restored.referenceObject as SandboxObject, withEnvironment: false}
     : restored?.referenceKind === "binding"
       ? {kind: "binding", name: node.left.name, scope: restored.referenceScope!}
       : restored?.referenceKind === "unresolvable" ? {kind: "unresolvable", name: node.left.name}
-        : await context.scope.resolveBinding(node.left.name, bindingOperations(context));
+        : binding!.reference;
   if (reference.kind === "unresolvable" && node.operator !== "=")
     throw new ReferenceError(`Cannot assign to undeclared binding '${node.left.name}'.`);
   const current = restored === undefined
-    ? node.operator === "=" ? undefined : await getReferenceValue(reference, context)
+    ? binding!.value
     : restored.current;
 
   if (node.operator === "&&=" && !isTruthy(current)) {
@@ -1409,7 +1419,7 @@ async function evaluateAssignmentExpression(
   const release = retainValues(context.budget, () => [current, value,
     ...(reference.kind === "object" ? [reference.object] : reference.kind === "binding" ? reference.scope.retainedDataRoots() : [])]);
   try {
-    const right = state.phase === undefined ? await evaluateNode(node.right, {
+    const right = state.frame !== undefined ? {kind: "normal" as const, value: state.value} : state.phase === undefined ? await evaluateNode(node.right, {
       ...context, inferredName: node.parenthesizedLeft ? undefined : node.left.name
     }) : {kind: "normal" as const, value: state.right};
     if (right.kind !== "normal") {
@@ -1417,14 +1427,19 @@ async function evaluateAssignmentExpression(
     }
 
     value = right.value;
-    if (node.operator !== "=" && node.operator !== "&&=" && node.operator !== "||=" && node.operator !== "??=")
+    if (state.frame === undefined && node.operator !== "=" && node.operator !== "&&=" && node.operator !== "||=" && node.operator !== "??=")
       value = await evaluateBinaryOperation(node, current, value, context, state);
 
-    if (reference.kind === "unresolvable" && context.strict === false) {
-      const global = getRealmGlobalObject(context.budget);
-      await setSandboxProperty(global, node.left.name, value, context.budget, true, createCoercionContext(context), false);
-    } else if (reference.kind === "object") {
-      await setObjectReferenceValue(reference, value, context);
+    if (reference.kind === "object" || reference.kind === "unresolvable" && context.strict === false) {
+      state.value = value;
+      delete state.phase; delete state.right; delete state.conversion;
+      const frame = (state.frame ??= createReflectionFrame("Reflect.set") as unknown as SandboxValue) as unknown as ReflectionFrame;
+      const callContext = {...createCoercionContext(context), reflectionFrame: frame,
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, frame, context, context.callStack) : {})};
+      if (reference.kind === "object") await setObjectReferenceValue(reference, value, context, callContext, frame);
+      else await setSandboxProperty(getRealmGlobalObject(context.budget), node.left.name, value, context.budget, true, callContext, false,
+        frame.property as PropertyOperationState);
     } else if (reference.kind === "binding") {
       reference.scope.assignOwnBinding(reference.name, value, context.strict !== false);
     } else throw new ReferenceError(`Cannot assign to undeclared binding '${node.left.name}'.`);
@@ -1629,23 +1644,11 @@ async function evaluateIdentifier(
   context: EvaluationContext,
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
-  const resolved = context.scope.resolveBinding(node.name, bindingOperations(context));
-  const reference = "kind" in resolved ? resolved : await resolved;
+  const {reference, value} = await evaluateBinding(node, context, "get");
+  if (reference.kind === "unresolvable") return {
+    kind: "error", error: createError("UNBOUND_IDENTIFIER", node, `Identifier '${node.name}' is not defined.`, context.callStack)
+  };
 
-  if (reference.kind === "unresolvable") {
-    return {
-      kind: "error",
-      error: createError(
-        "UNBOUND_IDENTIFIER",
-        node,
-        `Identifier '${node.name}' is not defined.`,
-        context.callStack
-      )
-    };
-  }
-
-  const value = reference.kind === "binding"
-    ? getReferenceValue(reference, context) : await getReferenceValue(reference, context);
   onReference?.(reference);
   return { kind: "normal", hasValue: true, value };
 }
@@ -1672,6 +1675,79 @@ async function evaluateWithStatement(
     ? { ...completion, hasValue: true, value: undefined } : completion;
 }
 
+async function evaluateBinding(node: Identifier, context: EvaluationContext, operation: "resolve" | "get" | "delete") {
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined && restored.kind !== "binding") throw new TypeError("Invalid binding continuation.");
+  const state: Extract<GeneratorExpressionState, {kind: "binding"}> = restored === undefined
+    ? {kind: "binding", phase: "resolve", lookupPhase: "scope", scope: context.scope} : {...restored};
+  const continuable = context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined;
+  const outerContext = context;
+  let release: (() => void) | undefined;
+  // Register only if an object environment actually performs an operation. Lexical reads stay allocation-light.
+  const operations = {
+    has: async (object: SandboxObject, key: string) => {
+      const callContext = services("Reflect.has");
+      const value = await sandboxHasProperty(object, key, context.budget, callContext,
+        (state.frame as unknown as ReflectionFrame).property as PropertyOperationState);
+      delete state.frame;
+      return value;
+    },
+    get: async (object: SandboxObject, key: PropertyKey) => {
+      const callContext = services("Reflect.get");
+      const value = await getPropertyValue(object, key, context, object, callContext,
+        (state.frame as unknown as ReflectionFrame).property as PropertyOperationState);
+      delete state.frame;
+      return value;
+    }
+  };
+  function services(operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty") {
+    release ??= retainValues(context.budget, () => [state.object, state.unscopables,
+      ...state.scope.retainedDataRoots(), ...(state.referenceScope?.retainedDataRoots() ?? [])]);
+    if (context === outerContext && continuable) context = {...context,
+      generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
+    const frame = (state.frame ??= createReflectionFrame(operation) as unknown as SandboxValue) as unknown as ReflectionFrame;
+    return {...createCoercionContext(context), reflectionFrame: frame,
+      ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
+  }
+  try {
+    let reference: BindingReference;
+    if (state.phase === "resolve") {
+      const resolved = state.scope.resolveBinding(node.name, operations, state.globalEnvironment, state);
+      reference = "kind" in resolved ? resolved : await resolved;
+      state.referenceKind = reference.kind;
+      if (reference.kind === "binding") state.referenceScope = reference.scope;
+      if (reference.kind === "object") {
+        state.object = reference.object; state.withEnvironment = reference.withEnvironment;
+        state.globalEnvironment = reference.globalEnvironment;
+      }
+      state.phase = operation === "delete" ? "delete" : "has";
+    } else reference = state.referenceKind === "binding" ? {kind: "binding", name: node.name, scope: state.referenceScope!}
+      : state.referenceKind === "object" ? {kind: "object", name: node.name, object: state.object as SandboxObject,
+        withEnvironment: state.withEnvironment!, globalEnvironment: state.globalEnvironment}
+      : {kind: "unresolvable", name: node.name};
+    if (operation === "resolve") return {reference, value: undefined};
+    if (operation === "delete") {
+      const value = reference.kind === "unresolvable" ? true
+        : reference.kind === "binding" ? reference.scope.deleteBinding(node.name)
+        : reference.globalEnvironment !== undefined ? reference.globalEnvironment.deleteGlobalBinding(node.name)
+        : await sandboxDeleteProperty(reference.object, node.name, context.budget, services("Reflect.deleteProperty"),
+          (state.frame as unknown as ReflectionFrame).property as PropertyOperationState);
+      return {reference, value};
+    }
+    if (reference.kind !== "object") return {reference,
+      value: reference.kind === "unresolvable" ? undefined : getReferenceValue(reference)};
+    if (state.phase === "has") {
+      if (!await operations.has(reference.object, node.name)) {
+        if (context.strict !== false) throw new ReferenceError(`Identifier '${node.name}' is not defined.`);
+        return {reference, value: undefined};
+      }
+      state.phase = "get";
+    }
+    return {reference, value: await operations.get(reference.object, node.name)};
+  } finally { release?.(); }
+}
+
 function bindingOperations(context: EvaluationContext) {
   return {
     has: (object: SandboxObject, key: string) => sandboxHasProperty(object, key, context.budget, createCoercionContext(context)),
@@ -1679,37 +1755,24 @@ function bindingOperations(context: EvaluationContext) {
   };
 }
 
-function getReferenceValue(reference: Extract<BindingReference, {kind: "binding"}>, context: EvaluationContext): SandboxValue;
-function getReferenceValue(reference: BindingReference, context: EvaluationContext): SandboxValue | Promise<SandboxValue>;
-function getReferenceValue(reference: BindingReference, context: EvaluationContext): SandboxValue | Promise<SandboxValue> {
-  if (reference.kind === "object") return getObjectReferenceValue(reference, context);
-  if (reference.kind === "binding") {
-    const binding = reference.scope.lookup(reference.name);
-    if (binding.found) return binding.value;
-  }
+function getReferenceValue(reference: Extract<BindingReference, {kind: "binding"}>): SandboxValue {
+  const binding = reference.scope.lookup(reference.name);
+  if (binding.found) return binding.value;
   throw new ReferenceError(`Identifier '${reference.name}' is not defined.`);
-}
-
-async function getObjectReferenceValue(
-  reference: Extract<BindingReference, {kind: "object"}>,
-  context: EvaluationContext
-): Promise<SandboxValue> {
-  if (!await bindingOperations(context).has(reference.object, reference.name)) {
-    if (context.strict !== false) throw new ReferenceError(`Identifier '${reference.name}' is not defined.`);
-    return undefined;
-  }
-  return getPropertyValue(reference.object, reference.name, context);
 }
 
 async function setObjectReferenceValue(
   reference: Extract<BindingReference, {kind: "object"}>,
   value: SandboxValue,
-  context: EvaluationContext
+  context: EvaluationContext, callContext: SandboxCallContext, frame: ReflectionFrame
 ): Promise<void> {
-  const stillExists = await bindingOperations(context).has(reference.object, reference.name);
-  if (!stillExists && context.strict !== false)
-    throw new ReferenceError(`Cannot assign to undeclared binding '${reference.name}'.`);
-  await setSandboxProperty(reference.object, reference.name, value, context.budget, true, createCoercionContext(context), context.strict !== false);
+  if (frame.phase === "key") {
+    const stillExists = await sandboxHasProperty(reference.object, reference.name, context.budget, callContext, frame.property as PropertyOperationState);
+    if (!stillExists && context.strict !== false) throw new ReferenceError(`Cannot assign to undeclared binding '${reference.name}'.`);
+    frame.phase = "read"; frame.property = {phase: "init"};
+  }
+  await setSandboxProperty(reference.object, reference.name, value, context.budget, true, callContext, context.strict !== false,
+    frame.property as PropertyOperationState);
 }
 
 async function evaluateThisExpression(
@@ -3362,11 +3425,10 @@ async function evaluateUnaryExpression(
     node.operator === "typeof" &&
     node.argument.type === "Identifier"
   ) {
-    const reference = await context.scope.resolveBinding(node.argument.name, bindingOperations(context));
+    const {reference, value} = await evaluateBinding(node.argument, context, "get");
     if (reference.kind === "unresolvable") return {kind: "normal", hasValue: true, value: "undefined"};
     context.budget.visitNode();
     context.stats.nodeVisits += 1;
-    const value = await getReferenceValue(reference, context);
     reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent);
     return {
       kind: "normal",
@@ -3416,13 +3478,8 @@ async function evaluateDeleteExpression(
   context: EvaluationContext
 ): Promise<EvaluationResult> {
   if (node.argument.type === "Identifier" && context.strict === false) {
-    const reference = await context.scope.resolveBinding(node.argument.name, bindingOperations(context));
-    return {kind: "normal", hasValue: true, value: reference.kind === "unresolvable" ? true
-      : reference.kind === "binding" ? reference.scope.deleteBinding(reference.name)
-      : reference.globalEnvironment !== undefined ? reference.globalEnvironment.deleteGlobalBinding(reference.name)
-      : guestProxyStates.has(reference.object)
-        ? await sandboxDeleteProperty(reference.object, reference.name, context.budget, createCoercionContext(context))
-        : deleteSandboxProperty(reference.object, reference.name, false)};
+    const {value} = await evaluateBinding(node.argument, context, "delete");
+    return {kind: "normal", hasValue: true, value};
   }
   if (node.argument.type !== "MemberExpression") {
     if (node.argument.type !== "Identifier") {
@@ -3501,7 +3558,7 @@ async function evaluateIdentifierUpdateExpression(
     throw new TypeError("Expected identifier update target.");
   }
 
-  const reference = await context.scope.resolveBinding(node.argument.name, bindingOperations(context));
+  const {reference, value} = await evaluateBinding(node.argument, context, "get");
   if (reference.kind === "unresolvable") {
     return {
       kind: "error",
@@ -3513,7 +3570,7 @@ async function evaluateIdentifierUpdateExpression(
     };
   }
 
-  return finishUpdateExpression(node, {kind: "update", current: await getReferenceValue(reference, context),
+  return finishUpdateExpression(node, {kind: "update", current: value,
     referenceKind: reference.kind, ...(reference.kind === "binding" ? {referenceScope: reference.scope}
       : {object: reference.object, property: reference.name})}, context);
 }
@@ -3562,8 +3619,6 @@ async function finishUpdateExpression(
         ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget)
         : node.operator === "++" ? current + 1 : current - 1;
       delete state.conversion;
-      if (state.referenceKind === "object" && !await bindingOperations(context).has(state.object as SandboxObject, state.property as string) && context.strict !== false)
-        throw new ReferenceError(`Cannot assign to undeclared binding '${String(state.property)}'.`);
       state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
     }
     const frame = state.frame as unknown as ReflectionFrame;
@@ -3571,6 +3626,9 @@ async function finishUpdateExpression(
       ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
     if (state.referenceKind === "binding") {
       state.referenceScope!.assignOwnBinding((node.argument as Identifier).name, state.value, context.strict !== false);
+    } else if (state.referenceKind === "object") {
+      await setObjectReferenceValue({kind: "object", name: state.property as string, object: state.object as SandboxObject, withEnvironment: false},
+        state.value, context, callContext, frame);
     } else if (state.privateName !== undefined) {
       await writePrivateValue(state.object, context.scope.resolvePrivateName(state.privateName), state.value, context, callContext);
     } else if (Object.hasOwn(state, "superReceiver")) {
@@ -4564,8 +4622,6 @@ function applyBinaryOperator(
       return toNumber(left) >> toNumber(right);
     case ">>>":
       return toNumber(left) >>> toNumber(right);
-    case "instanceof":
-      return evaluateInstanceof(left, right, context.budget, createCoercionContext(context));
   }
 }
 
@@ -5251,7 +5307,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  callNode?: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5371,7 +5427,7 @@ async function invokeSandboxClosure(
 
 
 function createNativeCallContext(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const base = createCoercionContext(context);
@@ -5433,7 +5489,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
+  node: Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true}

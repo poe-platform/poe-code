@@ -1719,7 +1719,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
           }
         }
-        if (expression.kind === "update") {
+        if (expression.kind === "binding") {
+          fields(expression, ["kind", "phase", "lookupPhase", "scope", "frame"],
+            ["globalEnvironment", "unscopables", "referenceKind", "referenceScope", "object", "withEnvironment"]);
+          if (!["resolve", "has", "get", "delete"].includes(String(expression.phase)) ||
+              !["scope", "has", "unscopables", "blocked"].includes(String(expression.lookupPhase)))
+            throw new TypeError("Invalid binding lookup phase.");
+          reference(expression.scope, ["scope-frame"]);
+          if (expression.globalEnvironment !== undefined) reference(expression.globalEnvironment, ["scope-frame"]);
+          const resolving = expression.phase === "resolve";
+          if (resolving ? expression.referenceKind !== undefined : !["binding", "object", "unresolvable"].includes(String(expression.referenceKind)))
+            throw new TypeError("Invalid binding reference kind.");
+          if ((expression.referenceKind === "binding") !== (expression.referenceScope !== undefined) ||
+              (expression.referenceKind === "object") !== (expression.object !== undefined) ||
+              (expression.referenceKind === "object") !== (typeof expression.withEnvironment === "boolean"))
+            throw new TypeError("Invalid binding reference target.");
+          if (expression.referenceScope !== undefined) reference(expression.referenceScope, ["scope-frame"]);
+          if (expression.object !== undefined) reference(expression.object, objectKinds);
+          const operation = expression.phase === "delete" ? "Reflect.deleteProperty" :
+            expression.phase === "has" || resolving && expression.lookupPhase === "has" ? "Reflect.has" : "Reflect.get";
+          if (reference(expression.frame, ["reflection-frame"]).operation !== operation)
+            throw new TypeError("Invalid binding operation frame.");
+        } else if (expression.kind === "update") {
           fields(expression, ["kind", "current", "referenceKind"], ["value", "conversion", "call", "frame", "referenceScope", "object", "property", "superReceiver", "privateName"]);
           if (!["binding", "object", "member"].includes(String(expression.referenceKind)) ||
               Object.hasOwn(expression, "referenceScope") !== (expression.referenceKind === "binding") ||
@@ -1746,7 +1767,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "binary") {
           fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
-          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.has")
+          if (expression.frame !== undefined && !["Reflect.has", "instanceof"].includes(String(reference(expression.frame, ["reflection-frame"]).operation)))
             throw new TypeError("Invalid binary operation frame.");
           if (expression.phase === undefined && (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined))
             throw new TypeError("Unexpected binary conversion progress.");
@@ -2062,7 +2083,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(expression.loopScope, ["scope-frame"]);
           reference(expression.activeScope, ["scope-frame"]);
         } else if (expression.kind === "identifier-assignment") {
-          fields(expression, ["kind", "current"], ["referenceKind", "referenceScope", "referenceObject", "phase", "right", "value", "conversion", "call"]);
+          fields(expression, ["kind", "current"], ["frame", "referenceKind", "referenceScope", "referenceObject", "phase", "right", "value", "conversion", "call"]);
+          if ((expression.frame !== undefined || expression.phase === "right") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid identifier assignment write progress.");
+          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set") throw new TypeError("Invalid identifier write frame.");
           if (expression.referenceKind !== undefined && !["binding", "object", "unresolvable"].includes(String(expression.referenceKind)))
             throw new TypeError("Invalid assignment reference kind.");
           if (Object.hasOwn(expression, "referenceScope") !== (expression.referenceKind === "binding") ||

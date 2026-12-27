@@ -53,6 +53,11 @@ export type BindingReference =
   | {kind: "binding"; name: string; scope: Scope}
   | {kind: "object"; name: string; object: SandboxObject; withEnvironment: boolean; globalEnvironment?: Scope};
 
+export type BindingLookupState<S = Scope, T = InterpreterValue> = {
+  scope: S; lookupPhase: "scope" | "has" | "unscopables" | "blocked";
+  globalEnvironment?: S; unscopables?: T;
+};
+
 export type BindingOperations = {
   has(object: SandboxObject, name: string): boolean | Promise<boolean>;
   get(object: SandboxObject, key: PropertyKey): InterpreterValue | Promise<InterpreterValue>;
@@ -138,27 +143,40 @@ export class Scope {
     return scope;
   }
 
-  resolveBinding(name: string, operations: BindingOperations, globalEnvironment?: Scope): BindingReference | Promise<BindingReference> {
-    if (this.#bindings.has(name)) return {kind: "binding", name, scope: this};
-    if (this.objectEnvironment !== undefined) return this.resolveObjectBinding(name, this.objectEnvironment, operations, globalEnvironment);
+  resolveBinding(name: string, operations: BindingOperations, globalEnvironment?: Scope, progress?: BindingLookupState): BindingReference | Promise<BindingReference> {
+    if (progress !== undefined) {
+      progress.scope = this;
+      progress.globalEnvironment = globalEnvironment;
+    }
+    if ((progress === undefined || progress.lookupPhase === "scope") && this.#bindings.has(name)) return {kind: "binding", name, scope: this};
+    if (this.objectEnvironment !== undefined) return this.resolveObjectBinding(name, this.objectEnvironment, operations, globalEnvironment, progress);
     if (this.parent !== undefined) return this.parent.resolveBinding(name, operations,
-      this.options.globalEnvironment === true ? this : undefined);
+      this.options.globalEnvironment === true ? this : undefined, progress);
     if (name === "undefined") return {kind: "binding", name, scope: this};
     return {kind: "unresolvable", name};
   }
 
-  private async resolveObjectBinding(name: string, object: SandboxObject, operations: BindingOperations, globalEnvironment?: Scope): Promise<BindingReference> {
-    if (await operations.has(object, name)) {
-      let blocked = false;
-      if (this.withEnvironment) {
-        const unscopables = await operations.get(object, Symbol.unscopables);
-        if (typeof unscopables === "object" && unscopables !== null)
-          blocked = Boolean(await operations.get(unscopables as SandboxObject, name));
-      }
-      if (!blocked) return {kind: "object", name, object, withEnvironment: this.withEnvironment,
-        ...(globalEnvironment === undefined || this.withEnvironment ? {} : {globalEnvironment})};
+  private async resolveObjectBinding(name: string, object: SandboxObject, operations: BindingOperations, globalEnvironment?: Scope, progress?: BindingLookupState): Promise<BindingReference> {
+    const state = progress ?? {scope: this, lookupPhase: "scope"};
+    if (state.lookupPhase === "scope") state.lookupPhase = "has";
+    if (state.lookupPhase === "has" && await operations.has(object, name)) {
+      if (!this.withEnvironment) return {kind: "object", name, object, withEnvironment: false,
+        ...(globalEnvironment === undefined ? {} : {globalEnvironment})};
+      state.lookupPhase = "unscopables";
     }
-    if (this.parent !== undefined) return this.parent.resolveBinding(name, operations);
+    if (state.lookupPhase === "unscopables") {
+      state.unscopables = await operations.get(object, Symbol.unscopables);
+      state.lookupPhase = "blocked";
+    }
+    if (state.lookupPhase === "blocked") {
+      const unscopables = state.unscopables;
+      const blocked = typeof unscopables === "object" && unscopables !== null &&
+        Boolean(await operations.get(unscopables as SandboxObject, name));
+      if (!blocked) return {kind: "object", name, object, withEnvironment: true};
+    }
+    state.lookupPhase = "scope";
+    delete state.unscopables;
+    if (this.parent !== undefined) return this.parent.resolveBinding(name, operations, undefined, progress);
     if (name === "undefined") return {kind: "binding", name, scope: this};
     return {kind: "unresolvable", name};
   }

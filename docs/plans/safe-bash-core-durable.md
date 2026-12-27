@@ -13325,3 +13325,33 @@ both typechecks and build. Four fresh processes preserve the pending signal,
 run the effect once, publish the completed assignment before failure, and retain
 original status **1** separately from final handler status **9**. Installed
 consumers for verified versions **0.0.360–0.0.362** have been removed.
+
+
+Assignment/EXIT commit **ccb950a23371** is verified on remote main as
+**abeb642ff070113356b14a1bc7b46157be20c625**. Publisher **52106233685**, root
+**52106233734** and Pages **52106233586** passed. Downloaded **0.0.363** matches
+that source SHA and SHA-512; **242 installed Node / 242 installed Bun** checks
+and four-process recovery passed.
+
+## Command expansion signal recovery — 2026-12-27
+
+Recorded comparisons reproduced shell traps running before builtin argument
+expansion effects were committed or before function arguments were installed.
+The owning AST list frame now retains signals received during argument,
+assignment and redirection expansion through builtin frame replacement and redirect cleanup.
+Function, eval, source and mapfile callback entry release them after installing
+the relevant call context. Builtin-internal subscript signals retain their
+independent timing; background notifications outside expansion are unaffected.
+
+Format **273** validates the optional unique signal list and its simple-command
+owner. **110 new tests** cover builtin variants, wrappers, dynamic command names,
+multiple signals, nested calls, temporary bindings, callbacks, redirect cleanup,
+CHLD, hostile snapshots, host overrides, cancellation and STOP/CONT, including
+restoration at every boundary. Four mixed argument/subscript cases deliberately
+preserve queued traps that Bash 5.2 loses while reparsing a second substitution.
+
+Format **273** passes **23,397 full package tests**, **464 focused Bun tests**,
+lint, both typechecks and build. Two four-process recovery runs preserve signals
+from argument and descriptor expansion, invoke each completed effect once, and
+run the handler after the builtin write. This increment is ready for scoped
+delivery.

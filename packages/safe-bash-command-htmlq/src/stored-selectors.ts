@@ -16,6 +16,8 @@ export class StoredQueries {
   private revision = -1;
   private ranks: IntegerTable;
   private rankParents: IntegerTable;
+  private siblingRevision = -1;
+  private siblings = new WeakMap<Program[number], IntegerTable>();
   constructor(readonly tree: DocumentStore, readonly text: TextStore, private readonly storage: PagedStorage, readonly budget: HtmlBudget) {
     this.pending = new StoredSequence(storage);
     this.ranks = new IntegerTable(storage);
@@ -251,6 +253,11 @@ export class StoredQueries {
   }
 
   async matches(id: number, program: Program): Promise<boolean> {
+    this.budget.check();
+    if (this.siblingRevision !== this.tree.revision) {
+      this.siblings = new WeakMap();
+      this.siblingRevision = this.tree.revision;
+    }
     const marker = this.pending.length;
     const push = async (node: number, at: number, depth: number, axis: number): Promise<void> => {
       await this.pending.push(node); await this.pending.push(at);
@@ -258,28 +265,56 @@ export class StoredQueries {
     };
     try {
       for (const parts of program) {
+        let siblings = this.siblings.get(parts), matched = false;
         await push(id, parts.length - 1, 0, 0);
         while (this.pending.length > marker) {
           const axis = (await this.pending.pop())!, depth = (await this.pending.pop())!, at = (await this.pending.pop())!;
           const node = await this.tree.read((await this.pending.pop())!);
+          if (axis === -3) {
+            await siblings!.set(BigInt(node.id) * BigInt(parts.length) + BigInt(at), 0n);
+            continue;
+          }
           if (axis < 0) {
+            // Once this candidate and all earlier siblings fail, remember the
+            // entire prefix. The continuation stays in caller-backed storage.
+            if (axis === -2) await push(node.id, at, depth, -3);
             const next = axis === -2 ? await this.previous(node.id) : node.parent;
             if (next) await push(next, at, depth, -axis);
             continue;
           }
+          if (axis === 1) this.budget.charge("work", 1);
+          this.budget.bound("depth", depth); this.budget.charge("work", 1);
+          if (axis === 2) {
+            if (!siblings) { siblings = new IntegerTable(this.storage); this.siblings.set(parts, siblings); }
+            const cached = await siblings.get(BigInt(node.id) * BigInt(parts.length) + BigInt(at));
+            if (cached === 1n) { matched = true; break; }
+            if (cached === 0n) continue;
+            this.budget.charge("retainedBytes", 16);
+          }
           // Resume the next candidate only if this candidate and its remaining
           // selector fail. This preserves nearest-first matching and short-circuit work.
           if (axis > 0) await push(node.id, at, depth, -axis);
-          if (axis === 1) this.budget.charge("work", 1);
-          this.budget.bound("depth", depth); this.budget.charge("work", 1);
           if (node.kind !== "element") continue;
           let matches = true;
           for (const test of parts[at]!.tests) if (!await this.test(node, test)) { matches = false; break; }
           if (!matches) continue;
-          if (!at) return true;
+          if (!at) { matched = true; break; }
           const relation = parts[at]!.relation;
           const next = relation === "+" || relation === "~" ? await this.previous(node.id) : node.parent;
           if (next) await push(next, at - 1, depth + 1, relation === "~" ? 2 : relation === ">" || relation === "+" ? 0 : 1);
+        }
+        if (matched) {
+          if (!siblings) return true;
+          // Every active sibling search led to this match, including searches
+          // whose nearer candidate failed before an earlier sibling succeeded.
+          while (this.pending.length > marker) {
+            const axis = (await this.pending.pop())!;
+            await this.pending.pop();
+            const at = (await this.pending.pop())!, node = (await this.pending.pop())!;
+            this.budget.check();
+            if (axis === -2 || axis === -3) await siblings!.set(BigInt(node) * BigInt(parts.length) + BigInt(at), 1n);
+          }
+          return true;
         }
       }
       return false;

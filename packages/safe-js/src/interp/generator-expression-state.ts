@@ -1,7 +1,7 @@
 import {mapSavedCall, type SavedCall} from "./iterator-consumer-state.js";
 import type {PrimitiveConversionState} from "./string-coercion.js";
 import type { SandboxValue } from "./values.js";
-import type { Scope } from "./scope.js";
+import type { BindingLookupState, Scope } from "./scope.js";
 import type { CompletionResult } from "./exceptions.js";
 import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcquisition } from "./iteration.js";
 
@@ -16,6 +16,8 @@ export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, 
 }
 
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
+  | ({kind: "binding"; phase: "resolve" | "has" | "get" | "delete"; frame?: T;
+      referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; object?: T; withEnvironment?: boolean} & BindingLookupState<S, T>)
   | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
       referenceKind: "binding" | "object" | "member"; referenceScope?: S; object?: T; property?: T; superReceiver?: T; privateName?: string }
   | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
@@ -42,7 +44,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "for"; phase: "init" | "test" | "body" | "update" | "dispose"; loopScope: S; activeScope: S }
   | ({ kind: "binary"; left: T; frame?: T } & BinaryConversionState<T>)
   | { kind: "dynamic-import"; source: T }
-  | ({ kind: "identifier-assignment"; current: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T } & BinaryConversionState<T>)
+  | ({ kind: "identifier-assignment"; current: T; frame?: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T } & BinaryConversionState<T>)
   | { kind: "member"; object: T; superReceiver?: T; property?: T; frame?: T }
   | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
   | { kind: "template"; prefix: string; index: number }
@@ -62,4 +64,15 @@ export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressi
     ...(state.frame === undefined ? {} : {frame: map(state.frame), value: map(state.value!)}),
     ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
     ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
+}
+
+export function mapBindingExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "binding"}>,
+  map: (value: T) => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "binding"}> {
+  return {kind: "binding", phase: state.phase, lookupPhase: state.lookupPhase, scope: scope(state.scope),
+    ...(state.globalEnvironment === undefined ? {} : {globalEnvironment: scope(state.globalEnvironment)}),
+    ...(Object.hasOwn(state, "unscopables") ? {unscopables: map(state.unscopables!)} : {}),
+    ...(state.referenceKind === undefined ? {} : {referenceKind: state.referenceKind}),
+    ...(state.referenceScope === undefined ? {} : {referenceScope: scope(state.referenceScope)}),
+    ...(state.referenceKind !== "object" ? {} : {object: map(state.object!), withEnvironment: state.withEnvironment}),
+    ...(state.frame === undefined ? {} : {frame: map(state.frame)})};
 }

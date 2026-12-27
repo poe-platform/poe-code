@@ -321,6 +321,7 @@ export async function select(doc: Document, selectors: Selector[], budget: MdqBu
     return matched;
   }
   for (const s of selectors) {
+    const selectInlines = s.kind === "link" || s.kind === "image" || s.kind === "html" || doc.footnotes.size > 0;
     const output: Node[] = [], pending = nodes.slice().reverse(), visitedNotes = new Set<string>();
     while (pending.length) {
       await budget.cooperate(); const n = pending.pop()!; let hit = false;
@@ -388,15 +389,16 @@ export async function select(doc: Document, selectors: Selector[], budget: MdqBu
       }
       if (hit) { output.push(n.kind === "item" ? node("list", { children: [n] }) : n); continue; }
       const children = [...n.children];
+      // Block selectors only reach further blocks through inline footnotes.
       // Section titles participate in section matching, not descendant selection.
-      for (const i of n.kind === "section" ? [] : n.inline) {
+      for (const i of !selectInlines || n.kind === "section" ? [] : n.inline) {
         if (n.kind !== "inline") children.push(node("inline", { inline: [i] }));
         else {
           children.push(...i.children.map(c => node("inline", { inline: [c] })));
           if (i.kind === "footnote" && !visitedNotes.has(i.text)) { visitedNotes.add(i.text); children.push(...doc.footnotes.get(i.text) ?? []); }
         }
       }
-      for (const row of n.rows ?? []) for (const cell of row) children.push(...cell.map(i => node("inline", { inline: [i] })));
+      for (const row of selectInlines ? n.rows ?? [] : []) for (const cell of row) children.push(...cell.map(i => node("inline", { inline: [i] })));
       budget.charge("work", children.length); pending.push(...children.reverse());
     }
     nodes = output;

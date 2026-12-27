@@ -1305,6 +1305,11 @@ async function evaluateAssignmentExpression(
   node: AssignmentExpression,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
+  if (node.left.type === "CallExpression") {
+    const result = await evaluateNode(node.left, context);
+    if (result.kind !== "normal") return result;
+    throw new ReferenceError("Invalid assignment target.");
+  }
   if (node.left.type === "ArrayPattern" || node.left.type === "ObjectPattern") {
     const restored = context.generatorResume === undefined || node.nodeId === undefined
       ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
@@ -2981,6 +2986,11 @@ async function bindIterationVariable(
   scope: Scope,
   context: EvaluationContext
 ): Promise<BindPatternResult> {
+  if (left.type === "CallExpression") {
+    const result = await evaluateNode(left, {...context, scope});
+    if (result.kind !== "normal") return {ok: false, result};
+    throw new ReferenceError("Invalid iteration assignment target.");
+  }
   if (left.type !== "VariableDeclaration") {
     return bindPattern(left, value, { assign: true }, scope, createPatternContext(context, scope));
   }
@@ -3448,6 +3458,11 @@ async function evaluateUpdateExpression(
   node: UpdateExpression,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
+  if (node.argument.type === "CallExpression") {
+    const result = await evaluateNode(node.argument, context);
+    if (result.kind !== "normal") return result;
+    throw new ReferenceError("Invalid update target.");
+  }
   if (node.argument.type === "Identifier") {
     return evaluateIdentifierUpdateExpression(node, context);
   }

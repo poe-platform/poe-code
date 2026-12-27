@@ -169,7 +169,7 @@ class ASDestructureNullDefaultScanner {
     if (node.left.type === "VariableDeclaration") {
       this.visitVariableDeclaration(node.left);
     } else {
-      this.visitBindingPattern(node.left);
+      this.visitAssignmentTarget(node.left);
     }
     this.visitExpression(node.right);
     this.visitStatement(node.body);
@@ -436,6 +436,10 @@ class ASDestructureNullDefaultScanner {
   }
 
   private visitAssignmentTarget(node: AssignmentExpression["left"]): void {
+    if (node.type === "CallExpression") {
+      this.visitExpression(node);
+      return;
+    }
     if (node.type === "MetaProperty") {
       return;
     }

@@ -11655,3 +11655,50 @@ The **191-case** fresh-process source harness is running.
 
 Numeric-literal lint and both typechecks also passed. The full suite ran before
 the six additional host checks; those passed separately. No tests were skipped.
+
+### Literal delivery and recursive arithmetic correction — 2026-12-27
+
+Numeric-literal local commit **51faa56aea50** is verified on remote main as
+**331fefa5e30bc981feec9409e6978c614adf1cf4**. Root CI **52052990718** passed;
+publisher **52052990759** and Pages **52052990691** are monitored.
+
+The associative-context source run completed **448 cases / 17,647 restarts**,
+with **3 host invocations / 9 recovery acknowledgements**. Its installed run
+remains active. Increment **0.0.318** completed the identical installed run:
+all **124 result records** exactly match source, including **4,053 restarts**,
+**6 invocations**, and **18 recovery acknowledgements**. The downloaded exponent
+**0.0.319** artifact matches its revision/SHA-512 and **77-file** payload, passed
+**234 Node** and **234 Bun checks**, and seven background recovery cases; its
+full fresh-process comparison remains active.
+
+A new recorded **36-script / 72-check** matrix exposed premature cycle rejection:
+`x='(x=0,x+1)'` and `x='i++<3?x:1'` terminate in Bash, but were rejected merely
+for rereading an active variable. All **72 checks failed** before the correction.
+Evaluation now permits repeated references with distinct retained source frames.
+Snapshot validation counts actual program frames instead of unique names.
+Nonterminating expressions exhaust the same explicit depth/work budgets as
+other arithmetic; they no longer produce an early name-cycle shell diagnostic.
+The old alias-cycle diagnostic assertion is replaced with depth-failure checks
+for alias cycles and mutating recursion, both uninterrupted and restored. The
+next snapshot version is **240**, because duplicate-name frames were previously
+rejected. Full verification remains pending.
+
+The recursive arithmetic correction passed **95 focused checks** and the full
+**21,146-test** package suite. Two additional host-substitution scripts passed
+four more checks (the expanded reentry file passes **81 checks**). They retain
+three nested key commands or one key after changing the active array element,
+respectively. Another **240-case** bounded-recursion comparison matches Bash.
+Lint/typechecks and the final isolated rebuild are still being collected.
+
+Exponent **0.0.319** now has an exact source/artifact match across all **110 cases**,
+**2,397 restarts**, **2 invocations**, and **6 recovery acknowledgements**.
+Grouping publisher **52052355440** and Pages **52052355464** passed; **0.0.320**
+matches its expected revision/SHA-512 and **77-file** payload, passed **156 Node**
+and **156 Bun checks**, and seven background recovery checks. Its installed
+fresh-process comparison remains running.
+
+Reentry lint, both typechecks and the final isolated build passed. Its **38-case**
+fresh-process source harness is starting against the format-240 build. Numeric
+literal source qualification completed **191 cases / 3,545 restarts**, with
+**2 invocations / 6 recovery acknowledgements**; installed comparison awaits
+publication.

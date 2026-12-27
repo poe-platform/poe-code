@@ -219,8 +219,8 @@ export async function callArrayMethod(
   stack: readonly string[] = []
 ): Promise<SandboxValue> {
   if (methodName === "join") return arrayJoin(receiver, args[0], options.budget, options.context);
-  if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
-    return searchArray(receiver, methodName, args, options);
+  if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf" || methodName === "at")
+    return lookupArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
   if (methodName === "concat") return concatArray(receiver, args, options);
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
@@ -478,16 +478,6 @@ async function callArrayMethodUnlocked(
       }
       budgetProducedValue(value, options.budget);
       return value;
-    }
-    case "at": {
-      const length = value.length;
-      const index = toIntegerOrInfinity(
-        await sandboxNumber(args[0], options.budget, options.context)
-      );
-      const actual = index < 0 ? length + index : index;
-      return actual < 0 || actual >= length
-        ? undefined
-        : budgetProducedValue(await readArrayElement(value, actual, options), options.budget);
     }
     case "reverse": {
       const length = value.length;
@@ -931,16 +921,16 @@ async function sliceArray(receiver: SandboxValue, args: readonly SandboxValue[],
   } finally { release(); }
 }
 
-type ArraySearchState = {
+type ArrayLookupState = {
   receiver: SandboxValue; phase: "init" | "length" | "length-number" | "start" | "loop" | "has" | "get";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
   length: number; index: number;
 };
 
-async function searchArray(receiver: SandboxValue, method: "includes" | "indexOf" | "lastIndexOf",
+async function lookupArray(receiver: SandboxValue, method: "includes" | "indexOf" | "lastIndexOf" | "at",
   args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
   const frame = options.context?.reflectionFrame?.operation === `Array.${method}` ? options.context.reflectionFrame : undefined;
-  const state: ArraySearchState = frame?.state as unknown as ArraySearchState | undefined
+  const state: ArrayLookupState = frame?.state as unknown as ArrayLookupState | undefined
     ?? {receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0};
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   const read = (key: PropertyKey) => options.context?.getProperty === undefined
@@ -966,15 +956,18 @@ async function searchArray(receiver: SandboxValue, method: "includes" | "indexOf
       state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
       delete state.raw; delete state.conversion; state.phase = "start";
     }
-    if (state.length === 0) return includes ? false : -1;
+    if (state.length === 0 && method !== "at") return includes ? false : -1;
     if (state.phase === "start") {
       const start = reverse && args.length < 2 ? state.length - 1
-        : toIntegerOrInfinity(await sandboxNumber(args[1], options.budget, options.context, false,
+        : toIntegerOrInfinity(await sandboxNumber(args[method === "at" ? 0 : 1], options.budget, options.context, false,
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
-      state.index = reverse ? Math.min(start < 0 ? state.length + start : start, state.length - 1)
+      state.index = method === "at" ? start < 0 ? state.length + start : start
+        : reverse ? Math.min(start < 0 ? state.length + start : start, state.length - 1)
         : start < 0 ? Math.max(state.length + start, 0) : start;
       delete state.conversion; state.phase = "loop";
     }
+    if (method === "at") return state.index < 0 || state.index >= state.length
+      ? undefined : budgetProducedValue(await read(state.index), options.budget);
     while (state.index >= 0 && state.index < state.length) {
       if (state.phase === "loop") {
         options.budget.visitNode(); state.phase = includes ? "get" : "has";

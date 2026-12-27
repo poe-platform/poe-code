@@ -153,11 +153,12 @@ class Walker {
         if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase, "basename"))) continue;
         if (this.args.directories && !child.directory) continue;
         if (!child.directory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase, "basename"))) continue;
-        const path = joinName(entry.path.bytes(), bytes), display = joinName(entry.display, bytes);
-        this.budget.text(path);
+        const path = new BytePath(joinName(entry.path.bytes(), bytes)), display = joinName(entry.display, bytes);
+        this.budget.text(path.bytes());
         this.budget.text(display);
-        children.push({ path: new BytePath(path), display, name: bytes,
-          relative: entry.relative.length ? joinName(entry.relative, bytes) : bytes, ignores: [], comments: [], input: child, ...(child.target === undefined ? {} : { target: bytesFrom(child.target) }) });
+        if (ignored(entry.ignores, path, bytes, child.directory, this.budget)) continue;
+        children.push({ path, display, name: bytes,
+          relative: entry.relative.length ? joinName(entry.relative, bytes) : bytes, ignores: entry.ignores, comments: [], input: child, ...(child.target === undefined ? {} : { target: bytesFrom(child.target) }) });
       }
       return this.limitAndOrder(entry, children);
     }
@@ -523,7 +524,7 @@ class Walker {
           entry = await this.inspect(path, operand, operand);
         }
       }
-      if (!entry.input && !root) {
+      if (!root) {
         let base = entry.path.bytes();
         while (base.length > 1 && base.at(-1) === 47) base = base.subarray(0, -1);
         entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));

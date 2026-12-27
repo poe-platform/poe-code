@@ -63,12 +63,13 @@ export class PackedRuns {
         cursor.length = cursor.block[cursor.offset]! + 256 * cursor.block[cursor.offset + 1]!;
         if (winner) {
           const length = Math.min(cursor.length, winner.length);
-          let order = 0;
-          for (let i = 0; i < length; i++) {
-            order = cursor.block[cursor.offset + 2 + i]! - winner.block[winner.offset + 2 + i]!;
+          let order = 0, inspected = 0;
+          while (inspected < length) {
+            order = cursor.block[cursor.offset + 2 + inspected]! - winner.block[winner.offset + 2 + inspected]!;
+            inspected++;
             if (order) break;
           }
-          const checkpoint = this.resources.work.charge(2 * length + 1);
+          const checkpoint = this.resources.work.charge(2 * inspected + 1);
           if (checkpoint) await checkpoint;
           if ((order || cursor.length - winner.length) * this.direction >= 0) continue;
         }

@@ -140,3 +140,58 @@ test("long-record fallback retains earlier packed runs and later operands", asyn
     assert.deepEqual(output, [...rows, "b", "a"].sort().map(row => Buffer.from(row)));
   } finally { await resources.close(); }
 });
+
+for (const [memoryBytes, workPerByte] of [[16 * 1024 * 1024, 3], [128 * 1024, 8]] as const) {
+  test(`packed comparisons charge inspected prefixes within ${memoryBytes} bytes of memory`, async t => {
+    const resources = new SortStorage(context(), { ...defaultSortLimits, memoryBytes, mergeFanIn: 2 });
+    const rows = Array.from({ length: 512 }, (_, i) => i.toString(16).padStart(3, "0").padEnd(128, "x"));
+    const input = Buffer.from([...rows].reverse().join("\n") + "\n");
+    let charged = 0;
+    const charge = resources.work.charge.bind(resources.work);
+    t.mock.method(resources.work, "charge", (units = 1) => { charged += units; return charge(units); });
+    try {
+      const result = await packedSort([toByteSource(input)], 10, resources, new SortRuns(resources, () => 0), 1, false, false, () => 0);
+      assert.ok("output" in result);
+      const output: Buffer[] = [];
+      for await (const block of result.output) output.push(Buffer.from(block));
+      assert.equal(Buffer.concat(output).toString(), rows.join("\n") + "\n");
+      // Input and output still cost their full lengths. Comparisons only inspect
+      // three-byte keys; unread 125-byte suffixes must not schedule extra work.
+      assert.ok(charged >= 2 * input.length);
+      assert.ok(charged < workPerByte * input.length, `${charged} work units for ${input.length} bytes`);
+    } finally { await resources.close(); }
+  });
+}
+
+test("packed equal prefixes retain full comparison work", async t => {
+  const resources = new SortStorage(context(), defaultSortLimits);
+  const row = "x".repeat(16 * 1024 - 2);
+  const input = Buffer.from((row + "\n").repeat(16));
+  let charged = 0;
+  const charge = resources.work.charge.bind(resources.work);
+  t.mock.method(resources.work, "charge", (units = 1) => { charged += units; return charge(units); });
+  try {
+    const result = await packedSort([toByteSource(input)], 10, resources, new SortRuns(resources, () => 0), 1, true, false, () => 0);
+    assert.ok("output" in result);
+    const output: Buffer[] = [];
+    for await (const block of result.output) output.push(Buffer.from(block));
+    assert.equal(Buffer.concat(output).toString(), row + "\n");
+    assert.ok(charged > 4 * input.length, "equal prefixes still charge every inspected byte");
+  } finally { await resources.close(); }
+});
+
+test("packed prefix comparisons yield to scheduled cancellation after input closes", async () => {
+  const controller = new AbortController(), reason = new Error("cancel prefix sort");
+  const resources = new SortStorage(context(controller.signal), defaultSortLimits);
+  const rows = Array.from({ length: 512 }, (_, i) => i.toString(16).padStart(3, "0").padEnd(128, "x"));
+  const input = (async function* (): ByteSource {
+    yield Buffer.from(rows.reverse().join("\n") + "\n");
+    setImmediate(() => controller.abort(reason));
+  })();
+  try {
+    await assert.rejects(
+      packedSort([input], 10, resources, new SortRuns(resources, () => 0), 1, false, false, () => 0),
+      error => error === reason,
+    );
+  } finally { await resources.close(); }
+});

@@ -22,12 +22,13 @@ export async function packedSort(
     const a = left ? ends[left - 1]! : 0, b = right ? ends[right - 1]! : 0;
     const al = ends[left]! - a, bl = ends[right]! - b;
     const length = Math.min(al, bl);
-    let result = 0;
-    for (let i = 0; i < length; i++) {
-      result = bytes[a + i]! - bytes[b + i]!;
+    let result = 0, inspected = 0;
+    while (inspected < length) {
+      result = bytes[a + inspected]! - bytes[b + inspected]!;
+      inspected++;
       if (result) break;
     }
-    const checkpoint = work.charge(2 * length + 1);
+    const checkpoint = work.charge(2 * inspected + 1);
     const order = (result || al - bl) * direction;
     return checkpoint ? checkpoint.then(() => order) : order;
   };

@@ -30,6 +30,6 @@
     "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.75",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.48"
+    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.53"
   }
 }

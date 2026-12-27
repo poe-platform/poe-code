@@ -3,6 +3,7 @@ import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
 import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
+import {promiseStates} from "./interp/promise-state.js";
 import { createExecutionRoot } from "./parse/execution-root.js";
 import {callEntryPoint} from "./entry-point.js";
 import {SourceModuleGraph, type SourceResolver, type SourceModuleGraphSnapshot} from "./modules/source-graph.js";
@@ -252,6 +253,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         let leaveHostReplay: (() => void) | undefined;
         let leaveInputReplay: (() => void) | undefined;
         let sourceGraph: SourceModuleGraph | undefined;
+        let executionFrame: SandboxPromise | undefined;
         let createFailureSnapshot: (() => RunSnapshot) | undefined;
         let cancellationSnapshot: RunSnapshot | undefined;
         let cancellationSnapshotError: { reason: unknown } | undefined;
@@ -480,7 +482,6 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             });
           capturePausedSnapshot = createFailureSnapshot;
           const fallbackFailureSnapshot = createFailureSnapshot;
-          let executionFrame: import("./interp/values.js").SandboxPromise | undefined;
           let checkpointGeneration = 0;
           const publishCheckpoint = (capture: (frame?: SandboxPromise) => RunSnapshot, frame?: SandboxPromise) => {
             if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "done") frame = executionFrame;
@@ -732,7 +733,11 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
             try {
               if (cancellationSnapshotError !== undefined) throw cancellationSnapshotError.reason;
-              const snapshot = cancellationSnapshot ?? createFailureSnapshot();
+              const snapshot = cancellationSnapshot ?? (
+                !isFatalSandboxError(error) && executionFrame !== undefined &&
+                asyncFunctionResultOwners.get(executionFrame)?.phase === "done" &&
+                promiseStates.get(executionFrame)?.status === "fulfilled"
+                  ? capturePausedSnapshot!() : createFailureSnapshot());
               dumpController.finalize(snapshot);
               await snapshotScheduler.write(snapshot);
             } catch (snapshotError) {

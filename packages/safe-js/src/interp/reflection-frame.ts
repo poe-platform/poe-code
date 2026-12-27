@@ -31,6 +31,7 @@ export const reflectionPaths = {
   "Array.includes": ["Array", "prototype", "includes"],
   "Array.indexOf": ["Array", "prototype", "indexOf"],
   "Array.lastIndexOf": ["Array", "prototype", "lastIndexOf"],
+  "Array.slice": ["Array", "prototype", "slice"],
   "Array.map": ["Array", "prototype", "map"],
   "Array.filter": ["Array", "prototype", "filter"],
   "Array.find": ["Array", "prototype", "find"],

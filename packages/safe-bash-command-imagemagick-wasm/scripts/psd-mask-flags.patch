@@ -1,0 +1,97 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -142,6 +142,7 @@
+ 
+   unsigned char
+     background,
++    density,
+     flags;
+ } MaskInfo;
+ 
+@@ -447,7 +448,8 @@
+ }
+ 
+ static MagickBooleanType ApplyPSDOpacityMask(Image *image,const Image *mask,
+-  const Quantum background,const MagickBooleanType revert,
++  const Quantum background,const unsigned char density,
++  const MagickBooleanType revert,
+   ExceptionInfo *exception)
+ {
+   Image
+@@ -516,6 +518,8 @@
+ 
+       alpha=(MagickRealType) GetPixelAlpha(image,q);
+       intensity=GetPixelIntensity(complete_mask,p);
++      if (density != 255)
++        intensity=QuantumRange-(QuantumRange-intensity)*density/255.0;
+       if (revert == MagickFalse)
+         SetPixelAlpha(image,ClampToQuantum(intensity*(QuantumScale*alpha)),q);
+       else
+@@ -1497,11 +1501,11 @@
+         *option;
+ 
+       /*
+-        Ignore mask that is not a user supplied layer mask, if the mask is
+-        disabled or if the flags have unsupported values.
++        Rendered provenance and parameter flags do not disable a raster mask.
++        Only skip disabled masks when they are not being preserved.
+       */
+       option=GetImageOption(image_info,"psd:preserve-opacity-mask");
+-      if ((layer_info->mask.flags > 2) || ((layer_info->mask.flags & 0x02) &&
++      if (((layer_info->mask.flags & 0x02) &&
+            (IsStringTrue(option) == MagickFalse)) ||
+            (layer_info->mask.page.width < 1) ||
+            (layer_info->mask.page.height < 1))
+@@ -1725,8 +1729,8 @@
+         layer_info->mask.image->compose=NoCompositeOp;
+       else
+         status=ApplyPSDOpacityMask(layer_info->image,layer_info->mask.image,
+-          layer_info->mask.background == 0 ? 0 : QuantumRange,MagickFalse,
+-          exception);
++          layer_info->mask.background == 0 ? 0 : QuantumRange,
++          layer_info->mask.density,MagickFalse,exception);
+       option=GetImageOption(image_info,"psd:preserve-opacity-mask");
+       if (IsStringTrue(option) != MagickFalse)
+         PreservePSDOpacityMask(image,layer_info,exception);
+@@ -2213,6 +2217,32 @@
+                 layer_info[i].mask.page.width,(double)
+                 layer_info[i].mask.page.height,(double) ((MagickOffsetType)
+                 length)-18);
++            layer_info[i].mask.density=255;
++            if ((layer_info[i].mask.flags & 0x10) != 0)
++              {
++                int
++                  parameters;
++
++                if (length < 19)
++                  {
++                    layer_info=DestroyLayerInfo(layer_info,number_layers);
++                    ThrowBinaryException(CorruptImageError,
++                      "ImproperImageHeader",image->filename);
++                  }
++                parameters=ReadBlobByte(image);
++                length--;
++                if ((parameters & 0x01) != 0)
++                  {
++                    if (length < 19)
++                      {
++                        layer_info=DestroyLayerInfo(layer_info,number_layers);
++                        ThrowBinaryException(CorruptImageError,
++                          "ImproperImageHeader",image->filename);
++                      }
++                    layer_info[i].mask.density=(unsigned char) ReadBlobByte(image);
++                    length--;
++                  }
++              }
+             /*
+               Skip over the rest of the layer mask information.
+             */
+@@ -4105,7 +4135,7 @@
+       {
+         if (mask->compose != NoCompositeOp)
+           (void) ApplyPSDOpacityMask(layer,mask,ScaleCharToQuantum(
+-            default_color),MagickTrue,exception);
++            default_color),255,MagickTrue,exception);
+         mask->page.y+=image->page.y;
+         mask->page.x+=image->page.x;
+         size+=(size_t) WriteBlobLong(image,20);

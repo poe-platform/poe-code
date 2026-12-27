@@ -74,6 +74,7 @@ for (const [directory, name] of [['psi', 'iapi.h'], ['psi', 'ierrors.h'], ['base
 const directory = join(root, 'ImageMagick-7.1.2-38');
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/fits-float-output.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/psd-mask-background.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/psd-mask-flags.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/psd-float-output.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/psd-composite-zip.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/psb-empty-layer-alpha.patch')]);

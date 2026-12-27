@@ -10838,3 +10838,42 @@ including readonly error precedence. All **56 recorded checks** plus four
 root/pipeline/background/subshell retained-file recovery checks pass. Full
 validation passed **17,184 tests**, lint and both typechecks; build and a
 32-case fresh-process sweep follow. Snapshot format remains **228**.
+
+
+The wildcard source sweep passed **32 cases / 1,285 fresh-process restarts**.
+Local commit `e6afab05f211` is verified on remote main as
+`859d59cd653d3ccf227a604e3e6cdadbd2028eb6`. Root CI **52030808029** and Pages
+**52030808064** passed; publisher **52030808088** is running. The preceding
+reference-scope publisher **52030372396** and Pages **52030372312** passed.
+Published **0.0.306** matched source `475aea552ead3a4e359ea984a1f700384c66b631`
+and SHA-512, passed payload/install checks, **133 installed Node tests**, the
+same **133 Bun tests**, and seven background-recovery cases. The 57-case
+installed restart sweep remains active. SHA-512:
+`T/hLAfMrIvvkizDPpYqxMgnNfiHN7Vr0vWXakLtfiegIhS02TQUPu8wxlaRtptPwHmWnlS5c2+qdZba2LCgb2Q==`.
+
+A further native comparison found unresolved circular descriptor targets kept
+the old reference text as indexed element zero and accepted negative indices
+against that text. They also emitted warnings at the wrong phase. The fix treats
+the unresolved destination as absent during index evaluation, retains pending
+warning progress in format **229**, and discards the reference value and its
+attributes only after selecting a valid destination. A signal that replaces
+the reference with a readonly ordinary variable retains its protection.
+Subscript arithmetic cycles are kept separate from destination-cycle state;
+additional red tests caught an invalid snapshot when those paths were mixed.
+Recorded coverage is 46 scripts plus four recovery checks for warning counts,
+retained files, one host-key invocation and readonly signal replacement.
+
+Separately observed parser follow-up, to investigate after these deliveries:
+`arr=(old); : {arr['2']}<<< text; declare -p arr` succeeds in the core but Bash
+returns arithmetic syntax failure for the retained single quotes. Double-quoted
+`["2"]` is valid in Bash. Unquoted direct `{arr[(1+1)]}` is rejected by Bash's
+parser, while the core accepts it; escaped parentheses reach Bash arithmetic
+and fail there. These are direct descriptor source parsing differences, distinct
+from the circular destination write fixed here. Reproduce with dedicated
+failing tests before changing the parser.
+
+Circular descriptor validation finished with **17,280 passing tests**, lint,
+both typechecks and build. The original 30-script matrix failed **50/60 checks**;
+the expanded 46-script matrix and four recovery checks now pass. The 49-case
+format-229 source fresh-process sweep is active in three ranges (0:17, 17:34,
+34:49). Keep dist unchanged until these source workers finish.

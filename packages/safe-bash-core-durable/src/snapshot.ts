@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 228 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 229 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -679,7 +679,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         frame.descriptorReference !== undefined && (!shellValue(frame.descriptorReference) || frame.kind !== 'descriptor-target' || frame.fd === null || frame.descriptorInteger !== undefined) ||
         frame.descriptorInteger !== undefined && (frame.descriptorInteger !== true || frame.kind !== 'descriptor-target' || frame.fd === null || frame.phase === 'expand') ||
         frame.descriptorError !== undefined && (!shellValue(frame.descriptorError) || identifier(frame.descriptorError) || frame.descriptorInteger !== undefined || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || frame.binding !== undefined || frame.descriptorCircular !== undefined) ||
-        frame.descriptorCircular !== undefined && (frame.descriptorCircular !== true || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || !record(frame.binding) || frame.binding.name !== frame.name || frame.binding.local !== undefined)) return invalid();
+        frame.descriptorCircular !== undefined && (frame.descriptorCircular !== true && frame.descriptorCircular !== 'warn' || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || !record(frame.binding) || frame.binding.name !== frame.name || frame.binding.local !== undefined)) return invalid();
       if (frame.kind === 'read-target') {
         if (parent.kind !== 'read' || parent.phase !== 'target' || frame.fd !== undefined || !integer(parent.index) || !values(parent.names) || parent.index >= parent.names.length ||
           !references.get(JSON.stringify(joinValues([parent.names[parent.index]!, '='])))?.has(frame.reference)) return invalid();

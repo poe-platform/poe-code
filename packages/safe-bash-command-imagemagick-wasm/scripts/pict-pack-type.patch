@@ -38,7 +38,7 @@
      {
        /*
          Pixels are already uncompressed.
-@@ -507,26 +511,41 @@
+@@ -507,26 +511,42 @@
        {
          offset=(size_t) y*width;
          number_pixels=bytes_per_line;
@@ -65,7 +65,8 @@
 +            components=image->alpha_trait == UndefinedPixelTrait ? 3 : 4;
 +            stride=((bytes_per_line >= 8) && (pack_type == 2)) ? 3 : 4;
 +            if ((bytes_per_line < 4*image->columns) ||
-+                ((bytes_per_line % 4) != 0) || (stride < components))
++                ((stride == 3) && ((bytes_per_line % 4) != 0)) ||
++                (stride < components))
                {
                  status=MagickFalse;
                  break;
@@ -87,7 +88,7 @@
        }
        scanline=(unsigned char *) RelinquishMagickMemory(scanline);
        if (status == MagickFalse)
-@@ -1318,11 +1337,12 @@
+@@ -1318,11 +1338,12 @@
                  "InsufficientImageDataInFile");
              if ((code != 0x9a) && (code != 0x9b) &&
                  (bytes_per_line & 0x8000) == 0)

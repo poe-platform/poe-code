@@ -83,7 +83,8 @@ function decode(bytes: Buffer) {
 
 // Recorded independently authored inputs omit their 512-byte zero headers.
 // The three encodings carry identical pixels at widths 8/128 and heights 1/3.
-// Padded variants have a trailing pixel per row and nonzero unused high bytes.
+// Padded variants cover trailing pixels, two trailing bytes, short raw rows,
+// and nonzero unused high bytes.
 for (const fixture of fixtures) {
   for (const alias of [false, true]) {
     test(`PICT ${fixture.name} ${alias ? 'PCT alias' : 'filename'}`, async () => {

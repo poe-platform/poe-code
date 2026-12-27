@@ -14631,3 +14631,28 @@ lint and both typechecks. All five descriptor-flag fresh-process checks and the
 four monitored-process checks pass on format 299. The EOF regression completes
 in milliseconds after releasing the excluded task endpoint; the test retains a
 bounded timeout to catch recurrence of the deadlock.
+
+Descriptor flags are local commit **ea2fbd8ed936**, verified on remote main as
+**108b41f36d0256b92d9d21d758f57340541a8dcc**. Publisher **52156538476** is
+pending behind monitored-process publisher **52154617580**; root CI
+**52156538491** is running. The delivery checkout was removed.
+
+Downloaded **0.0.393** verifies SHA-512 and `gitHead` against
+**c6cbd7a7fceae214c38a320354ff7313d6e79c93**. The 105-file archive passes
+**1,920 Node / 1,920 Bun tests**, including four three-process replacement checks.
+The isolated consumer was removed.
+
+A follow-up native comparison reproduced a fatal-cleanup flag error after two
+redirections to the same fd. Descriptor identity was restored from the scope's
+original table, but its flag came from the last intermediate undo entry. An EXIT
+handler could therefore lose an originally inheritable descriptor. The failing
+restored test expects Bash's `original\n`, exit 1. Cleanup now selects the flag
+from the same saved scope as the restored descriptor.
+
+The corrected fatal-cleanup matrix reproduces **8 failures** before the fix and
+passes all eight afterward, with inheritable/flagged originals, direct/nested
+calls and continuous/restored runs. The focused Node and Bun suites each pass
+**667 tests**. Build, lint and both typechecks pass, including the final test
+file. Four two-process recoveries preserve one earlier marker, one failing
+command and one EXIT-handler inspection, with the original visibility and status.
+Format remains 299. Flag commit root CI **52156538491** passed.

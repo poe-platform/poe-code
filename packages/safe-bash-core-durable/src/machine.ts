@@ -7506,7 +7506,7 @@ export class DurableExecution {
           if (id === undefined) delete saved[String(change.fd)]; else saved[String(change.fd)] = id;
           if (change.backup !== null) delete saved[String(change.backup)];
           savedCloseOnExec = savedCloseOnExec.filter(fd => fd !== change.fd && fd !== change.backup);
-          if (id !== undefined && change.closeOnExec) savedCloseOnExec = [...savedCloseOnExec, change.fd];
+          if (id !== undefined && entry.savedCloseOnExec.includes(change.fd)) savedCloseOnExec = [...savedCloseOnExec, change.fd];
         }
         const owner = this.#program[entry.script]!.lists[entry.list]!.commands[entry.command]!;
         if (command.kind === 'simple' && owner.kind === 'simple' ||

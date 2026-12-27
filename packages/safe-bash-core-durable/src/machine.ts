@@ -190,7 +190,7 @@ export type Frame = (
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
-  | { kind: "script"; loopFlow?: { script: number; list: number; command: number; breaks: number; continues: number; admitted: boolean }; opening?: { id: string }; script: number; list: number; origin?: number; reading?: true; translating?: number; catalogue?: CatalogueLoad }
+  | { kind: "script"; warning?: { index: number; announced: boolean }; loopFlow?: { script: number; list: number; command: number; breaks: number; continues: number; admitted: boolean }; opening?: { id: string }; script: number; list: number; origin?: number; reading?: true; translating?: number; catalogue?: CatalogueLoad }
   | { kind: "and-or"; deferredSignals?: Signal[]; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
@@ -228,7 +228,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 288;
+  version: 289;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -350,6 +350,7 @@ type FrameBoundary = (
   | { kind: 'before-coprocess' | 'before-coprocess-array' | 'before-coprocess-pid' | 'before-coprocess-cleanup'; sequence: number; offset: number; name: Value }
   | { kind: 'before-translation' | 'after-translation'; sequence: number; offset: number; message: Value; path: Value | null }
   | { kind: 'before-source-unit'; sequence: number; offset: number }
+  | { kind: 'before-source-warning'; sequence: number; offset: number; message: Value }
   | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
   | { kind: 'select-input'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-command-resolution'; sequence: number; offset: number; args: readonly Value[] }
@@ -580,7 +581,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 288, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 289, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1575,6 +1576,16 @@ export class DurableExecution {
         if (frame.kind === "script") {
           const script = this.#program[frame.script]!;
           if (script.translation) return this.#translateUnit(frame);
+          if (script.warnings && (frame.warning?.index ?? 0) < script.warnings.length) {
+            const progress = frame.warning ??= { index: 0, announced: false };
+            const warning = script.warnings[progress.index]!;
+            if (!progress.announced) {
+              progress.announced = true;
+              return { kind: 'before-source-warning', sequence: ++this.#state.sequence, offset: warning.offset, message: warning.message };
+            }
+            progress.index++; progress.announced = false;
+            await this.#diagnostic(warning.message); continue;
+          }
           if (script.error && frame.list === 0) {
             frame.list = 1;
             const owner = state.frames.at(-2);
@@ -1595,7 +1606,7 @@ export class DurableExecution {
               this.#cleanupJobs();
               const origin = frame.origin ?? frame.script;
               frame.script = this.#compile(this.#eventSource, false, next, backtick, undefined, this.#state.sources.find(entry => entry.script === frame.script)?.lineOffset);
-              frame.origin = origin; frame.list = 0; delete frame.reading;
+              frame.origin = origin; frame.list = 0; delete frame.reading; delete frame.warning;
               continue;
             }
             if (state.frames.length === 1) {

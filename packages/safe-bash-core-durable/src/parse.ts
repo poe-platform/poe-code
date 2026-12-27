@@ -62,7 +62,7 @@ export interface AndOr {
   background?: true;
 }
 export interface Translation { literal: boolean; values: { message: Value; value: Value | null }[] }
-export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; grammarError?: true; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
+export interface Script { lists: AndOr[]; warnings?: { offset: number; message: Value }[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; grammarError?: true; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -265,6 +265,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   function continuation(index: number): void {
     printed.set(offsets[index]!, { end: offsets[index + 2]!, value: '' });
   }
+  const warnings: NonNullable<Script['warnings']> = [];
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
   let unmatchedQuote: string | undefined;
@@ -329,10 +330,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function newline(): void {
-    position++;
+    if (source[position] === '\n') position++;
     const pending = documents;
     documents = [];
     for (const { redirect, quoted, depth } of pending) {
+      const line = sourceLine(offsets[Math.max(0, position - 1)]!);
       const body: Value[] = [];
       const bodyOffsets: number[] = [];
       let closed = false;
@@ -360,7 +362,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         for (const unit of line.slice(tabs)) body.push(unit);
         for (let index = tabs; index < lineOffsets.length; index++) bodyOffsets.push(lineOffsets[index]!);
       }
-      if (!closed) syntax('Unclosed here-document');
+      if (!closed) {
+        if (inputUnit?.partial) throw new IncompleteSource('Incomplete here-document');
+        const end = offsets[position]!;
+        warnings.push({ offset: end, message: joinValues([`warning: here-document at line ${line} delimited by end-of-file (wanted \``, redirect.delimiter, "')\n"]) });
+        if (body.length && body.at(-1) !== '\n') { body.push('\n'); bodyOffsets.push(end); }
+        bodyOffsets.push(end);
+      }
       redirect.document = joinValues(body);
       redirect.offset = bodyOffsets.at(-1)!;
       redirect.line = redirect.endLine = commandLines.get(redirect.offset)?.line ?? sourceLine(redirect.offset);
@@ -1746,6 +1754,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       while (source[position] === "\n") { newline(); whitespace(); }
       expandAlias(true);
     }
+    if (position === source.length && documents.length) newline();
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) grammar("Empty compound command body");
     if (depth === 0 && inputUnit && !reference) {
       if (inputUnit.partial && (!complete || position === source.length && source.at(-1) !== '\n')) throw new IncompleteSource('Incomplete source input unit');
@@ -1764,10 +1773,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   catch (reason) {
     scripts.length = start;
     if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
-    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message, ...(reason instanceof GrammarError ? { grammarError: true as const } : {}) }); }
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick || warnings.length)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message, ...(reason instanceof GrammarError ? { grammarError: true as const } : {}) }); }
     else throw reason;
   }
   if (requestedTranslation) { scripts.length = start; scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
+  if (warnings.length) scripts[start]!.warnings = warnings;
   // Process substitutions start at the completed enclosing command's line.
   for (let index = start; index < scripts.length; index++) for (const list of scripts[index]!.lists) for (const command of list.commands) {
     const words = lineWords(command);

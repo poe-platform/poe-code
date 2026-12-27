@@ -551,7 +551,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 288 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 289 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -808,6 +808,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.argumentCount !== undefined && (!integer(frame.argumentCount) || frame.stacked !== true && !(frame.kind === 'source' && frame.phase === 'finish') || frame.kind !== 'call' && frame.kind !== 'source')) return invalid();
     if (frame.argumentRebased !== undefined && (frame.argumentRebased !== true || frame.kind !== 'source' || !Array.isArray(frame.args) || frame.args.length !== 0 || frame.argumentCount === undefined || counts.argumentStack !== undefined)) return invalid();
     if (frame.stacked !== undefined && (frame.stacked !== true || frame.kind !== 'call' && frame.kind !== 'source' || ['read', 'enter'].includes(String(frame.phase)))) return invalid();
+    if (frame.warning !== undefined && frame.kind !== 'script') return invalid();
     if (frame.visible !== undefined && frame.kind !== 'declaration') return invalid();
     if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined || frame.redirectionOnly !== undefined) && frame.kind !== 'subshell') return invalid();
     if (frame.removedLocals !== undefined) {
@@ -1720,6 +1721,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       continue;
     }
     if (frame.kind === "script") {
+      if (frame.warning !== undefined) {
+        const warning = frame.warning;
+        if (!record(warning) || !script.warnings || !integer(warning.index) || warning.index > script.warnings.length ||
+          typeof warning.announced !== 'boolean' || warning.announced && warning.index === script.warnings.length ||
+          frame.list > 0 && warning.index !== script.warnings.length || Object.keys(warning).some(key => key !== 'index' && key !== 'announced')) return invalid();
+      } else if (frame.list > 0 && script.warnings?.length) return invalid();
       if (frame.list > script.lists.length + Number(script.error !== undefined)) return invalid();
       if (frame.translating !== undefined) {
         const selected = frame.script === 0 ? root.rootTranslation : (root.sources as Snapshot['sources']).find(unit => unit.script === frame.script)?.translation;

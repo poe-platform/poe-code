@@ -452,9 +452,12 @@ export class CsvParser {
       if (char === this.dialect.escape) {
         if (this.dialect.profile === "utf8-sig-strict-v1" && this.state === "closed")
           throw new CsvError("INPUT", "Escape after closing quote");
-        this.escaped = true;
-        this.active = true;
-        continue;
+        // With doubleQuote, the first permissive quote-tail character is literal.
+        if (this.state !== "closed" || this.dialect.doubleQuote === false) {
+          this.escaped = true;
+          this.active = true;
+          continue;
+        }
       }
       const quote = this.dialect.quoting === 3 ? undefined : (this.dialect.quote ?? '"');
       if (this.state === "quoted") {

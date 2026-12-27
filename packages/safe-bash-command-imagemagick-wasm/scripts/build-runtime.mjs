@@ -11,6 +11,8 @@ const sources = JSON.parse(await readFile(new URL('./sources.json', import.meta.
 for (const entry of sources) await build.source(entry);
 const { root, prefix, run, env, emscripten } = build;
 Object.assign(env, { CFLAGS: '-O2', CXXFLAGS: '-O2', CPPFLAGS: '-I' + join(prefix, 'include'), LDFLAGS: '-L' + join(prefix, 'lib') });
+run('patch', ['--batch', '--forward', '--directory', join(root, 'libpng-1.6.53'), '-p1', '-i',
+  join(packageRoot, 'scripts/libpng-mng-transparency.patch')]);
 for (const [name, flags] of [
   ['zlib-1.3.1', ['--static']], ['libpng-1.6.53', []], ['jpeg-9f', []],
   ['xz-5.8.2', ['--disable-threads', '--disable-xz', '--disable-xzdec', '--disable-lzmadec', '--disable-lzmainfo', '--disable-scripts', '--disable-doc', '--disable-nls']],
@@ -129,6 +131,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./png-chromaticity.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-background.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-crop.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mng-palette-alpha.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./djvu-jpeg.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

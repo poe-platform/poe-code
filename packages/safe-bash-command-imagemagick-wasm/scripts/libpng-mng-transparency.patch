@@ -1,0 +1,34 @@
+--- a/pngrutil.c
++++ b/pngrutil.c
+@@ -1745,7 +1745,16 @@
+          return handled_error;
+       }
+
+-      if (length > (unsigned int) png_ptr->num_palette ||
++      /* An empty MNG PLTE imports a palette supplied by the application
++       * after png_read_info. Preserve local tRNS until it can be checked
++       * against that palette; ordinary PNG and local palettes stay strict.
++       */
++      if ((length > (unsigned int) png_ptr->num_palette
++#ifdef PNG_MNG_FEATURES_SUPPORTED
++          && !(png_ptr->num_palette == 0 &&
++               (png_ptr->mng_features_permitted & PNG_FLAG_MNG_EMPTY_PLTE) != 0)
++#endif
++          ) ||
+          length > (unsigned int) PNG_MAX_PALETTE_LENGTH ||
+          length == 0)
+       {
+--- a/pngset.c
++++ b/pngset.c
+@@ -1202,7 +1202,10 @@
+          num_trans = 1;
+    }
+
+-   info_ptr->num_trans = (png_uint_16)num_trans;
++   /* Keep png_get_valid and read transforms in sync when the application
++    * supplies inherited MNG transparency after png_read_info.
++    */
++   info_ptr->num_trans = png_ptr->num_trans = (png_uint_16)num_trans;
+
+    if (num_trans != 0)
+    {

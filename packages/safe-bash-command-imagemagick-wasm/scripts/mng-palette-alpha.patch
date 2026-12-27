@@ -1,0 +1,16 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -2811,6 +2811,13 @@
+                       }
+                   }
+                }
++
++              /* Resolve transparency only after importing the global palette.
++                 A local tRNS overrides the inherited global transparency. */
++              (void) png_get_tRNS(ping,ping_info,&ping_trans_alpha,
++                &ping_num_trans,&ping_trans_color);
++              if (ping_num_trans > (int) mng_info->global_plte_length)
++                png_error(ping,"tRNS has more entries than global PLTE");
+ #ifdef PNG_READ_bKGD_SUPPORTED
+               if (
+                    png_get_valid(ping,ping_info,PNG_INFO_bKGD))

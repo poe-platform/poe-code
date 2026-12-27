@@ -44,3 +44,34 @@ for (const ignoreWhitespace of [false, true]) {
     }
   });
 }
+
+for (const limits of [undefined, { work: 100000, retainedBytes: 100000, outputBytes: 1000 }]) {
+  test(`short output chunks batch admitted accounting (${limits ? "finite" : "unlimited"})`, async t => {
+    const signal = new AbortController().signal;
+    const storage = new PagedStorage({ fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal });
+    const options = invocationOptions({ signal, ...(limits ? { limits } : {}) });
+    const args = parseHtmlqArguments(["-t", "main"], options);
+    const value = "é😀".repeat(100);
+    const source = (async function* () { yield new TextEncoder().encode(`<main>A<b>${value}</b></main>`); })();
+    const output = projectStoredHtmlq(source, args, options, storage);
+    try {
+      assert.equal(new TextDecoder().decode((await output.next()).value), "A");
+      const budget = new HtmlBudget(options), before = budget.snapshot();
+      const charge = HtmlBudget.prototype.charge;
+      let charges = 0;
+      t.mock.method(HtmlBudget.prototype, "charge", function (this: HtmlBudget, ...args: Parameters<typeof charge>) {
+        charges++;
+        return charge.apply(this, args);
+      });
+      assert.equal(new TextDecoder().decode((await output.next()).value), value);
+      const after = budget.snapshot();
+      assert.equal(after.work - before.work, 502);
+      assert.equal(after.retainedBytes - before.retainedBytes, 1500);
+      assert.equal(after.outputBytes - before.outputBytes, 600);
+      assert.ok(charges <= 8, `Short projection made ${charges} accounting calls`);
+    } finally {
+      await output.return(undefined);
+      await storage.close();
+    }
+  });
+}

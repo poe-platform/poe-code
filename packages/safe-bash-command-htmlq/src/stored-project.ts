@@ -50,6 +50,18 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
   }
   const encoder = new TextEncoder();
   async function* output(value: string): AsyncGenerator<Uint8Array> {
+    if (value.length && value.length <= 2048) {
+      let work = 0;
+      for (const ignored of value) work++;
+      const retained = value.length * 5, bytes = byteLength(value);
+      // Batch only fully admitted chunks; failures retain per-character accounting.
+      if (work <= budget.remaining("work") && retained <= budget.remaining("retainedBytes") && bytes <= budget.remaining("outputBytes")) {
+        budget.charge("work", work);
+        budget.charge("retainedBytes", retained);
+        budget.charge("outputBytes", bytes);
+        yield encoder.encode(value); budget.check(); return;
+      }
+    }
     let pending = "";
     for (const c of value) {
       budget.charge("work", 1);

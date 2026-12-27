@@ -235,33 +235,36 @@ async function* symbols(
     if (parts.length === 16) throw new QrEncodingError("Structured append exceeds 16 symbols");
     let low = 0,
       high = Math.min(data.length - offset, 7089);
+    // Capacity is monotone only at complete characters: an unmatched Kanji
+    // lead byte can cost more bits than the complete pair that follows it.
+    const boundaries = options.kanji && !options.byte ? [0] : undefined;
+    if (boundaries) {
+      for (let length = 0; length < high; ) {
+        length += kanjiValue(data, offset + length) >= 0 ? 2 : 1;
+        if (length <= high) boundaries.push(length);
+      }
+      high = boundaries.length - 1;
+    }
     while (low < high) {
-      const length = Math.ceil((low + high) / 2);
+      const middle = Math.ceil((low + high) / 2);
+      const length = boundaries?.[middle] ?? middle;
       try {
         await encode(data.subarray(offset, offset + length), {
           ...options,
           strict: true,
           append: [0, 16, parity]
         });
-        low = length;
+        low = middle;
       } catch (error) {
         checkBudget();
         if (!(error instanceof QrEncodingError)) throw error;
-        high = length - 1;
+        high = middle - 1;
       }
     }
     if (!low) throw new QrEncodingError("Input does not fit a structured symbol");
-    // Do not divide a Shift-JIS pair between symbols.
-    if (options.kanji && !options.byte && offset + low < data.length) {
-      let cursor = offset;
-      while (cursor < offset + low) {
-        const b = data[cursor]!;
-        cursor += (b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xeb) ? 2 : 1;
-      }
-      if (cursor > offset + low) low--;
-    }
-    parts.push(data.subarray(offset, offset + low));
-    offset += low;
+    const length = boundaries?.[low] ?? low;
+    parts.push(data.subarray(offset, offset + length));
+    offset += length;
   }
   for (let index = 0; index < parts.length; index++) {
     await yieldTurn(signal);

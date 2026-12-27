@@ -195,6 +195,87 @@ test("structured append creates numbered VFS symbols", async () => {
   assert.ok((await readFuseFile(result.fs, "/qr-03.svg")).length);
 });
 
+// Counts and ordered RGBA pixel hashes recorded from qrencode 4.1.1.
+// Native images were independently decoded to verify complete input reconstruction.
+for (const [count, mode, total, hash] of [
+  [17, "-k", 1, "7db654fbc5cbe0455b68b5a9031697805aab0ec9d65de8549dd521a9b1dfab64"],
+  [18, "-k", 1, "39bbe5871de5cafb72addba06f4e648f497f424e70c92ad6b39ff9e907f48a11"],
+  [34, "-k", 2, "23670e0d89a0ac7b7c422ef1bc30864956a71f733bb6fefb58b3e47ee28c7c6d"],
+  [35, "-k", 2, "1d9aa7fcd8756a8034320a193ae41d1f4f94c291b3a4fa40c0326544b71b160f"],
+  [36, "-k", 2, "7e20f79f80fb2a6dd9125119dd86159b7da6c1ff8ed8104b6f08dcaac5c71906"],
+  [37, "-k", 3, "702a03ac5cf5cc8e102d7fbe04f7e5e42868d47e5f27902f410d028ed48d86b8"],
+  [277, "-k", 16, "c9493ca550acead1433d3916acd577bcae4e0e5ba2aba55f7783a1f846f6faac"],
+  [278, "-k", 16, "f84090867276fbfb8b033e93944d11e1c8927f79cfd12d7f42bbf3c1f7cd5452"],
+  [279, "-k", 16, "e7a911221004b5696a27ba3819bd77b5b20ef0d12ef2a4a6ecb048d77fce75c8"],
+  [280, "-k", 16, "239029a2936b0026af713af8d1e4c27fcb10dd1a7335f9fd6b9a88a0b90515ea"],
+  [281, "-k", 16, "53847d110e10461348e84b3d95de52405c4f35bd89caf12251d0f7c2a49b81b7"],
+  [282, "-k", 16, "425cdace9fbfc8aec345c82a158712b223a3e8d513edc28fbbae84ed0115703c"],
+  [283, "-k", 16, "298d1f8510d684477075e42239ee5b2d7a392995036550c838de0b0cf58a002c"],
+  [284, "-k", 16, "2d8a1e1c63e9a2a6709fc608094bf5e36d50f7463ba55a9515c22ec3ccff06f4"],
+  [285, "-k", 16, "b896687997fb0f442807caa083efec24dae775acb31502aaecac51f6e8fd9234"],
+  [286, "-k", 16, "4dd50961bede218172be985b6dd4495f7f13d79d1582d43b31f05508b95857f2"],
+  [287, "-k", 16, "ba309977153d0fa933ae1872d606899f9a59a194f3248cd7daae9fa27d4232ce"],
+  [288, "-k", 16, "e535620d5188cc345feaf0ca2c18ce0e54b1a16ac731dd1b58fcf62b647a65ec"],
+  [35, "-8", 3, "052725584e45185105c7d40db1c16131b41fdfa1c93aef33097c8f5576c2d42b"]
+] as const) {
+  test(`structured ${mode} preserves ${count} Kanji characters in ${total} images`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.bin", Buffer.from("93fa".repeat(count), "hex"));
+    const result = await run(["-S", "-v", "2", mode, "-r", "/input.bin", "-o", "/code.png"], "", { fs });
+    assert.equal(result.exitCode, 0, result.stderr);
+    const files = (await readFuseDirectory(fs, "/"))
+      .map(entry => new TextDecoder().decode(entry.name)).filter(name => name.endsWith(".png")).sort();
+    assert.equal(files.length, total);
+    const { decodeImage } = await import("@poe-code/image-ast/portable");
+    const hashes = [];
+    for (let index = 0; index < total; index++) {
+      assert.equal(files[index], `code-${String(index + 1).padStart(2, "0")}.png`);
+      const png = decodeImage(await readFuseFile(fs, "/" + files[index]));
+      assert.equal(png.width, 99);
+      assert.equal(png.height, 99);
+      hashes.push(createHash("sha256").update(png.data).digest("hex"));
+    }
+    assert.equal(createHash("sha256").update(hashes.join("\n")).digest("hex"), hash);
+  });
+}
+
+// Structured control images recorded from qrencode 4.1.1.
+for (const [name, input, flags, version, level, total, hash] of [
+  ["mixed ASCII and Kanji", Buffer.from("61" + "93fa".repeat(35), "hex"), ["-k"], "2", "L", 3,
+    "3c3ceaf318097a286c70f86e831d29ff9955eca997e2564a96a2cc6cc793cab2"],
+  ["ASCII with Kanji enabled", Buffer.from("Hello world! ".repeat(5)), ["-k"], "2", "L", 3,
+    "444d44401bf9023fbfa6abf6686bdee15208256749395fe70ef9c91ed7c3313f"],
+  ["binary and NUL", Buffer.from("00ff807f".repeat(15), "hex"), ["-8"], "2", "L", 2,
+    "20ffc84b9f13c4ef3883f660e7d964d8ba1c1204ff7d5b603cf5ec5ccc0cf09b"],
+  ["byte mode overrides Kanji", Buffer.from("93fa".repeat(35), "hex"), ["-k", "-8"], "2", "L", 3,
+    "052725584e45185105c7d40db1c16131b41fdfa1c93aef33097c8f5576c2d42b"],
+  ["higher error correction", Buffer.from("93fa".repeat(35), "hex"), ["-k"], "3", "Q", 2,
+    "96b7452fbab8a80d3f2398a22b6bf0e3dd16e35ee80816894fe2801b22be4c2d"],
+  ["incomplete Kanji tail", Buffer.from("93fa".repeat(35) + "93", "hex"), ["-k"], "2", "L", 3,
+    "9781881141e1f646f31ac5564a7d9cde133c5da164ce81468e625c1ced9d7d62"]
+] as const) {
+  test(`structured append preserves ${name}`, async () => {
+    const result = await run(["-S", "-v", version, "-l", level, ...flags, "-o", "/code.png"], input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal((await readFuseDirectory(result.fs, "/")).length, total);
+    const { decodeImage } = await import("@poe-code/image-ast/portable");
+    const hashes = [];
+    for (let index = 0; index < total; index++) {
+      const png = decodeImage(await readFuseFile(result.fs, `/code-${String(index + 1).padStart(2, "0")}.png`));
+      assert.equal(png.width, (17 + 4 * Number(version) + 8) * 3);
+      hashes.push(createHash("sha256").update(png.data).digest("hex"));
+    }
+    assert.equal(createHash("sha256").update(hashes.join("\n")).digest("hex"), hash);
+  });
+}
+
+test("structured Kanji rejects a seventeenth symbol without writing partial output", async () => {
+  const result = await run(["-S", "-v", "2", "-k", "-o", "/code.png"], Buffer.from("93fa".repeat(289), "hex"));
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /Input data too large/);
+  assert.deepEqual(await readFuseDirectory(result.fs, "/"), []);
+});
+
 test("small structured symbols fit a bounded encoding workspace", async () => {
   const result = await run(
     ["-S", "-v", "1", "-8", "-o", "/qr.png"],

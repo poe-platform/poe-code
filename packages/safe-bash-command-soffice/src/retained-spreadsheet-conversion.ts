@@ -101,8 +101,8 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
           const covered = span && span.startRow !== row;
           if (format === "csv") {
             if (cell) yield separator;
-            let quoted = quoteAll && (await table.isText?.(row, cell) ?? true);
-            if (!quoted) for await (const text of cellText(row, cell)) if (text.includes(separator) || text.includes(quote) || text.includes("\n") || text.includes("\r")) { quoted = true; break; }
+            let quoted = !!quote && quoteAll && (await table.isText?.(row, cell) ?? true);
+            if (quote && !quoted) for await (const text of cellText(row, cell)) if (text.includes(separator) || text.includes(quote) || text.includes("\n") || text.includes("\r")) { quoted = true; break; }
             if (quoted) yield quote;
             for await (const text of cellText(row, cell)) yield quoted ? text.replaceAll(quote, quote + quote) : text;
             if (quoted) yield quote;

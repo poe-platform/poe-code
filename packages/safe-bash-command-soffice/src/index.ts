@@ -6068,6 +6068,7 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
   const lines = rows.map((row, rowIndex) =>
     Array.from({ length: columns }, (_, column) => {
       const cell = row[column] ?? "";
+      if (!quote) return cell;
       const mustQuote =
         quoteAll && (textCells?.has(`${rowIndex}:${column}`) ?? true) ||
         cell.includes(sep) ||

@@ -6,7 +6,7 @@ export function starCalcCsvOptions(filterOptions?: string): { separator: string;
   const quote = Number.parseInt(parts[1] ?? "34", 10);
   return {
     separator: Number.isFinite(separator) && separator > 0 ? String.fromCharCode(separator) : ",",
-    quote: Number.isFinite(quote) && quote > 0 ? String.fromCharCode(quote) : '"',
+    quote: quote === 0 ? "" : Number.isFinite(quote) && quote > 0 ? String.fromCharCode(quote) : '"',
     quoteAll: parts.length === 4 || parts[6] === "true",
     saveAsShown: !!filterOptions && parts[8] !== "false",
     sheet: Number.isSafeInteger(Number(parts[11])) && Number(parts[11]) >= -1 ? Number(parts[11]) : 0,

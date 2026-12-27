@@ -1666,6 +1666,7 @@ function measureSandboxDataWithSeen(
         }
         const helperState = iteratorHelperStates.get(value);
         if (helperState !== undefined) {
+          visit(helperState.creator,depth+1);
           if(helperState.batch!==undefined){visit(helperState.batch.buffer,depth+1);visit(helperState.batch.creator,depth+1);}
           if (helperState.joint !== undefined) {
             for (const record of helperState.joint.cursors) {

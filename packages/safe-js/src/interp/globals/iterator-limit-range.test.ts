@@ -13,6 +13,16 @@ it.each(["take", "drop"])("%s enforces the range through direct SDK calls after 
   expect(values[2]).toEqual(["return"]);
 });
 
+it.each(["map", "filter", "flatMap", "take", "drop"])("%s preserves the SDK validation error over cleanup failure", async method => {
+  const result=await run(`const events=[];return [Iterator.prototype.${method},
+    {return(){events.push('return');throw 'cleanup'}},events]`);
+  const values=result.returnValue;
+  if (!result.ok || !Array.isArray(values) || !isSandboxClosure(values[0])) throw new Error("Expected SDK factory");
+  const limited=method==="take" || method==="drop";
+  await expect(values[0].call([2 ** 53],{stack:[],thisValue:values[1]})).rejects.toBeInstanceOf(limited?RangeError:TypeError);
+  expect(values[2]).toEqual(["return"]);
+});
+
 it.each(["take", "drop"])("%s replays the limit rejection and close effects", async method => {
   const source=`let closed=0;const iterator={return(){closed++;return {}}};
     let error;try{Iterator.prototype.${method}.call(iterator,2 ** 53)}catch(e){error=e.name}

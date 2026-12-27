@@ -2099,6 +2099,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       });
       iteratorHelperStates.set(value as object, {
         method: serialized.method, status: serialized.status,
+        ...(serialized.creator===undefined?{}:{creator:deserializeValue(serialized.creator,state) as SandboxClosure}),
         ...(serialized.batch===undefined?{}:{batch:{...serialized.batch,buffer:serialized.batch.buffer.map(value=>deserializeValue(value,state) as SandboxValue),creator:deserializeValue(serialized.batch.creator,state) as SandboxClosure}}),
         outer: serialized.outer === undefined ? undefined : cursor(serialized.outer),
         inner: serialized.inner === undefined ? undefined : cursor(serialized.inner),

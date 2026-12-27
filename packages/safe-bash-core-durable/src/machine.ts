@@ -651,8 +651,8 @@ export class DurableExecution {
           await this.#pauseRequest.continuation;
           this.#options.signal?.throwIfAborted();
         }
-        const event = structuredClone({ ...await this.#advance(), source: this.#eventSource });
-        const action = options.onBoundary?.(event);
+        const event = await this.#advance();
+        const action = options.onBoundary?.(structuredClone({ ...event, source: this.#eventSource }));
         if (event.kind === "finished") return this.result;
         if (action === "pause") await this.pause();
         // Give timers and host controls a turn even when every command is synchronous.

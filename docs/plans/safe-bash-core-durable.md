@@ -11914,3 +11914,39 @@ background recovery checks passed. Its Buffer-reuse record exactly matches
 source: **18 restarts / one backend read / one recovery acknowledgement**.
 Publisher completion status will still be collected after the API reset;
 registry publication and downloaded-artifact verification are established.
+
+### Boundary observer control-flow isolation — 2026-12-27
+
+Live-write type local commit **f63255a3b95** is verified on remote main as
+**0b34883608d4a292cbded6882a0f174a17609456**. Publication remains pending.
+
+An observer probe changed its received `before-command` event to `finished`;
+`run()` then returned successfully with **zero command calls** and a still-paused
+execution. The same event object drove observer delivery and run-loop decisions.
+All **three new checks failed** before correction. The loop now retains its own
+event and gives the observer a separate structured copy. Changing the observed
+kind cannot terminate early, repeat the final boundary, or suppress a requested
+pause. No serialized fields changed.
+
+All **21,205 package tests**, **19 focused checks**, **three Bun checks**, and
+the isolated build passed. Lint/typechecks are running. Fresh-process recovery
+from the first completed command passed across **two process launches**, with
+**two total command calls**, exactly **one final observation**, and status **7**
+after the observer changed every received event's kind and sequence.
+
+After the API reset, file-read publisher **52056051971** and Pages
+**52056051928** both report success; **0.0.325** qualification is complete.
+Append root CI **52056963446** and Pages **52056963344** passed. Its publisher
+**52056963370** was cancelled before jobs started, so append must be qualified
+through a later containing release. Input root CI **52057370129** and write-type
+root CI **52057786901** passed; publishers **52057370043** and **52057786796**
+are active/pending respectively. No publication success is inferred for them.
+
+Observer tests needed Object.assign for intentionally changing discriminants
+that TypeScript correctly narrows after an event-kind check. The corrected
+three tests pass; lint/typechecks are rerunning with production code unchanged.
+
+Observer lint and both typechecks now pass. The production change remains the
+two-line separation validated by the full tests/build and fresh-process check.
+Completed Buffer and command-completion source builds were removed after their
+published-artifact qualification.

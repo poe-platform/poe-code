@@ -205,6 +205,9 @@ slots for shell builtins.
 Foreground external commands can duplicate an original slot in their own
 redirections, such as `head -n 1 <&"${worker[0]}"`. The command receives the
 redirected input or output; the original coprocess slots close before invocation.
+An explicit replacement, such as `cat /dev/fd/63 63<<<replacement`, remains
+available to that command. Reusing an original coprocess endpoint in the slot
+does not make it inheritable.
 
 `before-coprocess` pauses before allocation and launch. `before-coprocess-array`
 covers array creation and each descriptor element; `before-coprocess-pid`

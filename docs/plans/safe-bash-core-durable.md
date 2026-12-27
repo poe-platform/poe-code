@@ -14504,3 +14504,35 @@ two-process `&&`/`||` recoveries retain one earlier marker, skip the failed
 receiving command and preserve the child status seen by the branch and waiter.
 Duplicating the retained external scope before or after its original is rejected.
 Build, lint and both typechecks pass. Format remains 297.
+
+Background list status is local commit **aeecfc36c3af**, verified on remote
+main as **3d8d02cf166aa891cd17151379380fdf9dbcf3c6**. Publisher
+**52152630121** and root CI **52152630159** are pending. The delivery checkout
+was removed. Twelve coprocess command-substitution comparisons pass with direct,
+function and group bodies, monitored and unmonitored, including restore at each
+event. Native monitored job completion notices differ from durable output.
+
+Downloaded **0.0.391** verifies SHA-512 and `gitHead` against
+**4fa879e880949e10495f248ac9860146b1472b06**. Its 105-file archive passes
+**1,783 Node / 1,783 Bun tests**, including process-substitution failure recovery
+and four three-process coprocess exchanges with one-byte pipes. The isolated
+consumer was removed. Descendant root CI **52151475650** passed and ancestry
+confirms it includes the coprocess change. GitHub API rate limits temporarily
+prevent queries for the pending background-status runs.
+
+## Replaced coprocess slots — 2026-12-27
+
+The invocation filter removed an original coprocess slot even when the command
+explicitly replaced it with a here-string, file or ordinary duplicate. A recorded
+Bash matrix reproduces **48 failures in 72 tests**, covering both original slots,
+monitoring and restoration after every event. The filter now compares descriptor
+identities against the saved caller's original endpoints. Replacements survive;
+self-duplicates, copies of the other original endpoint and a slot overwritten by
+an earlier `exec` still close as Bash does.
+
+The focused Node and Bun runs each pass **732 tests**. Build, lint and both
+typechecks pass, including the final fixture change.
+Four three-process recoveries stop before replacement and before invocation,
+retain the earlier effect once, read the replacement once and release all pipes.
+Format remains 297. A separate monitored process-substitution redirection failure
+was reproduced during the matrix and is the next implementation target.

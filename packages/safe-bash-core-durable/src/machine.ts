@@ -8142,14 +8142,16 @@ export class DurableExecution {
           const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
           const length = Math.min(65536, remaining + 1);
           const bytes = await fs.read(file.ino, file.fh, position, length, options);
-          if (bytes.length > length) throw new Error("Source read exceeded its requested size");
-          if (bytes.length > remaining) {
+          if (byteArrayType.call(bytes) !== 'Uint8Array') throw new Error('Source read must return a Uint8Array');
+          const size = byteArrayLength.call(bytes) as number;
+          if (size > length) throw new Error("Source read exceeded its requested size");
+          if (size > remaining) {
             const reason = new Error("Input byte limit exceeded"); this.#failure = { reason }; throw reason;
           }
-          this.#state.inputBytes += bytes.length;
-          position += BigInt(bytes.length);
-          if (bytes.length) chunks.push(Array.from(bytes));
-          if (!bytes.length) break;
+          this.#state.inputBytes += size;
+          position += BigInt(size);
+          if (size) chunks.push(Array.from(Uint8Array.prototype.values.call(bytes)));
+          if (!size) break;
         }
         this.#options.signal?.throwIfAborted();
         frame.name = candidate; frame.path = path;
@@ -8198,11 +8200,13 @@ export class DurableExecution {
             this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes);
           const length = Math.min(65536, remaining + 1);
           const chunk = await fs.read(file.ino, file.fh, BigInt(bytes.length), length, controls);
-          if (chunk.length > length) throw new Error('Translation read exceeded its requested size');
-          if (chunk.length > remaining) throw new Error('Translation input byte limit exceeded');
-          this.#state.inputBytes += chunk.length;
-          if (!chunk.length) break;
-          for (const byte of chunk) bytes.push(byte);
+          if (byteArrayType.call(chunk) !== 'Uint8Array') throw new Error('Translation read must return a Uint8Array');
+          const size = byteArrayLength.call(chunk) as number;
+          if (size > length) throw new Error('Translation read exceeded its requested size');
+          if (size > remaining) throw new Error('Translation input byte limit exceeded');
+          this.#state.inputBytes += size;
+          if (!size) break;
+          for (const byte of Uint8Array.prototype.values.call(chunk)) bytes.push(byte);
         }
         translated = catalogueTranslation(Uint8Array.from(bytes), message, amount => this.#patternWork(amount));
       }

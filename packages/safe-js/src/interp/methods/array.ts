@@ -222,6 +222,7 @@ export async function callArrayMethod(
   if (methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
     return searchArray(receiver, methodName, args, options);
   if (methodName === "slice") return sliceArray(receiver, args, options);
+  if (methodName === "concat") return concatArray(receiver, args, options);
   if (methodName === "toReversed" || methodName === "toSpliced" || methodName === "with")
     return copyArray(receiver, methodName, args, options);
   if ((methodName === "sort" || methodName === "toSorted") && args[0] !== undefined) {
@@ -250,7 +251,7 @@ export async function callArrayMethod(
   options.budget.setRetainedValues(retainedReceiver, () => [receiver]);
   try {
     const value =
-      state !== undefined || Array.isArray(receiver) || methodName === "concat"
+      state !== undefined || Array.isArray(receiver)
         ? (receiver as ArrayLikeValue)
         : await arrayLikeView(receiver, options);
     if (isMutatingArrayMethod(methodName)) {
@@ -379,42 +380,6 @@ async function callArrayMethodUnlocked(
         ),
         options.budget
       );
-    }
-    case "concat": {
-      const result = await arraySpeciesCreate(value, 0, options);
-      let targetIndex = 0;
-      const retained = {};
-      options.budget.setRetainedValues(retained, () => [result]);
-      try {
-        for (const entry of [value, ...args]) {
-          let spread = false;
-          if (entry !== null && (typeof entry === "object" || typeof entry === "function")) {
-            const flag = options.context?.getProperty !== undefined
-              ? await options.context.getProperty(entry, Symbol.isConcatSpreadable)
-              : getSandboxDataProperty(entry, Symbol.isConcatSpreadable, options.budget);
-            spread = flag === undefined ? sandboxIsArray(entry, options.budget) : Boolean(flag);
-          }
-          if (!spread) {
-            await defineArrayResult(result, targetIndex++, entry, options);
-            continue;
-          }
-          const start = targetIndex;
-          const source = await arrayLikeView(entry as SandboxValue & object, options);
-          const length = source.length;
-          if (start + length > Number.MAX_SAFE_INTEGER) throw new TypeError("Array result exceeds the safe integer limit.");
-          if (Array.isArray(result)) options.budget.allocateArrayLength(start + length);
-          targetIndex += length;
-          for (let index = 0; index < length; index++) {
-            options.budget.visitNode();
-            if (await hasArrayElement(source, index, options))
-              await defineArrayResult(result, start + index, await readArrayElement(source, index, options), options);
-          }
-        }
-        await setSandboxProperty(result, "length", targetIndex, options.budget, true, options.context);
-        return budgetProducedValue(result, options.budget);
-      } finally {
-        options.budget.setRetainedValues(retained, undefined);
-      }
     }
     case "splice": {
       const length = value.length;
@@ -729,6 +694,93 @@ async function moveArrayElement(
   if (await hasArrayElement(value, from, options))
     await writeArrayProperty(value, to, await readArrayElement(value, from, options), options);
   else await deleteArrayElement(value, to, options);
+}
+
+type ArrayConcatState = {
+  receiver: SandboxValue; phase: "init" | "species" | "item" | "spread" | "single" | "length" | "length-number" | "loop" | "has" | "get" | "define" | "next" | "next-item" | "result-length";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; species?: ArraySpeciesState;
+  result?: SandboxValue & object; entry?: SandboxValue; raw?: SandboxValue; current?: SandboxValue;
+  item: number; index: number; targetIndex: number; length: number;
+};
+
+async function concatArray(receiver: SandboxValue, args: readonly SandboxValue[], options: ArrayMethodOptions): Promise<SandboxValue> {
+  const frame = options.context?.reflectionFrame?.operation === "Array.concat" ? options.context.reflectionFrame : undefined;
+  const state: ArrayConcatState = frame?.state as unknown as ArrayConcatState | undefined
+    ?? {receiver, phase: "init", property: {phase: "init"}, item: 0, index: 0, targetIndex: 0, length: 0};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(state.entry, key, options.budget)
+    : options.context.getProperty(state.entry, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [state.receiver, state.result, state.entry, state.raw, state.current,
+    state.conversion?.hook, state.species?.candidate]);
+  try {
+    if (state.phase === "init") {
+      if (state.receiver === null || state.receiver === undefined) throw new TypeError("Array method requires a receiver.");
+      if (typeof state.receiver !== "object") {
+        state.receiver = createSandboxBox(state.receiver);
+        options.budget.chargeDataUsage(measureSandboxData([state.receiver]));
+      }
+      state.phase = "species";
+    }
+    if (state.phase === "species") {
+      state.result = await arraySpeciesCreate(state.receiver as ArrayLikeValue, 0, options,
+        state.species ??= {phase: "constructor", property: {phase: "init"}});
+      delete state.species; state.phase = "item";
+    }
+    for (;;) {
+      if (state.phase === "item") {
+        if (state.item > args.length) { state.phase = "result-length"; break; }
+        state.entry = state.item === 0 ? state.receiver : args[state.item - 1];
+        state.phase = "spread";
+      }
+      if (state.phase === "spread") {
+        let spread = false;
+        if (state.entry !== null && (typeof state.entry === "object" || typeof state.entry === "function")) {
+          const flag = await read(Symbol.isConcatSpreadable);
+          spread = flag === undefined ? sandboxIsArray(state.entry, options.budget) : Boolean(flag);
+        }
+        state.property = {phase: "init"}; state.phase = spread ? "length" : "single";
+      }
+      if (state.phase === "single") {
+        await defineArrayResult(state.result!, state.targetIndex, state.entry, options, state.property);
+        state.property = {phase: "init"}; state.targetIndex++; state.phase = "next-item";
+      }
+      if (state.phase === "length") {
+        state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+      }
+      if (state.phase === "length-number") {
+        const length = await sandboxNumber(state.raw, options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.length = Number.isNaN(length) || length <= 0 ? 0 : Math.min(Math.trunc(length), Number.MAX_SAFE_INTEGER);
+        const total = state.targetIndex + state.length;
+        if (total > Number.MAX_SAFE_INTEGER) throw new TypeError("Array result exceeds the safe integer limit.");
+        if (Array.isArray(state.result)) options.budget.allocateArrayLength(total);
+        delete state.raw; delete state.conversion; state.index = 0; state.phase = "loop";
+      }
+      if (state.phase === "loop") {
+        if (state.index >= state.length) state.phase = "next-item";
+        else { options.budget.visitNode(); state.phase = "has"; }
+      }
+      if (state.phase === "has") {
+        const present = await hasArrayElement(state.entry as ArrayLikeValue, state.index, options, state.property);
+        state.property = {phase: "init"}; state.phase = present ? "get" : "next";
+      }
+      if (state.phase === "get") {
+        state.current = await read(state.index); state.property = {phase: "init"}; state.phase = "define";
+      }
+      if (state.phase === "define") {
+        await defineArrayResult(state.result!, state.targetIndex, state.current, options, state.property);
+        state.property = {phase: "init"}; state.phase = "next";
+      }
+      if (state.phase === "next") {
+        delete state.current; state.index++; state.targetIndex++; state.phase = "loop";
+      }
+      if (state.phase === "next-item") { delete state.entry; state.item++; state.phase = "item"; }
+      if (state.phase === "result-length") break;
+    }
+    await setSandboxProperty(state.result!, "length", state.targetIndex, options.budget, true, options.context, true, state.property);
+    return budgetProducedValue(state.result, options.budget);
+  } finally { release(); }
 }
 
 type ArrayCopyState = {

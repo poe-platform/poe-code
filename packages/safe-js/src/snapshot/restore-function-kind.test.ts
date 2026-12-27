@@ -196,9 +196,13 @@ describe("restored function execution kind", () => {
     }
   );
 
-  it("adopts an async return thenable without adopting a synchronous return", async () => {
+  it.each([
+    "{ then(resolve) { resolve(7); } }",
+    "{ get then() { return resolve => resolve(7); } }",
+    "{ then(resolve) { resolve({ then(next) { next(7); } }); } }"
+  ])("adopts an async return thenable without adopting a synchronous return: %s", async thenable => {
     const asyncFixture = fixture(
-      "async function target() { return { then(resolve) { resolve(7); } }; }",
+      `async function target() { return ${thenable}; }`,
       "FunctionDeclaration"
     );
     expect(

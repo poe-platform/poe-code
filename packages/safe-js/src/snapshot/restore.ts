@@ -2556,7 +2556,9 @@ function restoreClosureValue(
               callContext,
               onSuspend
             ),
-          state.budget
+          state.budget.forExecution(callContext?.execution?.budget ?? state.budget),
+          callContext?.execution?.signal ?? state.signal,
+          callContext
         );
       }
       return executeRestoredClosure(

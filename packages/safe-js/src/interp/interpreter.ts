@@ -1159,7 +1159,8 @@ async function evaluateTaggedTemplateExpression(
       if (!isSandboxClosure(tag)) throw new TypeError("Tagged template tag must be a function.");
       if (context.tailCalls?.has(node) && call.state.frame === undefined)
         return {kind: "return", hasValue: false, value: undefined,
-          tailCall: new TailCallHandoff(tag, receiver, [templateObject(node.quasi, context.budget), ...values.value], node)};
+          tailCall: new TailCallHandoff(tag, receiver, [templateObject(node.quasi, context.budget), ...values.value], node,
+            context.sourceReference ?? (context.scope.lookupModuleEnvironment() === undefined ? undefined : {referrer: context.scope.lookupModuleId()}))};
       return {
         kind: "normal", hasValue: true,
         value: await invokeSandboxClosure(tag,
@@ -4445,12 +4446,14 @@ function compileGuestDynamicFunction(context: EvaluationContext, kind: import(".
 export function createCoercionContext(context: EvaluationContext): SandboxCallContext {
   return {
     execution: context,
-    evaluateEval: (source, realm) => evaluateGuestEval(source, context, false, realm),
-    createDynamicFunction: (kind, parameters, body, realm) => compileGuestDynamicFunction(context, kind, parameters, body, realm),
+    sourceReference: context.sourceReference,
+    evaluateEval: (source, realm, sourceReference) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, false, realm),
+    createDynamicFunction: (kind, parameters, body, realm, sourceReference) => compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm),
     stack: context.callStack,
     thisValue: undefined,
     compilation: context.compilation,
-    getProperty: (value, property) => getPropertyValue(value, property, context),
+    getProperty: (value, property, sourceReference) =>
+      getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}),
     reconcileData: value => reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
     invokeClosure: (closure, args, thisValue, construct, newTarget) =>
       invokeSandboxClosure(closure, args, context, context.callStack, undefined, thisValue, construct, newTarget)
@@ -4964,7 +4967,8 @@ async function evaluateResolvedCallExpression(
   const directEval = node.callee.type === "Identifier" && node.callee.name === "eval" &&
     node.optional !== true && isRealmEval(callee, context.budget);
   if (context.tailCalls?.has(node) && !directEval && call.state.frame === undefined)
-    return {kind: "return", hasValue: false, value: undefined, tailCall: new TailCallHandoff(callee, thisValue, args.value, node)};
+    return {kind: "return", hasValue: false, value: undefined, tailCall: new TailCallHandoff(callee, thisValue, args.value, node,
+      context.sourceReference ?? (context.scope.lookupModuleEnvironment() === undefined ? undefined : {referrer: context.scope.lookupModuleId()}))};
   return {
     kind: "normal",
     hasValue: true,
@@ -5090,17 +5094,18 @@ async function invokeSandboxClosure(
         let result = frame === undefined ? invokeRawClosure(callee, args,
           {
             execution: context,
+            sourceReference: context.sourceReference,
             stack,
             thisValue,
             executeSyncFrame,
             shouldCheckpoint: context.shouldCheckpoint,
             newTarget: constructing ? newTarget ?? callee : undefined,
-            evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame),
-            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
-              compileGuestDynamicFunction(context, kind, parameters, body, realm),
+            evaluateEval: (source: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame),
+            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
+              compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm),
             compilation: context.compilation,
-            getProperty: (value: SandboxValue, property: PropertyKey) =>
-              getPropertyValue(value, property, context),
+            getProperty: (value: SandboxValue, property: PropertyKey, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
+              getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}),
             reconcileData: (value: SandboxValue) =>
               reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
             invokeClosure: (
@@ -5140,6 +5145,7 @@ async function invokeSandboxClosure(
       }
     }, context.budget, next => {
       frame = undefined;
+      if (next.sourceReference !== undefined) context = {...context, sourceReference: next.sourceReference};
       constructThis ??= next.constructThis;
       construction ??= next.construction;
       if (next.node !== undefined) stack = [...stack.slice(0, -1), formatStackFrame(next.node, next.callee.name)];

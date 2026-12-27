@@ -74,15 +74,16 @@ export class TailCallHandoff {
     readonly callee: import("./values.js").SandboxClosure,
     readonly thisValue: import("./values.js").SandboxValue,
     readonly args: readonly import("./values.js").SandboxValue[],
-    readonly node?: CallExpression | TaggedTemplateExpression
+    readonly node?: CallExpression | TaggedTemplateExpression,
+    readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]
   ) {}
 }
 
 export type InvocationResult = import("./values.js").SandboxValue | TailCallHandoff;
 
 export function runCallTrampoline(
-  initial: Pick<TailCallHandoff, "callee" | "thisValue" | "args" | "constructThis" | "construction">,
-  step: (target: Pick<TailCallHandoff, "callee" | "thisValue" | "args">, hop: number, budget: Budget | undefined) => InvocationResult | Promise<InvocationResult>,
+  initial: Pick<TailCallHandoff, "callee" | "thisValue" | "args" | "constructThis" | "construction" | "sourceReference">,
+  step: (target: Pick<TailCallHandoff, "callee" | "thisValue" | "args" | "sourceReference">, hop: number, budget: Budget | undefined) => InvocationResult | Promise<InvocationResult>,
   budget?: Budget,
   onRetarget?: (next: TailCallHandoff) => void
 ): SandboxValue | Promise<SandboxValue> {
@@ -113,7 +114,8 @@ export function runCallTrampoline(
     constructThis ??= next.constructThis;
     construction ??= next.construction;
     onRetarget?.(next);
-    target = next;
+    target = next.sourceReference === undefined && target.sourceReference !== undefined
+      ? {...next, sourceReference: target.sourceReference} : next;
     hop++;
   };
   for (;;) {

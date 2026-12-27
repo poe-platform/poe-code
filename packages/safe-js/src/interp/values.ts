@@ -252,8 +252,9 @@ export type SandboxCallContext = {
   readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<import("./tail-call.js").InvocationResult>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
-  readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;
-  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure) => SandboxClosure;
+  readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];
+  readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => Promise<SandboxValue>;
+  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => SandboxClosure;
   readonly newTarget?: SandboxClosure;
   readonly compilation?: CompileScope;
   readonly span?: {
@@ -270,7 +271,7 @@ export type SandboxCallContext = {
   };
   readonly stack: readonly string[];
   readonly thisValue: SandboxValue;
-  readonly getProperty?: (value: SandboxValue, property: PropertyKey) => SandboxValue | Promise<SandboxValue>;
+  readonly getProperty?: (value: SandboxValue, property: PropertyKey, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => SandboxValue | Promise<SandboxValue>;
   readonly reconcileData?: (value: SandboxValue) => void;
   readonly invokeClosure?: (
     closure: SandboxClosure,
@@ -427,7 +428,7 @@ export function createSandboxClosure(input: {
     try {
       const result = runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop, executionBudget) => {
         const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
-          newTarget: undefined, executeSyncFrame: undefined};
+          newTarget: undefined, executeSyncFrame: undefined, sourceReference: target.sourceReference ?? context?.sourceReference};
         if (guestProxyStates.has(target.callee)) {
           const realm = getFunctionRealm(target.callee);
           const budget = executionBudget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();

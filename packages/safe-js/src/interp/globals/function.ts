@@ -87,7 +87,7 @@ function createDynamicConstructor(realmBudget: Budget, kind: DynamicFunctionKind
     try {
       for (const value of args) strings.push(await sandboxString(value, budget, context));
       body = strings.pop() ?? "";
-      closure = context.createDynamicFunction(kind, strings.join(","), body, constructor);
+      closure = context.createDynamicFunction(kind, strings.join(","), body, constructor, context.sourceReference);
       const target = context.newTarget ?? constructor;
       const targetPrototype = context.getProperty === undefined
         ? materializeFunctionProperties(target).prototype

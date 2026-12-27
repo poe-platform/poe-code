@@ -12,7 +12,7 @@ it.each([undefined, null])("treats %s as a missing trap", async method => {
       return 7;
     });
   expect(result).toBe(7);
-  expect(getProperty).toHaveBeenCalledExactlyOnceWith(handler, "get");
+  expect(getProperty).toHaveBeenCalledExactlyOnceWith(handler, "get", undefined);
 });
 
 it.each([3, false, "get", {}, Symbol("get")])("rejects noncallable trap %s", async method => {

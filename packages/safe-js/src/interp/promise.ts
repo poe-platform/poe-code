@@ -199,11 +199,13 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       setSandboxPrototype(pending, targetPrototype, budget);
     try {
       const resolvers = [capability.resolve, capability.reject];
-      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, (target, _hop, executionBudget) =>
-        guestProxyStates.has(target.callee)
-          ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
-          : invokeRawClosure(target.callee, target.args, { execution: context?.execution, compilation: context?.compilation,
-            stack: context?.stack ?? [], thisValue: target.thisValue }, false, executionBudget), budget);
+      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, (target, _hop, executionBudget) => {
+        const invocation = {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
+          sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined, executeSyncFrame: undefined};
+        return guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget, invocation, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+      }, budget);
       if (executor.async !== true) await result;
       else if (isSandboxPromise(result) && result.synchronousPrefix !== undefined)
         await result.synchronousPrefix;
@@ -456,10 +458,13 @@ async function callPromiseClosure(
         ? coerceThrownValue(value, budget, stack)
         : value
     );
-    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: callback, args: values, thisValue}, (target, _hop, executionBudget) =>
-      guestProxyStates.has(target.callee)
-        ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
-        : invokeRawClosure(target.callee, target.args, { ...context, stack, thisValue: target.thisValue, newTarget: undefined }, false, executionBudget), budget);
+    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: callback, args: values, thisValue}, (target, _hop, executionBudget) => {
+      const invocation = {...context, stack, thisValue: target.thisValue,
+        sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined};
+      return guestProxyStates.has(target.callee)
+        ? prepareGuestProxyCall(target.callee, target.args, budget, invocation, target.thisValue)
+        : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+    }, budget);
     if (callback.async !== true) result = await result;
     else if (isPromiseLike(result)) result = createSandboxPromise(Promise.resolve(result));
     if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
@@ -1216,10 +1221,13 @@ function callInPromiseJob(
     if (thenable !== undefined) delete thenable.queued;
     if (continuation !== undefined) continuation.phase = "running";
     try {
-      let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: handler, args, thisValue}, (target, _hop, executionBudget) =>
-        guestProxyStates.has(target.callee)
-          ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), context, target.thisValue)
-          : invokeRawClosure(target.callee, target.args, { ...context, stack: [], thisValue: target.thisValue, newTarget: undefined }, false, executionBudget), budget);
+      let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: handler, args, thisValue}, (target, _hop, executionBudget) => {
+        const invocation = {...context, stack: [], thisValue: target.thisValue,
+          sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined};
+        return guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), invocation, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+      }, budget);
       if (handler.async !== true) result = await result;
       if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
         await result.synchronousPrefix;

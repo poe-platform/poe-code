@@ -31,6 +31,7 @@ export async function invokeBuiltinClosure(
           ...context,
           stack: context?.stack ?? [],
           thisValue,
+          sourceReference: target.sourceReference ?? context?.sourceReference,
           newTarget: constructing ? newTarget ?? closure : undefined,
           getProperty: context?.getProperty ?? ((target, key) => sandboxGetProperty(target, key, target, budget, invocation)),
           invokeClosure: (target, values, receiver, asConstructor, targetConstructor) =>

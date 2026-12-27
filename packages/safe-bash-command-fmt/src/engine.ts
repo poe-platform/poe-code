@@ -318,7 +318,10 @@ class Formatter {
         if (this.pendingUsed + word.length < this.pending.length && word.length <= this.budget.limits.outputBytes - this.budget.output) {
           const _cp = this.budget.tick(word.length);
           this.budget.admitOutputBytes(word.length);
-          this.pending.set(this.text.subarray(word.start, word.start + word.length), this.pendingUsed);
+          // Short words cost less to copy directly than to allocate a view.
+          if (word.length <= 32) {
+            for (let position = 0; position < word.length; position++) this.pending[this.pendingUsed + position] = this.text[word.start + position]!;
+          } else this.pending.set(this.text.subarray(word.start, word.start + word.length), this.pendingUsed);
           this.pendingUsed += word.length;
           if (_cp) yield* this.flushEmit(true);
         } else {

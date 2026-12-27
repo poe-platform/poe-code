@@ -1,3 +1,5 @@
+import {installIteratorBatches, stepIteratorBatch} from "./iterator-batches.js";
+import {iteratorHelperMethods} from "../iterator-helper-frame.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -25,6 +27,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
         const receiver=context?.thisValue;
         const state=receiver !== null && typeof receiver === "object" ? iteratorHelperStates.get(receiver) : undefined;
         if (state === undefined) throw new TypeError("Iterator helper method requires a branded receiver.");
+        if (state.batch !== undefined || state.method === "chunks" || state.method === "windows") return stepIteratorBatch(state,operation,budget,context);
         if (state.status === "executing") throw new TypeError("Iterator helper is already executing.");
         if (state.status === "done") return createIteratorResult(undefined,true,budget);
         state.status=operation === "return" && state.status === "start" ? "done" : "executing";
@@ -133,6 +136,8 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
       }
     })});
   }
+  installIteratorBatches(common,prototype,realmBudget,callContext);
+  for(const operation of ["next","return"] as const) iteratorHelperMethods.set(prototype[operation] as SandboxClosure,operation);
   const concat=createSandboxClosure({guest:true,sandbox:true,name:"concat",length:0,call:async (items,context)=>{
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     context=callContext(context);

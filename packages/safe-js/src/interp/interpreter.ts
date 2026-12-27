@@ -1,3 +1,5 @@
+import {iteratorHelperStates} from "./iterator-helper.js";
+import {createIteratorHelperFrame, iteratorHelperMethods, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
 import type {SavedCall} from "./iterator-consumer-state.js";
 import {createNativeStringFrame, nativeStringMethods, type NativeStringFrame} from "./native-string-frame.js";
@@ -5189,9 +5191,12 @@ async function invokeSandboxClosure(
             : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
         }
         const nativeMethod = nativeStringMethods.get(callee);
+        const helperOperation = iteratorHelperMethods.get(callee);
+        const helperMethod = (helperOperation === "next" || helperOperation === "return") &&
+          (thisValue === null || typeof thisValue !== "object" || iteratorHelperStates.get(thisValue)?.batch === undefined) ? undefined : helperOperation;
         const promiseThen = promiseThenMethods.has(callee);
-        const nativeFrame = (nativeMethod === undefined && !promiseThen) || callState === undefined || callNode === undefined ? undefined
-          : (callState.frame ??= (promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);
+        const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined) || callState === undefined || callNode === undefined ? undefined
+          : (callState.frame ??= (helperMethod !== undefined ? createIteratorHelperFrame(helperMethod,thisValue) : promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);
         const consumerMethod = iteratorConsumerMethods.get(callee);
         const consumer = consumerMethod === undefined || callState === undefined || callNode === undefined ? undefined
           : (callState.consumer ??= createIteratorConsumerState(consumerMethod, thisValue, args) as unknown as SandboxValue);
@@ -5226,7 +5231,7 @@ async function invokeSandboxClosure(
             ) => {
               return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
             },
-            ...(nativeContext === undefined ? {} : {...nativeContext, iteratorConsumer: consumer, ...(promiseThen ? {promiseThenFrame:nativeFrame as unknown as PromiseThenFrame} : {nativeStringFrame: nativeFrame as unknown as NativeStringFrame})}),
+            ...(nativeContext === undefined ? {} : {...nativeContext, iteratorConsumer: consumer, ...(helperMethod !== undefined ? {iteratorHelperFrame:nativeFrame as unknown as IteratorHelperFrame} : promiseThen ? {promiseThenFrame:nativeFrame as unknown as PromiseThenFrame} : {nativeStringFrame: nativeFrame as unknown as NativeStringFrame})}),
             ...(span === undefined ? {} : { span })
           }, constructing) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
           ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));

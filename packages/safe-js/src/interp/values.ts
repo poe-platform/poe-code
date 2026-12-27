@@ -253,6 +253,7 @@ export type SandboxCallContext = {
   readonly shouldCheckpoint?: () => boolean;
   readonly iteratorConsumer?: SandboxValue;
   readonly promiseThenFrame?: import("./promise-then-frame.js").PromiseThenFrame;
+  readonly iteratorHelperFrame?: import("./iterator-helper-frame.js").IteratorHelperFrame;
   readonly nativeStringFrame?: import("./native-string-frame.js").NativeStringFrame;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];
@@ -1665,6 +1666,7 @@ function measureSandboxDataWithSeen(
         }
         const helperState = iteratorHelperStates.get(value);
         if (helperState !== undefined) {
+          if(helperState.batch!==undefined){visit(helperState.batch.buffer,depth+1);visit(helperState.batch.creator,depth+1);}
           if (helperState.joint !== undefined) {
             for (const record of helperState.joint.cursors) {
               usage += 1;

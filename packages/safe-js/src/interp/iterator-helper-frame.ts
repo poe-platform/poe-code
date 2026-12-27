@@ -1,0 +1,26 @@
+import type {SandboxClosure, SandboxValue} from "./values.js";
+import {mapSavedCall, type SavedCall} from "./iterator-consumer-state.js";
+
+export const iteratorHelperPaths = {
+  chunks: ["%IteratorPrototype%", "chunks"], windows: ["%IteratorPrototype%", "windows"],
+  next: ["%IteratorHelperPrototype%", "next"], return: ["%IteratorHelperPrototype%", "return"]
+} as const;
+export type IteratorHelperOperation = keyof typeof iteratorHelperPaths;
+export type IteratorHelperFrame<T = SandboxValue> = {
+  operation: IteratorHelperOperation;
+  phase: "init" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
+  receiver: T; result: T; closeMethod: T; error: T;
+  call?: SavedCall<T>;
+};
+export const iteratorHelperMethods = new WeakMap<SandboxClosure, IteratorHelperOperation>();
+export const iteratorHelperFrames = new WeakSet<object>();
+export const iteratorHelperExecutions = new WeakMap<object, IteratorHelperFrame>();
+export function createIteratorHelperFrame(operation: IteratorHelperOperation, receiver: SandboxValue): IteratorHelperFrame {
+  const frame: IteratorHelperFrame = {operation, phase:"init", receiver, result:undefined, closeMethod:undefined, error:undefined};
+  iteratorHelperFrames.add(frame);
+  return frame;
+}
+export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(value:T)=>U):IteratorHelperFrame<U> {
+  return {operation:frame.operation,phase:frame.phase,receiver:map(frame.receiver),result:map(frame.result),
+    closeMethod:map(frame.closeMethod),error:map(frame.error),...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
+}

@@ -1,3 +1,4 @@
+import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
 import {mapSavedCall,type SavedCall} from "../interp/iterator-consumer-state.js";
 import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
@@ -100,6 +101,7 @@ export type PrivateElementData<T> = { name: T } & (
 
 export type GuestHeapNode<T> =
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
+  | ({kind: "iterator-helper-frame"} & IteratorHelperFrame<T>)
   | ({kind: "native-string-frame"} & NativeStringFrame<T>)
   | ({kind: "iterator-consumer"} & IteratorConsumerState<T>)
   | ({kind: "source-module-graph"} & SourceModuleGraphSnapshot<T>)
@@ -161,8 +163,9 @@ export type GuestHeapNode<T> =
   | { kind: "guest-finalization-registry"; callback: T; cells: Array<{target:T;token:T;heldValue:T}>; state: GuestObjectState<T> }
   | { kind: "guest-segmenter"; options: SegmenterOptions; state: GuestObjectState<T> }
   | { kind: "guest-segments"; segmenter: T; input: string; index?: number; state: GuestObjectState<T> }
-  | { kind: "iterator-helper"; method: IteratorHelperState["method"]; status: "start" | "yield" | "done";
+  | { kind: "iterator-helper"; method: IteratorHelperState["method"]; status: IteratorHelperState["status"];
       outer?: { iterator: T; next: T }; inner?: { iterator: T; next: T }; callback: T;
+      batch?: {size:number;partial:boolean;buffer:T[];exhausted:boolean;creator:T};
       iterables?: Array<{ iterable: T; open: T }>;
       joint?: { mode: "shortest" | "longest" | "strict"; cursors: Array<{ iterator: T; next: T } | null>; padding: T[]; keys?: T[]; arrayPrototype?: T };
       remaining: number | "Infinity"; index: number; state: GuestObjectState<T> }
@@ -374,6 +377,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
       state: captureObjectState(value, encode)!};
   }
+  if (iteratorHelperFrames.has(value)) return {kind:"iterator-helper-frame",...mapIteratorHelperFrame(value as IteratorHelperFrame,encode)};
   if (promiseThenFrames.has(value)) return {kind:"promise-then-frame",...mapPromiseThenFrame(value as PromiseThenFrame,encode)};
   if (nativeStringFrames.has(value)) return {kind: "native-string-frame", ...mapNativeStringFrame(value as NativeStringFrame, encode)};
   if (iteratorConsumerStates.has(value)) return {kind: "iterator-consumer", ...mapIteratorConsumerState(value as IteratorConsumerState, encode)};
@@ -599,8 +603,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   const helper = iteratorHelperStates.get(value);
   if (helper !== undefined) {
-    if (helper.status === "executing") throw new TypeError("Cannot snapshot an executing iterator helper.");
+    const active=iteratorHelperExecutions.get(value)?.call;
+    if ((helper.status === "executing" || helper.status === "done" && helper.batch !== undefined) &&
+        (active?.frame === undefined && active?.consumer === undefined)) throw new TypeError("Cannot snapshot an executing iterator helper.");
     return { kind: "iterator-helper", method: helper.method, status: helper.status,
+      ...(helper.batch===undefined?{}:{batch:{...helper.batch,buffer:helper.batch.buffer.map(encode),creator:encode(helper.batch.creator)}}),
       ...(helper.outer === undefined ? {} : { outer: { iterator: encode(helper.outer.iterator), next: encode(helper.outer.next) } }),
       ...(helper.inner === undefined ? {} : { inner: { iterator: encode(helper.inner.iterator), next: encode(helper.inner.next) } }),
       ...(helper.iterables === undefined ? {} : { iterables: helper.iterables.map(input=>({iterable:encode(input.iterable),open:encode(input.open)})) }),

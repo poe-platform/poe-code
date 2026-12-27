@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 303 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 304 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -829,6 +829,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.returning !== undefined && (frame.kind !== 'call' && frame.kind !== 'source' || (frame.phase !== 'finish' && !(frame.kind === 'source' && frame.phase === 'body' && record(frame.returning) && frame.returning.handled === false && frame.returning.status === 2 &&
       record(value.frames[index + 1]) && value.frames[index + 1].kind === 'script' && program[Number(value.frames[index + 1].script)]?.error !== undefined)) || !record(frame.returning) ||
       !shellStatus(frame.returning.status) || !shellStatus(frame.returning.prior) || typeof frame.returning.handled !== 'boolean')) return invalid();
+    if (frame.errorTrapped !== undefined && frame.kind !== 'and-or') return invalid();
     if (frame.replacementScope !== undefined && frame.kind !== 'simple') return invalid();
     if (frame.replacement !== undefined && frame.kind !== 'call' && frame.kind !== 'unwind' && frame.kind !== 'subshell' && frame.kind !== 'simple') return invalid();
     if (frame.returnStatus !== undefined && (frame.kind !== 'unwind' || frame.action !== 'return' || !shellStatus(frame.returnStatus))) return invalid();
@@ -1826,6 +1827,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const list = script.lists[frame.list];
       if (!list || !integer(frame.command) || !parent || parent.script !== frame.script) return invalid();
       if (frame.kind === "and-or") {
+        if (frame.command === 0 ? frame.errorTrapped !== undefined : typeof frame.errorTrapped !== 'boolean') return invalid();
         const command = list.commands[frame.command - 1];
         if (frame.deferredSignals !== undefined && (!Array.isArray(frame.deferredSignals) || !frame.deferredSignals.length ||
           !frame.deferredSignals.every(signal) || new Set(frame.deferredSignals).size !== frame.deferredSignals.length ||

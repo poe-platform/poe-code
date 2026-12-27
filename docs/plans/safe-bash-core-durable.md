@@ -14932,3 +14932,52 @@ recoveries cover prelude, sole command, own redirection, nested subshell and
 DEBUG-installed EXIT. Each runs its earlier marker and consuming command once,
 emits `x:0` (including the recorded background wait status), exits zero and
 leaves no pipes. No further source change was required after the targeted matrix.
+
+
+The outer-negation fix is local commit **5599ad971837**, verified on remote
+main as **cc19fbde407305cd1c503d651bed76b917c5a891**. Root CI **52166210528**
+passed; publisher **52166210600** is queued behind the subshell-prelude release.
+The delivery checkout was removed.
+
+
+An ad hoc coprocess-completion audit passes **153 restored handler-boundary
+scenarios**, with matching uninterrupted runs and **370 cleanup overlaps**.
+It covers USR1, ERR, RETURN, DEBUG, CHLD, EXIT and handlers that return, break or
+exit. Each host hold command runs once and every final snapshot has no pipes.
+No additional runtime change was warranted by this audit.
+
+
+A 300-case ad hoc Bash comparison passes for replacement/control-flow behavior
+across ordinary, pipeline, process-substitution and background contexts, five
+trap setups and fifteen command/function/control bodies. Six generated nested
+subshell samples were corrected to include separating whitespace and rerun;
+arithmetic parsing of adjacent `((` was not counted as subshell coverage.
+Uninterrupted and every-event-restored output, status and host invocation counts
+match. No runtime change was warranted by this matrix.
+
+
+## ERR eligibility before execution — 2026-12-27
+
+Recorded Bash probes reproduced newly installed ERR handlers firing retroactively
+for function calls and commands whose DEBUG handler installed ERR. Eligibility
+now lives in the enclosing and-or AST frame, selected before execution; a
+previously eligible command still uses the current handler definition. Ignored
+ERR is not eligible. Snapshot format **304** validates that selection and keeps
+it through recovery. The regression began with **26 failures / 36 cases**;
+all **37 cases**, including malformed snapshot rejection, now pass.
+
+The full Node suite passes **30,146 tests**, with **607 focused Bun tests**,
+build, lint and source/test typechecks passing. Five four-process recoveries
+retain exact marker/false invocation counts and recorded handler output. The
+384-case failure differential now passes **380 cases**, reducing the previous
+38 behavioral mismatches to four instances of a separate terminal nested-subshell
+ERR duplication. Those four are a validated follow-up; the matrix is not recorded
+as wholly passing. Native Bash source confirms ERR eligibility selection before
+simple commands, DEBUG, compound redirections and pipelines.
+
+Downloaded **0.0.400** verifies SHA-512 and archive gitHead against
+**da66c3a712ab978bd315fcd18d6104f2c7ec7e1a**. Its 105-file payload passes
+**2,229 Node / 2,229 Bun tests** and selected fresh-process recoveries.
+The isolated consumer was removed. Root CI **52165630226** and publisher
+**52165630174** both passed. Outer-negation publisher **52166210600** is running;
+its root CI **52166210528** passed.

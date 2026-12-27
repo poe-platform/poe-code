@@ -229,6 +229,37 @@ test('matches compact native query JSON for heading bodies and --one', async () 
   } finally { await fs.destroy(); }
 });
 
+for (const input of ['-', '/doc.typ']) for (const [field, expected, single, missing] of [
+  ['body', '{"func":"text","text":"Alpha"}', '= Alpha\n', '#metadata(42)\n'],
+  ['value', '42', '#metadata(42)\n', '= Alpha\n'],
+] as const) test(`checks selected element count before projecting ${field} from ${input}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const source = '= Alpha\n\n#metadata(42)\n';
+  let reserved = 0;
+  try {
+    for (const [document, one, stdout, count] of [
+      [source, true, '', 2],
+      [source, false, `[${expected}]\n`, undefined],
+      [single, true, `${expected}\n`, undefined],
+      [missing, true, '', 0],
+    ] as const) {
+      const bytes = new TextEncoder().encode(document);
+      if (input !== '-') await writeFuseFile(fs, input, bytes);
+      const result = await run(fs, ['query', input, 'selector(heading).or(metadata)', '--field', field,
+        ...(one ? ['--one'] : [])], input === '-' ? document : '', {}, {
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      });
+      // Native Typst 0.14.2 rejects both selected elements before filtering fields.
+      assert.equal(result.exitCode, count === undefined ? 0 : 1, result.stderr);
+      assert.equal(result.stdout.toString(), stdout);
+      if (count === undefined) assert.equal(result.stderr, '');
+      else assert.match(result.stderr, new RegExp(`found ${count}`));
+      assert.equal(reserved, 0);
+      if (input !== '-') assert.deepEqual(await readFuseFile(fs, input), bytes);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test('preserves query cardinality errors without emitting JSON', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

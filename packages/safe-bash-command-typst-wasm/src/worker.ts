@@ -104,6 +104,11 @@ export async function run(start: {
         }
       }
     } else {
+      if (start.args.one && start.args.field !== undefined) {
+        // Missing fields must not hide additional selected elements from --one.
+        const count = JSON.parse(world.query(0, start.args.selector!, undefined)).length;
+        if (count !== 1) throw new Error(`Expected exactly one query result, found ${count}`);
+      }
       // Compact the engine's JSON without rounding Typst's 64-bit integers or
       // changing whitespace and escapes inside string values.
       let result = '', quoted = false, escaped = false;

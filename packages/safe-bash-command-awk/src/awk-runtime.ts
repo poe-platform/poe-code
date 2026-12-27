@@ -771,6 +771,9 @@ export class AwkRuntime {
     const separator = this.varText("FS");
     const paragraph = this.varText("RS") === "";
     const maxFields = this.budget.options.maxFields ?? Infinity;
+    if (!this.fpatActive && !paragraph && recLen >= 256 && separator === " ") {
+      return this.setWideRecordSliceSync(source, recStart, recEnd);
+    }
     if (!this.fpatActive && !paragraph && recLen < 256 && (separator === " " || separator.length === 1) && maxFields >= 64) {
       this.budget.step(recLen);
       if (recLen < 64 && this.retention.capacity === Infinity) {
@@ -834,6 +837,47 @@ export class AwkRuntime {
       return;
     }
     return this.setRecordSlow(source.slice(recStart, recEnd), separator, paragraph);
+  }
+  private setWideRecordSliceSync(source: string, recStart: number, recEnd: number): void | Promise<void> {
+    const recLen = recEnd - recStart;
+    this.budget.step(recLen);
+    const maxFields = this.budget.options.maxFields ?? Infinity;
+    let index = recStart, checkpointAt = recStart, start = -1, count = 0, fieldBytes = 0;
+    const append = (end: number): void => {
+      if (count >= maxFields) throw new ProgramError("field count limit exceeded");
+      this.fieldStarts[count] = start;
+      this.fieldEnds[count] = end;
+      fieldBytes += end - start;
+      count++;
+    };
+    const scan = (): void | Promise<void> => {
+      for (; index < recEnd; index++) {
+        if (index === checkpointAt) {
+          checkpointAt += 256;
+          const pending = this.budget.checkpointSync();
+          if (pending) return pending.then(scan);
+        }
+        const ch = source.charCodeAt(index);
+        if (ch === 32 || ch === 9 || ch === 10) {
+          if (start >= 0) { append(index); start = -1; }
+        } else if (start < 0) start = index;
+      }
+      if (start >= 0) append(recEnd);
+      // Charge all field text even though only accessed fields become scalars.
+      this.retention.admit(this.recordLength + this.fieldBytes, recLen + fieldBytes);
+      this.rawRecord = undefined;
+      this.recordSource = source;
+      this.recordStart = recStart;
+      this.recordEnd = recEnd;
+      this.fieldBytes = fieldBytes;
+      this.fieldCount = count;
+      this.fieldsMaterialized = false;
+      this.fieldGeneration = (this.fieldGeneration + 1) | 0 || 1;
+      this.recordValue = undefined;
+      this.nfNum = count;
+      this.nfDirty = true;
+    };
+    return scan();
   }
   private setRecordSync(record: string, value?: Scalar): void | Promise<void> {
     if (value === undefined) return this.setRecordSliceSync(record, 0, record.length);

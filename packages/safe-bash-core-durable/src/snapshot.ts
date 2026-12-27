@@ -660,13 +660,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (Object.keys(task.globalWrites as object).some(name => !(task.frames as unknown[]).some(frame => record(frame) && record(frame.locals) && Object.hasOwn(frame.locals, name)))) return invalid();
     if (!Array.isArray(task.writes) || task.writes.length && task.boundary === null || task.boundary !== null && (!record(task.boundary) || typeof task.boundary.kind !== 'string' ||
       task.boundary.kind === 'finished' || task.boundary.kind === 'foreground-finished' || task.boundary.kind === 'waiting' ||
-      !(shellValue(task.boundary.source) || bytes(task.boundary.source)) || !equalValues(task.boundary.source, source) && !sources.has(JSON.stringify(task.boundary.source)) && !prompts.has(JSON.stringify(task.boundary.source)) ||
+      !(shellValue(task.boundary.source) || bytes(task.boundary.source)) || !equalValues(task.boundary.source, source) && !sources.has(JSON.stringify(task.boundary.source)) && !prompts.has(JSON.stringify(task.boundary.source)) && !references.has(JSON.stringify(task.boundary.source)) ||
       !integer(task.boundary.sequence) || task.boundary.sequence > Number(root.sequence))) return invalid();
     for (const write of task.writes) {
       if (!record(write) || typeof write.descriptor !== 'string') return invalid();
       const description = descriptions[write.descriptor];
       if (!record(description) || (description.kind === 'file' ? !['w', 'a', 'rw'].includes(String(description.mode)) : description.kind !== 'pipe' || description.mode === 'r') ||
-        !(shellValue(write.source) || bytes(write.source)) || !equalValues(write.source, source) && !sources.has(JSON.stringify(write.source)) && !prompts.has(JSON.stringify(write.source)) ||
+        !(shellValue(write.source) || bytes(write.source)) || !equalValues(write.source, source) && !sources.has(JSON.stringify(write.source)) && !prompts.has(JSON.stringify(write.source)) && !references.has(JSON.stringify(write.source)) ||
         !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || typeof write.announced !== 'boolean' || !write.announced && write.offset !== 0 ||
         (description.kind === 'file' ? typeof write.id !== 'string' || !write.id.length || write.id.includes(':') || writeOwners.has(write.id) : write.id !== undefined)) return invalid();
       if (description.kind === 'file') writeOwners.set(String(write.id), { descriptor: write.descriptor, bytes: write.bytes as number[], offset: write.offset as number, ready: write.announced === true });

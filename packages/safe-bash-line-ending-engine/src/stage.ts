@@ -7,6 +7,12 @@ import { Lifecycle } from "./io.js";
 
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
+function wholeSecond(timestamp: bigint): bigint {
+  const remainder = timestamp % 1_000_000_000n;
+  // stat seconds floor negative fractions; BigInt division truncates toward zero.
+  return timestamp - remainder - (remainder < 0n ? 1_000_000_000n : 0n);
+}
+
 export class Files {
   private readonly entries: ResolvedFusePath[] = [];
   constructor(readonly life: Lifecycle) {
@@ -135,7 +141,7 @@ export class Stage {
         const published = await publish.call(fs, target.parent, target.name, source, {
           signal, ancestors: target.ancestors, expected: this.expected?.attr.revision ?? null,
           mode,
-          ...(options.keepDate ? { atimeNs: input.atimeNs! / 1_000_000_000n * 1_000_000_000n, mtimeNs: input.mtimeNs! / 1_000_000_000n * 1_000_000_000n } : {}),
+          ...(options.keepDate ? { atimeNs: wholeSecond(input.atimeNs!), mtimeNs: wholeSecond(input.mtimeNs!) } : {}),
         });
         await fs.forget(published.ino, 1);
       } finally { await source.return(); }

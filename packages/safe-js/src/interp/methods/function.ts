@@ -182,7 +182,7 @@ export function callFunctionMethod(
       stack,
       thisValue: context?.thisValue,
       invokeClosure: context?.invokeClosure ?? ((callee, values, receiver) =>
-        Promise.resolve(runCallTrampoline({callee, args: values, thisValue: receiver}, target => options.callClosure(target.callee, target.args, stack, target.thisValue))))
+        Promise.resolve(runCallTrampoline({callee, args: values, thisValue: receiver}, target => options.callClosure(target.callee, target.args, stack, target.thisValue), budget)))
     };
     const read = (value: SandboxValue, key: PropertyKey) => {
       if (context?.getProperty !== undefined) return context.getProperty(value, key);

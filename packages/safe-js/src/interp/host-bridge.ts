@@ -1086,10 +1086,10 @@ function wrapSandboxClosureForHost(
           invokeClosure: (target, values, receiver, construct, newTarget) =>
             invokeBuiltinClosure(target, values, budget, callerContext, receiver, construct, newTarget)
         };
-        result = runCallTrampoline({callee: closure, args: sandboxArgs, thisValue: receiver}, target =>
+        result = runCallTrampoline({callee: closure, args: sandboxArgs, thisValue: receiver}, (target, _hop, executionBudget) =>
           guestProxyStates.has(target.callee)
             ? prepareGuestProxyCall(target.callee, target.args, budget, bridge, target.thisValue)
-            : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
+            : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}, false, executionBudget), budget);
         if (result instanceof Promise) {
           SandboxJobQueue.trackSynchronousPrefix(result);
           result = await result;

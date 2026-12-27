@@ -25,7 +25,7 @@ import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-a
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, dataViewGetters, isSandboxDataView } from "./data-view.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { getIntrinsicIdentity, getRealmGlobalObject } from "./intrinsics.js";
-import { functionRealms, inheritExecution, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, getFunctionRealm, inheritExecution, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
 import { createCoercionContext } from "./interpreter.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js";
@@ -359,9 +359,21 @@ export type ClosureOperation = (args: readonly SandboxValue[], context?: Sandbox
 // during restoration keeps the same raw operation, without nesting drivers.
 const rawClosureOperations = new WeakMap<ClosureOperation, ClosureOperation>();
 
-export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false): InvocationResult | Promise<InvocationResult> {
+export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false, budget?: Budget): InvocationResult | Promise<InvocationResult> {
   const operation = construct ? closure.construct : closure.call;
   if (operation === undefined) throw new TypeError("Value is not a constructor.");
+  if (context?.execution === undefined && budget !== undefined) {
+    const realm = getFunctionRealm(closure);
+    const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+    if (owner !== undefined) {
+      const executionBudget = owner.budget.forExecution(budget);
+      const callerRealm = activeFunctionRealmPrototypes.get(budget.realm);
+      const caller = callerRealm === undefined ? undefined : intrinsicRealmContexts.get(callerRealm);
+      const compilation = context?.compilation ?? caller?.compilation ?? (executionBudget === owner.budget ? owner.compilation : undefined);
+      context = {stack: [], thisValue: undefined, ...context, compilation,
+        execution: {...owner, budget: executionBudget, compilation}};
+    }
+  }
   // Public calls can enter a tail intrinsic after its guest caller has unwound.
   // Recover interpreter services from the intrinsic's global realm, while
   // preserving supplied services (including direct eval) and caller budgets.
@@ -401,16 +413,16 @@ export function createSandboxClosure(input: {
   retainedValues?: () => Iterable<SandboxValue>;
 }): SandboxClosure {
   const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) =>
-    runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop) => {
+    runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop, executionBudget) => {
       const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
         newTarget: undefined, executeSyncFrame: undefined};
       if (guestProxyStates.has(target.callee)) {
-        const realm = functionRealms.get(target.callee);
-        const budget = context?.execution?.budget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
+        const realm = getFunctionRealm(target.callee);
+        const budget = executionBudget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
         return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
       }
-      return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct);
-    });
+      return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct, executionBudget);
+    }, context?.execution?.budget);
   const closure = {
     kind: "fn" as const,
     call: (args: readonly SandboxValue[], context?: SandboxCallContext) => invoke(args, context),

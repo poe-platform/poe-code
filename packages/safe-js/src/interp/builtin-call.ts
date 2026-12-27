@@ -22,7 +22,7 @@ export async function invokeBuiltinClosure(
   }
   const leaveCall = budget.enterCall();
   try {
-    return await runCallTrampoline({callee: closure, args, thisValue}, async (target, hop) => {
+    return await runCallTrampoline({callee: closure, args, thisValue}, async (target, hop, executionBudget) => {
       const {callee: closure, args, thisValue} = target;
       const constructing = hop === 0 && construct;
       const release = retainValues(budget, () => [closure, thisValue, ...args]);
@@ -40,11 +40,11 @@ export async function invokeBuiltinClosure(
           return await (constructing
             ? constructGuestProxy(closure, args, budget, invocation, newTarget ?? closure)
             : prepareGuestProxyCall(closure, args, budget, invocation, thisValue));
-        const result = await invokeRawClosure(closure, args, invocation, constructing);
+        const result = await invokeRawClosure(closure, args, invocation, constructing, executionBudget);
         if (isSandboxPromise(result)) await result.synchronousPrefix;
         return result;
       } finally {release();}
-    });
+    }, budget);
   } finally {
     leaveCall();
   }

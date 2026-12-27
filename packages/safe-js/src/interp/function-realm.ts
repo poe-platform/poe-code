@@ -36,19 +36,27 @@ export function registerRealmPrototype(budget: Budget, name: string, prototype: 
 // Realm identity is internal: neither mutable global bindings nor the visible
 // function prototype chain can identify it. Each function retains its original
 // prototype table even after the budget starts another realm.
-export function getFunctionRealmPrototype<T extends object | null | undefined>(
-  target: SandboxValue, name: string, fallback: T
-): T {
+export function getFunctionRealm(target: SandboxValue): Map<string, object> | undefined {
+  if (typeof target === "object" && target !== null) {
+    const realm = functionRealms.get(target);
+    if (realm !== undefined) return realm;
+  }
   const visited = new WeakSet<object>();
   while (typeof target === "object" && target !== null) {
     if (visited.has(target)) throw new TypeError("Cyclic function realm target.");
     visited.add(target);
     const realm = functionRealms.get(target);
-    if (realm !== undefined) return (realm.get(name) ?? fallback) as T;
+    if (realm !== undefined) return realm;
     const bound = boundFunctionStates.get(target);
     if (bound !== undefined) { target = bound.target; continue; }
     if (guestProxyStates.has(target)) { target = requireActiveGuestProxy(target).target; continue; }
     break;
   }
-  return fallback;
+  return undefined;
+}
+
+export function getFunctionRealmPrototype<T extends object | null | undefined>(
+  target: SandboxValue, name: string, fallback: T
+): T {
+  return (getFunctionRealm(target)?.get(name) ?? fallback) as T;
 }

@@ -5125,7 +5125,7 @@ async function invokeSandboxClosure(
 
         throw captureException(error, stack, callee.sandbox === true, errorBudget);
       }
-    }, next => {
+    }, context.budget, next => {
       frame = undefined;
       constructThis ??= next.constructThis;
       construction ??= next.construction;

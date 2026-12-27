@@ -883,10 +883,10 @@ class RealmState {
               invokeClosure: (target, args, receiver, construct, newTarget) =>
                 invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
             };
-            const value = await runCallTrampoline({callee: closure, args: values[1] as SandboxValue[], thisValue: values[0]}, target =>
+            const value = await runCallTrampoline({callee: closure, args: values[1] as SandboxValue[], thisValue: values[0]}, (target, _hop, executionBudget) =>
               guestProxyStates.has(target.callee)
                 ? prepareGuestProxyCall(target.callee, target.args, this.budget, bridge, target.thisValue)
-                : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
+                : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}, false, executionBudget), this.budget);
             if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
               journal.callbacks.outcomes[index] = {pending: value};
               record.continuation = value;

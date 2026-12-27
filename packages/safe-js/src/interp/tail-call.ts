@@ -2,6 +2,8 @@ import {constructionStates, finishClassConstruction} from "./construction-state.
 import type {SandboxValue} from "./values.js";
 import type {CallExpression, FunctionNode, ParseResult, Statement, TaggedTemplateExpression} from "../parse/parser.js";
 import {functionStrictness} from "../parse/function-source.js";
+import type {Budget} from "./budget.js";
+import {getFunctionRealm,intrinsicRealmContexts} from "./function-realm.js";
 
 const positions = new WeakMap<FunctionNode, ReadonlySet<CallExpression | TaggedTemplateExpression>>();
 
@@ -80,13 +82,25 @@ export type InvocationResult = import("./values.js").SandboxValue | TailCallHand
 
 export function runCallTrampoline(
   initial: Pick<TailCallHandoff, "callee" | "thisValue" | "args" | "constructThis" | "construction">,
-  step: (target: Pick<TailCallHandoff, "callee" | "thisValue" | "args">, hop: number) => InvocationResult | Promise<InvocationResult>,
+  step: (target: Pick<TailCallHandoff, "callee" | "thisValue" | "args">, hop: number, budget: Budget | undefined) => InvocationResult | Promise<InvocationResult>,
+  budget?: Budget,
   onRetarget?: (next: TailCallHandoff) => void
 ): SandboxValue | Promise<SandboxValue> {
   let target = initial;
   let hop = 0;
   let constructThis = initial.constructThis;
   let construction = initial.construction;
+  // Retain execution accounting, not the lexical scope of a discarded caller.
+  // A public call without an explicit budget starts in its target's realm.
+  let executionBudget = budget?.forExecution(budget);
+  const invoke = () => {
+    if (executionBudget === undefined) {
+      const realm = getFunctionRealm(target.callee);
+      const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget;
+      executionBudget = owner?.forExecution(owner);
+    }
+    return step(target, hop, executionBudget);
+  };
   const finish = (result: SandboxValue) => {
     if (construction !== undefined) {
       const state = constructionStates.get(construction as object);
@@ -103,14 +117,14 @@ export function runCallTrampoline(
     hop++;
   };
   for (;;) {
-    const result = step(target, hop);
+    const result = invoke();
     // Native intrinsics must keep their synchronous return convention. Once
     // guest execution suspends, one loop owns all subsequent tail activations.
     if (result instanceof Promise) return (async () => {
       let value = await result;
       while (value instanceof TailCallHandoff) {
         retarget(value);
-        value = await step(target, hop);
+        value = await invoke();
       }
       return finish(value);
     })();

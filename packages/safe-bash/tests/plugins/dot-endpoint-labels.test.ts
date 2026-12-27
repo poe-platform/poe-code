@@ -26,8 +26,9 @@ test("bundled dot renders and budgets edge endpoint labels", async () => {
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       for (const label of ["HEAD", "TAIL", "MAIN"]) assert.ok(stdout.includes(`>${label}</text>`), label);
-      assert.ok(stdout.includes('fill="red">HEAD</text>'));
-      assert.ok(stdout.includes('fill="black">MAIN</text>'));
+      assert.ok(stdout.includes('fill="#ff0000">HEAD</text>'));
+      assert.ok(stdout.includes('fill="#ff0000">TAIL</text>'));
+      assert.ok(stdout.includes('fill="#000000">MAIN</text>'));
     }
   }
 });

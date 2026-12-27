@@ -1,0 +1,394 @@
+[
+  {
+    "name": "v1-d8-m1-c0-saved-no-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAD///////////////////////////8AVar/AFWq/wBVqv8AVar/AFWq/wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m1-c1-saved-no-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAEAAgACAAIACAAIAAj6//r/+v8GAFWq/wBVqgb/AFWq/wBVBqr/AFWq/wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m1-c0-saved-empty-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAP///////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m1-c1-saved-empty-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAQACAAIAAgAIAAgACPr/+v/6/wYAVar/AFWqBv8AVar/AFUGqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m1-c0-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdHJuAAAAAAAA////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v1-d8-m1-c1-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdHJuAAAAAAABAAIAAgACAAgACAAI+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v1-d8-m3-c0-saved-no-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAD///////////////////////////////////////////////////////////////////////////////////8AVar/AFWq/wBVqv8AVar/AFWq/wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m3-c1-saved-no-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAEAAgACAAIAAgACAAIAAgACAAIACAAIAAj6//r/+v/6//r/+v/6//r/+v8GAFWq/wBVqgb/AFWq/wBVBqr/AFWq/wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m3-c0-saved-empty-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m3-c1-saved-empty-section",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAQACAAIAAgACAAIAAgACAAIAAgAIAAgACPr/+v/6//r/+v/6//r/+v/6/wYAVar/AFWqBv8AVar/AFUGqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d8-m3-c0-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdHJuAAAAAAAA////////////////////////////////////////////////////////////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v1-d8-m3-c1-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdHJuAAAAAAABAAIAAgACAAIAAgACAAIAAgACAAgACAAI+v/6//r/+v/6//r/+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v1-d16-m1-c0-saved-no-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAD///////////////////////////////////////////////////////8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AAA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m1-c1-saved-no-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAEAAgACAAIADgAOAA7z//P/8///AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A/1X/qv///wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m1-c0-saved-empty-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAP///////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m1-c1-saved-empty-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAQACAAIAAgAOAA4ADvP/8//z//8A/1X/qv///wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m1-c0-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdDE2AAAAAAAA////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v1-d16-m1-c1-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdDE2AAAAAAABAAIAAgACAA4ADgAO8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v1-d16-m3-c0-saved-no-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAD///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AAA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m3-c1-saved-no-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAEAAgACAAIAAgACAAIAAgACAAIADgAOAA7z//P/8//z//P/8//z//P/8///AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A/1X/qv///wA=",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m3-c0-saved-empty-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m3-c1-saved-empty-section",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAQACAAIAAgACAAIAAgACAAIAAgAOAA4ADvP/8//z//P/8//z//P/8//z//8A/1X/qv///wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-m3-c0-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdDE2AAAAAAAA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v1-d16-m3-c1-merged-transparency-tag",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAAAAAABQAAAAAAAAAADhCSU1NdDE2AAAAAAABAAIAAgACAAIAAgACAAIAAgACAA4ADgAO8//z//P/8//z//P/8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v2-d8-m1-c0-saved-no-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAAA////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m1-c1-saved-no-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m1-c0-saved-empty-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAAA////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m1-c1-saved-empty-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m1-c0-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10cm4AAAAAAAAAAAAA////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v2-d8-m1-c1-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAIAAEAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10cm4AAAAAAAAAAAABAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v2-d8-m3-c0-saved-no-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m3-c1-saved-no-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/+v/6//r/+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m3-c0-saved-empty-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m3-c1-saved-empty-section",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/+v/6//r/+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-m3-c0-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10cm4AAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////AFWq/wBVqv8AVar/AFWq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v2-d8-m3-c1-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10cm4AAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAACAAAAAgAAAAI+v/6//r/+v/6//r/+v/6//r/BgBVqv8AVaoG/wBVqv8AVQaq/wBVqv8A",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v2-d16-m1-c0-saved-no-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAAA////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m1-c1-saved-no-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m1-c0-saved-empty-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAAA////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m1-c1-saved-empty-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m1-c0-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10MTYAAAAAAAAAAAAA////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v2-d16-m1-c1-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAIAAAADAAAABwAQAAEAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10MTYAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v2-d16-m3-c0-saved-no-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m3-c1-saved-no-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P/8//z//P/8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m3-c0-saved-empty-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m3-c1-saved-empty-section",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAADAAAAAAAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P/8//z//P/8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-m3-c0-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10MTYAAAAAAAAAAAAA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAA",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v2-d16-m3-c1-merged-transparency-tag",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAOEJJTU10MTYAAAAAAAAAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAADgAAAA4AAAAO8//z//P/8//z//P/8//z//P//wD/Vf+q////AP9V/6r///8A/1X/qv///wD/Vf+q////AP9V/6r///8A",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v1-d8-layer-count--1",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAACwAAAAqP//AAAAAAAAAAAAAAADAAAABwAEAAAAAAAXAAEAAAAXAAIAAAAX//8AAAAXOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////wAA////////////////////////////AAD///////////////////////////8AAABVqv8AVar/AFWq/wBVqv8AVar/AAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v1-d8-layer-count-1",
+    "extension": "psd",
+    "depth": 8,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAACwAAAAqAABAAAAAAAAAAAAAAADAAAABwAEAAAAAAAXAAEAAAAXAAIAAAAX//8AAAAXOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////wAA////////////////////////////AAD///////////////////////////8AAABVqv8AVar/AFWq/wBVqv8AVar/AAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v1-d16-layer-count--1",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAEEAAAA/P//AAAAAAAAAAAAAAADAAAABwAEAAAAAAAsAAEAAAAsAAIAAAAs//8AAAAsOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////////////////////////////////wAA////////////////////////////////////////////////////////AAD///////////////////////////////////////////////////////8AAAAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v1-d16-layer-count-1",
+    "extension": "psd",
+    "depth": 16,
+    "input": "OEJQUwABAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAEEAAAA/AABAAAAAAAAAAAAAAADAAAABwAEAAAAAAAsAAEAAAAsAAIAAAAs//8AAAAsOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////////////////////////////////wAA////////////////////////////////////////////////////////AAD///////////////////////////////////////////////////////8AAAAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d8-layer-count--1",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAxAAAAAAAAAC4//8AAAAAAAAAAAAAAAMAAAAHAAQAAAAAAAAAAAAXAAEAAAAAAAAAFwACAAAAAAAAABf//wAAAAAAAAAXOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////wAA////////////////////////////AAD///////////////////////////8AAABVqv8AVar/AFWq/wBVqv8AVar/AAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00ffffff55ffffffaaffffffffffffff00"
+  },
+  {
+    "name": "v2-d8-layer-count-1",
+    "extension": "psb",
+    "depth": 8,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAIAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAAAxAAAAAAAAAC4AAEAAAAAAAAAAAAAAAMAAAAHAAQAAAAAAAAAAAAXAAEAAAAAAAAAFwACAAAAAAAAABf//wAAAAAAAAAXOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////wAA////////////////////////////AAD///////////////////////////8AAABVqv8AVar/AFWq/wBVqv8AVar/AAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////wBVqv8AVar/AFWq/wBVqv8AVar/AA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+    "name": "v2-d16-layer-count--1",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAABGAAAAAAAAAEM//8AAAAAAAAAAAAAAAMAAAAHAAQAAAAAAAAAAAAsAAEAAAAAAAAALAACAAAAAAAAACz//wAAAAAAAAAsOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////////////////////////////////wAA////////////////////////////////////////////////////////AAD///////////////////////////////////////////////////////8AAAAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000ffffffffffff5555ffffffffffffaaaaffffffffffffffffffffffffffff0000"
+  },
+  {
+    "name": "v2-d16-layer-count-1",
+    "extension": "psb",
+    "depth": 16,
+    "input": "OEJQUwACAAAAAAAAAAQAAAADAAAABwAQAAMAAAAAAAAAEDhCSU0EHQAAAAAABAAAAAEAAAAAAAABGAAAAAAAAAEMAAEAAAAAAAAAAAAAAAMAAAAHAAQAAAAAAAAAAAAsAAEAAAAAAAAALAACAAAAAAAAACz//wAAAAAAAAAsOEJJTW5vcm3/AAAAAAAAEAAAAAAAAAAABWxheWVyAAAAAP///////////////////////////////////////////////////////wAA////////////////////////////////////////////////////////AAD///////////////////////////////////////////////////////8AAAAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAAAAAAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wAAVVWqqv//AABVVaqq//8AAFVVqqr//wAAVVWqqv//AABVVaqq//8AAA==",
+    "pixels": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  }
+]

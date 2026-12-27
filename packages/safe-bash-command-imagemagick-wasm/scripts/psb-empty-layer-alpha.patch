@@ -1,0 +1,14 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -2730,9 +2730,9 @@
+     Layer and mask block.
+   */
+   length=GetPSDSize(&psd_info,image);
+-  if (length == 8)
++  if (length == (psd_info.version == 1 ? 8 : 12))
+     {
+-      length=ReadBlobMSBLong(image);
++      length=GetPSDSize(&psd_info,image);
+       length=ReadBlobMSBLong(image);
+     }
+   offset=TellBlob(image);

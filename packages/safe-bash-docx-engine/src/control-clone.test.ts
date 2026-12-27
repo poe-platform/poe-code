@@ -141,3 +141,46 @@ it("does not census Word-shaped user data as story identities and preserves its 
   const output = await readArchive(new Uint8Array(fs.readFileSync("/output") as Buffer), textContext);
   expect(output.members.find(member => member.name === "customXml/data.xml")!.bytes).toEqual(metadata);
 });
+
+it("allocates repeated bookmark names without rescanning earlier suffixes", async () => {
+  const { ControlClonePlanner } = await import("./control-clone.js");
+  const archive = await readArchive(await textFixture('<w:sdt><w:sdtPr/><w:sdtContent><w:p><w:bookmarkStart w:id="4" w:name="harbor"/><w:r><w:t>Bay</w:t></w:r><w:bookmarkEnd w:id="4"/><w:hyperlink w:anchor="harbor"><w:r><w:t>Dock</w:t></w:r></w:hyperlink></w:p></w:sdtContent></w:sdt>'), textContext);
+  const editor = new DocumentArchiveEditor(archive), xml = editor.xml("word/document.xml"), item = xml.root.children[0]!.children[0]!;
+  const planner = new ControlClonePlanner(archive, textContext);
+  const has = Set.prototype.has;
+  let probes = 0;
+  const spy = vi.spyOn(Set.prototype, "has").mockImplementation(function (this: Set<unknown>, value: unknown) {
+    if (typeof value === "string" && value.startsWith("harbor_")) probes++;
+    return has.call(this, value);
+  });
+  try {
+    for (let index = 1; index <= 32; index++) {
+      const clone = planner.clone(xml, item, "/word/document.xml");
+      expect(clone.xml).toContain(`w:name="harbor_${index}"`);
+      expect(clone.xml).toContain(`w:anchor="harbor_${index}"`);
+      expect(clone.xml).toContain(`w:id="${index < 4 ? index : index + 1}"`);
+    }
+  } finally { spy.mockRestore(); }
+  expect(probes).toBeLessThanOrEqual(64);
+});
+
+it("shares suffixes for truncated names while preserving gaps and stored story collisions", async () => {
+  const { ControlClonePlanner } = await import("./control-clone.js");
+  const prefix = "abcdefghijklmnopqrstuvwxyzABCD";
+  const bookmark = (id: number, name: string) => `<w:bookmarkStart w:id="${id}" w:name="${name}"/><w:bookmarkEnd w:id="${id}"/>`;
+  const local = (id: number, name: string) => bookmark(id, name) + `<w:hyperlink w:anchor="${name}"><w:r><w:t>Jump</w:t></w:r></w:hyperlink>`;
+  const archive = await readArchive(await textFixture(`<w:sdt><w:sdtPr/><w:sdtContent><w:p>${local(10, prefix + "First")}${local(11, prefix + "Second")}</w:p></w:sdtContent></w:sdt><w:p>${bookmark(100, prefix + "_5")}</w:p>`, {
+    header: { kind: "header", xml: `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>${bookmark(1, prefix + "_1")}${bookmark(2, prefix + "_3")}${bookmark(20, prefix + "_02")}</w:p></w:hdr>` }
+  }), textContext);
+  const editor = new DocumentArchiveEditor(archive), xml = editor.xml("word/document.xml"), item = xml.root.children[0]!.children[0]!;
+  const planner = new ControlClonePlanner(archive, textContext);
+  for (const { suffixes, ids } of [{ suffixes: [2, 4], ids: [3, 4] }, { suffixes: [6, 7], ids: [5, 6] }]) {
+    const clone = planner.clone(xml, item, "/word/document.xml");
+    for (const suffix of suffixes) {
+      expect(clone.xml).toContain(`w:name="${prefix}_${suffix}"`);
+      expect(clone.xml).toContain(`w:anchor="${prefix}_${suffix}"`);
+    }
+    for (const id of ids) expect(clone.xml.split(`w:id="${id}"`)).toHaveLength(3);
+  }
+  expect(new ControlClonePlanner(archive, textContext).clone(xml, item, "/word/document.xml").xml).toContain(`w:name="${prefix}_2"`);
+});

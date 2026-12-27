@@ -58,13 +58,14 @@ export class ControlClonePlanner {
   readonly #identities = new Map<string, Set<string>>();
   readonly #nextIdentity: Map<string, number>;
   readonly #names = new Set<string>();
+  readonly #nextBookmarkSuffix: Map<string, number>;
   readonly #relationships = new Map<string, { id: string; edge: PackageRelationship }[]>();
   readonly #admittedMedia = new Set<string>();
   readonly #comments: { part: string; xml: string }[] = [];
   readonly #source = new Map<string, DocumentXmlEditor>();
   constructor(archive: DocumentArchive, context: ArchiveContext) {
     this.#context = archiveSettings(context); this.#package = new DocumentPackage(archive, this.#context.limits, this.#context.budget);
-    this.#context.budget.charge("retainedBytes", 96); this.#nextIdentity = new Map();
+    this.#context.budget.charge("retainedBytes", 192); this.#nextIdentity = new Map(); this.#nextBookmarkSuffix = new Map();
     const storyParts = new Map(Object.entries({ "document.main": "document", "template.main": "document", header: "hdr", footer: "ftr", footnotes: "footnotes", endnotes: "endnotes", comments: "comments" }).map(([kind, root]) => [`application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`, root]));
     for (const part of this.#package.parts) {
       const root = storyParts.get(parseMediaType(part.content_type)); if (root === undefined) continue;
@@ -190,7 +191,12 @@ export class ControlClonePlanner {
       const id = number(attribute(start, "id"), false, Number.MAX_SAFE_INTEGER), name = attribute(start, "name"); const paired = ends.filter(end => number(attribute(end, "id"), false, Number.MAX_SAFE_INTEGER) === id);
       if (!name || starts.filter(node => number(attribute(node, "id"), false, Number.MAX_SAFE_INTEGER) === id).length !== 1 || paired.length !== 1 || all.indexOf(paired[0]!) < all.indexOf(start)) throw new UnsupportedEditError("Bookmarks must have complete owned pairs.");
       if ([...this.#source].some(([part, source]) => nodes(part === owner ? xml.root : source.root, this.#context.budget).some(node => !owned.has(node) && word.includes(node.namespace) && node.localName === "hyperlink" && attribute(node, "anchor") === name))) throw new UnsupportedEditError("Bookmark references cannot cross the template boundary.");
-      const fresh = this.#allocate("bookmark"); let suffix = 1, newName: string; do { newName = name.slice(0, 30) + "_" + suffix++; } while (this.#names.has(newName)); this.#names.add(newName);
+      // Reserved names never leave the set, including collisions in other stories.
+      const fresh = this.#allocate("bookmark"), prefix = name.slice(0, 30), next = this.#nextBookmarkSuffix.get(prefix);
+      if (next === undefined) budget.charge("retainedBytes", 64 + prefix.length * 2);
+      let suffix = next ?? 1, newName: string;
+      do { newName = prefix + "_" + suffix++; } while (this.#names.has(newName));
+      this.#names.add(newName); this.#nextBookmarkSuffix.set(prefix, suffix);
       change(start, "id", fresh); change(paired[0]!, "id", fresh); change(start, "name", newName);
       for (const link of all.filter(node => node.namespace === item.namespace && node.localName === "hyperlink" && attribute(node, "anchor") === name)) change(link, "anchor", newName);
     }

@@ -190,7 +190,7 @@ export type Frame = (
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; opening?: { id: string }; script: number; list: number; origin?: number; reading?: true; translating?: number; catalogue?: CatalogueLoad }
-  | { kind: "and-or"; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
+  | { kind: "and-or"; deferredSignals?: Signal[]; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; argumentCount?: number; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>; callback?: true }
@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 272;
+  version: 273;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -579,7 +579,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 272, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 273, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1104,6 +1104,29 @@ export class DurableExecution {
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const handlerScope = Math.max(signalScope, state.frames.findLastIndex(frame => frame.kind === 'trap' && frame.signal === 'EXIT'));
+        const commandSignals = new Set<Signal>();
+        // The list frame survives builtin frame replacement and redirection cleanup.
+        for (let index = handlerScope + 1; index < state.frames.length; index++) {
+          const owner = state.frames[index]!;
+          if (owner.kind !== 'and-or') continue;
+          const redirect = state.frames[index + 1];
+          const childIndex = index + (redirect?.kind === 'redirect' ? 2 : 1);
+          const child = state.frames[childIndex];
+          const callback = state.frames[childIndex + 1];
+          if (!state.frames[index + 1] || child?.kind === 'call' && child.phase !== 'enter' ||
+            child?.kind === 'mapfile' && child.phase === 'callback-body' && callback?.kind === 'eval' && callback.phase === 'body' ||
+            (child?.kind === 'eval' || child?.kind === 'source') && ['body', 'input', 'parse', 'finish'].includes(child.phase)) {
+            delete owner.deferredSignals; continue;
+          }
+          const expanding = child?.kind === 'simple' && (child.phase === 'arguments' || child.phase === 'assignments') &&
+            (child.phase !== 'arguments' || child.args.length > 0 || state.frames.length > childIndex + 1) ||
+            redirect?.kind === 'redirect' && ['targets', 'apply', 'variable'].includes(redirect.phase) &&
+            (redirect.phase !== 'targets' || redirect.index > 0 || child !== undefined) &&
+            this.#program[owner.script]!.lists[owner.list]!.commands[owner.command - 1]?.kind === 'simple';
+          if (expanding && (state.shellSignals.length || state.childSignals))
+            owner.deferredSignals = [...new Set([...owner.deferredSignals ?? [], ...state.shellSignals, ...(state.childSignals ? ['CHLD' as const] : [])])];
+          for (const signal of owner.deferredSignals ?? []) commandSignals.add(signal);
+        }
         const kill = state.signals.indexOf('KILL');
         const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
         const arithmetic = state.frames.some((frame, index) => index > handlerScope && (frame.kind === 'arithmetic-command' ||
@@ -1126,11 +1149,11 @@ export class DurableExecution {
         const childCleanup = active?.kind === 'unwind' && active.cleanup?.phase === 'children';
         const childTemporary = childCleanup && redirect?.script === active.script && redirect.list === active.list && 'command' in redirect && redirect.command === active.command &&
           (redirect.kind === 'simple' || redirect.kind === 'redirect' || redirect.kind === 'foreground-wait');
-        const childSignal = state.childSignals > 0 && !deferHandler && !arithmetic && !assignment && !closingScope && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
+        const childSignal = state.childSignals > 0 && !commandSignals.has('CHLD') && !deferHandler && !arithmetic && !assignment && !closingScope && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
           !childTemporary &&
           !(redirect?.kind === 'redirect' && redirect.phase === 'body' && (active?.kind === 'simple' && active.phase === 'complete' || active?.kind === 'foreground-wait'));
         const signalIndex = kill >= 0 ? kill : state.signals.findIndex(signal => (handlerScope === signalScope || state.shellSignals.includes(signal)) &&
-          (!state.traps[signal]?.source || !(deferHandler || closingScope || (arithmetic || assignment || exiting) && state.shellSignals.includes(signal))));
+          (!state.traps[signal]?.source || !(deferHandler || closingScope || (arithmetic || assignment || exiting || commandSignals.has(signal)) && state.shellSignals.includes(signal))));
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(handlerScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
           frame.kind === 'unwind' && !(frame === active && childCleanup && childSignal)))) {
           const children = childSignal && kill < 0 ? { remaining: state.childSignals, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) } : undefined;

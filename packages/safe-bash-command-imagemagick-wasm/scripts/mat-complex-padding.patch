@@ -1,0 +1,24 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1187,6 +1187,10 @@
+           goto MATLAB_KO;
+       }
+-    else if (ReadBlob(image2,4,(unsigned char *) &size) != 4)
+-      goto MATLAB_KO;
++    else
++      {
++        size=ReadBlobXXXLong(image2);
++        if (EOFBlob(image2) != MagickFalse)
++          goto MATLAB_KO;
++      }
+
+     NEXT_FRAME:
+@@ -1416,4 +1420,8 @@
+     if (MATLAB_HDR.StructureFlag & FLAG_COMPLEX)
+     {        /* Find Min and Max Values for complex parts of floats */
++      /* The imaginary tag follows the padded real data element.  Regular
++         elements align to eight bytes; packed payloads occupy four bytes. */
++      (void) SeekBlob(image2,(MagickOffsetType) (small_data_size != 0 ?
++        4-small_data_size : (8-size % 8) % 8),SEEK_CUR);
+       CellType = ReadBlobXXXLong(image2);    /* Additional object type */
+       i = ReadBlobXXXLong(image2);           /* size of a complex part - toss away*/

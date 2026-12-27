@@ -13,7 +13,7 @@ test('ANSI-C quoted literals decode recorded Bash escapes and retain exact Unico
     [String.raw`\a\b\e\E\f\n\r\t\v`, '\x07\b\x1b\x1b\f\n\r\t\v'],
     [String.raw`\\\'\"\?`, '\\\'"?'],
     [String.raw`\z\x\u\U`, String.raw`\z\x\u\U`],
-    [String.raw`\🙂\é`, String.raw`\🙂\é`],
+    ['\\🙂\\é', '\\🙂\\é'],
     [String.raw`\0123\101\x123`, '\n3A\x123'],
     [String.raw`\u0061f\U00000062f`, 'afbf'],
     [String.raw`\cA\ca\c?\c[\c\\`, '\x01\x01\x7f\x1b\x1c'],

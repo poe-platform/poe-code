@@ -1,0 +1,20 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1457,7 +1457,16 @@
+         4-small_data_size : (8-size % 8) % 8),SEEK_CUR);
+       CellType = ReadBlobXXXLong(image2);    /* Additional object type */
+-      i = ReadBlobXXXLong(image2);           /* declared imaginary sample bytes */
++      /* Packed tags carry the byte count; the next word is the sample. */
++      i = (ssize_t) (CellType >> 16);
++      if (i != 0)
++        {
++          CellType &= 0xffff;
++          if (i > 4)
++            goto UnexpectedEndOfSamples;
++        }
++      else
++        i = ReadBlobXXXLong(image2);         /* regular imaginary sample bytes */
+       if ((EOFBlob(image2) != MagickFalse) ||
+           !((CellType == miSINGLE && sample_size == 32) ||
+             (CellType == miDOUBLE && sample_size == 64)) ||
+           ((MagickSizeType) i != (MagickSizeType) ldblk*MATLAB_HDR.SizeY) ||

@@ -1,0 +1,25 @@
+--- a/coders/dds.c
++++ b/coders/dds.c
+@@ -2760,6 +2760,22 @@
+                  color,b_mask,b_shift,b_max)),q);
+              }
+         }
++      else if ((dds_info->extFormat == 0) &&
++               (dds_info->pixelformat.rgb_bitcount == 32) &&
++               (r_mask != 0) && (g_mask != 0) && (b_mask != 0) && (a_mask != 0))
++        {
++          const unsigned int
++            pixel=ReadBlobLSBLong(image);
++
++          SetPixelRed(image,ScaleAnyToQuantum((pixel & r_mask) >> r_shift,
++            r_max),q);
++          SetPixelGreen(image,ScaleAnyToQuantum((pixel & g_mask) >> g_shift,
++            g_max),q);
++          SetPixelBlue(image,ScaleAnyToQuantum((pixel & b_mask) >> b_shift,
++            b_max),q);
++          SetPixelAlpha(image,ScaleAnyToQuantum((pixel & a_mask) >> a_shift,
++            a_max),q);
++        }
+       else if (dds_info->extFormat == DXGI_FORMAT_R10G10B10A2_UNORM)
+         {
+           const unsigned int

@@ -2498,10 +2498,10 @@ class Parser {
 
   private resourceDeclarationHint(): "sync" | "async" | undefined {
     const token = this.currentToken();
-    const offset = token.value === "await" && this.peekToken(1).value === "using" ? 1 : 0;
+    const offset = token.type === "keyword" && token.value === "await" && this.peekToken(1).value === "using" ? 1 : 0;
     const using = offset === 0 ? token : this.peekToken(1);
     const binding = this.peekToken(offset + 1);
-    if (using.value !== "using" || hasLineBreakBetween(using, binding) ||
+    if (using.value !== "using" || using.end.offset - using.start.offset !== using.value.length || hasLineBreakBetween(using, binding) ||
         (!isIdentifierLikeToken(binding) && !this.isContextualIdentifier(binding))) return undefined;
     if (offset === 1 && hasLineBreakBetween(token, using)) throw unexpectedTokenError(using);
     return offset === 1 ? "async" : "sync";

@@ -82,7 +82,12 @@ export function createDataViewGlobal(realmBudget: Budget): SandboxClosure {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name: `get ${name}`, length: 0,
       call: (_args, context) => {
         if (!isSandboxDataView(context?.thisValue)) throw new TypeError("DataView getter requires a DataView receiver.");
-        return Reflect.apply(getter, context.thisValue, []) as SandboxValue;
+        try { return Reflect.apply(getter, context.thisValue, []) as SandboxValue; }
+        catch (error) {
+          // Older hosts throw for detached or out-of-bounds size getters.
+          if (name !== "buffer" && error instanceof TypeError) return 0;
+          throw error;
+        }
       } });
     Object.defineProperty(prototype, name, { get: accessorAdapter(closure, "get"), configurable: true });
     getters.push(closure);

@@ -16,8 +16,7 @@ it.each([
   'const buffer=new ArrayBuffer(8);const view=new DataView(buffer);view.setUint32(0,0x12345678);view.setUint32(4,0x12345678,true);return [Array.from(new Uint8Array(buffer)),view.getUint32(0),view.getUint32(4,true)]',
   'const view=new DataView(new ArrayBuffer(8));view.setInt8(0,-1);view.setInt16(1,-32768,true);view.setInt32(3,-2147483648);return [view.getInt8(0),view.getUint8(0),view.getInt16(1,true),view.getInt32(3)]',
   'const view=new DataView(new ArrayBuffer(16));view.setFloat32(1,Math.PI,true);view.setFloat64(5,-0);return [view.getFloat32(1,true),Object.is(view.getFloat64(5),-0)]',
-  'const view=new DataView(new ArrayBuffer(2));const errors=[];try{view.getUint32(0)}catch(error){errors.push(error.name)}try{view.setUint16(1,123)}catch(error){errors.push(error.name)}return [errors,view.getUint16(0)]',
-  'const buffer=new ArrayBuffer(8,{maxByteLength:16});const tracking=new DataView(buffer,2);const fixed=new DataView(buffer,2,4);buffer.resize(3);let error;try{fixed.byteLength}catch(caught){error=caught.name}return [tracking.byteLength,error]'
+  'const view=new DataView(new ArrayBuffer(2));const errors=[];try{view.getUint32(0)}catch(error){errors.push(error.name)}try{view.setUint16(1,123)}catch(error){errors.push(error.name)}return [errors,view.getUint16(0)]'
 ])("matches native DataView behavior: %s", async source => {
   const expected=Function(source)();
   expect(await run(source)).toMatchObject({ok:true,returnValue:expected});
@@ -85,7 +84,7 @@ it.each([
   expect(await run(wrapped)).toMatchObject({ok:true,returnValue:Function(wrapped)()});
 });
 
-it.each(["getUint8(0)","getUint16(-1)","setUint16(0,1)","byteLength","byteOffset"])("handles detached DataView access %s", async operation => {
+it.each(["getUint8(0)","getUint16(-1)","setUint16(0,1)"])("handles detached DataView access %s", async operation => {
   const source=`const buffer=new ArrayBuffer(4);const view=new DataView(buffer);buffer.transfer();try{return view.${operation}}catch(error){return [error.name,view.buffer===buffer]}`;
   expect(await run(source)).toMatchObject({ok:true,returnValue:Function(source)()});
 });
@@ -136,12 +135,58 @@ it("bounds imported backing capacity and rejects shared storage", async () => {
 });
 
 it("restores detached views with their backing aliases", async () => {
-  const source='const buffer=new ArrayBuffer(4);const view=new DataView(buffer);buffer.transfer();return ()=>{try{return view.byteLength}catch(error){return [error.name,view.buffer===buffer,buffer.detached]}}';
+  const source='const buffer=new ArrayBuffer(4);const view=new DataView(buffer);buffer.transfer();return ()=>[view.byteLength,view.byteOffset,view.buffer===buffer,buffer.detached]';
   const read=(await run(source)).returnValue;
   const saved=serialize({source,currentAstNodeId:1,scopeChain:[{id:"external",bindings:{read}}],callStack:[],pendingPromises:[],moduleBindings:{}});
   const binding=restoreRuntime(JSON.parse(JSON.stringify(saved)),{source}).currentScope.lookup("read");
   if (!binding.found || !isSandboxClosure(binding.value)) throw new Error("Missing restored closure");
-  expect(await binding.value.call([])).toEqual(["TypeError",true,true]);
+  expect(await binding.value.call([])).toEqual([0,0,true,true]);
+});
+
+it.each(["byteLength", "byteOffset"])("returns positive zero for detached DataView %s", async property => {
+  expect(await run(`const buffer = new ArrayBuffer(8); const view = new DataView(buffer, 2, 4);
+    buffer.transfer(); return [Object.is(view.${property}, 0), view.buffer === buffer];`))
+    .toMatchObject({ok: true, returnValue: [true, true]});
+});
+
+it("reports zero for out-of-bounds layouts and restores offsets when the buffer regrows", async () => {
+  expect(await run(`const buffer = new ArrayBuffer(8, {maxByteLength: 16});
+    const fixed = new DataView(buffer, 2, 4), tracking = new DataView(buffer, 2), empty = new DataView(buffer, 2, 0);
+    function sizes() { return [fixed.byteLength, fixed.byteOffset, tracking.byteLength, tracking.byteOffset, empty.byteLength, empty.byteOffset]; }
+    buffer.resize(3); const partial = sizes();
+    buffer.resize(1); const outside = sizes();
+    buffer.resize(2); const edge = sizes();
+    buffer.resize(12); return [partial, outside, edge, sizes()];`))
+    .toMatchObject({ok: true, returnValue: [[0,0,1,2,0,2], [0,0,0,0,0,0], [0,0,0,2,0,2], [4,2,10,2,0,2]]});
+});
+
+it.each(["byteLength", "byteOffset"])("keeps DataView %s receiver checks", async property => {
+  expect(await run(`const getter = Object.getOwnPropertyDescriptor(DataView.prototype, "${property}").get;
+    return [undefined, null, {}, new Uint8Array(0), new Proxy(new DataView(new ArrayBuffer(0)), {})]
+      .map(value => { try { getter.call(value); } catch (error) { return error instanceof TypeError; } });`))
+    .toMatchObject({ok: true, returnValue: [true,true,true,true,true]});
+});
+
+it("reads internal view bounds without consulting shadowed properties", async () => {
+  expect(await run(`const buffer = new ArrayBuffer(4); const view = new DataView(buffer, 2);
+    buffer.transfer(); Object.defineProperty(view, "buffer", {get() { throw "shadow"; }});
+    return ["byteLength", "byteOffset"].map(key => Object.getOwnPropertyDescriptor(DataView.prototype, key).get.call(view));`))
+    .toMatchObject({ok: true, returnValue: [0,0]});
+});
+
+it.each(["buffer.transfer()", "buffer.resize(1)"])("restores zero bounds before regrowth after %s", async operation => {
+  const source = `const buffer = new ArrayBuffer(8, {maxByteLength: 16});
+    const fixed = new DataView(buffer, 2, 4), tracking = new DataView(buffer, 2);
+    ${operation}; return () => { const before = [fixed.byteLength, fixed.byteOffset, tracking.byteLength, tracking.byteOffset];
+      if (!buffer.detached) buffer.resize(12);
+      return [before, fixed.byteLength, fixed.byteOffset, tracking.byteLength, tracking.byteOffset, fixed.buffer === tracking.buffer]; };`;
+  const read = (await run(source)).returnValue;
+  const saved = serialize({source, currentAstNodeId:1, scopeChain:[{id:"external",bindings:{read}}],callStack:[],pendingPromises:[],moduleBindings:{}});
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const binding = restoreRuntime(JSON.parse(JSON.stringify(saved)), {source}).currentScope.lookup("read");
+    if (!binding.found || !isSandboxClosure(binding.value)) throw new Error("Missing restored closure");
+    expect(await binding.value.call([])).toEqual([[0,0,0,0], ...(operation === "buffer.transfer()" ? [0,0,0,0] : [4,2,10,2]), true]);
+  }
 });
 
 it("preserves property descriptors and buffer cycles in replay data", () => {

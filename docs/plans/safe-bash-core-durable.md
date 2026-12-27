@@ -13559,3 +13559,31 @@ The final package passes **23,918 full Node tests**, **1,787 focused Bun tests**
 lint, both typechecks and build. Four four-process recovery cases preserve
 group, if, case and pattern admission, redirected handler output and condition
 status; completed expansion, handler and body effects execute once.
+
+Compound-admission commit **b6c7a07d11a5** is verified on remote main as
+**d27e47c6a1cd186321c728e1a50cb3c7b9955840**. The tested package and plan match
+the delivered revision. Root **52120616163** and Pages **52120615908** passed;
+publisher **52120615987** is still running.
+
+## Streamed source return ownership — 2026-12-27
+
+Recorded Bash comparisons reproduced a signal handler returning from the caller
+function instead of the streamed source before its first parsed unit. At the
+top level the same bug rejected the return and ran input that should have been
+skipped. Format **280** recognizes active input and parse phases as source return
+targets. Snapshot validation accepts those handler transfers and rejects a
+forged return that bypasses the active source to reach its caller.
+
+The regression run had **16 failures**. **60 new tests** cover recorded results,
+restoration at every step, source RETURN-handler behavior, pending input and
+parsing before and after a completed unit, temporary assignments, arguments,
+caller locals, malformed snapshots, host overrides, TERM/KILL, STOP/CONT and
+cancellation. **23,978 full Node tests**, **666 focused Bun tests**, build and
+four four-process recovery cases pass. Each fresh process retains the selected
+source return target; completed value, first-unit, handler and caller effects
+execute once. Lint and both typechecks also passed.
+
+The next validated regular-file source discrepancies concern pending handlers
+before malformed input is parsed and after an empty file is read. Twelve
+recorded comparisons produced three mismatches; those reproductions are retained
+for a separate atomic fix.

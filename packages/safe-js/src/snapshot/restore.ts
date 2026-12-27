@@ -1,3 +1,4 @@
+import {classConstructorNode} from "../parse/class-constructor.js";
 import {tailCallPositions} from "../interp/tail-call.js";
 import {importGroupContext, promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
@@ -2162,7 +2163,9 @@ function restoreGuestGenerator(
     : state.dynamicSources.get((serialized.dynamicSource as SerializedReferenceValue).id)!.nodes;
   const sourceNode = nodes.get(serialized.astNodeId);
   const node = sourceNode !== undefined && serialized.executionRoot?.entryPointArgs !== undefined
-    ? createEntryPointAwait(serialized.executionRoot.entryPointArgs, sourceNode.span) : sourceNode;
+    ? createEntryPointAwait(serialized.executionRoot.entryPointArgs, sourceNode.span)
+    : serialized.syncFrame !== undefined && (sourceNode?.type === "ClassDeclaration" || sourceNode?.type === "ClassExpression")
+      ? classConstructorNode(sourceNode) : sourceNode;
   const functionNode = node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression" ? node : undefined;
   if (node === undefined || (!serialized.executionRoot && (functionNode === undefined ||
       (serialized.syncFrame ? (("generator" in functionNode && functionNode.generator)

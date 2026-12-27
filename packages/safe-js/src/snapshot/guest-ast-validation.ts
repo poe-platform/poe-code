@@ -1,3 +1,4 @@
+import {classConstructorNode} from "../parse/class-constructor.js";
 import {dynamicNodeSources} from "../parse/function-source.js";
 import {createEntryPointAwait} from "../parse/execution-root.js";
 export function isConstructibleGuestFunction(origin: Record<string, unknown>, record: Record<string, unknown>): boolean {
@@ -42,6 +43,12 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
     });
     return;
+  }
+  if (record.kind === "guest-generator" && record.syncFrame !== undefined && origin !== null && typeof origin === "object" &&
+      ["ClassDeclaration", "ClassExpression"].includes(String((origin as {type: string}).type))) {
+    origin = classConstructorNode(origin as import("../parse.js").ClassNode);
+    if (origin === undefined || (origin as {nodeId: number}).nodeId !== record.astNodeId)
+      throw new TypeError("Invalid implicit constructor AST identity.");
   }
   if (origin === null || typeof origin !== "object" ||
       (record.executionRoot === undefined && !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type))))
@@ -337,8 +344,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
       const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
-      const constructor = classNode?.body.body.find((element): element is Extract<import("../parse.js").ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor");
-      const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.value.nodeId;
+      const constructor = classNode === undefined ? undefined : classConstructorNode(classNode);
+      const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.nodeId;
       if ((invocation.constructThis !== undefined || invocation.construction !== undefined) &&
           expected?.kind !== "new" && !(expected?.kind === "call" && expected.superCall === true))
         throw new TypeError("Unexpected tail construction adapter.");

@@ -1,19 +1,6 @@
 import {expect, it} from "vitest";
 import {declareHostOperation, dump, run} from "./index.js";
 
-it.each([
-  "class B{constructor(){mark();this.n=7}}class C extends B{}return new C().n;",
-])("keeps an unrepresented caller out of saved frames: %s", async source => {
-  let entered!: () => void;
-  const ready = new Promise<void>(resolve => {entered = resolve;});
-  const original = run(source, {bindings: {mark: declareHostOperation(() => entered(), "re-issue")}});
-  await ready;
-  await original.pause();
-  try {await expect(dump(original)).rejects.toThrow(/Cannot snapshot an active async function/);}
-  finally {original.resume();}
-  expect(await original).toMatchObject({ok: true, returnValue: 7});
-});
-
 it("resumes a function defined by eval after eval returns", async () => {
   const source = "const work=eval('(function(){mark();return 7})');return work();";
   let entered!: () => void;

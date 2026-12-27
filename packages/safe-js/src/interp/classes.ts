@@ -1,3 +1,4 @@
+import {classConstructorNode} from "../parse/class-constructor.js";
 import {TailCallHandoff} from "./tail-call.js";
 import type { ClassElement, ClassNode } from "../parse.js";
 import { getFunctionRealmPrototype, registerFunctionRealm, inheritExecution } from "./function-realm.js";
@@ -157,7 +158,7 @@ export function createClassConstructor(
 ): SandboxClosure {
   const scope = context.scope;
   const classContext = { ...context, inferredName: undefined, strict: true };
-  const constructorElement = node.body.body.find((element): element is Extract<ClassElement, { type: "MethodDefinition" }> => element.type === "MethodDefinition" && element.kind === "constructor");
+  const constructorNode = classConstructorNode(node);
   const derived = node.superClass !== undefined;
   const appendCapturedValues = (append: (value: SandboxValue) => void): void => {
     if (classContext.sourceReference !== undefined) append(classContext.sourceReference);
@@ -180,7 +181,7 @@ export function createClassConstructor(
     guest: true,
     sandbox: true,
     name: node.id?.name ?? context.inferredName ?? "",
-    length: constructorElement === undefined ? 0 : getFunctionLength(constructorElement.value.params),
+    length: constructorNode === undefined ? 0 : getFunctionLength(constructorNode.params),
     sourceRange: functionSources.get(node),
     retainedValues: () => captureScopeDataRoots(scope, values => {
       appendCapturedValues(value => appendScopeDataRoot(values, value));
@@ -201,12 +202,11 @@ export function createClassConstructor(
             : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(state.thisValue, invocationContext.budget));
           if (selected !== null) setSandboxPrototype(state.thisValue, selected, invocationContext.budget);
         }
-        if (constructorElement === undefined) {
-          if (derived) return await construction.initializeThis(await (invocation ?? createCoercionContext(invocationContext)).invokeClosure!(construction.superConstructor(), args, undefined, true, newTarget));
+        if (constructorNode === undefined) {
           await initializeConstructionFields(state, invocationContext, evaluateNode);
           return state.thisValue;
         }
-        const result = await executeClosure(constructorElement.value, args, state.thisValue, {
+        const result = await executeClosure(constructorNode, args, state.thisValue, {
           ...invocationContext,
           compilation: invocation?.compilation ?? context.compilation,
           callStack: [...(invocation?.stack ?? context.callStack)],

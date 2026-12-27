@@ -141,3 +141,24 @@ test('failed external redirection pauses before cleanup and preserves its select
     await running; await fs.destroy();
   }
 });
+
+for (const expression of ['$missing', '${missing:?required}', '${x@z}'])
+  for (const scope of ['process-input', 'process-output', 'process-function'] as const)
+    for (const restore of [false, true]) test(`process substitution owns the external redirection failure status: ${scope}, ${expression}, restore=${restore}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      const body = `cat <<< "${expression}"; printf "STATUS:%s:%s" "$?" "\${PIPESTATUS[*]}"`;
+      const source = 'set -u; x=abc; ' + (scope === 'process-input' ? `cat < <(${body})` : scope === 'process-output' ? `printf seed > >(${body})` : `f(){ ${body}; }; cat < <(f)`);
+      const commands = new CommandRegistry([createPrintfCommand(), { name: 'cat', async execute(context) {
+        for await (const chunk of context.stdin) await context.stdout.write(chunk); return { exitCode: 0 };
+      } }]);
+      try {
+        let execution = new DurableExecution(source, { fs, commands });
+        for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
+          await execution.step();
+          if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions });
+        }
+        assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+        assert.equal(new TextDecoder().decode(execution.result.stdout), 'STATUS:1:1'); assert.ok(execution.result.stderr.length);
+        assert.equal(execution.files.size, 0);
+      } finally { await fs.destroy(); }
+    });

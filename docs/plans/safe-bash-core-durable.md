@@ -14403,3 +14403,30 @@ malformed continuations, old-format rejection, exactly one diagnostic and zero
 receiving-command calls. **1,456 Bun tests** pass. Build, lint and both typechecks pass. Three two-process recoveries preserve earlier effects once,
 selected statuses 1/127/127, and the original command ceiling. The 150-case native
 trap/modifier comparison now has zero mismatches.
+
+Redirection-status correction is local commit **bbc467cf1a0**, verified on remote
+main as **76a6e81a3c7b1de6af0de8a4042488188a9a19b6** with identical package and plan
+trees. Package CI **52149475445** and publisher **52149475330** are running.
+The delivery checkout was removed. Prompt-option publisher **52147263927**
+passed and published **0.0.389**; downloaded artifact verification is running.
+
+Downloaded **0.0.389** verifies SHA-512 and `gitHead` against
+**af81b419c84ba384ff99d440718bacfddba3fb27**. Its 105-file archive passes
+**1,517 Node / 1,517 Bun tests**, four four-process scope/status checks, three
+two-process admission checks and four two-process prompt-option checks.
+The installed consumer was removed.
+
+## Process substitution error context — 2026-12-27
+
+A follow-up comparison found that process substitution's explicit background
+frame must count as a real child shell when selecting expansion-failure status.
+All **18 new direct/restore tests** initially failed, covering input/output
+process substitutions and function bodies, with nounset, required parameters
+and invalid transforms. One condition retains status 1 in these child shells.
+The focused Node run passes **583 tests**. Snapshot format remains 297.
+
+Process-substitution checks also pass **244 Bun tests**, build, lint and both
+typechecks. Six two-process recoveries resume input/output process substitutions
+at failure cleanup, retain one earlier effect, never invoke the failed command,
+and report child status 1. The previous exact root run **52149475445** was
+cancelled by replacement; the newer descendant root run remains queued.

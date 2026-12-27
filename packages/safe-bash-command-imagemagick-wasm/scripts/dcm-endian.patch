@@ -1,0 +1,11 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2816,7 +2816,7 @@
+     value;
+ 
+   if (image->compression != RLECompression)
+-    return(ReadBlobLSBShort(image));
++    return(ReadBlobShort(image));
+   shift=image->depth < 16 ? 4 : 8;
+   /*
+     Operands of '|' are unsequenced in C: read the bytes in explicit order.

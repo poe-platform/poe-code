@@ -38,7 +38,14 @@ it("captures the active entry-point frame before its first yield", async () => {
   const original = run(source, {entryPointArgs: [], bindings: {mark: declareHostOperation(() => entered(), "re-issue")}});
   await ready;
   await original.pause();
-  try {await expect(dump(original)).rejects.toThrow(/Cannot snapshot an active async function/);}
+  let snapshot;
+  try {snapshot = JSON.parse(await dump(original));}
   finally {original.resume();}
+  expect(snapshot.execution).toBeDefined();
   expect(await original).toMatchObject({ok: true, returnValue: 7});
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(await run(source, {snapshot, entryPointArgs: [], bindings: {mark: declareHostOperation(() => {
+      throw new Error("Completed entry-point call repeated");
+    }, "re-issue")}})).toMatchObject({ok: true, returnValue: 7});
+  }
 });

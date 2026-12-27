@@ -17,6 +17,7 @@ export function createEntryPointAwait(argCount: number, span: SourceSpan): Await
 function createEntryPointCall(argCount: number, span: SourceSpan): CallExpression {
   return {
     type: "CallExpression",
+    nodeId: 1,
     callee: createIdentifier("__agentScriptEntryPoint", span),
     arguments: Array.from({ length: argCount }, (_value, index) =>
       createIdentifier(createEntryPointArgName(index), span)

@@ -16,17 +16,17 @@ export function subshellReplacesCommand(program: Script[], outer: Command | unde
   return false;
 }
 
-/** Direct terminal commands after a subshell prelude select replacement before DEBUG. */
+/** Direct terminal commands select their replaced subshell before DEBUG. */
 export function subshellTailScope(program: Script[], frames: Snapshot['frames'], index: number): number | null {
   const frame = frames[index], script = frames[index - 2], list = frames[index - 1];
-  if (frame?.kind !== 'simple' || script?.kind !== 'script' || list?.kind !== 'and-or' || frame.script !== script.script || list.script !== script.script || frame.list !== list.list) return null;
+  if (frame?.kind !== 'simple' && frame?.kind !== 'subshell' || script?.kind !== 'script' || list?.kind !== 'and-or' || frame.script !== script.script || list.script !== script.script || frame.list !== list.list) return null;
   const scope = index - (frames[index - 3]?.kind === 'subshell-body' ? 5 : 3), owner = frames[scope];
   if (owner?.kind !== 'subshell' || owner.phase !== 'body' || owner.externalRedirection || owner.redirectionOnly) return null;
   const outer = program[owner.script]?.lists[owner.list]?.commands[owner.command];
   const body = program[frame.script], commands = body?.lists[frame.list], command = commands?.commands[frame.command];
-  if (outer?.kind !== 'subshell' || outer.body !== frame.script || !body || !commands || command?.kind !== 'simple' || command.negate || command.redirects.length ||
+  if (outer?.kind !== 'subshell' || outer.body !== frame.script || !body || !commands || command?.kind !== 'simple' && command?.kind !== 'subshell' || command.negate || command.kind === 'simple' && command.redirects.length ||
     script.list !== body.lists.length || frame.list !== body.lists.length - 1 || frame.command !== commands.commands.length - 1 || commands.background ||
-    body.lists.length === 1 && commands.commands.length === 1) return null;
+    command.kind === 'subshell' && (body.lists.length !== 1 || commands.commands.length !== 1)) return null;
   return scope;
 }
 

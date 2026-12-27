@@ -14981,3 +14981,35 @@ Downloaded **0.0.400** verifies SHA-512 and archive gitHead against
 The isolated consumer was removed. Root CI **52165630226** and publisher
 **52165630174** both passed. Outer-negation publisher **52166210600** is running;
 its root CI **52166210528** passed.
+
+
+ERR eligibility is local commit **6c110e90abdf**, verified on remote main as
+**5440b3aa99619e35b11dd51b63ae4b5b50ab9cdc**. Root CI **52168202940** passed;
+publisher **52168202908** is running. The delivery checkout was removed.
+Outer-negation publisher **52166210600** passed with **0.0.401**. Its downloaded
+artifact passes **2,246 Node / 2,246 Bun tests**; fresh-process checks are finishing.
+
+## Sole subshell replacement and inherited handlers — 2026-12-27
+
+Recorded Bash cases reproduced **28 failures / 40 cases** where sole external
+commands or nested sole subshells incorrectly retained ERR or DEBUG-installed
+EXIT handlers. Sole commands now retain their real subshell replacement scope
+regardless of inherited handlers. A nested sole subshell transfers its result
+through the replacing outer scope without running the removed shell's handlers.
+Commands after a prelude retain their existing trap-dependent selection.
+Snapshot format **305** validates both forms of replacement unwind.
+
+All **30,190 Node tests** pass, with **392 focused Bun tests**, build, lint and
+source/test typechecks passing. Four four-process recoveries preserve the
+single marker and failing-command invocations, inherited ERR output, prelude
+behavior and DEBUG-installed EXIT behavior. The regression file also checks
+forged scope targets and TERM/KILL during nested replacement cleanup. Those
+signals terminate the active subshell; its caller observes 143/137 and continues.
+
+The **384-case failure comparison passes** after replacing its unused pipe
+writer with an empty producer. Native scheduling allowed that unused writer to
+receive SIGPIPE, so its exact producer status was not deterministic; the matrix
+continues to compare pipeline status, handler output and invocation counts.
+A separate 34-case audit leaves eight validated follow-ups: six involve a
+redirection on the sole external command and two involve inner negation.
+Those follow-ups are not counted as passing or resolved by this change.

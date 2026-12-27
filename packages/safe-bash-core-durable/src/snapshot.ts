@@ -553,7 +553,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 304 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 305 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1613,7 +1613,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const next = value.frames[index + 1];
       const children = record(frame.cleanup) && frame.cleanup.phase === 'children' &&
         (next?.kind === 'signal' && next.signal === 'CHLD' && next.children !== undefined || next?.kind === 'unwind' && (next.action === 'exit' || next.action === 'return'));
-      if (index !== value.frames.length - 1 && !killed && !children && next?.kind !== 'coproc-cleanup' && !(next?.kind === "trap" && next.signal === "EXIT" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'nameref' && frame.interrupt !== 'arithmetic' && frame.interrupt !== 'failglob' && frame.interrupt !== 'readonly' && frame.interrupt !== 'debug' && command.kind !== "simple" ||
+      if (index !== value.frames.length - 1 && !killed && !children && next?.kind !== 'coproc-cleanup' && !(next?.kind === "trap" && next.signal === "EXIT" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'nameref' && frame.interrupt !== 'arithmetic' && frame.interrupt !== 'failglob' && frame.interrupt !== 'readonly' && frame.interrupt !== 'debug' && command.kind !== "simple" && !(frame.replacement === true && command.kind === 'subshell') ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return", "discard"].includes(String(frame.action)) ||
         !shellStatus(frame.status) || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "syntax" && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'nameref' && frame.interrupt !== 'arithmetic' && frame.interrupt !== 'declaration' && frame.interrupt !== 'readonly' && frame.interrupt !== 'failglob' && frame.interrupt !== 'handler' && frame.interrupt !== 'debug' && frame.interrupt !== 'let' && frame.interrupt !== 'array' && !signal(frame.interrupt)) return invalid();
       if (frame.interrupt === 'syntax' && (frame.action !== 'exit' || frame.status !== 2 || frame.sourceExit !== undefined)) return invalid();
@@ -1692,11 +1692,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.replacement !== undefined) {
         const owner = value.frames[scope], target = integer(frame.target) ? value.frames[frame.target] : undefined;
         const outer = target?.kind === 'subshell' ? program[Number(target.script)]?.lists[Number(target.list)]?.commands[Number(target.command)] : undefined;
-        const replacedSubshell = outer?.kind === 'subshell' && outer.body === frame.script && target?.phase === 'body' && command?.kind === 'simple' && !command.redirects.length &&
-          (script.lists.length > 1 || script.lists[frame.list]!.commands.length > 1);
+        const replacedSubshell = outer?.kind === 'subshell' && outer.body === frame.script && target?.phase === 'body' &&
+          (command?.kind === 'simple' && !command.redirects.length || command?.kind === 'subshell' && script.lists.length === 1 && script.lists[0]!.commands.length === 1);
         if (frame.replacement !== true || frame.action !== 'exit' || frame.interrupt !== null || !replacedSubshell && (id === '0' || frame.target !== scope ||
           owner?.kind !== 'background' || !record(owner.substitution) || frame.script !== owner.substitution.body && units.get(frame.script)?.backtick !== owner.substitution.body && ![...functions.keys()].some(body => { const group = program[body]?.functionBody; return group?.kind === 'group' && group.body === frame.script; })) ||
-          command?.kind !== 'simple' || command.negate || frame.list !== script.lists.length - 1 ||
+          command?.kind !== 'simple' && !(replacedSubshell && command?.kind === 'subshell') || command.negate || frame.list !== script.lists.length - 1 ||
           frame.command !== script.lists[frame.list]!.commands.length - 1 || script.lists[frame.list]!.background) return invalid();
       }
       const inner = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell" && !(frame.replacement && entry.externalRedirection)) && (entry.phase === "body" || entry.phase === "finish") || (entry.kind === "pipeline" || entry.kind === "background"));

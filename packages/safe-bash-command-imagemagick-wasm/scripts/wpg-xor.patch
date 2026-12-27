@@ -1,0 +1,28 @@
+--- a/coders/wpg.c
++++ b/coders/wpg.c
+@@ -641,7 +641,7 @@
+ { \
+ DisableMSCWarning(4310) \
+   if(XorMe)\
+-    BImgBuff[x] = (unsigned char)~b;\
++    BImgBuff[x] ^= (unsigned char) (b);\
+   else\
+     BImgBuff[x] = b;\
+ RestoreMSCWarning \
+@@ -654,6 +654,7 @@
+           y++; \
+       } \
+     x=0; \
++    XorMe=0; \
+   } \
+ }
+ /* WPG2 raster reader. */
+@@ -713,7 +714,7 @@
+           if (y == 0)
+             (void) FormatLocaleFile(stderr,
+               "\nUnsupported WPG token XOR, please report!");
+-          XorMe=!XorMe;
++          XorMe=1;
+           break;
+         case 0x7F:
+           RunCount=ReadBlobByte(image);   /* BLK */

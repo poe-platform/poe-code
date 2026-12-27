@@ -202,6 +202,9 @@ slots and removes the array/PID binding when it observes completion; explicit
 duplicates remain open until you close them. Subshells and external commands
 inherit explicit duplicates. Command substitutions also retain the original
 slots for shell builtins.
+Foreground external commands can duplicate an original slot in their own
+redirections, such as `head -n 1 <&"${worker[0]}"`. The command receives the
+redirected input or output; the original coprocess slots close before invocation.
 
 `before-coprocess` pauses before allocation and launch. `before-coprocess-array`
 covers array creation and each descriptor element; `before-coprocess-pid`

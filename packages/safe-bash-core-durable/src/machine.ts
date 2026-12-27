@@ -5765,7 +5765,7 @@ export class DurableExecution {
             state.functions = state.functions.map(entry => ({ ...entry }));
             state.positional = [...state.positional];
             state.fds = { ...state.fds };
-            for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) { delete state.fds[String(job.coprocess.read)]; delete state.fds[String(job.coprocess.write)]; }
+            if (!frame.externalRedirection) for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) { delete state.fds[String(job.coprocess.read)]; delete state.fds[String(job.coprocess.write)]; }
             state.inheritedTraps ??= state.traps;
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([name, trap]) => trap.source === "" || name === "ERR" && state.errtrace || (name === "RETURN" || name === "DEBUG") && state.functrace));
             state.exitTrapFired = false;
@@ -7321,8 +7321,14 @@ export class DurableExecution {
               environment.push(equals < 0 ? { name: key, value } : { name: sliceValue(key, 0, equals), value: joinValues([sliceValue(key, equals + 1), '=', value]) });
             }
             const fds = { ...state.fds };
-            if (external) for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) {
-              delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)];
+            if (external) {
+              // Foreground redirection may duplicate a caller's coprocess slot,
+              // but the original slots still close before the command runs.
+              const scope = state.frames.findLast(entry => entry.kind === 'subshell' || entry.kind === 'substitution' || entry.kind === 'background' || entry.kind === 'pipeline');
+              const caller = scope?.kind === 'subshell' && scope.externalRedirection || scope?.kind === 'background' && scope.foreground ? scope.saved : null;
+              for (const environment of caller ? [state, caller] : [state]) for (const job of [...environment.jobs, ...environment.inheritedJobs]) if (job.coprocess) {
+                delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)];
+              }
             }
             if (external) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
               if (change.backup !== null) delete fds[String(change.backup)];
@@ -9080,7 +9086,7 @@ export class DurableExecution {
     const processes = (foreground || list.commands.length === 1) && command.kind === 'pipeline' ? command.stages.map(() => ({ id: String(this.#state.nextTask++), status: null })) : undefined;
     const saved = structuredClone(this.#environment());
     const fds: Record<string, string> = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
-    for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
+    if (!(foreground && frame.kind === 'simple' && command.redirects.length)) for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
     const endpoints: string[] = [];
     for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];

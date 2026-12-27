@@ -12694,3 +12694,83 @@ Four fresh-process cases (existing file, denied access, raw filename and inode
 identity) each use four launches, one observation, one reconciliation and one
 final command. This predicate increment is ready for delivery; it is not yet
 published. Continue the goal through **2026-12-28 04:51:24 UTC**.
+
+## Directory-change release verified — 2026-12-27
+
+Publisher **52086138695**, root **52086138600** and Pages **52086138629** passed.
+Downloaded directory-change release **0.0.346** matches remote source
+**52a1a303aa72f146f14735023890cb21379c7663** and SHA-512, contains **101 runtime
+payload files**, and passes **67 installed Node / 67 installed Bun** checks plus
+seven background recovery checks. All five installed fresh-process records match
+the local build.
+
+Predicate source **f277b888a52** is verified on remote main as
+**ffa2226ba38eef8c68c84ecb0042d82c13ff1fa0**. Root **52087259041** passed;
+publisher **52087258553** and Pages **52087258584** remain under observation.
+Its downloaded-artifact verification is outstanding.
+
+A complete Bun portability run found a reproducible fixture discrepancy:
+Bun **1.4.2** rewrites Unicode in the raw template `\🙂\é` into escaped Unicode
+source text before the shell parser receives it. A standalone Node/Bun comparison
+confirmed the differing code points. The ANSI-C fixture now uses an equivalent
+ordinary string literal, which has identical input bytes on both runtimes.
+Its **10 Node / 10 Bun** tests and focused ESLint check pass. This changes only the
+fixture. The full Bun run and correction delivery remain under observation.
+
+
+## Predicate release verified and directory bindings — 2026-12-27
+
+Downloaded release **0.0.347** matches remote source
+**ffa2226ba38eef8c68c84ecb0042d82c13ff1fa0** and SHA-512, contains **103 runtime
+payload files**, and passes **72 installed Node / 72 installed Bun** checks plus
+seven background recovery checks. All four installed fresh-process records match
+the local build. Publisher **52087258553**, root **52087259041** and Pages
+**52087258584** passed.
+
+The Bun fixture correction **f30b1332652** is verified on remote main as
+**bf8e49cb192a8e24038d6280d79ab40718a981a8**. Its corrected full Bun run passes
+**21,625 tests across 435 files**. Root **52087551726** passed; publisher
+**52087551604** remains under observation. Downloaded-artifact verification of
+that revision remains pending.
+
+The corrected directory reference harness registers printf and matches Bash on
+all ten path-resolution cases. An independent attribute audit reproduced improper
+PWD/OLDPWD nameref overwrites and missing integer assignment semantics. The new
+regressions fail both directly and with restoration at every boundary. Format
+**258** now retains cwd publication, previous PWD, separate variable assignments,
+nameref selection and arithmetic progress. The first **109 focused tests** pass;
+extra cancellation, validation and nested-command tests, the full suite and lint
+are running. No source delivery or publication claim is made for this increment.
+
+The expanded manual audit also exposed separate temporary-assignment discrepancies:
+a readonly nameref prefix is incorrectly rejected by its root attribute, and a
+prefix targeting a readonly referent is admitted. Reproduce these independently
+and repair their generic assignment behavior after the directory-binding increment.
+Continue the goal through **2026-12-28 04:51:24 UTC**.
+
+
+The directory-binding full run initially passed **21,672 tests**. Fresh-process
+restores of index increment and integer conversion each use three launches,
+retain exactly one mutation and execute the final command once. A final manual
+comparison then reproduced the distinction between null array slots and empty
+strings, and Bash's successful cd status after an invalid nameref subscript.
+The implementation now retains null slots and preserves that status; the
+expanded group passes **136 Bun tests**. Final full/lint/build checks are running.
+
+One further generic nameref follow-up is concretely reproduced: with
+`local -n a=a OLDPWD="a[1]"`, directory binding overwrites the local array-name
+reference rather than the saved outer array. The standalone reproduction is
+currently `out/durable-directory-binding-null-arrays.mjs` (third case). Fix root
+selection in the shared binding path with separate failing tests after delivery.
+
+
+Directory-binding final checks passed: **21,694 full-suite tests**, **136 focused
+Bun tests**, lint, both typechecks and build. The final build also passes both
+three-launch fresh-process assignment checks. This increment is ready for delivery.
+
+Fixture-correction publisher **52087551604**, root **52087551726** and Pages
+**52087551603** passed. Downloaded release **0.0.348** matches remote revision
+**bf8e49cb192a8e24038d6280d79ab40718a981a8** and SHA-512, contains **103 runtime
+payload files**, and passes **82 installed Node / 82 installed Bun** tests,
+seven background recovery checks and four fresh-process predicate cases matching
+the local results.

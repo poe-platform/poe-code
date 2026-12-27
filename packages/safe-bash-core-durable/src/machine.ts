@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 257;
+  version: 258;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -390,6 +390,7 @@ type FrameBoundary = (
   | { kind: 'file-close-started' | 'after-file-close'; sequence: number; binding: string }
   | { kind: 'before-file-open' | 'file-open-started' | 'after-file-open' | 'file-open-cancelled'; sequence: number; operation: string }
   | { kind: 'before-directory-change' | 'before-directory-change-candidate' | 'before-directory-change-commit' | 'after-directory-change'; sequence: number; offset: number }
+  | { kind: 'before-directory-assignment'; sequence: number; offset: number; name: 'PWD' | 'OLDPWD' }
   | { kind: 'before-predicate-check' | 'predicate-check-started' | 'after-predicate-check' | 'predicate-check-cancelled'; sequence: number; operation: string }
   | { kind: 'before-directory-check' | 'directory-check-started' | 'after-directory-check' | 'directory-check-cancelled'; sequence: number; operation: string }
   | { kind: 'before-descriptor-resolution' | 'descriptor-resolution-started' | 'after-descriptor-resolution' | 'descriptor-resolution-cancelled'; sequence: number; operation: string }
@@ -577,7 +578,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 257, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 258, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3352,7 +3353,11 @@ export class DurableExecution {
         }
         if (frame.kind === 'simple' && frame.phase === 'invoke') return this.#advanceInvocation(frame, command.offset);
         if (frame.kind === 'directory-change') {
-          if (frame.phase !== 'complete') return this.#advanceDirectoryChange(frame);
+          if (frame.phase !== 'complete') {
+            const event = await this.#advanceDirectoryChange(frame);
+            if (event || state.frames.at(-1) === frame) return event;
+            continue;
+          }
           state.frames.pop();
           const parent = state.frames.at(-1);
           if (parent?.kind === 'directory-stack' && parent.phase === 'change') { state.status = frame.status; continue; }
@@ -7224,7 +7229,7 @@ export class DurableExecution {
     const parent = this.#task.frames.at(-2);
     const temporary = frame.kind === 'read-target' && parent?.kind === 'read' && Object.hasOwn(parent.assignments, name) ||
       frame.kind === 'word' && frame.prefix && parent?.kind === 'simple' && parent.args.length > 0 ||
-      'assignments' in frame && Object.hasOwn(frame.assignments, name) && !(frame.kind === 'printf' && frame.binding?.key !== null || frame.kind === 'printf' && frame.target && (indexValue(frame.target.name, '[') < 0 ? frame.target.name : sliceValue(frame.target.name, 0, indexValue(frame.target.name, '['))) === name) && !(frame.kind === 'declaration' && (frame.local || frame.global));
+      'assignments' in frame && frame.kind !== 'directory-change' && Object.hasOwn(frame.assignments, name) && !(frame.kind === 'printf' && frame.binding?.key !== null || frame.kind === 'printf' && frame.target && (indexValue(frame.target.name, '[') < 0 ? frame.target.name : sliceValue(frame.target.name, 0, indexValue(frame.target.name, '['))) === name) && !(frame.kind === 'declaration' && (frame.local || frame.global));
     const variable = (global ? this.#globalVariables() : this.#task.variables)[name];
     if (!temporary && frame.binding?.key !== undefined && frame.binding.key !== null && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds')) {
       sampleDynamic(variable, this.#task); this.#setInteger(name, true, global);
@@ -7321,7 +7326,7 @@ export class DurableExecution {
   async #binding(frame: Frame & { command: number }, name: string, variables: Variables, global = false): Promise<NonNullable<Frame['binding']> | FrameBoundary | null> {
     if (frame.binding?.ready) return frame.binding;
     const array = frame.kind === 'array-assignment' || frame.kind === 'mapfile' || frame.kind === 'read' && frame.array !== undefined;
-    const target = this.#namerefAttribute(name, global) ? await this.#resolveNameref(name, variables, global, false, true) ?? (array ? name : null) : name;
+    const target = this.#namerefAttribute(name, global) ? await this.#resolveNameref(name, variables, global, false, frame.kind !== 'directory-change') ?? (array ? name : null) : name;
     if (target === null || !array && typeof target === 'string' && target !== name && this.#namerefAttribute(target, global) && readVariable(variables, target, amount => this.#patternWork(amount), [], this.#task) === undefined) return null;
     if (typeof target === 'string' && identifier(target)) {
       const local = this.#task.namerefs.includes(target) ? this.#task.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, target) && !entry.locals[target]!.nameref) : -1;
@@ -9332,7 +9337,7 @@ export class DurableExecution {
     return 0;
   }
 
-  async #advanceDirectoryChange(frame: DirectoryChangeState): Promise<FrameBoundary | undefined> {
+  async #advanceDirectoryChange(frame: DirectoryChangeState & Frame): Promise<FrameBoundary | undefined> {
     const state = this.#task, { name, args, assignments } = frame;
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
     if (frame.phase === 'prepare') {
@@ -9407,11 +9412,41 @@ export class DurableExecution {
     if (frame.phase === 'commit') {
       state.cwd = frame.path!;
       const variables = { ...state.variables, ...assignments };
-      const previousDirectory = readVariable(variables, 'PWD', amount => this.#patternWork(amount), state.namerefs.filter(name => !Object.hasOwn(assignments, name)), state);
-      for (const [variable, value] of [['OLDPWD', previousDirectory ?? { kind: 'unset' as const }], ['PWD', frame.path!]] as const) {
-        if (state.readonlyVariables.includes(variable)) { await this.#diagnostic(`${variable}: readonly variable\n`); frame.status = 1; }
-        else { this.#writeVariable(state.variables, variable, value, amount => this.#patternWork(amount)); this.#autoexport(variable); }
+      frame.previous = readVariable(variables, 'PWD', amount => this.#patternWork(amount), state.namerefs.filter(name => !Object.hasOwn(assignments, name)), state) ?? null;
+      frame.phase = 'oldpwd';
+      return { kind: 'before-directory-assignment', sequence: ++this.#state.sequence, offset, name: 'OLDPWD' };
+    }
+    if (frame.phase === 'oldpwd' || frame.phase === 'pwd') {
+      const variable = frame.phase === 'oldpwd' ? 'OLDPWD' : 'PWD';
+      const binding = Object.hasOwn(assignments, variable) && state.namerefs.includes(variable) ? null : await this.#binding(frame, variable, state.variables);
+      if (binding && 'sequence' in binding) return binding;
+      if (binding && !(binding.name !== variable && Object.hasOwn(assignments, binding.name))) {
+        const name = binding.name;
+        if (this.#readonlyAttribute(name, false, binding.local)) { await this.#diagnostic(`${name}: readonly variable\n`); frame.status = 1; }
+        else if (!binding.unreadable) {
+          const source = frame.phase === 'oldpwd' ? frame.previous! : frame.path!;
+          const value = source === null ? null : this.#integerValue(frame, name, source);
+          if (source !== null && value === null) return;
+          const previous = (binding.local === undefined ? state.variables : this.#globalVariables())[name];
+          if (binding.key !== null || value === null && isArrayVariable(previous)) {
+            const key = binding.key ?? '0', kind = binding.arrayKind ?? (previous as Extract<Variable, { elements: unknown }>).kind;
+            this.#writeElement(state.variables, name, key, value ?? '', kind, amount => this.#patternWork(amount));
+            if (value === null) {
+              const array = (binding.local === undefined ? state.variables : this.#globalVariables())[name];
+              if (isArrayVariable(array)) (array.nullElements ??= []).push(key);
+            }
+          } else this.#writeVariable(state.variables, name, value ?? { kind: 'unset' }, amount => this.#patternWork(amount));
+          this.#autoexport(name);
+        }
       }
+      delete frame.binding;
+      if (frame.phase === 'oldpwd') {
+        frame.phase = 'pwd';
+        return { kind: 'before-directory-assignment', sequence: ++this.#state.sequence, offset, name: 'PWD' };
+      }
+      frame.phase = 'print';
+    }
+    if (frame.phase === 'print') {
       const candidate = plan.candidates[frame.candidate]!;
       if (plan.print || candidate.print) {
         try { await this.#write(1, new TextEncoder().encode((plan.physical ? candidate.path : frame.path) + '\n')); }

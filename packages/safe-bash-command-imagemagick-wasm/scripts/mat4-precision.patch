@@ -1,0 +1,122 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -681,8 +681,8 @@
+     HDR.Type[0]=(unsigned char) (ldblk);        /* M digit */
+     if (HDR.Type[3] != 0)
+       break;  /* Data format */
+-    if (HDR.Type[2] != 0)
+-      break;  /* Always 0 */
++    if ((HDR.Type[1] != 0) || (HDR.Type[2] > 5))
++      break;  /* Reserved O digit and supported precision P digit. */
+     if (HDR.Type[0] == 0)
+       {
+         HDR.nRows=ReadBlobLSBLong(image);
+@@ -719,6 +719,34 @@
+           break;
+         }
+     }
++    switch(HDR.Type[2])
++    {
++      case 0:
++        format_type=FloatingPointQuantumFormat;
++        depth=64;
++        break;
++      case 1:
++        format_type=FloatingPointQuantumFormat;
++        depth=32;
++        break;
++      case 2:
++        format_type=SignedQuantumFormat;
++        depth=32;
++        break;
++      case 3:
++        format_type=SignedQuantumFormat;
++        depth=16;
++        break;
++      case 4:
++        format_type=UnsignedQuantumFormat;
++        depth=16;
++        break;
++      default:
++        format_type=UnsignedQuantumFormat;
++        depth=8;
++        break;
++    }
++    image->depth=depth;
+     image->columns=(size_t) HDR.nRows;
+     image->rows=(size_t) HDR.nCols;
+     if ((image->columns == 0) || (image->rows == 0))
+@@ -726,8 +754,8 @@
+     if (image_info->ping != MagickFalse)
+       {
+         Swap(image->columns,image->rows);
+-        if(HDR.imagf==1) ldblk *= 2;
+-        SeekBlob(image, (MagickOffsetType) HDR.nCols*ldblk, SEEK_CUR);
++        SeekBlob(image,(MagickOffsetType) HDR.nRows*HDR.nCols*(depth/8)*
++          (HDR.imagf+1),SEEK_CUR);
+         if ((image->columns == 0) || (image->rows == 0))
+           return(image->previous == (Image *) NULL ? DestroyImageList(image)
+             : image);
+@@ -744,34 +772,6 @@
+     quantum_info=AcquireQuantumInfo(image_info,image);
+     if (quantum_info == (QuantumInfo *) NULL)
+       return(DestroyImageList(image));
+-    switch(HDR.Type[1])
+-    {
+-      case 0:
+-        format_type=FloatingPointQuantumFormat;
+-        depth=64;
+-        break;
+-      case 1:
+-        format_type=FloatingPointQuantumFormat;
+-        depth=32;
+-        break;
+-      case 2:
+-        format_type=UnsignedQuantumFormat;
+-        depth=16;
+-        break;
+-      case 3:
+-        format_type=SignedQuantumFormat;
+-        depth=16;
+-        break;
+-      case 4:
+-        format_type=UnsignedQuantumFormat;
+-        depth=8;
+-        break;
+-      default:
+-        format_type=UnsignedQuantumFormat;
+-        depth=8;
+-        break;
+-    }
+-    image->depth=depth;
+     if (HDR.Type[0] != 0)
+       SetQuantumEndian(image,quantum_info,MSBEndian);
+     status=SetQuantumFormat(image,quantum_info,format_type);
+@@ -798,10 +798,13 @@
+         exception);
+       if (q == (Quantum *) NULL)
+         break;
++      /* Gray quantum import treats integers as unsigned. Bias signed samples
++         before scaling, so their full range maps to black through white. */
++      if (format_type == SignedQuantumFormat)
++        for (i=0; i < (ssize_t) image->columns; i++)
++          pixels[i*(depth/8)+(endian == LSBEndian ? depth/8-1 : 0)]^=0x80;
+       (void) ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
+         GrayQuantum,pixels,exception);
+-      if ((HDR.Type[1] == 2) || (HDR.Type[1] == 3))
+-        FixSignedValues(image,q,(int) image->columns);
+       if (SyncAuthenticPixels(image,exception) == MagickFalse)
+         break;
+       if (image->previous == (Image *) NULL)
+@@ -821,9 +824,9 @@
+         count=ReadBlob(image,depth/8*image->columns,(char *) pixels);
+         if (count == -1)
+           break;
+-        if (HDR.Type[1] == 0)
++        if (HDR.Type[2] == 0)
+           InsertComplexDoubleRow(image,(double *) pixels,(int) y,0,0,exception);
+-        else
++        else if (HDR.Type[2] == 1)
+           InsertComplexFloatRow(image,(float *) pixels,(int) y,0,0,exception);
+       }
+     quantum_info=DestroyQuantumInfo(quantum_info);

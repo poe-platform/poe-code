@@ -158,6 +158,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', joi
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat-gray-frames.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat-magic.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat4-short-header.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mat4-precision.patch')]);
 console.log('Building ImageMagick 7.1.2-38 Q16 HDRI');
 env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -llzma -lbz2 -lz';
 env.CXXFLAGS = '-O2 -fexceptions';

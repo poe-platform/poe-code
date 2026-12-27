@@ -69,7 +69,7 @@ export function createPlaywrightCli(options: PlaywrightCliOptions = {}) {
                     visited += entries.length;
                     if (visited > maxEntries) throw new Error('Playwright output directory entry limit exceeded');
                     for (const entry of entries) {
-                      const filename = resolvePath(path, new TextDecoder("utf-8", { fatal: true }).decode(entry.name));
+                      const filename = resolvePath(path, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name));
                       if (entry.type === 'directory') pending.push(filename);
                       else if (entry.type === 'file') {
                         const target = await resolveFusePublicationTarget(fs, filename, { root: root.ino, followFinal: false, signal: context.signal });

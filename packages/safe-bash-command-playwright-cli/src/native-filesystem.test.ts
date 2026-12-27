@@ -61,9 +61,11 @@ test('Playwright native artifact byte limit bounds reads of an oversized source'
   } finally { await run.cli.dispose(); }
 });
 
-async function retentionFixture() {
+async function retentionFixture(artifact?: string) {
   const run = await fixture({ adapter: { browsers: {}, async acquire() { throw new Error('unexpected browser acquisition'); } },
-    abilities: { screenshot: { scope: 'session', async execute() {} } } });
+    abilities: { 'tab-list': true, screenshot: { scope: 'session', async execute(request) {
+      if (artifact) await request.writeArtifact(Uint8Array.of(3, 4), artifact);
+    } } } });
   const context = Object.assign(new EventEmitter(), { pages: () => [], async newPage() { throw new Error('unexpected page'); }, async close() {} });
   await run.cli.restoreSession({ name: 'owned', configuration: { outputDir: 'output', outputMaxSize: 1 },
     async acquire() { return { lease: { context, async release() {}, onClosed: () => () => {} } }; } });
@@ -78,6 +80,38 @@ test('Playwright native retention removes oversized old artifacts inside the out
   try {
     assert.equal((await run.run(['-s=owned', 'screenshot'])).exitCode, 0, Buffer.concat(run.stdout).toString());
     await assert.rejects(statFusePath(run.memory, '/work/output/nested/old'), { code: 'ENOENT' });
+  } finally { await run.cli.dispose(); }
+});
+
+for (const [name, paths] of [
+  ['leading U+FEFF filename', ['\ufeffold.md']],
+  ['leading U+FEFF directory', ['\ufeffarchive/old.md']],
+  ['leading U+FEFF nested components', ['\ufeffarchive/\ufeffold.md']],
+  ['distinct prefixed and unprefixed files', ['\ufeffold.md', 'old.md']],
+  ['distinct prefixed and unprefixed directories', ['\ufeffarchive/old.md', 'archive/old.md']],
+  ['ASCII filename', ['old.md']],
+  ['Unicode filename', ['日本語.md']],
+  ['nonleading U+FEFF filename', ['old\ufeff.md']],
+] as const) test(`Playwright native retention preserves ${name} during eviction`, async () => {
+  const run = await retentionFixture();
+  try {
+    for (const path of paths) {
+      const filename = `/work/output/${path}`;
+      await mkdirFusePath(run.memory, filename.slice(0, filename.lastIndexOf('/')), { recursive: true });
+      await writeFuseFile(run.memory, filename, Uint8Array.of(1, 2));
+    }
+    assert.equal((await run.run(['-s=owned', 'tab-list'])).exitCode, 0, Buffer.concat(run.stdout).toString());
+    for (const path of paths) await assert.rejects(statFusePath(run.memory, `/work/output/${path}`), { code: 'ENOENT' });
+  } finally { await run.cli.dispose(); }
+});
+
+test('Playwright retention protects a leading U+FEFF artifact until the next invocation', async () => {
+  const run = await retentionFixture('output/\ufeffshot.png');
+  try {
+    assert.equal((await run.run(['-s=owned', 'screenshot'])).exitCode, 0, Buffer.concat(run.stdout).toString());
+    assert.deepEqual(await readFuseFile(run.memory, '/work/output/\ufeffshot.png'), Uint8Array.of(3, 4));
+    assert.equal((await run.run(['-s=owned', 'tab-list'])).exitCode, 0, Buffer.concat(run.stdout).toString());
+    await assert.rejects(statFusePath(run.memory, '/work/output/\ufeffshot.png'), { code: 'ENOENT' });
   } finally { await run.cli.dispose(); }
 });
 

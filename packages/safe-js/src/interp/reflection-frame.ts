@@ -7,6 +7,10 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
   "Promise.create": ["Promise"],
+  "Promise.all": ["Promise", "all"],
+  "Promise.allSettled": ["Promise", "allSettled"],
+  "Promise.any": ["Promise", "any"],
+  "Promise.race": ["Promise", "race"],
   "Promise.resolve": ["Promise", "resolve"],
   "RegExp.create": ["RegExp"],
   "String.match": ["String", "prototype", "match"],
@@ -81,7 +85,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally";
 export type ReflectionFrame<T=SandboxValue>={
   operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
-  conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;
+  conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;
 };
 export const reflectionMethods=new WeakMap<SandboxClosure,ReflectionOperation>();
 export const reflectionFrames=new WeakSet<object>();
@@ -91,6 +95,7 @@ export function createReflectionFrame(operation:ReflectionOperation):ReflectionF
 }
 export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T, field?: "construction")=>U):ReflectionFrame<U>{
   return {operation:frame.operation,phase:frame.phase,key:map(frame.key),property:map(frame.property),state:map(frame.state),
+    ...(frame.aggregate===undefined?{}:{aggregate:map(frame.aggregate)}),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),
     ...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
 }

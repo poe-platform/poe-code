@@ -50,6 +50,61 @@ test("page requisites fetch images without following navigation", async () => {
   assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png"]);
 });
 
+for (const width of [1, 7, 65536]) {
+  for (const [meta, follow] of [
+    ['<meta name="robots" content="nofollow">', false],
+    ['<meta name="robots" content="none">', false],
+    ['<meta name="robots" content="index,nofollow">', false],
+    ['<META NAME="RoBoTs" CONTENT="NOFOLLOW">', false],
+    ['<meta name="robots" content=" index, \tNoNe ">', false],
+    ['<meta name="robots" content="noindex">', true],
+    ['<meta name="robots" content="all">', true],
+    ['<meta name="robots" content="index,follow">', true],
+    ['<meta name="robots" content="">', true],
+    ['<meta name="robots">', true],
+    ['<meta name="other" content="nofollow">', true],
+    ['<meta name="robots" content="nofollowing">', true],
+    ['<!-- <meta name="robots" content="nofollow"> -->', true],
+    ['<script>"<meta name=robots content=nofollow>"</script>', true],
+  ] as const) test(`robots ${meta}, width=${width}`, async () => {
+    // Metadata applies to the whole document, including earlier links.
+    const html = `<a href="next.html">next</a><img src="icon.png">${meta}`;
+    let opened = 0, closed = 0;
+    const result = await capture(["-q", "--no-config", "-nH", "-r", "-l1"], {}, { transport: async ({ url }) => {
+      const body = new TextEncoder().encode(url.endsWith("/docs/") ? html : "child");
+      opened++;
+      let disposed = false;
+      return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+        body: (async function* () { for (let i = 0; i < body.length; i += width) yield body.subarray(i, i + width); })(),
+        async dispose() { assert.equal(disposed, false); disposed = true; closed++; } };
+    } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.requests, ["https://example.test/docs/", ...(follow ? ["https://example.test/docs/next.html", "https://example.test/docs/icon.png"] : [])]);
+    assert.deepEqual(result.authorized, result.requests);
+    assert.equal(closed, opened);
+    assert.equal(await result.read("/docs/index.html"), html);
+    for (const name of ["next.html", "icon.png"]) {
+      if (follow) assert.equal(await result.read(`/docs/${name}`), "child");
+      else await assert.rejects(result.read(`/docs/${name}`), { code: "ENOENT" });
+    }
+  });
+}
+
+test("robots nofollow suppresses requisites while preserving link conversion", async () => {
+  const result = await capture(["-pk"], {}, { transport: async () => ({
+    status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+    body: toByteSource('<base href="/assets/"><link rel="stylesheet" href="main.css"><style>p { background: url(bg.png) }</style><img src="icon.png" srcset="large.png 2x"><meta name="robots" content="nofollow">'),
+    dispose: async () => {},
+  }) });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.requests, ["https://example.test/docs/"]);
+  assert.deepEqual(result.authorized, result.requests);
+  const html = await result.read("/example.test/docs/index.html");
+  assert.ok(html.includes('href="https://example.test/assets/main.css"'), html);
+  assert.ok(html.includes('src="https://example.test/assets/icon.png"'), html);
+  assert.ok(!html.includes('<base href='), html);
+});
+
 for (const args of [["-p"], ["-r", "-l", "1"], ["-pk"]]) {
   for (const [srcset, converted, images] of [
     ["/docs/a.png 1x, /docs/b.png 2x", "a.png 1x, b.png 2x", ["a.png", "b.png"]],

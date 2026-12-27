@@ -114,6 +114,12 @@ async function links(text: string, type: string, source: string, context: Comman
     const node = queue[index]!;
     if ("childNodes" in node) node.childNodes.forEach(child => queue.push(child));
     if (!("tagName" in node)) continue;
+    // Check the whole document before discovering URLs. Conversion can still
+    // resolve links without scheduling downloads from an excluded page.
+    if (!convert && node.tagName === "meta" && node.attrs.find(attr => attr.name === "name")?.value.toLowerCase() === "robots") {
+      const directives = node.attrs.find(attr => attr.name === "content")?.value.toLowerCase().split(",");
+      if (directives?.some(value => ["nofollow", "none"].includes(value.trim()))) return text;
+    }
     if (node.tagName === "base" && !foundBase) {
       const href = node.attrs.find(attr => attr.name === "href");
       const url = href && httpUrl(href.value, source);

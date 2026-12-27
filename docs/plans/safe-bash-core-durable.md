@@ -12187,3 +12187,56 @@ frame. Reproduce held-read pause before changing that code.
 
 Catalogue publisher **52063011242**, root CI **52063011251**, and Pages
 **52063011163** are monitored.
+
+
+### Prompt identity loading checkpoints — 2026-12-27 05:40 UTC
+
+Four failing tests reproduced blocked pause during hostname/passwd reads and
+missing read/close boundaries. Prompt AST frames now retain loading descriptors,
+captured bytes, unavailable-read outcomes and close progress. Reads use the
+existing prepared/started/done receipts and explicit recovery API. Whitelisted
+filesystem errors retain fallback behavior; invalid backend values, other read
+failures, cancellation, byte-limit exhaustion and cleanup failures remain fatal.
+Child jobs, pipeline stages, process substitutions and coprocesses discard copied
+parent loader ownership. Snapshot validation checks the owner, identity cursor,
+byte accounting, descriptor, pending read and close/unavailable phases.
+
+Snapshot format is **243**. The final **21,279 package tests**, lint, both
+typechecks and normal build pass. All **20 new tests** also pass Bun, including
+pending pause, each read recovery phase, exact release behavior, signals,
+pipeline progress, corrupt snapshots, cancellation/KILL, and byte budgets that
+cannot be raised by restore. Fresh-process hostname and passwd cases each use
+**eight launches / two reads / two reconciliations / one release**, retain
+**13 / 26 input bytes**, and invoke the command once. Unavailable input recovers
+across **five launches / one read / one reconciliation / one release**, retains
+zero bytes and invokes the fallback command once. Restored filesystems lack the
+original identity paths.
+
+Local commit **217c52b3b521566c025ef98cd5df63e3e036fc45** is verified on remote
+main as **cdb4e2f29befcb10aa474d37fb645b496150e0ea**. Publisher **52064181998**,
+root CI **52064182033**, and Pages **52064181988** are monitored. Publication
+qualification remains pending.
+
+Catalogue publisher **52063011242** initially failed while parsing registry
+metadata in the version-selection step, before package checks or upload. Failed
+job retry **attempt 2** passed. Root CI **52063011251** passed and Pages
+**52063011163** was cancelled. Catalogue receipt revision
+**8eaff7931dddf59624b141492d023d2ebd0b346b** has passing root CI **52063151688**;
+Pages **52063151656** was cancelled. The exact catalogue artifact is now being
+resolved and qualified separately.
+
+Next boundary audit: `#readGlobDirectory` currently reads every directory page
+inside one scheduler step and holds its directory handle only in live locals.
+A held readdir regression and a retained directory-handle/recovery design are
+needed before changing it. The requested 96-hour window is still active.
+
+
+Downloaded catalogue release **0.0.332** matches exact revision
+**5b047c0afc8fe6a0b2bebbaa177378f2f08f286b**, its SHA-512, and the expected
+**77-file payload**. **247 Node**, **247 Bun**, seven background-recovery checks,
+and exact matches with both fresh-process catalogue records passed. Prompt root
+CI **52064182033** passed; its publisher is still running.
+
+Directory and file handles have distinct SafeFS brands. The directory audit must
+preserve that distinction, with retained directory authority and explicit page
+recovery, rather than pretending directory handles are file handles.

@@ -1,4 +1,4 @@
-import {reflectionMethods} from "../reflection-frame.js";
+import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
 import type { Expression } from "../../parse.js";
@@ -99,6 +99,7 @@ export function getStringMember(
     return undefined;
   }
 
+  const operation = `String.${property}`;
   const method = createSandboxClosure({
     sandbox: true,
     guest: true,
@@ -111,7 +112,8 @@ export function getStringMember(
         throw new TypeError(`String#${property} requires a non-null receiver.`);
       }
       const retainedReceiver = {};
-      if (property !== "replace" && property !== "replaceAll") budget.setRetainedValues(retainedReceiver, () => [receiver]);
+      if (property !== "replace" && property !== "replaceAll" && (typeof receiver !== "string" || !Object.hasOwn(reflectionPaths, operation)))
+        budget.setRetainedValues(retainedReceiver, () => [receiver]);
       try {
         return await callStringMethod(
           receiver,
@@ -127,7 +129,7 @@ export function getStringMember(
       }
     }
   });
-  if (property === "replace" || property === "replaceAll") reflectionMethods.set(method, property === "replace" ? "String.replace" : "String.replaceAll");
+  if (Object.hasOwn(reflectionPaths, operation)) reflectionMethods.set(method, operation as ReflectionOperation);
   return method;
 }
 
@@ -149,6 +151,12 @@ export function validateStringMethodArguments(
   _args: readonly Expression[]
 ): void {}
 
+type StringPatternDispatchState = {
+  phase: "match" | "flags" | "flags-string" | "hook" | "call" | "fallback";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
+  hook?: SandboxValue; value?: string; coercePattern?: boolean; overriddenRegex?: boolean; created?: CreatedPatternState; split?: StringSplitState;
+};
+
 export function callStringMethod(
   value: SandboxValue,
   methodName: StringMethodName,
@@ -165,53 +173,76 @@ export function callStringMethod(
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
-  const fallback = (coercePattern = false) => {
-    const apply = (string: string) => {
-      if (coercePattern && (methodName === "match" || methodName === "matchAll" || methodName === "search"))
-        return callStringPattern(string, methodName, args[0], budget, parent, context);
-      const useRegex = isSandboxRegex(args[0]) && !coercePattern;
-      if (methodName === "split") return callSplit(string, args, budget, useRegex, parent, context);
-      return callStringMethodBody(string, methodName, args, budget, parent, context);
-    };
-    return typeof value === "string" ? apply(value) : Promise.resolve(sandboxString(value, budget, context)).then(apply);
-  };
   const symbol = methodName === "match" ? Symbol.match
     : methodName === "search" ? Symbol.search
     : methodName === "matchAll" ? Symbol.matchAll
     : methodName === "split" ? Symbol.split : undefined;
+  const frame = context?.reflectionFrame?.operation === `String.${methodName}` ? context.reflectionFrame : undefined;
+  const state: StringPatternDispatchState | undefined = symbol === undefined ? undefined
+    : frame?.state as unknown as StringPatternDispatchState | undefined ?? {phase: methodName === "matchAll" ? "match" : "hook", property: {phase: "init"}};
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const fallback = (coercePattern = false) => {
+    if (state !== undefined) {state.phase = "fallback"; state.coercePattern = coercePattern;}
+    const apply = (string: string) => {
+      if (state !== undefined) {if (typeof value !== "string") state.value = string; delete state.conversion;}
+      if ((coercePattern || !isSandboxRegex(args[0])) && (methodName === "match" || methodName === "matchAll" || methodName === "search"))
+        return callStringPattern(string, methodName, args[0], budget, parent, context,
+          state === undefined ? undefined : state.created ??= {phase: "source", property: {phase: "init"}});
+      const useRegex = isSandboxRegex(args[0]) && !coercePattern;
+      if (methodName === "split") return callSplit(string, args, budget, useRegex, parent, context,
+        state === undefined ? undefined : state.split ??= {phase: "limit"});
+      return callStringMethodBody(string, methodName, args, budget, parent, context);
+    };
+    return typeof value === "string" ? apply(value) : state?.value !== undefined ? apply(state.value)
+      : Promise.resolve(sandboxString(value, budget, context, undefined,
+        state === undefined ? undefined : state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined})).then(apply);
+  };
   const pattern = args[0];
   if (symbol !== undefined && types.isRegExp(pattern))
     throw new TypeError(`String#${methodName} does not accept unbranded host RegExp values.`);
+  if (state?.phase === "fallback") return fallback(state.coercePattern);
   if (symbol === undefined || pattern === null || (typeof pattern !== "object" && typeof pattern !== "function")) return fallback();
-  const readProperty = (key: PropertyKey) => context?.getProperty !== undefined
-    ? context.getProperty(pattern, key)
-    : key === "flags" && isSandboxRegex(pattern) && getSandboxPropertyDescriptor(pattern, key, budget) === undefined
-      ? getRegexMember(pattern, key, budget, context) : getSandboxDataProperty(pattern, key, budget);
+  const readProperty = (key: PropertyKey) => {
+    const result = context?.getProperty !== undefined ? context.getProperty(pattern, key, context.sourceReference, state!.property)
+      : key === "flags" && isSandboxRegex(pattern) && getSandboxPropertyDescriptor(pattern, key, budget) === undefined
+        ? getRegexMember(pattern, key, budget, context) : getSandboxDataProperty(pattern, key, budget);
+    const finish = (value: SandboxValue) => {state!.property = {phase: "init"}; return value;};
+    return result instanceof Promise ? result.then(finish) : finish(result);
+  };
   const dispatch = () => {
-    const overriddenRegex = isSandboxRegex(pattern) && getSandboxPropertyDescriptor(pattern, symbol, budget) !== undefined;
+    state!.overriddenRegex ??= isSandboxRegex(pattern) && getSandboxPropertyDescriptor(pattern, symbol, budget) !== undefined;
     const applyHook = (hook: SandboxValue) => {
-      if (hook === null || hook === undefined) return fallback(overriddenRegex ||
+      if (hook === null || hook === undefined) return fallback(state!.overriddenRegex ||
         (context?.getProperty !== undefined && (!isSandboxRegex(pattern) || hasExplicitSandboxPrototype(pattern))));
       if (!isSandboxClosure(hook)) throw new TypeError(`String#${methodName} symbol hook must be callable.`);
+      state!.hook = hook; state!.phase = "call";
       return invokeBuiltinClosure(hook, symbol === Symbol.split ? [value, args[1]] : [value], budget, context, pattern);
     };
+    if (state!.phase === "call") return applyHook(state!.hook);
+    state!.phase = "hook";
     const hook = readProperty(symbol);
     return hook instanceof Promise ? hook.then(applyHook) : applyHook(hook);
   };
-  if (methodName === "matchAll") {
+  if (methodName === "matchAll" && (state!.phase === "match" || state!.phase === "flags" || state!.phase === "flags-string")) {
     const checkFlags = (flags: SandboxValue) => {
+      state!.raw = flags; state!.phase = "flags-string";
       const checkText = (text: string) => {
         if (!text.includes("g")) throw new TypeError(`String#${methodName} requires a global regex.`);
+        delete state!.raw; delete state!.conversion; state!.phase = "hook";
         return dispatch();
       };
-      const text = sandboxString(flags, budget, context);
+      const text = sandboxString(flags, budget, context, undefined,
+        state!.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
       return typeof text === "string" ? checkText(text) : text.then(checkText);
     };
     const checkMatch = (match: SandboxValue) => {
       if (!(match === undefined ? isSandboxRegex(pattern) : Boolean(match))) return dispatch();
+      state!.phase = "flags";
       const flags = readProperty("flags");
       return flags instanceof Promise ? flags.then(checkFlags) : checkFlags(flags);
     };
+    if (state!.phase === "flags-string") return checkFlags(state!.raw);
+    if (state!.phase === "flags") return checkMatch(true);
     const match = readProperty(Symbol.match);
     return match instanceof Promise ? match.then(checkMatch) : checkMatch(match);
   }
@@ -806,23 +837,28 @@ async function expandReplacement(
   }
 }
 
+type StringSplitState = {
+  phase: "limit" | "separator"; limit?: number; separator?: string | SandboxRegex; conversion?: PrimitiveConversionState;
+};
+
 function callSplit(
   value: string,
   args: readonly SandboxValue[],
   budget: Budget,
   useRegex: boolean,
   parent?: CompileScope,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  state: StringSplitState = {phase: "limit"}
 ): SandboxValue[] | Promise<SandboxValue[]> {
   const pattern = args[0];
-  let separator: string | SandboxRegex | undefined;
-  const release = retainValues(budget, () => [value, ...args, separator]);
+  const release = retainValues(budget, () => [value, ...args, state.separator, state.conversion?.hook]);
   const withLimit = (number: number): SandboxValue[] | Promise<SandboxValue[]> => {
-    const limit = number >>> 0;
-    const converted = useRegex || pattern === undefined ? pattern : sandboxString(pattern, budget, context);
+    if (state.phase === "limit") {state.limit = number >>> 0; delete state.conversion; state.phase = "separator";}
+    const converted = useRegex || pattern === undefined ? pattern : sandboxString(pattern, budget, context, undefined,
+      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     const split = (converted: string | SandboxRegex | undefined) => {
-      separator = converted;
-      const result = splitNormalized(value, converted, limit, budget, parent);
+      state.separator = converted; delete state.conversion;
+      const result = splitNormalized(value, converted, state.limit!, budget, parent);
       const prototype = getSandboxPrototype(result, budget);
       if (prototype !== null) setSandboxPrototype(result, prototype, budget);
       return result;
@@ -830,7 +866,8 @@ function callSplit(
     return converted instanceof Promise ? converted.then(split) : split(converted as string | SandboxRegex | undefined);
   };
   try {
-    const limit = args[1] === undefined ? 2 ** 32 - 1 : sandboxNumber(args[1], budget, context);
+    const limit = state.phase === "separator" ? state.limit! : args[1] === undefined ? 2 ** 32 - 1 : sandboxNumber(args[1], budget, context, false,
+      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     const result = limit instanceof Promise ? limit.then(withLimit) : withLimit(limit);
     if (result instanceof Promise) return result.finally(release);
     release();
@@ -932,32 +969,42 @@ function splitNormalized(
   return result;
 }
 
+type CreatedPatternState = {
+  phase: "source" | "hook" | "call"; property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  regex?: SandboxRegex; hook?: SandboxValue;
+};
+
 async function callStringPattern(
   value: string,
   methodName: "match" | "matchAll" | "search",
   pattern: SandboxValue,
   budget: Budget,
   parent: CompileScope | undefined,
-  context: SandboxCallContext | undefined
+  context: SandboxCallContext | undefined,
+  state: CreatedPatternState = {phase: "source", property: {phase: "init"}}
 ): Promise<SandboxValue> {
   const operation = budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner);
   const retainedPattern = {};
-  let regex: SandboxRegex | undefined;
-  let hook: SandboxValue;
-  budget.setRetainedValues(retainedPattern, () => [value, pattern, regex, hook]);
+  budget.setRetainedValues(retainedPattern, () => [value, pattern, state.regex, state.hook, state.conversion?.hook]);
   try {
-    const source = pattern === undefined ? "" : await sandboxString(pattern, budget, context);
-    regex = createSandboxRegex(source, methodName === "matchAll" ? "g" : "", 0, compilation);
-    const symbol = methodName === "match" ? Symbol.match : methodName === "matchAll" ? Symbol.matchAll : Symbol.search;
-    const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(regex, symbol, budget) : undefined;
-    if (context?.getProperty !== undefined || descriptor !== undefined) {
-      hook = await (context?.getProperty !== undefined
-        ? context.getProperty(regex, symbol) : readPropertyDescriptor(descriptor!, regex, context));
-      if (!isSandboxClosure(hook)) throw new TypeError(`RegExp Symbol.${methodName} must be callable.`);
-      return await invokeBuiltinClosure(hook, [value], budget, context, regex);
+    if (state.phase === "source") {
+      const source = pattern === undefined ? "" : await sandboxString(pattern, budget, context, undefined,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.regex = createSandboxRegex(source, methodName === "matchAll" ? "g" : "", 0, compilation);
+      delete state.conversion; state.phase = "hook";
     }
-    return callMatchLikeMethod(value, methodName, [regex], compilation);
+    if (state.phase === "hook") {
+      const symbol = methodName === "match" ? Symbol.match : methodName === "matchAll" ? Symbol.matchAll : Symbol.search;
+      const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(state.regex!, symbol, budget) : undefined;
+      if (context?.getProperty === undefined && descriptor === undefined)
+        return callMatchLikeMethod(value, methodName, [state.regex!], compilation);
+      state.hook = await (context?.getProperty !== undefined
+        ? context.getProperty(state.regex!, symbol, context.sourceReference, state.property) : readPropertyDescriptor(descriptor!, state.regex, context));
+      if (!isSandboxClosure(state.hook)) throw new TypeError(`RegExp Symbol.${methodName} must be callable.`);
+      state.phase = "call";
+    }
+    return await invokeBuiltinClosure(state.hook as SandboxClosure, [value], budget, context, state.regex);
   } finally {
     budget.setRetainedValues(retainedPattern, undefined);
     compilation.dispose();

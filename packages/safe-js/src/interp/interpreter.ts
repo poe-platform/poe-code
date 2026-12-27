@@ -5236,8 +5236,8 @@ function createArrayMethodOptions(context: EvaluationContext, callContext = crea
     budget: context.budget,
     context: callContext,
     hasProperty: (value, property, progress) => sandboxHasProperty(value, property, context.budget, callContext, progress),
-    setProperty: (value, property, entry) => setSandboxProperty(value, property, entry, context.budget, true, callContext),
-    deleteProperty: (value, property) => sandboxDeleteProperty(value, String(property), context.budget, callContext),
+    setProperty: (value, property, entry, progress) => setSandboxProperty(value, property, entry, context.budget, true, callContext, true, progress),
+    deleteProperty: (value, property, progress) => sandboxDeleteProperty(value, String(property), context.budget, callContext, progress),
     callClosure: (
       closure: Extract<InterpreterValue, { kind: "fn" }>,
       args: readonly SandboxValue[],

@@ -134,9 +134,10 @@ export type ArrayMethodOptions = {
   setProperty?: (
     value: SandboxValue,
     property: string,
-    entry: SandboxValue
+    entry: SandboxValue,
+    progress?: PropertyOperationState
   ) => void | Promise<void>;
-  deleteProperty?: (value: SandboxValue, property: string | number) => boolean | Promise<boolean>;
+  deleteProperty?: (value: SandboxValue, property: string | number, progress?: PropertyOperationState) => boolean | Promise<boolean>;
   callClosure: (
     closure: SandboxClosure,
     args: readonly SandboxValue[],
@@ -223,9 +224,11 @@ export async function callArrayMethod(
   }
   const iterating = Object.hasOwn(reflectionPaths, `Array.${methodName}`);
   const frame = iterating && options.context?.reflectionFrame?.operation === `Array.${methodName}` ? options.context.reflectionFrame : undefined;
-  const state: ArrayCallbackState | undefined = !iterating ? undefined
-    : frame?.state as unknown as ArrayCallbackState | undefined ?? {
-      receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0, targetIndex: 0
+  const sorting = methodName === "sort" || methodName === "toSorted";
+  const state: ArrayCallbackState | ArraySortState | undefined = !iterating ? undefined
+    : frame?.state as unknown as ArrayCallbackState | ArraySortState | undefined ?? {
+      receiver, phase: "init", property: {phase: "init"}, length: 0, index: 0,
+      ...(sorting ? {values: [], undefinedCount: 0, cursor: 0} : {targetIndex: 0})
     };
   if (state !== undefined) {
     if (frame !== undefined) frame.state = state as unknown as SandboxValue;
@@ -257,8 +260,9 @@ export async function callArrayMethod(
       }
       callbackState.depth += 1;
       try {
-        const result = state === undefined ? await callArrayMethodUnlocked(value, methodName, args, options, stack)
-          : await iterateArrayCallback(state, methodName, args, options, stack);
+        const result = state === undefined ? await callArrayMethodUnlocked(value, methodName, args, options)
+          : sorting ? await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack)
+          : await iterateArrayCallback(state as ArrayCallbackState, methodName, args, options, stack);
         return result === value ? receiver : result;
       } finally {
         callbackState.depth -= 1;
@@ -269,7 +273,8 @@ export async function callArrayMethod(
       }
     }
 
-    const result = await callArrayMethodUnlocked(value, methodName, args, options, stack);
+    const result = sorting ? await sortArray(state as ArraySortState, methodName, args[0] as SandboxClosure | undefined, options, stack)
+      : await callArrayMethodUnlocked(value, methodName, args, options);
     return result === value ? receiver : result;
   } finally {
     options.budget.setRetainedValues(retainedReceiver, undefined);
@@ -323,8 +328,7 @@ async function callArrayMethodUnlocked(
   value: ArrayLikeValue,
   methodName: ArrayMethodName,
   args: readonly SandboxValue[],
-  options: ArrayMethodOptions,
-  stack: readonly string[]
+  options: ArrayMethodOptions
 ): Promise<SandboxValue> {
   switch (methodName) {
     case "toLocaleString": {
@@ -568,15 +572,6 @@ async function callArrayMethodUnlocked(
         ? undefined
         : budgetProducedValue(await readArrayElement(value, actual, options), options.budget);
     }
-    case "sort":
-      await sortArray(
-        value,
-        args[0] === undefined ? undefined : getRequiredCallback(methodName, args[0]),
-        options,
-        stack
-      );
-      budgetProducedValue(value, options.budget);
-      return value;
     case "reverse": {
       const length = value.length;
       let lowerValue: SandboxValue;
@@ -604,27 +599,6 @@ async function callArrayMethodUnlocked(
         }
         budgetProducedValue(value, options.budget);
         return value;
-      } finally {
-        release();
-      }
-    }
-    case "toSorted": {
-      const length = value.length;
-      const result = createDefaultArray(length, options.budget);
-      const release = retainValues(options.budget, () => [result]);
-      try {
-        for (let index = 0; index < length; index += 1) {
-          options.budget.visitNode();
-          result[index] = await readArrayElement(value, index, options);
-        }
-        await sortArray(
-          result,
-          args[0] === undefined ? undefined : getRequiredCallback(methodName, args[0]),
-          options,
-          stack
-        );
-
-        return budgetProducedValue(result, options.budget);
       } finally {
         release();
       }
@@ -846,7 +820,8 @@ function writeArrayProperty(
   value: ArrayLikeValue,
   key: string | number,
   entry: SandboxValue,
-  options: ArrayMethodOptions
+  options: ArrayMethodOptions,
+  progress?: PropertyOperationState
 ): void | Promise<void> {
   options.budget.visitNode();
   const receiver = arrayLikeSources.get(value) ?? value;
@@ -854,7 +829,7 @@ function writeArrayProperty(
     if (key === "length") options.budget.allocateArrayLength(Number(entry));
     else if (typeof key === "number") options.budget.allocateArrayLength(key + 1);
   }
-  if (options.setProperty !== undefined) return options.setProperty(receiver, String(key), entry);
+  if (options.setProperty !== undefined) return options.setProperty(receiver, String(key), entry, progress);
   if (!Reflect.set(receiver, key, entry))
     throw new TypeError(`Cannot assign to read only property '${key}'.`);
 }
@@ -862,14 +837,15 @@ function writeArrayProperty(
 async function deleteArrayElement(
   value: ArrayLikeValue,
   index: number,
-  options: ArrayMethodOptions
+  options: ArrayMethodOptions,
+  progress?: PropertyOperationState
 ): Promise<void> {
   options.budget.visitNode();
   const receiver = arrayLikeSources.get(value) ?? value;
   const deleted =
     options.deleteProperty === undefined
       ? Reflect.deleteProperty(receiver, String(index))
-      : await options.deleteProperty(receiver, String(index));
+      : await options.deleteProperty(receiver, String(index), progress);
   if (!deleted) throw new TypeError(`Cannot delete property '${index}'.`);
 }
 
@@ -1061,92 +1037,99 @@ async function appendFlattenedEntries(
   }
 }
 
-async function sortArray(
-  value: ArrayLikeValue,
-  comparator: SandboxClosure | undefined,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<void> {
-  const length = value.length;
-  if (length <= 1) return;
-  const definedValues: SandboxValue[] = [];
-  let undefinedCount = 0;
-  let currentEntry: SandboxValue;
-  options.budget.setRetainedValues(definedValues, () => [definedValues, currentEntry]);
+type ArraySortState = {
+  receiver: SandboxValue; result?: SandboxArray; values: SandboxValue[]; current?: SandboxValue; raw?: SandboxValue;
+  phase: "init" | "length" | "length-number" | "collect" | "has" | "get" | "sort" | "compare" | "call" | "number" | "left" | "right" | "move" | "write" | "delete";
+  property: PropertyOperationState; conversion?: PrimitiveConversionState; leftString?: string; comparison?: number;
+  length: number; index: number; cursor: number; undefinedCount: number;
+};
 
+async function sortArray(state: ArraySortState, method: ArrayMethodName, comparator: SandboxClosure | undefined,
+  options: ArrayMethodOptions, stack: readonly string[]): Promise<SandboxValue> {
+  const receiver = state.receiver as ArrayLikeValue;
+  const copying = method === "toSorted";
+  const read = (key: PropertyKey) => options.context?.getProperty === undefined
+    ? getSandboxDataProperty(receiver, key, options.budget)
+    : options.context.getProperty(receiver, key, options.context.sourceReference, state.property);
+  const release = retainValues(options.budget, () => [receiver, state.result, state.values, state.current, state.raw, state.leftString, state.conversion?.hook]);
   try {
-    for (let index = 0; index < length; index += 1) {
-      options.budget.visitNode();
-      if (!await hasArrayElement(value, index, options)) {
-        continue;
+    if (state.phase === "length") {
+      state.raw = await read("length"); state.property = {phase: "init"}; state.phase = "length-number";
+    }
+    if (state.phase === "length-number") {
+      const number = await sandboxNumber(state.raw, options.budget, options.context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+      delete state.raw; delete state.conversion;
+      if (!copying && state.length <= 1) return budgetProducedValue(receiver, options.budget);
+      if (copying) state.result = createDefaultArray(state.length, options.budget);
+      state.phase = "collect";
+    }
+    for (;;) {
+      if (state.phase === "collect") {
+        if (state.index >= state.length) {state.index = 1; state.phase = "sort";}
+        else {options.budget.visitNode(); state.phase = copying ? "get" : "has";}
       }
-
-      const entry = await readArrayElement(value, index, options);
-      if (entry === undefined) {
-        undefinedCount += 1;
-        continue;
+      if (state.phase === "has") {
+        const present = await hasArrayElement(receiver, state.index, options, state.property);
+        state.property = {phase: "init"};
+        if (present) state.phase = "get";
+        else {state.index++; state.phase = "collect";}
       }
-
-      definedValues.push(entry);
-    }
-
-    for (let index = 1; index < definedValues.length; index += 1) {
-      currentEntry = definedValues[index];
-      let cursor = index - 1;
-
-      while (
-        cursor >= 0 &&
-        (await compareEntries(definedValues[cursor], currentEntry, comparator, options, stack)) > 0
-      ) {
-        definedValues[cursor + 1] = definedValues[cursor];
-        cursor -= 1;
+      if (state.phase === "get") {
+        const entry = await read(state.index);
+        if (entry === undefined) state.undefinedCount++;
+        else state.values.push(entry);
+        state.property = {phase: "init"}; state.index++; state.phase = "collect";
       }
-
-      definedValues[cursor + 1] = currentEntry;
+      if (state.phase === "sort") {
+        if (state.index >= state.values.length) {state.index = 0; state.phase = "write";}
+        else {state.current = state.values[state.index]; state.cursor = state.index - 1; state.phase = "compare";}
+      }
+      if (state.phase === "compare") {
+        if (state.cursor < 0) {state.comparison = 0; state.phase = "move";}
+        else {options.budget.visitNode(); state.phase = comparator === undefined ? "left" : "call";}
+      }
+      if (state.phase === "call") {
+        state.raw = await options.callClosure(comparator!, [state.values[state.cursor], state.current], stack);
+        state.phase = "number";
+      }
+      if (state.phase === "number") {
+        const number = await sandboxNumber(state.raw, options.budget, options.context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.comparison = Number.isNaN(number) ? 0 : number;
+        delete state.raw; delete state.conversion; state.phase = "move";
+      }
+      if (state.phase === "left") {
+        state.leftString = await sandboxString(state.values[state.cursor], options.budget, options.context, new Set(),
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete state.conversion; state.phase = "right";
+      }
+      if (state.phase === "right") {
+        const right = await sandboxString(state.current, options.budget, options.context, new Set(),
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.comparison = state.leftString! < right ? -1 : state.leftString! > right ? 1 : 0;
+        delete state.leftString; delete state.conversion; state.phase = "move";
+      }
+      if (state.phase === "move") {
+        if (state.comparison! > 0) {state.values[state.cursor + 1] = state.values[state.cursor]; state.cursor--; state.phase = "compare";}
+        else {state.values[state.cursor + 1] = state.current; delete state.current; state.index++; state.phase = "sort";}
+        delete state.comparison;
+      }
+      if (state.phase === "write") {
+        if (state.index < state.values.length + state.undefinedCount) {
+          await writeArrayProperty(state.result ?? receiver, state.index,
+            state.index < state.values.length ? state.values[state.index] : undefined, options, state.property);
+          state.property = {phase: "init"}; state.index++;
+        } else state.phase = "delete";
+      }
+      if (state.phase === "delete") {
+        if (copying || state.index >= state.length) return budgetProducedValue(state.result ?? receiver, options.budget);
+        await deleteArrayElement(receiver, state.index, options, state.property);
+        state.property = {phase: "init"}; state.index++;
+      }
     }
-    currentEntry = undefined;
-
-    for (let index = 0; index < definedValues.length; index += 1) {
-      await writeArrayProperty(value, index, definedValues[index], options);
-    }
-
-    for (let index = 0; index < undefinedCount; index += 1) {
-      await writeArrayProperty(value, definedValues.length + index, undefined, options);
-    }
-
-    for (let index = definedValues.length + undefinedCount; index < length; index += 1) {
-      options.budget.visitNode();
-      await deleteArrayElement(value, index, options);
-    }
-  } finally {
-    options.budget.setRetainedValues(definedValues, undefined);
-  }
-}
-
-async function compareEntries(
-  left: SandboxValue,
-  right: SandboxValue,
-  comparator: SandboxClosure | undefined,
-  options: ArrayMethodOptions,
-  stack: readonly string[]
-): Promise<number> {
-  options.budget.visitNode();
-  if (comparator === undefined) {
-    const leftString = await sandboxString(left, options.budget, options.context);
-    const release = retainValues(options.budget, () => [leftString]);
-    try {
-      const rightString = await sandboxString(right, options.budget, options.context);
-      return leftString < rightString ? -1 : leftString > rightString ? 1 : 0;
-    } finally {
-      release();
-    }
-  }
-  const result = await sandboxNumber(
-    await options.callClosure(comparator, [left, right], stack),
-    options.budget,
-    options.context
-  );
-  return Number.isNaN(result) ? 0 : result;
+  } finally { release(); }
 }
 
 function createDefaultArray(length: number, budget: Budget): SandboxArray {

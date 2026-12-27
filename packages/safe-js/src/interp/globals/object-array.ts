@@ -645,8 +645,8 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
         return callArrayMethod(context?.thisValue, name, args, {
           budget, context,
           hasProperty: (value, key, progress) => sandboxHasProperty(value, key, budget, context, progress),
-          deleteProperty: (value, key) => sandboxDeleteProperty(value, String(key), budget, context),
-          setProperty: (value, key, entry) => setSandboxProperty(value, key, entry, budget, true, context),
+          deleteProperty: (value, key, progress) => sandboxDeleteProperty(value, String(key), budget, context, progress),
+          setProperty: (value, key, entry, progress) => setSandboxProperty(value, key, entry, budget, true, context, true, progress),
           callClosure: (closure, values, _stack, receiver) => invokeBuiltinClosure(closure, values, budget, context, receiver)
         }, context?.stack ?? []);
       }

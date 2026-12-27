@@ -1,0 +1,11 @@
+--- a/coders/mat.h
++++ b/coders/mat.h
+@@ -17,7 +17,7 @@
+ #include "coders/coders-private.h"
+ 
+ #define MagickMATHeaders \
+-  MagickCoderHeader("MAT", 0, "MATLAB 5.0 MAT-file,")
++  MagickCoderHeader("MAT", 0, "MATLAB 5.0 MAT-file")
+ 
+ #define MagickMATAliases
+ 

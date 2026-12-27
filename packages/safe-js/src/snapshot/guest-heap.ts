@@ -1,4 +1,4 @@
-import {mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
+import {mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
@@ -762,7 +762,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.state !== "suspended" || channel.yieldNodeId === undefined ? {} : { yieldNodeId: channel.yieldNodeId }),
       ...(value.state !== "suspended" || origin.expressionStates === undefined ? {} : {
         expressionStates: Object.fromEntries([...origin.expressionStates].map(([id, expression]) => [String(id),
-          expression.kind === "update" ? mapUpdateExpression(expression, encode, encode)
+          expression.kind === "binding" ? mapBindingExpression(expression, encode, encode)
+            : expression.kind === "update" ? mapUpdateExpression(expression, encode, encode)
             : expression.kind === "binary" ? { kind: "binary", left: encode(expression.left),
             ...(expression.frame === undefined ? {} : {right: encode(expression.right), frame: encode(expression.frame)}),
             ...mapBinaryConversionState(expression, encode) }
@@ -843,6 +844,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "for" ? { kind: "for", phase: expression.phase, loopScope: encode(expression.loopScope), activeScope: encode(expression.activeScope) }
             : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: encode(expression.current),
               ...mapBinaryConversionState(expression, encode),
+              ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), value: encode(expression.value)}),
               ...(expression.referenceKind === undefined ? {} : {referenceKind: expression.referenceKind}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceKind !== "object" ? {} : {referenceObject: encode(expression.referenceObject)}) }

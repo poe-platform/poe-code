@@ -325,7 +325,8 @@ function validateDumpReferences(
       : role === "heap-node" && ["promise-reaction", "thenable-state", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
-      (["update", "identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
+      (["binding", "update", "identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
+      (record.kind === "binding" && ["scope", "globalEnvironment"].includes(key)) ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
       (record.kind === "scope-frame" && key === "parent") ||
@@ -341,7 +342,7 @@ function validateDumpReferences(
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
       (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
-        : (role === "continuation-call" || role === "expression" && (record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
+        : (role === "continuation-call" || role === "expression" && (record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);

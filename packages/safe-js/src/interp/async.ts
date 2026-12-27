@@ -725,7 +725,11 @@ export async function createClosureScope(
     if (functionStrictness.get(node) === false) {
       if (thisValue === null || thisValue === undefined)
         thisValue = getRealmGlobalObject(context.budget);
-      else if (typeof thisValue !== "object") thisValue = createSandboxBox(thisValue);
+      else if (typeof thisValue !== "object") {
+        thisValue = createSandboxBox(thisValue);
+        const prototype = getSandboxPrototype(thisValue, context.budget);
+        if (prototype !== null) setSandboxPrototype(thisValue, prototype, context.budget);
+      }
     }
     const construction = context.functionEnvironment?.construction;
     if (construction?.derived === true) scope.predeclare("this", "const");

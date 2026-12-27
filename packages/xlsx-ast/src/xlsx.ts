@@ -903,7 +903,14 @@ async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, con
                 } else {
                   for (const group of overlaps) arrayGroups.delete(group.id);
                   opc.charge(cells.size);
-                  for (let index = 0; index < cells.size; index++) {
+                  const width = target.endColumn - target.startColumn + 1;
+                  const area = (target.endRow - target.startRow + 1) * width;
+                  // Small assignments use the existing coordinate index; wide sparse ranges
+                  // still scan stored cells. Keep the assignment's operation charge above.
+                  for (let offset = 0; offset < Math.min(area, cells.size); offset++) {
+                    const index = area < cells.size ? await cellIndexes.get(
+                      (target.startRow + Math.floor(offset / width)) * 16384 + target.startColumn + offset % width) : offset;
+                    if (index === undefined) continue;
                     const cell = (await cells.get(index))!;
                     if (cell.row < target.startRow || cell.row > target.endRow || cell.column < target.startColumn || cell.column > target.endColumn) continue;
                     const { formula: ignoredFormula, cachedResult: ignoredCache, formulaDirty: ignoredDirty,

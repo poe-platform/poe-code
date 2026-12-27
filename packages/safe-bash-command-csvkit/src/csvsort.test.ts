@@ -126,6 +126,27 @@ test("csvsort compares supplementary text by Python scalar order and retains upp
   });
 });
 
+test("csvsort keeps common-prefix scalar ordering and stable tuple ties", async () => {
+  const prefix = "shared😀".repeat(8);
+  const rows = [
+    [prefix + "😀", "b", "astral"],
+    [prefix, "z", "short"],
+    [prefix + "\ue000", "a", "bmp"],
+    [prefix + "a", "b", "first"],
+    [prefix + "a", "a", "secondary"],
+    [prefix + "a", "b", "second"]
+  ];
+  const csv = (order: readonly number[]) => "k,t,id\n" + order.map(index => rows[index]!.join(",") + "\n").join("");
+  for (const [extra, order] of [
+    [[], [1, 4, 3, 5, 2, 0]],
+    [["-r"], [0, 2, 3, 5, 4, 1]]
+  ] as const) {
+    assert.deepEqual(await invoke(csv([0, 1, 2, 3, 4, 5]), ["-y0", "-I", "-c", "k,t", ...extra]), {
+      stdout: csv(order), stderr: "", status: 0
+    });
+  }
+});
+
 test("csvsort timezone instants and microseconds determine order with stable equal instants", async () => {
   const input = "d,id\n2024-01-01T01:00:00.000000+0100,first\n2024-01-01T00:00:00.000001+0000,later\n2024-01-01T00:00:00.000000+0000,equal\n2023-12-31T23:59:59.999999+0000,earlier\n";
   assert.deepEqual(await invoke(input, ["-y0", "--datetime-format", "%Y-%m-%dT%H:%M:%S.%f%z", "-c", "d"]), {

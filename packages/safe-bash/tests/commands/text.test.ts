@@ -318,29 +318,58 @@ test("sort long-record preparation cooperates even with only one comparison", as
   }
 });
 
-test("sort keeps byte profiles and key-local flag precedence while honoring collation", async () => {
+test("sort keeps byte profiles and key-local flag precedence with supported collation", async () => {
   const stdin = "b:2\na:2\nz:1\n";
   assert.equal((await run("sort", ["-r", "-t", ":", "-k2,2n", "-s"], { stdin })).stdout, "z:1\nb:2\na:2\n");
   assert.equal((await run("sort", ["-t", ":", "-k2,2nr"], { stdin })).stdout, "a:2\nb:2\nz:1\n");
   assert.equal((await run("sort", ["-t", ":", "-k2,2n", "-u"], { stdin })).stdout, "z:1\nb:2\n");
   assert.deepEqual((await run("sort", [], { stdin: Uint8Array.from([255, 10, 0, 10, 128, 10, 65, 10]) })).stdoutBytes, Buffer.from([0, 10, 65, 10, 128, 10, 255, 10]));
-  for (const locale of ["C", "tr_TR.UTF-8"]) {
-    assert.equal((await run("sort", ["-f"], { stdin: "ı\ni\nİ\nI\n", env: { LC_ALL: locale } })).stdout, locale === "C" ? "I\ni\nİ\nı\n" : "ı\nI\ni\nİ\n");
+  for (const locale of ["C", "POSIX", "C.UTF-8"]) {
+    const folded = await run("sort", ["-f"], { stdin: "ı\ni\nİ\nI\n", env: { LC_ALL: locale } });
+    assert.equal(folded.exitCode, 0, folded.stderr);
+    assert.equal(folded.stdout, "I\ni\nİ\nı\n");
   }
+  const unsupported = await run("sort", ["-f"], { stdin: "ı\ni\nİ\nI\n", env: { LC_ALL: "tr_TR.UTF-8" } });
+  assert.equal(unsupported.exitCode, 2);
+  assert.equal(unsupported.stdout, "");
+  assert.equal(unsupported.stderr, "sort: unsupported LC_COLLATE locale 'tr_TR.UTF-8'; use LC_ALL=C\n");
   for (const flag of ["-V", "--version-sort"]) assert.equal((await run("sort", [flag], { stdin: "v10\nv2\n" })).stdout, "v2\nv10\n");
 });
 
 test("sort applies collation precedence to text, keys, reverse and check modes", async () => {
   const stdin = "B\nb\nA\na\n";
   for (const env of [{ LC_ALL: "en_US.UTF-8" }, { LC_ALL: "", LC_COLLATE: "en_US.UTF-8", LANG: "C" }, { LANG: "en_US.UTF-8" }]) {
-    assert.equal((await run("sort", [], { stdin, env })).stdout, "a\nA\nb\nB\n");
-    assert.equal((await run("sort", ["-r"], { stdin, env })).stdout, "B\nb\nA\na\n");
-    assert.equal((await run("sort", ["-k2,2"], { stdin: "x A\ny a\n", env })).stdout, "y a\nx A\n");
-    assert.equal((await run("sort", ["-c"], { stdin: "a\nA\nb\nB\n", env })).exitCode, 0);
-    assert.equal((await run("sort", ["-c"], { stdin: "A\na\n", env })).exitCode, 1);
+    for (const [args, input] of [
+      [[], stdin], [["-r"], stdin], [["-k2,2"], "x A\ny a\n"],
+      [["-c"], "A\nB\na\nb\n"], [["-c"], "a\nA\n"],
+      [[], Uint8Array.of(255, 10, 65, 10, 128, 10)],
+    ] as const) {
+      const result = await run("sort", args, { stdin: input, env });
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, "sort: unsupported LC_COLLATE locale 'en_US.UTF-8'; use LC_ALL=C\n");
+    }
   }
-  assert.equal((await run("sort", [], { stdin, env: { LC_ALL: "C", LC_COLLATE: "en_US.UTF-8" } })).stdout, "A\nB\na\nb\n");
-  assert.deepEqual((await run("sort", [], { stdin: Uint8Array.of(255, 10, 65, 10, 128, 10), env: { LC_ALL: "en_US.UTF-8" } })).stdoutBytes, Buffer.from([65, 10, 128, 10, 255, 10]));
+  for (const locale of ["C", "POSIX", "C.UTF-8"]) {
+    const env = { LC_ALL: locale };
+    for (const [args, input, expected] of [
+      [[], stdin, "A\nB\na\nb\n"], [["-r"], stdin, "b\na\nB\nA\n"],
+      [["-k2,2"], "x A\ny a\n", "x A\ny a\n"], [["-c"], "A\nB\na\nb\n", ""],
+    ] as const) {
+      const result = await run("sort", args, { stdin: input, env });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, expected);
+    }
+    const disorder = await run("sort", ["-c"], { stdin: "a\nA\n", env });
+    assert.equal(disorder.exitCode, 1);
+    assert.equal(disorder.stdout, "");
+    const bytes = await run("sort", [], { stdin: Uint8Array.of(255, 10, 65, 10, 128, 10), env });
+    assert.equal(bytes.exitCode, 0, bytes.stderr);
+    assert.deepEqual(bytes.stdoutBytes, Buffer.from([65, 10, 128, 10, 255, 10]));
+  }
+  const override = await run("sort", [], { stdin, env: { LC_ALL: "C", LC_COLLATE: "en_US.UTF-8" } });
+  assert.equal(override.exitCode, 0, override.stderr);
+  assert.equal(override.stdout, "A\nB\na\nb\n");
 });
 
 test("sort uses byte ordering, numeric keys, reverse, stable and unique modes", async () => {
@@ -1121,11 +1150,13 @@ test("sort -V dotfiles, incompatible -d/-i flags, -c/-C check modes, cut NUL del
   assert.equal(cutTouching.exitCode, 0, cutTouching.stderr);
   assert.equal(cutTouching.stdout, "a:b\n");
 
-  for (const sep of ["\\0", ""]) {
-    const sortNulSep = await run("sort", ["-t", sep, "-k2,2"], { commands: textCommands(), stdin: Uint8Array.from([120, 0, 98, 10, 121, 0, 97, 10]) });
-    assert.equal(sortNulSep.exitCode, 0, sortNulSep.stderr);
-    assert.deepEqual(sortNulSep.stdoutBytes, Buffer.from([121, 0, 97, 10, 120, 0, 98, 10]));
-  }
+  const sortNulSep = await run("sort", ["-t", "\\0", "-k2,2"], { commands: textCommands(), stdin: Uint8Array.from([120, 0, 98, 10, 121, 0, 97, 10]) });
+  assert.equal(sortNulSep.exitCode, 0, sortNulSep.stderr);
+  assert.deepEqual(sortNulSep.stdoutBytes, Buffer.from([121, 0, 97, 10, 120, 0, 98, 10]));
+  const emptySep = await run("sort", ["-t", "", "-k2,2"], { commands: textCommands(), stdin: Uint8Array.from([120, 0, 98, 10, 121, 0, 97, 10]) });
+  assert.equal(emptySep.exitCode, 2);
+  assert.equal(emptySep.stdout, "");
+  assert.equal(emptySep.stderr, "sort: empty tab\n");
 });
 
 test("sort -k preserves blank-only and trailing-blank fields", async () => {

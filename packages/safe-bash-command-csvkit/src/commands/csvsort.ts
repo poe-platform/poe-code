@@ -11,14 +11,14 @@ import { upperText } from "../python-text.js";
 
 /** Python text ordering compares Unicode codepoints, rather than UTF-16 units. */
 function compareText(a: string, b: string, runtime: Runtime): number {
-  const left = a[Symbol.iterator]();
-  const right = b[Symbol.iterator]();
+  let index = 0;
   while (true) {
     runtime.step();
-    const x = left.next(); const y = right.next();
-    if (x.done || y.done) return x.done ? (y.done ? 0 : -1) : 1;
-    const difference = x.value.codePointAt(0)! - y.value.codePointAt(0)!;
+    if (index === a.length || index === b.length) return index === a.length ? (index === b.length ? 0 : -1) : 1;
+    const x = a.codePointAt(index)!; const y = b.codePointAt(index)!;
+    const difference = x - y;
     if (difference) return difference;
+    index += x > 0xffff ? 2 : 1;
   }
 }
 

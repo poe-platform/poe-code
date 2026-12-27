@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { streamCommands } from "../../src/commands/streams.js";
+import { run } from "./helpers.js";
+
+for (const [text, words] of [["alpha\tbeta\né \u2003猫\nx", 5], ["éclair", 1], ["ascii\n", 1], ["\u00a0a\u2007b\u2060c", 3]] as const) {
+  test(`wc counts ASCII prefixes and split UTF-8: ${JSON.stringify(text)}`, async () => {
+    const input = Buffer.from(text);
+    for (let split = 0; split <= input.length; split++) {
+      const result = await run("wc", ["-lwmc", "--total=only"], {
+        commands: streamCommands(),
+        stdin: (async function* () { yield input.subarray(0, split); yield input.subarray(split); })(),
+      });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, `${text.split("\n").length - 1} ${words} ${Array.from(text).length} ${input.length}\n`);
+    }
+  });
+}

@@ -97,18 +97,33 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
     }
     [ordered, scratch] = [scratch, ordered];
   }
-  let remaining = ordered.length, status = 0;
+  let remaining = ordered.length, status = 0, firstPending = 0;
+  let firstScan = true;
+  let ready: Node | undefined;
   while (remaining) {
     let head: Node | undefined, tail: Node | undefined;
-    for (const node of ordered) {
-      budget.charge();
-      if (!node.printed && !node.count) {
-        if (tail) tail.link = node; else head = node;
-        tail = node;
-        node.link = undefined;
+    if (firstScan) {
+      for (const node of ordered) {
+        budget.charge();
+        if (!node.printed && !node.count) {
+          if (tail) tail.link = node; else head = node;
+          tail = node;
+          node.link = undefined;
+        }
+        { const cp = budget.checkpointWork(); if (cp) await cp; }
       }
-      { const cp = budget.checkpointWork(); if (cp) await cp; }
+      firstScan = false;
+    } else {
+      // Only the target of the removed cycle edge can become newly ready.
+      // Retain the old full scan's work and cancellation boundaries.
+      for (let skipped = ordered.length; skipped;) {
+        skipped -= budget.chargeScan(skipped);
+        { const cp = budget.checkpointWork(); if (cp) await cp; }
+      }
+      head = tail = ready;
+      if (ready) ready.link = undefined;
     }
+    ready = undefined;
     while (head) {
       const node: Node = head;
       budget.check(node.name.length + 1, budget.limits.maxOutputBytes, "output bytes");
@@ -129,12 +144,18 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
       node.link = undefined;
     }
     if (!remaining) break;
+    while (ordered[firstPending]!.printed) firstPending++;
     status = 1;
     await lifecycle.write(`tsort: ${fileQuote(reader.name, budget.context.env)}: input contains a loop:\n`, true);
     let loop: Node | undefined;
     do {
       let found = false;
-      for (const node of ordered) {
+      for (let skipped = firstPending; skipped;) {
+        skipped -= budget.chargeScan(skipped);
+        { const cp = budget.checkpointWork(); if (cp) await cp; }
+      }
+      for (let index = firstPending; index < ordered.length; index++) {
+        const node = ordered[index]!;
         budget.charge();
         { const cp = budget.checkpointWork(); if (cp) await cp; }
         if (!node.count) continue;
@@ -152,6 +173,7 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
                 await lifecycle.write(`tsort: ${loop.name}\n`, true);
                 if (loop === node) {
                   target.count--;
+                  if (!target.count) ready = target;
                   if (previous) pageOf(previous).links[slot(previous)] = nextEdge(edge);
                   else node.top = nextEdge(edge);
                   break;

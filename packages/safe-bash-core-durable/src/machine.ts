@@ -227,7 +227,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 268;
+  version: 269;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -578,7 +578,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 268, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 269, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -7527,7 +7527,7 @@ export class DurableExecution {
     return this.#task.frames.some(frame => (frame.kind === 'subshell' && !frame.redirecting || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) ? 1 : 127;
   }
 
-  async #resolveNameref(name: string, variables: Variables, global = false, raw = false, initialize = false, warnings?: string[]): Promise<Value | null> {
+  async #resolveNameref(name: string, variables: Variables, global = false, raw = false, initialize = false, arithmeticWarnings?: string[]): Promise<Value | null> {
     const visited = new Set<string>(), origin = name;
     while (this.#namerefAttribute(name, global)) {
       this.#patternWork(name.length + 1);
@@ -7536,10 +7536,10 @@ export class DurableExecution {
         if (descriptor?.kind === 'descriptor-binding' || descriptor?.kind === 'descriptor-target') {
           if (origin === name && descriptor.kind === 'descriptor-target' && descriptor.phase === 'expand') descriptor.descriptorCircular = 'warn';
           else if (origin === name) await this.#diagnostic(`warning: ${name}: circular name reference\nwarning: ${name}: circular name reference\n`);
-        } else if (!warnings || origin === name) {
+        } else if (!arithmeticWarnings || origin === name) {
           await this.#diagnostic(`warning: ${name}: circular name reference\n`);
-          warnings?.push(name);
-          if (origin !== name) { await this.#diagnostic(`warning: ${origin}: circular name reference\n`); warnings?.push(origin); }
+          arithmeticWarnings?.push(name);
+          if (origin !== name) { await this.#diagnostic(`warning: ${origin}: circular name reference\n`); arithmeticWarnings?.push(origin); }
         }
         const local = !global && this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name) &&
           (raw || !entry.locals[name]!.nameref || entry.locals[name]!.value !== name));
@@ -7554,7 +7554,7 @@ export class DurableExecution {
       }
       visited.add(name);
       const target = readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task);
-      if (target === undefined) return initialize ? name : null;
+      if (target === undefined) return initialize ? name : arithmeticWarnings ? '' : null;
       if (typeof target !== 'string' || !identifier(target)) return target;
       name = target;
     }

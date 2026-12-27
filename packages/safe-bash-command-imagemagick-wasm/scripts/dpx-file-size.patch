@@ -1,0 +1,41 @@
+--- a/coders/dpx.c
++++ b/coders/dpx.c
+@@ -1365,6 +1365,7 @@
+   entry->magick=(IsImageFormatHandler *) IsDPX;
+   entry->flags^=CoderAdjoinFlag;
+   entry->flags|=CoderDecoderSeekableStreamFlag;
++  entry->flags|=CoderEncoderSeekableStreamFlag;
+   entry->flags|=CoderEndianSupportFlag;
+   entry->note=ConstantString(DPXNote);
+   (void) RegisterMagickInfo(entry);
+@@ -1575,8 +1576,7 @@
+     channels=3;
+   if (image->alpha_trait != UndefinedPixelTrait)
+     channels++;
+-  dpx.file.file_size=(unsigned int) (channels*image->columns*image->rows+
+-    dpx.file.image_offset);
++  dpx.file.file_size=0;  /* Updated after writing the encoded raster. */
+   offset+=WriteBlobLong(image,dpx.file.file_size);
+   dpx.file.ditto_key=1U;  /* new frame */
+   offset+=WriteBlobLong(image,dpx.file.ditto_key);
+@@ -2082,6 +2082,20 @@
+       break;
+   }
+   quantum_info=DestroyQuantumInfo(quantum_info);
++  if ((status != MagickFalse) && (y == (ssize_t) image->rows))
++    {
++      /* Include the encoded row alignment and any user-data padding. */
++      offset=TellBlob(image);
++      if ((offset < 0) || (offset != (MagickOffsetType) (unsigned int) offset))
++        ThrowWriterException(CoderError,"ImageColumnOrRowSizeIsNotSupported");
++      dpx.file.file_size=(unsigned int) offset;
++      if (SeekBlob(image,16,SEEK_SET) != 16)
++        ThrowWriterException(BlobError,"UnableToSeekToOffset");
++      if (WriteBlobLong(image,dpx.file.file_size) != 4)
++        ThrowWriterException(BlobError,"UnableToWriteBlob");
++      if (SeekBlob(image,offset,SEEK_SET) != offset)
++        ThrowWriterException(BlobError,"UnableToSeekToOffset");
++    }
+   if (CloseBlob(image) == MagickFalse)
+     status=MagickFalse;
+   return(status);

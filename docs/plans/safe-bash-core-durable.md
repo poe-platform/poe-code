@@ -14705,3 +14705,32 @@ Downloaded **0.0.395** verifies SHA-512 and archive `gitHead` against
 **25152cd855d53b67f77f803235399aa42b6d2024**. Its 105-file archive passes
 **2,055 Node / 2,055 Bun tests**, all selected fresh-process checks, and the four
 fatal-cleanup recoveries. The isolated consumer was removed.
+
+The sole-subshell/pipeline lease fix is local commit **7ce7328cc897**, verified
+on remote main as **0a5dcca67a6c22a5f3f923acd1c57eee00e783f2**. Root CI
+**52159158078** and publisher **52159158011** are running. The delivery checkout
+was removed.
+
+## Process-substitution terminal commands — 2026-12-27
+
+Eighteen one-byte-pipe tests reproduced timeouts before the fix. Process
+substitutions now release excluded inherited endpoints before their final direct
+external command, including semicolon/conditional lists and later source units.
+The decision preserves pending shell work, nested scopes, process endpoints,
+EXIT/ERR handlers and caught signals; ignored real signals and DEBUG/RETURN
+handlers match Bash's distinct handling. Existing invocation close receipts and
+format **300** cover the decision. Shared runtime/snapshot checks inspect the
+same AST location and selected environment, including external-redirection scope.
+
+All **37 focused cases**, **29,971 full Node tests**, and **222 focused Bun tests**
+pass. Build, lint and source/test typechecks pass. Four three-process recoveries
+cover direct, conditional, newline-separated and DEBUG-trapped bodies: one
+marker and one consuming command each, with output `x` and status zero.
+Previous-change root CI **52159158078** passed; publisher **52159158011** remains
+running.
+
+Native function-call probes identified the next remaining case: a final function
+in a process substitution can also replace the child shell. Bash selects its
+final-command optimization when entering the function, before the function can
+install an EXIT trap; a successful replacement also skips RETURN handlers.
+The direct-command fix above does not yet change that function path.

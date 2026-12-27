@@ -211,6 +211,11 @@ An explicit replacement, such as `cat /dev/fd/63 63<<<replacement`, remains
 available to that command. Reusing an original coprocess endpoint in the slot
 does not make it inheritable.
 
+When a process substitution finishes with an external command, it releases
+excluded inherited pipe endpoints at `before-pipe-close` before invocation.
+This lets connected readers observe EOF after the other writers close.
+Later shell commands and active EXIT, ERR or signal handlers keep their leases.
+
 `before-coprocess` pauses before allocation and launch. `before-coprocess-array`
 covers array creation and each descriptor element; `before-coprocess-pid`
 precedes PID publication. `before-coprocess-cleanup` precedes automatic descriptor

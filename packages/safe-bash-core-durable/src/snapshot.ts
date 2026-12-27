@@ -11,7 +11,7 @@ import { waitPid, stoppedWaitResult } from './wait.js';
 import { parseJobs } from './jobs.js';
 import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
-import { descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand } from './descriptors.js';
+import { descriptorReferences, taskDescriptorReferences, pipeEndpoints, subshellReplacesCommand, processReplacesCommand } from './descriptors.js';
 import { parseShopt, setOptionNames, localOptionNames } from './shopt.js';
 import { caseAttributes, expandedElement } from './declaration.js';
 import { associativeHash } from './variable.js';
@@ -2704,8 +2704,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           const subshellCommand = outer?.kind === 'subshell' && program[Number(outer.script)]?.lists[Number(outer.list)]?.commands.length === 1 && subshellReplacesCommand(program,
             program[Number(outer.script)]?.lists[Number(outer.list)]?.commands[Number(outer.command)], command);
           const wholeCommand = frame.external === true && id !== '0' &&
-            (task.kind === 'pipeline' || taskScope?.kind === 'background' && taskScope.foreground === true || list.commands.length === 1) &&
-            (subshellCommand || index === first + Number(parent.kind === 'redirect'));
+            (processReplacesCommand(program, task as unknown as Snapshot['tasks'][string], index) ||
+              (task.kind === 'pipeline' || taskScope?.kind === 'background' && taskScope.foreground === true || list.commands.length === 1) &&
+              (subshellCommand || index === first + Number(parent.kind === 'redirect')));
           if (frame.close !== undefined && (frame.phase !== 'execute' && !(frame.phase === 'invoke' && (record(frame.exec) || wholeCommand) && record(frame.invocation) && frame.invocation.started === false) ||
             id === '0' || typeof frame.close !== 'string' || !strings(task.endpoints) || !task.endpoints.includes(frame.close) ||
             frame.phase === 'execute' && Object.values(task.fds as object).includes(frame.close))) return invalid();

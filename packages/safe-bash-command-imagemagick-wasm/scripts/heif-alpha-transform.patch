@@ -1,0 +1,206 @@
+--- a/libheif/image-items/image_item.cc
++++ b/libheif/image-items/image_item.cc
+@@ -1402,81 +1402,102 @@
+   std::shared_ptr<HeifFile> file = m_heif_context->get_heif_file();
+ 
+ 
+-  // --- apply image transformations
+-
+-  if (options.ignore_transformations == false) {
+-    const std::vector<std::shared_ptr<Box>>& properties = *properties_result;
+-
+-    for (const auto& property : properties) {
+-      if (auto rot = std::dynamic_pointer_cast<Box_irot>(property)) {
+-        auto rotateResult = img->rotate_ccw(rot->get_rotation_ccw(), m_heif_context->get_security_limits());
+-        if (!rotateResult) {
+-          return rotateResult.error();
++  std::shared_ptr<ImageItem> alpha_image = get_alpha_channel();
++  // libavif associates display transforms with the color item only. Attach its
++  // untransformed alpha in coded coordinates so both planes share the crop,
++  // rotation and mirror. Auxiliary items with their own transforms (including
++  // HEIC alpha) must still be combined in display coordinates.
++  const bool transform_alpha_with_image = alpha_image &&
++      get_compression_format() == heif_compression_AV1 &&
++      !alpha_image->get_property<Box_irot>() &&
++      !alpha_image->get_property<Box_imir>() &&
++      !alpha_image->get_property<Box_clap>();
++
++  auto apply_transformations = [&]() -> Error {
++    // --- apply image transformations
++
++    if (options.ignore_transformations == false) {
++      const std::vector<std::shared_ptr<Box>>& properties = *properties_result;
++
++      for (const auto& property : properties) {
++        if (auto rot = std::dynamic_pointer_cast<Box_irot>(property)) {
++          auto rotateResult = img->rotate_ccw(rot->get_rotation_ccw(), m_heif_context->get_security_limits());
++          if (!rotateResult) {
++            return rotateResult.error();
++          }
++
++          img = *rotateResult;
+         }
+ 
+-        img = *rotateResult;
+-      }
+-
+-
+-      if (auto mirror = std::dynamic_pointer_cast<Box_imir>(property)) {
+-        auto mirrorResult = img->mirror_inplace(mirror->get_mirror_direction(),
+-                                                get_context()->get_security_limits());
+-        if (!mirrorResult) {
+-          return mirrorResult.error();
++
++        if (auto mirror = std::dynamic_pointer_cast<Box_imir>(property)) {
++          auto mirrorResult = img->mirror_inplace(mirror->get_mirror_direction(),
++                                                  get_context()->get_security_limits());
++          if (!mirrorResult) {
++            return mirrorResult.error();
++          }
++          img = *mirrorResult;
+         }
+-        img = *mirrorResult;
+-      }
+-
+-
+-      if (!decode_tile_only) {
+-        // For tiles decoding, we do not process the 'clap' because this is handled by a shift of the tiling grid.
+-
+-        if (auto clap = std::dynamic_pointer_cast<Box_clap>(property)) {
+-          std::shared_ptr<HeifPixelImage> clap_img;
+-
+-          uint32_t img_width = img->get_width();
+-          uint32_t img_height = img->get_height();
+-
+-          auto clapCrop = clap->get_crop(img_width, img_height);
+-          if (!clapCrop) {
+-            return clapCrop.error();
++
++
++        if (!decode_tile_only) {
++          // For tiles decoding, we do not process the 'clap' because this is handled by a shift of the tiling grid.
++
++          if (auto clap = std::dynamic_pointer_cast<Box_clap>(property)) {
++            std::shared_ptr<HeifPixelImage> clap_img;
++
++            uint32_t img_width = img->get_width();
++            uint32_t img_height = img->get_height();
++
++            auto clapCrop = clap->get_crop(img_width, img_height);
++            if (!clapCrop) {
++              return clapCrop.error();
++            }
++
++            int left = clapCrop->left;
++            int right = clapCrop->right;
++            int top = clapCrop->top;
++            int bottom = clapCrop->bottom;
++
++            if (left < 0) { left = 0; }
++            if (top < 0) { top = 0; }
++
++            if ((uint32_t) right >= img_width) { right = img_width - 1; }
++            if ((uint32_t) bottom >= img_height) { bottom = img_height - 1; }
++
++            if (left > right ||
++                top > bottom) {
++              return Error(heif_error_Invalid_input,
++                           heif_suberror_Invalid_clean_aperture);
++            }
++
++            auto cropResult = img->crop(left, right, top, bottom, m_heif_context->get_security_limits());
++            if (!cropResult) {
++              return cropResult.error();
++            }
++
++            img = *cropResult;
+           }
+-
+-          int left = clapCrop->left;
+-          int right = clapCrop->right;
+-          int top = clapCrop->top;
+-          int bottom = clapCrop->bottom;
+-
+-          if (left < 0) { left = 0; }
+-          if (top < 0) { top = 0; }
+-
+-          if ((uint32_t) right >= img_width) { right = img_width - 1; }
+-          if ((uint32_t) bottom >= img_height) { bottom = img_height - 1; }
+-
+-          if (left > right ||
+-              top > bottom) {
+-            return Error(heif_error_Invalid_input,
+-                         heif_suberror_Invalid_clean_aperture);
+-          }
+-
+-          auto cropResult = img->crop(left, right, top, bottom, m_heif_context->get_security_limits());
+-          if (!cropResult) {
+-            return cropResult.error();
+-          }
+-
+-          img = *cropResult;
++        }
++
++
++        if (auto iscl = std::dynamic_pointer_cast<Box_iscl>(property)) {
++          return Error(heif_error_Unsupported_feature,
++                       heif_suberror_Unspecified,
++                       "Image scaling (iscl) transformative property is not yet supported");
+         }
+       }
+-
+-
+-      if (auto iscl = std::dynamic_pointer_cast<Box_iscl>(property)) {
+-        return Error(heif_error_Unsupported_feature,
+-                     heif_suberror_Unspecified,
+-                     "Image scaling (iscl) transformative property is not yet supported");
+-      }
+-    }
+-  }
+-
++    }
++
++
++    return Error::Ok;
++  };
++
++  if (!transform_alpha_with_image) {
++    if (Error err = apply_transformations()) {
++      return err;
++    }
++  }
+ 
+   // --- add alpha channel, if available
+ 
+@@ -1485,7 +1506,6 @@
+   // However, the tile images are not part of the m_all_images list.
+   // Fix this, when we have a test image available.
+ 
+-  std::shared_ptr<ImageItem> alpha_image = get_alpha_channel();
+   if (alpha_image) {
+     if (alpha_image->get_item_error()) {
+       return alpha_image->get_item_error();
+@@ -1504,7 +1524,9 @@
+ 
+     // The alpha image does its own conversion of the tile position. When this image is
+     // decoded as a single tile, the alpha image is decoded as a whole, too.
+-    auto alphaDecodingResult = alpha_image->decode_image(options, decode_tile_only, requested_tile_x0, requested_tile_y0,
++    auto alphaDecodingResult = alpha_image->decode_image(options, decode_tile_only,
++                                                         transform_alpha_with_image ? tile_x0 : requested_tile_x0,
++                                                         transform_alpha_with_image ? tile_y0 : requested_tile_y0,
+                                                          decode_state, decode_as_single_tile);
+     if (!alphaDecodingResult) {
+       return alphaDecodingResult.error();
+@@ -1554,6 +1576,12 @@
+     }
+   }
+ 
++
++  if (transform_alpha_with_image) {
++    if (Error err = apply_transformations()) {
++      return err;
++    }
++  }
+ 
+   // --- set color profile
+ 

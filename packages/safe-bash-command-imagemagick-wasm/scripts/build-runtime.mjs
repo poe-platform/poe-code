@@ -34,6 +34,8 @@ run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'
   fileURLToPath(new URL('../../image-ast/scripts/heif/c-api-only.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
   fileURLToPath(new URL('../../image-ast/scripts/heif/kvazaar-chroma.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
+  join(packageRoot, 'scripts/heif-alpha-transform.patch')]);
 for (const [name, flags] of [
   ['libxml2-2.15.4', ['-DLIBXML2_WITH_PYTHON=OFF', '-DLIBXML2_WITH_PROGRAMS=OFF', '-DLIBXML2_WITH_TESTS=OFF', '-DLIBXML2_WITH_ICONV=OFF', '-DLIBXML2_WITH_THREADS=OFF', '-DLIBXML2_WITH_HTTP=OFF']],
   ['libdeflate-1.25', ['-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF', '-DLIBDEFLATE_BUILD_TESTS=OFF']],

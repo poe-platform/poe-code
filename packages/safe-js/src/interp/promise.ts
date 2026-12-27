@@ -4,7 +4,7 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
-import { getFunctionRealmPrototype } from "./function-realm.js";
+import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
@@ -833,21 +833,23 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
   const handler = createSandboxClosure({
     sandbox: true, guest: true, name: "", length: 1,
     retainedValues: () => [aggregate.capability.promise, aggregate.capability.resolve, aggregate.capability.reject, aggregate.values],
-    call: async ([settlement]) => {
+    call: async ([settlement], invocation = context) => {
       if (entry.called) return undefined;
       entry.called = true;
+      const executionBudget = budget.forExecution(invocation?.execution?.budget ?? budget);
       const {method, values} = aggregate;
       if (method === "allSettled") {
         const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};
-        const prototype = getSandboxPrototype(result, budget);
-        if (prototype !== null) setSandboxPrototype(result, prototype, budget);
+        const prototype = getSandboxPrototype(result, executionBudget);
+        if (prototype !== null) setSandboxPrototype(result, prototype, executionBudget);
         values[entry.index] = result;
       } else values[entry.index] = settlement;
       aggregate.remaining--;
-      await completePromiseAggregate(aggregate, budget, context);
+      await completePromiseAggregate(aggregate, executionBudget, invocation);
       return undefined;
     }
   });
+  registerFunctionRealm(handler, budget);
   promiseAggregateHandlers.set(handler, {entry, action});
   return handler;
 }

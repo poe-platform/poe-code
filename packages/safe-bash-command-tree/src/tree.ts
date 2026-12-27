@@ -180,8 +180,16 @@ class Walker {
                 finally { await parent.forget(); }
               };
               // Keep one work charge and cancellation/yield boundary per comparison.
-              const same = index === 0 ? await compare() : await this.budget.fs(compare);
-              if (same === "same") return true;
+              let pending: ReturnType<typeof compare> | undefined;
+              try {
+                const same = index === 0 ? await compare() : await this.budget.fs(() => pending = compare());
+                if (same === "same") return true;
+              } catch (error) {
+                // The budget can reject before an uncooperative provider settles.
+                // Keep current retained while that provider still observes it.
+                await pending?.catch(() => {});
+                throw error;
+              }
             }
             return false;
           } finally { await current.forget(); }

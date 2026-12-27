@@ -11168,3 +11168,92 @@ typechecks. Build and its 174-case source restart sweep are next.
 
 Malformed-subscript build passed. The 174-case source restart sweep is active
 in six ranges. The package remains standalone with unchanged dependency pins.
+
+
+Nested-quoting publisher **52040223677**, root CI **52040223666** and Pages
+**52040223679** passed. Downloaded **0.0.312** matches remote source
+`9bd792b232a795e1da01d9ac46fbb08f1bd99200`, passed payload and installation
+checks, **686 installed Node tests**, the same **686 Bun tests**, and seven
+background-recovery checks. Its 254-case installed restart sweep is running.
+SHA-512: `6DH1cmsyJpvZP+Yyr2nJedVSoysNhXycoyGoWc+UqzC/rRuN4bXJlsG3SHRGfTCYD0wBKackn9r307XTI5hzDQ==`.
+
+Malformed-subscript local `1278edd1ee78` is verified on remote main as
+`c9b9f08b038fa860499da3bb177e3bd4c4f586fc`. Its source sweep passed **174 cases /
+3,875 fresh-process restarts**. Publisher **52040849399**, root **52040849496**
+and Pages **52040849432** are being monitored.
+
+### Arithmetic numeric lookahead and subscript adjacency (2026-12-27)
+
+A 63-script comparison reproduced **44 mismatches**; the maintained tests
+failed **88 of 126 checks**. For `let 'arr[i++] 09'`, Bash rejects the invalid
+octal token before incrementing `i`; the core incremented `i` and emitted a
+later syntax error. Invalid bases and digits have the same ordering issue.
+Whitespace before `[` was also incorrectly accepted as an array subscript.
+
+Numeric tokens encountered during name lookahead now use the existing bounded
+integer parser before reference evaluation. Lookahead after completed operands
+retains those effects, including postfix increments. Brackets must immediately
+follow the name to become subscripts. The expanded recorded matrix covers
+**81 scripts / 162 checks**, including spaces, tabs and newlines. The initial
+lookahead/error-token/malformed-subscript checks passed **492 tests**. Format
+**235** retains the new arithmetic error-node structure. Full checks, source
+restart checks and delivery remain pending.
+
+
+Numeric-lookahead final package checks passed **18,684 tests**, lint, both
+typechecks and build. The 81-case source restart sweep is active. Malformed
+subscript root CI **52040849496** passed; publication remains active.
+
+
+Numeric-lookahead local `4b22749ad518` is verified on remote main as
+`4a9ed7547986b15852928fecaf7e3e7d4b22c9d7`. Publisher **52041298803**, root CI
+**52041298781** and Pages **52041298711** are queued/running. Malformed Pages
+**52040849432** was cancelled by the newer Pages run; its package publisher
+continues independently. Completed reference-source and exploratory probe files
+were removed; recorded tests and active artifact/restart evidence remain.
+
+
+Numeric-lookahead root CI **52041298781** passed. Its source sweep passed
+**81 cases / 2,210 fresh-process restarts**. Malformed-subscript **0.0.313** is
+published from `c9b9f08b038fa860499da3bb177e3bd4c4f586fc`; the exact-artifact
+download gate has started. The remaining publisher and installed sweeps are
+still required before final qualification.
+
+
+Published **0.0.312** passed **254 cases / 8,858 installed fresh-process
+restarts**, exactly matching source in every case, with ten host invocations
+and thirty recovery handoffs. This completes its installed-artifact
+qualification. Its consumer, restart logs and intermediate evidence were
+removed after retaining the receipt here. Malformed publisher **52040849399**
+passed; downloaded **0.0.313** matches its exact source and SHA-512, passed
+payload/install checks, **372 installed Node tests**, the same **372 Bun tests**
+and seven background recoveries. Its installed restart sweep is nearly done.
+SHA-512: `LTfGGAQSMOPDIyQd/Dh9/AvfCUNR3FTYVjS/2bmRT0AGdyVC0yjLfB11rdPkXc9WUDKXRupM/UBCVLZmc0UpfA==`.
+
+
+Published **0.0.313** passed **174 cases / 3,875 installed fresh-process
+restarts**, exactly matching source for every case. This completes its
+installed-artifact qualification. Its consumer and intermediate evidence were
+removed; the numeric-lookahead publisher and final artifact checks remain.
+
+
+Numeric-lookahead publisher **52041298803**, root CI **52041298781** and Pages
+**52041298711** passed. Downloaded **0.0.314** matches source
+`4a9ed7547986b15852928fecaf7e3e7d4b22c9d7` and its SHA-512, passed payload/install
+checks, **534 installed Node tests**, the same **534 Bun tests**, and seven
+background-recovery checks. Its 81-case installed restart sweep is active.
+SHA-512: `y+oWtWtJZFDEHtIchkdqhFPOdmsu5oY9pzBooQX01nGfoDButPVrMUzsEL9+KViyVvoqypY3vPhhZ/PMIaq5/Q==`.
+
+
+Published **0.0.314** passed **81 cases / 2,210 installed fresh-process
+restarts**, exactly matching source for every case. All three implementation
+commits are verified on remote main and in their published artifacts
+(**0.0.312–0.0.314**). Across these releases, source and installed sweeps completed
+**29,886 fresh-process restarts**. Final local checks passed **18,684 tests**,
+lint, both typechecks and build. Package source and dist use format **235**;
+existing Safe Bash consumers remain unconnected.
+
+Completed consumers, probes and intermediate logs were removed. Retain only
+`out/durable-arithmetic-lookahead-fresh.mjs` as the current restart harness, plus
+the shared delivery/artifact/background helpers. The 96-hour implementation
+and testing goal remains active through **2026-12-28 04:51:24 UTC**.

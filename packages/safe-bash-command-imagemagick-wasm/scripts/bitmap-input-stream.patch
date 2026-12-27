@@ -1,0 +1,22 @@
+--- a/coders/wbmp.c
++++ b/coders/wbmp.c
+@@ -276,6 +276,8 @@
+   entry->encoder=(EncodeImageHandler *) WriteWBMPImage;
+   entry->mime_type=ConstantString("image/vnd.wap.wbmp");
+   entry->flags^=CoderAdjoinFlag;
++  /* Raster bounds require the complete input length. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   (void) RegisterMagickInfo(entry);
+   return(MagickImageCoderSignature);
+ }
+--- a/coders/otb.c
++++ b/coders/otb.c
+@@ -252,6 +252,8 @@
+   entry->decoder=(DecodeImageHandler *) ReadOTBImage;
+   entry->encoder=(EncodeImageHandler *) WriteOTBImage;
+   entry->flags^=CoderAdjoinFlag;
++  /* Raster bounds require the complete input length. */
++  entry->flags|=CoderDecoderSeekableStreamFlag;
+   (void) RegisterMagickInfo(entry);
+   return(MagickImageCoderSignature);
+ }

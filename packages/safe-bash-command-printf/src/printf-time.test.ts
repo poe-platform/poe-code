@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
+import { createPrintfCommand } from "./index.js";
+
+// Recorded Bash/glibc results at the Unix epoch in C.UTF-8 and UTC.
+for (const [format, expected] of [
+  ["%N|%Q|%K", "%N|%Q|%K"],
+  ["%:z|%::z", "%:z|%::z"],
+  ["%E|%O", "%E|%O"],
+  ["%_Q|%-N|%^K|%#Q|%0Q", "%_Q|%-N|%^K|%#Q|%0Q"],
+  ["%_3EQ|%0ON", "%_3EQ|%0ON"],
+  ["%E", "%E"],
+  ["%_", "%_"],
+  ["%_E", "%_E"],
+  ["%Q%Y|%E|%m|%O", "%Q1970|%E|01|%O"],
+  ["%Y-%m-%d", "1970-01-01"],
+  ["%%|%n|%t|%", "%|\n|\t|%"],
+  ["%E%Y|%O%Y", "%Y|%Y"],
+] as const) {
+  for (const carrier of ["string", "bytes"] as const) {
+    test(`timestamp preserves conversions in ${JSON.stringify(format)} with ${carrier} arguments`, async () => {
+      const values = [`%(${format})T`, "0"];
+      const argumentValues = createCommandArguments(carrier === "string" ? values
+        : values.map(value => shellValueFromBytes(new TextEncoder().encode(value))));
+      const fs = createMemoryFuseFileSystem();
+      const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+      try {
+        const result = await createPrintfCommand().execute({
+          command: "printf", args: argumentValues.args, argumentValues, cwd: "/",
+          env: { LC_ALL: "C.UTF-8", TZ: "UTC0" }, fs,
+          stdin: toByteSource(new Uint8Array()), signal: new AbortController().signal,
+          stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+          stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
+        });
+        assert.deepEqual({ ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() },
+          { exitCode: 0, stdout: expected, stderr: "" });
+      } finally {
+        await fs.destroy();
+      }
+    });
+  }
+}

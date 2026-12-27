@@ -30,11 +30,12 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
     const flags = format.slice(flagsStart, offset);
     const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++]! : "";
     const code = format[offset++];
-    if (code === undefined || code === "%") append("%%");
+    if (code === "%") append("%%");
     else if (code === "+") append("%a %b %e %H:%M:%S %Z %Y");
     else if (code === "v") append("%e-%b-%Y");
-    else if ("aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${modifier}${code}`);
-    else append(code);
+    else if (code !== undefined && "aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${modifier}${code}`);
+    // Escape the percent so the date formatter preserves the entire unknown token.
+    else append(`%%${format.slice(flagsStart, offset)}`);
   }
   try {
     const value = formatDate(parts.join(""), seconds * 1_000_000_000n, new TimeZone(env.TZ ?? "UTC"),

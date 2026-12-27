@@ -17,7 +17,7 @@ test("published svgo supports formatting, data URIs and quiet file statistics", 
   assert.equal(formatted.stdout, '<svg>\r\n' + ' '.repeat(20) + '<text>Hi</text>\r\n</svg>\r\n');
   const encoded = await shell.exec("svgo -s '<svg/>' --datauri unenc");
   assert.equal(encoded.exitCode, 0, encoded.stderr);
-  assert.equal(encoded.stdout, 'data:image/svg+xml,data:image/svg+xml,<svg/>');
+  assert.equal(encoded.stdout, 'data:image/svg+xml,<svg/>');
   await writeFuseFile(fs, "/input.svg", new TextEncoder().encode("<svg> <!-- remove --> </svg>"));
   const report = await shell.exec("svgo input.svg --no-color");
   assert.equal(report.exitCode, 0, report.stderr);

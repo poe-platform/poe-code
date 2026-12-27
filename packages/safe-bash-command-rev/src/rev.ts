@@ -17,25 +17,24 @@ function localeEncoding(locale: string): "ascii" | "utf8" | TextDecoder {
   throw new UsageError(`unsupported character encoding locale: '${locale}'`);
 }
 
-async function reversed(bytes: Uint8Array, encoding: ReturnType<typeof localeEncoding>, session: Session, delimiter?: number): Promise<Uint8Array | undefined> {
-  const result = new Uint8Array(bytes.length + (delimiter === undefined ? 0 : 1));
+async function reverseInto(bytes: Uint8Array, encoding: ReturnType<typeof localeEncoding>, session: Session, result: Uint8Array, outputOffset: number, delimiter?: number): Promise<boolean> {
   for (let offset = 0; offset < bytes.length;) {
     const s = session.step();
     if (s) await s;
     const first = bytes[offset]!;
     let width = 1;
     if (encoding === "ascii") {
-      if (first >= 128) return undefined;
+      if (first >= 128) return false;
     } else if (encoding === "utf8") {
       if (first >= 128) {
         width = first >= 194 && first <= 223 ? 2 : first >= 224 && first <= 239 ? 3 : first >= 240 && first <= 244 ? 4 : 0;
-        if (!width || offset + width > bytes.length) return undefined;
+        if (!width || offset + width > bytes.length) return false;
         for (let position = 1; position < width; position++) {
           const next = bytes[offset + position]!;
-          if (next < 128 || next > 191) return undefined;
+          if (next < 128 || next > 191) return false;
         }
         const second = bytes[offset + 1]!;
-        if (first === 224 && second < 160 || first === 237 && second >= 160 || first === 240 && second < 144 || first === 244 && second > 143) return undefined;
+        if (first === 224 && second < 160 || first === 237 && second >= 160 || first === 240 && second < 144 || first === 244 && second > 143) return false;
       }
     } else {
       let end = offset;
@@ -44,21 +43,21 @@ async function reversed(bytes: Uint8Array, encoding: ReturnType<typeof localeEnc
         const step = session.step();
         if (step) await step;
         try { character = encoding.decode(bytes.subarray(end, ++end), { stream: true }); }
-        catch { return undefined; }
+        catch { return false; }
       }
-      if (!character) return undefined;
+      if (!character) return false;
       width = end - offset;
     }
-    const destination = bytes.length - offset - width;
+    const destination = outputOffset + bytes.length - offset - width;
     for (let index = 0; index < width; index++) result[destination + index] = bytes[offset + index]!;
     offset += width;
   }
   if (typeof encoding !== "string") {
     try { encoding.decode(); }
-    catch { return undefined; }
+    catch { return false; }
   }
-  if (delimiter !== undefined) result[bytes.length] = delimiter;
-  return result;
+  if (delimiter !== undefined) result[outputOffset + bytes.length] = delimiter;
+  return true;
 }
 
 export function createRevWithSettings(limits: StreamFormatLimits): CommandDefinition {
@@ -106,15 +105,16 @@ With no FILE, read standard input.
         }
       };
       for await (const { bytes: record, terminated } of records(source, session, flushOut, delimiter)) {
-        const revBytes = await reversed(record, encoding, session, terminated ? delimiter : undefined);
-        if (!revBytes) {
+        const size = record.length + (terminated ? 1 : 0);
+        // Batches flush at 8192 bytes, leaving room for another short record.
+        const buffered = canBatch && size <= 8192;
+        const revBytes = buffered ? outBuf : new Uint8Array(size);
+        if (!await reverseInto(record, encoding, session, revBytes, buffered ? outLen : 0, terminated ? delimiter : undefined)) {
           await flushOut();
           throw new PublicDiagnostic("fgetwc() failed: Invalid or incomplete multibyte or wide character");
         }
-        if (canBatch && revBytes.length <= 8192) {
-          if (outLen + revBytes.length > 16384) await flushOut();
-          outBuf.set(revBytes, outLen);
-          outLen += revBytes.length;
+        if (buffered) {
+          outLen += size;
           if (!flushedFirst || outLen >= 8192) await flushOut();
         } else {
           await flushOut();

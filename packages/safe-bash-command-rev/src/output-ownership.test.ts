@@ -13,6 +13,12 @@ const cases = [
     expected: "cba\n" + "hgfed\n".repeat(6000) + "kji",
   },
   { name: "UTF-8 records", inputs: ["aé🙂\n", "bø界\n"], expected: "🙂éa\n界øb\n", locale: "C.UTF-8" },
+  {
+    name: "UTF-8 records crossing batch and standalone output boundaries",
+    inputs: ["abc\n" + "d".repeat(8190) + "\na" + "é".repeat(4094) + "bc\na" + "界".repeat(2731) + "bc\ntail"],
+    expected: "cba\n" + "d".repeat(8190) + "\ncb" + "é".repeat(4094) + "a\ncb" + "界".repeat(2731) + "a\nliat",
+    locale: "C.UTF-8",
+  },
   { name: "bounded output chunks", inputs: ["abc\n", "def\n"], expected: "cba\nfed\n", maxChunkBytes: 4 },
 ];
 

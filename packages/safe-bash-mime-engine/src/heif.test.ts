@@ -1,10 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classify } from "./classify.js";
+import { acceptsMimeType, sniffMimeType } from "./index.js";
 
 // FILE5_45 magic/Magdir/animation maps the major brand at offset 8.
 // These ftyp boxes qualify signature recognition, not image decoding.
 const header = Buffer.from("000000186674797068656963000000006d69663168656963", "hex");
+
+for (const [major, compatible, mime] of [
+  ["msf1", "msf1", "image/heif-sequence"],
+  ["hevc", "hevcmsf1", "image/heic-sequence"],
+  ["hevx", "hevxmsf1", "image/heic-sequence"],
+  ["hevc", "hevc", "image/heic-sequence"],
+  ["hevx", "hevx", "image/heic-sequence"],
+  ["hevm", "msf1", "image/heif-sequence"],
+  ["hevs", "msf1", "image/heif-sequence"],
+  ["avcs", "msf1", "image/heif-sequence"],
+  ["mif1", "mif1", "image/heif"],
+  ["heic", "heicmif1", "image/heic"],
+  ["heix", "heixmif1", "image/heic"],
+] as const) {
+  test(`public MIME sniffing preserves ${major}/${compatible} for prefixes and complete headers`, () => {
+    const bytes = Buffer.from(`\0\0\0\0ftyp${major}\0\0\0\0${compatible}`);
+    bytes.writeUInt32BE(bytes.length);
+    for (const length of [16, bytes.length]) {
+      for (const path of ["upload", "wrong.txt"]) {
+        const sniffed = sniffMimeType(path, bytes.subarray(0, length));
+        assert.equal(sniffed, mime);
+        assert.equal(acceptsMimeType([mime], sniffed), true);
+        if (mime.endsWith("-sequence")) {
+          assert.equal(acceptsMimeType([mime.replace("-sequence", "")], sniffed), false);
+        }
+      }
+    }
+  });
+}
 
 for (const [mime, brands] of [
   ["image/heif", ["mif1", "heim", "heis", "avic"]],

@@ -21,6 +21,17 @@ test('ISO media sniffing requires known brands within the file type box', () => 
   assert.equal(sniffMimeType('unknown', header('mif1', 'mif1avif')), 'image/avif');
   assert.equal(sniffMimeType('unknown', header('mif3', '', 'avif')), 'image/avif');
   assert.equal(sniffMimeType('unknown', header('xxxx', 'isom')), 'video/mp4');
+  for (const [brand, mime] of [['heic', 'image/heic'], ['mif1', 'image/heif'], ['msf1', 'image/heif']]) {
+    assert.equal(sniffMimeType('unknown', header('xxxx', brand)), mime);
+  }
+  const beyondScanLimit = header('xxxx', '\0'.repeat(4080) + 'avif');
+  assert.equal(sniffMimeType('unknown', beyondScanLimit), 'application/octet-stream');
+  for (const brand of ['msf1', 'hevc', 'hevx']) {
+    const invalid = header(brand);
+    invalid.writeUInt32BE(15);
+    assert.equal(sniffMimeType('unknown', invalid), 'application/octet-stream');
+    assert.equal(sniffMimeType('unknown', header(brand).subarray(0, 15)), 'application/octet-stream');
+  }
   assert.equal(sniffMimeType('unknown', header('avif').subarray(0, 12)), 'application/octet-stream');
 });
 test('shared MIME detection preserves signatures, classification and filename fallback', () => {

@@ -41,6 +41,9 @@ export function sniffMimeType(path: string, bytes: Uint8Array): string {
   if (ascii(0, "FORM") && (ascii(8, "AIFF") || ascii(8, "AIFC"))) return "audio/aiff";
   if (bytes.length >= 16 && ascii(4, "ftyp")) {
     const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+    // Preserve sequence major brands before compatible still-image brands can mask them.
+    if (size >= 16 && (ascii(8, "hevc") || ascii(8, "hevx"))) return "image/heic-sequence";
+    if (size >= 16 && (ascii(8, "msf1") || ascii(8, "hevm") || ascii(8, "hevs") || ascii(8, "avcs"))) return "image/heif-sequence";
     const end = Math.min(size, bytes.length, 4096);
     const brands = [8];
     // The compact image brand replaces minor_version with a compatible brand.

@@ -11702,3 +11702,34 @@ fresh-process source harness is starting against the format-240 build. Numeric
 literal source qualification completed **191 cases / 3,545 restarts**, with
 **2 invocations / 6 recovery acknowledgements**; installed comparison awaits
 publication.
+
+### Reentry delivery, completed artifact comparisons, and cancellation cleanup — 2026-12-27
+
+Recursive arithmetic local commit **72b8eb6b019b** is verified on remote main as
+**aa9dca20fc18e75cba5ef4e774f06ecb4a2338bd**. Publisher **52053824069** and root CI
+**52053824119** are monitored. Its Pages run **52053824072** was cancelled before
+creating jobs; it did not report a code failure. The source harness completed
+**38 cases / 978 fresh-process restarts**, with exactly **4 host invocations /
+12 recovery acknowledgements**.
+
+The full **0.0.317** associative-context artifact run is complete: all **448
+records** exactly match source, including **17,647 restarts**, **3 invocations**,
+and **9 recovery acknowledgements**. The **0.0.320** grouping artifact also
+exactly matches all **78 source records / 1,893 restarts**. Neither unfinished
+ranges nor unavailable checks are included in these completed counts. Completed
+increment/exponent temporary build trees and installed consumers were removed.
+
+A cancellation-lifetime audit found that the constructor registered a host abort
+listener which survived failures and rejected restores. **Seven of nine new
+checks failed** before the fix. The scheduler now registers its wake listener
+only for an active step and always removes it on leaving that step. The run
+listener still handles cancellation while paused. Focused lifetime/scheduler/
+continuation/descriptor checks pass, as do all **nine Bun checks**. No snapshot
+fields changed; format stays 240. Full tests, lint/typechecks and build are running.
+
+Cancellation cleanup passed **41 focused checks**, all **21,159 package tests**,
+lint, both typechecks and its isolated build. Completed associative/grouping
+consumers and the temporary evidence for versions 0.0.317–0.0.320 were purged
+after recording their completed results. Reentry root CI **52053824119** passed.
+Numeric-literal publisher **52052990759** passed; its exact registry revision and
+downloaded artifact remain to be qualified.

@@ -7835,6 +7835,7 @@ export class DurableExecution {
     return this.#task.errexit || this.#task.frames.some(frame => {
       if ((frame.kind === 'subshell' && !frame.redirecting && !frame.externalRedirection || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) return true;
       if (frame.kind !== 'pipeline' && frame.kind !== 'background') return false;
+      if (frame.kind === 'background' && frame.substitution) return true;
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
       return frame.kind === 'pipeline' && command.kind === 'pipeline'
         ? this.#program[command.stages[frame.index]!]!.lists[0]?.commands[0]?.kind !== 'simple'

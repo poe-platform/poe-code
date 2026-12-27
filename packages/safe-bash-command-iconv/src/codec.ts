@@ -167,6 +167,7 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
   budget.retain(32_768 + 256);
   const buffer = new Uint8Array(32_768);
   const utf16 = options.to.startsWith("utf16");
+  const utf8 = options.to === "utf8";
   const big = options.to === "utf16be";
   let used = 0, offset = 0, position = 0, status = 0, batchCount = 0;
   let input: Uint8Array = new Uint8Array();
@@ -256,6 +257,12 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
         if (utf16 && decoded.value < 0x10000 && used + 2 <= buffer.length) {
           buffer[used++] = big ? decoded.value >> 8 : decoded.value;
           buffer[used++] = big ? decoded.value : decoded.value >> 8;
+        } else if (utf8 && decoded.value < 256) {
+          if (decoded.value >= 128) {
+            if (buffer.length - used < 2) await flushFullOutput();
+            buffer[used++] = 0xc0 | decoded.value >> 6;
+            buffer[used++] = 0x80 | decoded.value & 0x3f;
+          } else buffer[used++] = decoded.value;
         } else {
           let bytes = encode(decoded.value, options.to, targetShift);
           const transliterated = bytes === undefined && options.transliterate !== false;

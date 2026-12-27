@@ -1,0 +1,193 @@
+--- a/coders/psd.c
++++ b/coders/psd.c
+@@ -1267,7 +1267,7 @@
+ }
+ 
+ static void Unpredict32Bit(const Image *image,unsigned char *pixels,
+-  unsigned char *output_pixels,const size_t row_size)
++  unsigned char *output_pixels,const size_t count,const size_t row_size)
+ {
+   unsigned char
+     *p,
+@@ -1290,7 +1290,7 @@
+   offset3=3*offset1;
+   p=pixels;
+   q=output_pixels;
+-  for (y=0; y < (ssize_t) image->rows; y++)
++  for (y=0; y < (ssize_t) (count/row_size); y++)
+   {
+     start=p;
+     remaining=row_size;
+@@ -1438,7 +1438,7 @@
+             ThrowBinaryException(ResourceLimitError,
+               "MemoryAllocationFailed",image->filename);
+           }
+-        Unpredict32Bit(image,pixels,output_pixels,row_size);
++        Unpredict32Bit(image,pixels,output_pixels,count,row_size);
+         pixels=(unsigned char *) RelinquishMagickMemory(pixels);
+         pixels=output_pixels;
+       }
+@@ -2401,6 +2401,137 @@
+     exception));
+ }
+ 
++#ifdef MAGICKCORE_ZLIB_DELEGATE
++static MagickBooleanType ReadPSDMergedZip(Image *image,
++  const PSDInfo *psd_info,const PSDCompressionType compression,
++  ExceptionInfo *exception)
++{
++  int
++    ret;
++
++  MagickBooleanType
++    status;
++
++  size_t
++    row_size;
++
++  ssize_t
++    i,
++    y;
++
++  unsigned char
++    compact_pixels[16384],
++    extra,
++    *pixels,
++    *output_pixels;
++
++  z_stream
++    stream;
++
++  row_size=GetPSDRowSize(image);
++  if ((row_size == 0) || (row_size > (size_t) UINT_MAX))
++    ThrowBinaryException(ResourceLimitError,"MemoryAllocationFailed",
++      image->filename);
++  if ((compression == ZipWithPrediction) && (image->depth == 1))
++    ThrowBinaryException(CorruptImageError,"CompressionNotSupported",
++      image->filename);
++  pixels=(unsigned char *) AcquireQuantumMemory(row_size,2*sizeof(*pixels));
++  if (pixels == (unsigned char *) NULL)
++    ThrowBinaryException(ResourceLimitError,"MemoryAllocationFailed",
++      image->filename);
++  output_pixels=pixels+row_size;
++  (void) memset(&stream,0,sizeof(stream));
++  if (inflateInit(&stream) != Z_OK)
++    {
++      pixels=(unsigned char *) RelinquishMagickMemory(pixels);
++      return(MagickFalse);
++    }
++  ret=Z_OK;
++  status=MagickTrue;
++  for (i=0; i < (ssize_t) psd_info->channels; i++)
++  {
++    PixelChannel
++      channel;
++
++    status=GetPixelChannelFromPSDIndex(psd_info,i,&channel);
++    if (status == MagickFalse)
++      break;
++    for (y=0; y < (ssize_t) image->rows; y++)
++    {
++      stream.next_out=pixels;
++      stream.avail_out=(uInt) row_size;
++      while (stream.avail_out != 0)
++      {
++        if (ret == Z_STREAM_END)
++          goto corrupt;
++        if (stream.avail_in == 0)
++          {
++            ssize_t
++              count;
++
++            count=ReadBlob(image,sizeof(compact_pixels),compact_pixels);
++            if (count <= 0)
++              goto corrupt;
++            stream.next_in=compact_pixels;
++            stream.avail_in=(uInt) count;
++          }
++        ret=inflate(&stream,Z_NO_FLUSH);
++        if ((ret != Z_OK) && (ret != Z_STREAM_END))
++          goto corrupt;
++      }
++      if (compression == ZipWithPrediction)
++        {
++          if (image->depth == 8)
++            Unpredict8Bit(image,pixels,row_size,row_size);
++          else if (image->depth == 16)
++            Unpredict16Bit(image,pixels,row_size,row_size);
++          else if (image->depth == 32)
++            Unpredict32Bit(image,pixels,output_pixels,row_size,row_size);
++        }
++      status=ReadPSDChannelPixels(image,y,channel,
++        ((compression == ZipWithPrediction) && (image->depth == 32)) ?
++        output_pixels : pixels,exception);
++      if (status == MagickFalse)
++        break;
++    }
++    if (status != MagickFalse)
++      status=SetImageProgress(image,LoadImagesTag,(MagickOffsetType) i,
++        psd_info->channels);
++    if (status == MagickFalse)
++      break;
++  }
++  /* Consume and validate the zlib trailer, rejecting excess decoded pixels. */
++  while ((status != MagickFalse) && (ret != Z_STREAM_END))
++  {
++    if (stream.avail_in == 0)
++      {
++        ssize_t
++          count;
++
++        count=ReadBlob(image,sizeof(compact_pixels),compact_pixels);
++        if (count <= 0)
++          goto corrupt;
++        stream.next_in=compact_pixels;
++        stream.avail_in=(uInt) count;
++      }
++    stream.next_out=&extra;
++    stream.avail_out=1;
++    ret=inflate(&stream,Z_NO_FLUSH);
++    if (((ret != Z_OK) && (ret != Z_STREAM_END)) || (stream.avail_out == 0))
++      goto corrupt;
++  }
++  (void) inflateEnd(&stream);
++  pixels=(unsigned char *) RelinquishMagickMemory(pixels);
++  return(status);
++
++corrupt:
++  (void) inflateEnd(&stream);
++  pixels=(unsigned char *) RelinquishMagickMemory(pixels);
++  ThrowBinaryException(CorruptImageError,"UnableToReadImageData",
++    image->filename);
++}
++#endif
++
+ static MagickBooleanType ReadPSDMergedImage(const ImageInfo *image_info,
+   Image *image,const PSDInfo *psd_info,ExceptionInfo *exception)
+ {
+@@ -2421,7 +2552,11 @@
+   compression=(PSDCompressionType) ReadBlobMSBShort(image);
+   image->compression=ConvertPSDCompression(compression);
+ 
+-  if (compression != Raw && compression != RLE)
++  if ((compression != Raw) && (compression != RLE)
++#if defined(MAGICKCORE_ZLIB_DELEGATE)
++      && (compression != ZipWithoutPrediction) && (compression != ZipWithPrediction)
++#endif
++     )
+     {
+       (void) ThrowMagickException(exception,GetMagickModule(),
+         TypeWarning,"CompressionNotSupported","'%.17g'",(double) compression);
+@@ -2444,6 +2579,12 @@
+     }
+ 
+   status=SetPSDMetaChannels(image,psd_info,psd_info->channels,exception);
++#if defined(MAGICKCORE_ZLIB_DELEGATE)
++  if ((status != MagickFalse) &&
++      ((compression == ZipWithoutPrediction) || (compression == ZipWithPrediction)))
++    status=ReadPSDMergedZip(image,psd_info,compression,exception);
++  else
++#endif
+   if (status != MagickFalse)
+     {
+       for (i=0; i < (ssize_t) psd_info->channels; i++)

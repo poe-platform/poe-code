@@ -170,12 +170,7 @@ async function numericCompare(left: View, right: View, human: boolean): Promise<
   return a.negative ? -order : order;
 }
 
-async function exponent(view: View, start: number, trim = false): Promise<bigint | undefined> {
-  if (trim) while (true) {
-    const byte = await view.at(start);
-    if (byte === 32 || byte === 160 || byte !== undefined && byte >= 9 && byte <= 13) start++;
-    else break;
-  }
+async function exponent(view: View, start: number): Promise<bigint | undefined> {
   const first = await view.at(start);
   const negative = first === 45;
   let offset = start + (first === 45 || first === 43 ? 1 : 0);
@@ -268,7 +263,7 @@ async function generalNumeric(view: View): Promise<GeneralNumeric> {
   if (firstNonzero < 0) return { rank: 3, value: 0n };
   let power = BigInt(whole - firstNonzero - 1) * (hex ? 4n : 1n);
   const marker = await view.at(offset);
-  if (hex ? marker === 80 || marker === 112 : marker === 69 || marker === 101) power += await exponent(view, offset + 1, hex) ?? 0n;
+  if (hex ? marker === 80 || marker === 112 : marker === 69 || marker === 101) power += await exponent(view, offset + 1) ?? 0n;
   return extendedNumeric(mantissa, power, hex, negative, sticky);
 }
 

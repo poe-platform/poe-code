@@ -1,4 +1,5 @@
 import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
+import {isCapturedException} from "./exceptions.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
@@ -25,7 +26,7 @@ import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-a
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, dataViewGetters, isSandboxDataView } from "./data-view.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { getIntrinsicIdentity, getRealmGlobalObject } from "./intrinsics.js";
-import { functionRealms, inheritExecution, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, getFunctionRealm, inheritExecution, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
 import { createCoercionContext } from "./interpreter.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js";
@@ -251,8 +252,9 @@ export type SandboxCallContext = {
   readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<import("./tail-call.js").InvocationResult>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
-  readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;
-  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure) => SandboxClosure;
+  readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];
+  readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => Promise<SandboxValue>;
+  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => SandboxClosure;
   readonly newTarget?: SandboxClosure;
   readonly compilation?: CompileScope;
   readonly span?: {
@@ -269,7 +271,7 @@ export type SandboxCallContext = {
   };
   readonly stack: readonly string[];
   readonly thisValue: SandboxValue;
-  readonly getProperty?: (value: SandboxValue, property: PropertyKey) => SandboxValue | Promise<SandboxValue>;
+  readonly getProperty?: (value: SandboxValue, property: PropertyKey, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => SandboxValue | Promise<SandboxValue>;
   readonly reconcileData?: (value: SandboxValue) => void;
   readonly invokeClosure?: (
     closure: SandboxClosure,
@@ -359,21 +361,43 @@ export type ClosureOperation = (args: readonly SandboxValue[], context?: Sandbox
 // during restoration keeps the same raw operation, without nesting drivers.
 const rawClosureOperations = new WeakMap<ClosureOperation, ClosureOperation>();
 
-export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false): InvocationResult | Promise<InvocationResult> {
+export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false, budget?: Budget): InvocationResult | Promise<InvocationResult> {
   const operation = construct ? closure.construct : closure.call;
   if (operation === undefined) throw new TypeError("Value is not a constructor.");
+  const intrinsic = closure.sandbox === true ? getIntrinsicIdentity(closure) : undefined;
+  if (context?.execution === undefined && budget !== undefined) {
+    const realm = getFunctionRealm(closure);
+    const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+    if (owner !== undefined) {
+      const executionBudget = owner.budget.forExecution(budget);
+      // A direct native adapter already owns its realm and synchronous path.
+      // Tail hops and calls borrowing another budget need execution services.
+      if (context !== undefined || intrinsic === undefined || executionBudget !== owner.budget) {
+        const callerRealm = activeFunctionRealmPrototypes.get(budget.realm);
+        const caller = callerRealm === undefined ? undefined : intrinsicRealmContexts.get(callerRealm);
+        const compilation = context?.compilation
+          ?? (caller?.budget.forExecution(budget) === caller?.budget ? caller?.compilation : undefined)
+          ?? (executionBudget === owner.budget ? owner.compilation : undefined);
+        context = {stack: [], thisValue: undefined, ...context, compilation,
+          execution: {...inheritExecution(owner, caller), budget: executionBudget, compilation}};
+      }
+    }
+  }
   // Public calls can enter a tail intrinsic after its guest caller has unwound.
   // Recover interpreter services from the intrinsic's global realm, while
   // preserving supplied services (including direct eval) and caller budgets.
-  if (closure.sandbox === true && (context?.evaluateEval === undefined || context.createDynamicFunction === undefined)
-      && realmScopeIntrinsics.has(getIntrinsicIdentity(closure) ?? "")) {
+  if (intrinsic !== undefined && (context !== undefined || realmScopeIntrinsics.has(intrinsic)) &&
+      (context?.evaluateEval === undefined || context.createDynamicFunction === undefined ||
+      context.getProperty === undefined || context.invokeClosure === undefined)) {
     const realm = functionRealms.get(closure);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner !== undefined) {
       const services = createCoercionContext(inheritExecution(owner, context?.execution));
       context = {...services, ...context,
         evaluateEval: context?.evaluateEval ?? services.evaluateEval,
-        createDynamicFunction: context?.createDynamicFunction ?? services.createDynamicFunction};
+        createDynamicFunction: context?.createDynamicFunction ?? services.createDynamicFunction,
+        getProperty: context?.getProperty ?? services.getProperty,
+        invokeClosure: context?.invokeClosure ?? services.invokeClosure};
     }
   }
   return (rawClosureOperations.get(operation) ?? operation)(args, context);
@@ -400,17 +424,26 @@ export function createSandboxClosure(input: {
   properties?: SandboxObject | ((closure: SandboxClosure) => SandboxObject);
   retainedValues?: () => Iterable<SandboxValue>;
 }): SandboxClosure {
-  const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) =>
-    runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop) => {
-      const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
-        newTarget: undefined, executeSyncFrame: undefined};
-      if (guestProxyStates.has(target.callee)) {
-        const realm = functionRealms.get(target.callee);
-        const budget = context?.execution?.budget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
-        return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
-      }
-      return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct);
-    });
+  const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) => {
+    try {
+      const result = runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop, executionBudget) => {
+        const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
+          newTarget: undefined, executeSyncFrame: undefined, sourceReference: target.sourceReference ?? context?.sourceReference};
+        if (guestProxyStates.has(target.callee)) {
+          const realm = getFunctionRealm(target.callee);
+          const budget = executionBudget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
+          return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
+        }
+        return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct, executionBudget);
+      }, context?.execution?.budget);
+      // Public callers receive the thrown value. Raw interpreter invocations
+      // retain diagnostic records until their enclosing completion handles them.
+      return result instanceof Promise
+        ? result.catch(error => {throw isCapturedException(error) ? error.reason : error;}) : result;
+    } catch (error) {
+      throw isCapturedException(error) ? error.reason : error;
+    }
+  };
   const closure = {
     kind: "fn" as const,
     call: (args: readonly SandboxValue[], context?: SandboxCallContext) => invoke(args, context),
@@ -1814,13 +1847,16 @@ function measureSandboxDataWithSeen(
                 if ("referenceKey" in expression) visit(expression.referenceKey, depth + 1);
                 if ("superReceiver" in expression) visit(expression.superReceiver, depth + 1);
                 if ("prefix" in expression) visit(expression.prefix, depth + 1);
+                if ("factory" in expression) visit(expression.factory, depth + 1);
+                if ("iteratorObject" in expression) visit(expression.iteratorObject, depth + 1);
+                if ("iteration" in expression) visit(expression.iteration, depth + 1);
                 if ("callee" in expression) visit(expression.callee, depth + 1);
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
-                if ((expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") && expression.call !== undefined) {
+                if ((expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);

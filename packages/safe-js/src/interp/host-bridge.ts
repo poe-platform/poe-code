@@ -50,7 +50,7 @@ import {
   typedArrayStorage,
   isNumericTypedArray
 } from "./typed-array.js";
-import { coerceThrownValue, createSubsetErrorValue } from "./exceptions.js";
+import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException } from "./exceptions.js";
 import { bindOtelSpan, getBoundOtelSpan } from "../observability/otel.js";
 import {
   readRegisteredPendingHostCallPolicy,
@@ -1075,26 +1075,29 @@ function wrapSandboxClosureForHost(
       leaveCall = budget.enterCall();
       let result: SandboxValue | Promise<SandboxValue>;
       try {
-        const callerContext: SandboxCallContext = {
-          compilation,
-          stack: stackFrames,
-          thisValue: receiver,
-          getProperty: (object, key) => sandboxGetProperty(object, key, object, budget, bridge)
-        };
-        const bridge: SandboxCallContext = {
-          ...callerContext,
-          invokeClosure: (target, values, receiver, construct, newTarget) =>
-            invokeBuiltinClosure(target, values, budget, callerContext, receiver, construct, newTarget)
-        };
-        result = runCallTrampoline({callee: closure, args: sandboxArgs, thisValue: receiver}, target =>
-          guestProxyStates.has(target.callee)
+        result = runCallTrampoline({callee: closure, args: sandboxArgs, thisValue: receiver}, (target, _hop, executionBudget) => {
+          const callerContext: SandboxCallContext = {
+            compilation,
+            stack: stackFrames,
+            thisValue: target.thisValue,
+            sourceReference: target.sourceReference,
+            getProperty: (object, key) => sandboxGetProperty(object, key, object, budget, bridge)
+          };
+          const bridge: SandboxCallContext = {
+            ...callerContext,
+            invokeClosure: (target, values, receiver, construct, newTarget) =>
+              invokeBuiltinClosure(target, values, budget, callerContext, receiver, construct, newTarget)
+          };
+          return guestProxyStates.has(target.callee)
             ? prepareGuestProxyCall(target.callee, target.args, budget, bridge, target.thisValue)
-            : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
+            : invokeRawClosure(target.callee, target.args, callerContext, false, executionBudget);
+        }, budget);
         if (result instanceof Promise) {
           SandboxJobQueue.trackSynchronousPrefix(result);
           result = await result;
         }
-      } catch (error) {
+      } catch (caught) {
+        const error = isCapturedException(caught) ? createThrowCompletion(caught, budget, stackFrames).value : caught;
         if (isSandboxLikeValue(error)) {
           capture("rejected", error);
           throw deepCopyFromSandbox(error, {
@@ -1131,7 +1134,10 @@ function wrapSandboxClosureForHost(
       }
       return await settlement;
     } catch (error) {
-      if (isFatalBridgeError(error)) promiseReplayContext.getStore()?.fail(error);
+      if (isFatalBridgeError(error)) {
+        promiseReplayContext.getStore()?.fail(error);
+        runResources.getStore()?.reportError?.(error);
+      }
       throw error;
     } finally {
       compilation.dispose();

@@ -11,6 +11,7 @@ import type {
   VariableDeclarator
 } from "../parse.js";
 import type { AsyncEvaluationResult } from "./async.js";
+import {createThrowCompletion, referenceErrorDiagnostics} from "./exceptions.js";
 import type { BindingOperations, Scope } from "./scope.js";
 import { Budget, isFatalSandboxError } from "./budget.js";
 import { retainValues } from "./resources.js";
@@ -43,6 +44,8 @@ export type PatternContext = {
   unresolvableAssignmentTarget?: SandboxObject;
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
+  acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
+  invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true): Promise<SandboxValue>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
     { ok: true; reference: AssignmentReference } | { ok: false; result: AsyncEvaluationResult }
   >;
@@ -174,7 +177,7 @@ async function bindAssignmentPattern(
 
 async function bindPatternValue(
   pattern: Pattern,
-  readValue: () => Promise<{ value: SandboxValue }>,
+  readValue: (reference?: AssignmentReference) => Promise<{ value: SandboxValue }>,
   target: PatternTarget,
   scope: Scope,
   context: PatternContext,
@@ -202,7 +205,7 @@ async function bindPatternValue(
       ? () => undefined
       : retainValues(context.budget, () => [reference?.object, reference?.key, reference?.superReceiver, value, ...(reference?.scope?.retainedDataRoots() ?? [])]);
   try {
-    value = (await readValue()).value;
+    value = (await readValue(reference)).value;
     onRead?.(value, reference);
     return await bindPattern(pattern, value, target, scope, context, reference);
   } finally {
@@ -218,104 +221,119 @@ async function bindArrayPattern(
   context: PatternContext
 ): Promise<BindPatternResult> {
   const budget = context.budget ?? new Budget();
-  const saved = pattern.nodeId === undefined ? undefined : context.restoredPatternState?.(pattern.nodeId);
+  const resumed = pattern.nodeId === undefined ? undefined : context.restoredPatternState?.(pattern.nodeId);
+  const saved = resumed?.kind === "iterator-acquire" ? undefined : resumed;
   if (saved !== undefined && saved.kind !== "array-pattern") throw new TypeError("Invalid array pattern continuation.");
   const callContext = context.callContext ?? { stack: [], thisValue: undefined, getProperty: context.getProperty };
-  const iterator = saved === undefined ? await acquireSandboxIterator(
-    value,
-    budget,
-    context.callContext ?? {
-      stack: [],
-      thisValue: undefined,
-      getProperty: context.getProperty
-    }
-  ) : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, budget, callContext) : saved.iterator;
+  const iterator = saved === undefined ? context.acquireIterator === undefined
+    ? await acquireSandboxIterator(value, budget, callContext) : await context.acquireIterator(pattern, value)
+    : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, budget, callContext, undefined,
+      saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee, getter: saved.call.getter} : undefined) : saved.iterator;
   if (iterator === undefined) throw new TypeError("Array destructuring requires an iterable.");
-  let done = saved?.done ?? false;
+  const state: Extract<GeneratorExpressionState, {kind: "array-pattern"}> = saved === undefined
+    ? {kind: "array-pattern", phase: "reference", index: 0, done: false, current: undefined, iterator}
+    : {...saved, iterator};
+  const elementContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
+  if (context.invokeIterator !== undefined && pattern.nodeId !== undefined)
+    iterator.invokeOperation = (callee, receiver, args, getter) => context.invokeIterator!(pattern, state, callee, receiver, args, getter);
   const next = async (readValue = true): Promise<{ value: SandboxValue }> => {
-    if (done) return { value: undefined };
+    if (state.done) return {value: undefined};
     try {
-      const result = await iterator.next();
+      const result = state.iteration === undefined ? await iterator.next() : state.iteration as unknown as IteratorResult<SandboxValue>;
       if ((typeof result !== "object" && typeof result !== "function") || result === null)
         throw new TypeError("Iterator result must be an object.");
-      done = Boolean((await readIteratorResult(iterator, result, "done")).value);
-      return done || !readValue
-        ? { value: undefined }
-        : await readIteratorResult(iterator, result, "value");
-    } catch (error) {
-      done = true;
-      throw error;
-    }
-  };
-  let retained: SandboxValue;
-  let continuation: Extract<GeneratorExpressionState, { kind: "array-pattern" }> | undefined;
-  const release = retainValues(budget, () => [value, iterator.retainedValue, retained,
-    continuation?.current, continuation?.referenceObject, continuation?.referenceKey, continuation?.superReceiver, ...(continuation?.referenceScope?.retainedDataRoots() ?? [])]);
-  try {
-    for (let index = saved?.index ?? 0; index < pattern.elements.length; index += 1) {
-      const element = pattern.elements[index];
-      if (element === null) {
-        await next(false);
-        continue;
-      }
-
-      const resuming = saved !== undefined && index === saved.index;
-      const state: Extract<GeneratorExpressionState, { kind: "array-pattern" }> = {
-        kind: "array-pattern", phase: "reference", index, done, current: undefined, iterator
+      state.iteration = result as unknown as SandboxValue;
+      const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+        state.read = property;
+        if (state.call?.getter && context.invokeIterator !== undefined) {
+          const call = state.call;
+          if (!Array.isArray(call.args)) throw new TypeError("Invalid iterator getter arguments.");
+          return {value: await context.invokeIterator(pattern, state, call.callee, call.thisValue, call.args, true)};
+        }
+        return readIteratorResult(iterator, result, property, context.invokeIterator === undefined ? undefined
+          : (callee, args, receiver) => context.invokeIterator!(pattern, state, callee, receiver, args, true));
       };
-      if (resuming) Object.assign(state, saved, { iterator });
-      continuation = state;
-      const elementContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
-      const binding = resuming && saved.phase === "binding"
-        ? await bindPattern(element, saved.current, target, scope, elementContext,
-          Object.hasOwn(saved, "referenceObject") ? { object: saved.referenceObject, key: saved.referenceKey, ...(Object.hasOwn(saved, "superReceiver") ? {superReceiver: saved.superReceiver} : {}), privateName: saved.privateName, scope: saved.referenceScope, unresolvable: saved.referenceUnresolvable } : undefined)
-        : await bindPatternValue(
-        element,
-        async () => {
-          if (element.type !== "RestElement") return next();
-          const rest: SandboxValue[] = [];
-          const prototype = getSandboxPrototype(rest, budget);
-          if (prototype !== null) setSandboxPrototype(rest, prototype, budget);
-          retained = rest;
-          for (let entry = await next(); !done; entry = await next()) {
-            budget.allocateArrayLength(rest.length + 1);
-            rest.push(entry.value);
-          }
-          return { value: rest };
-        },
-        target,
-        scope,
-        elementContext,
-        (current, reference) => {
-          state.phase = "binding"; state.current = current; state.done = done;
+      if (state.read !== "value") state.done = Boolean((await read("done")).value);
+      return state.done || !readValue ? {value: undefined} : await read("value");
+    } catch (error) {state.done = true; throw error;}
+    finally {delete state.iteration; delete state.read;}
+  };
+  const clearReference = () => {
+    delete state.referenceObject; delete state.referenceKey; delete state.superReceiver;
+    delete state.privateName; delete state.referenceScope; delete state.referenceUnresolvable;
+  };
+  const close = async (completion: AsyncEvaluationResult): Promise<BindPatternResult> => {
+    if (completion.kind === "error" && referenceErrorDiagnostics.has(completion.error))
+      completion = createThrowCompletion(completion.error, budget, callContext.stack, completion.error.span);
+    state.done = true;
+    if (completion.kind === "error") {
+      await closeIterator(iterator);
+      return {ok: false, result: completion};
+    }
+    const {node: ignoredNode, tailCall: ignoredTail, stackFrames, ...metadata} = completion;
+    state.phase = "close";
+    state.closeCompletion = {...metadata, ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]})};
+    state.current = undefined; delete state.values; clearReference();
+    await closeIterator(iterator, completion.kind === "throw");
+    return completion.kind === "normal" ? {ok: true} : {ok: false, result: completion};
+  };
+  const release = retainValues(budget, () => [value, iterator.retainedValue, state.current, state.values, state.iteration,
+    state.closeCompletion?.value, state.referenceObject, state.referenceKey, state.superReceiver,
+    ...(state.referenceScope?.retainedDataRoots() ?? [])]);
+  try {
+    if (state.phase === "close") {
+      if (state.closeCompletion === undefined) throw new TypeError("Missing pattern close completion.");
+      return await close(state.closeCompletion);
+    }
+    for (; state.index < pattern.elements.length; state.index++) {
+      const element = pattern.elements[state.index];
+      if (element === null) {
+        state.phase = "value";
+        await next(false);
+      } else {
+        const readValue = async (reference?: AssignmentReference): Promise<{value: SandboxValue}> => {
+          state.phase = "value";
           if (reference !== undefined) {
             state.referenceObject = reference.object; state.referenceKey = reference.key;
             if (Object.hasOwn(reference, "superReceiver")) state.superReceiver = reference.superReceiver;
             state.referenceScope = reference.scope; state.referenceUnresolvable = reference.unresolvable;
             if (reference.privateName !== undefined) state.privateName = reference.privateName;
           }
-        }
-      );
-      if (!binding.ok) {
-        if (!done) {
-          done = true;
-          await closeIterator(iterator, binding.result.kind === "throw");
-        }
-        return binding;
+          if (element.type !== "RestElement") return next();
+          if (state.values === undefined) {
+            state.values = [];
+            const prototype = getSandboxPrototype(state.values, budget);
+            if (prototype !== null) setSandboxPrototype(state.values, prototype, budget);
+          }
+          const rest = state.values as SandboxValue[];
+          for (let entry = await next(); !state.done; entry = await next()) {
+            budget.allocateArrayLength(rest.length + 1);
+            rest.push(entry.value);
+          }
+          return {value: rest};
+        };
+        let binding: BindPatternResult;
+        if (state.phase === "binding" || state.phase === "value") {
+          const reference = Object.hasOwn(state, "referenceObject") ? {
+            object: state.referenceObject, key: state.referenceKey,
+            ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: state.superReceiver} : {}),
+            privateName: state.privateName, scope: state.referenceScope, unresolvable: state.referenceUnresolvable
+          } : undefined;
+          if (state.phase === "value") {state.current = (await readValue(reference)).value; state.phase = "binding"; delete state.values;}
+          binding = await bindPattern(element, state.current, target, scope, elementContext, reference);
+        } else binding = await bindPatternValue(element, readValue, target, scope, elementContext, current => {
+          state.phase = "binding"; state.current = current; delete state.values;
+        });
+        if (!binding.ok) return state.done ? binding : await close(binding.result);
       }
+      state.phase = "reference"; state.current = undefined; delete state.values; clearReference();
     }
-
-    if (!done) {
-      done = true;
-      await closeIterator(iterator);
-    }
-    return { ok: true };
+    return state.done ? {ok: true} : await close({kind: "normal", hasValue: false, value: undefined});
   } catch (error) {
-    if (!done && !isFatalSandboxError(error)) await closeIterator(iterator, true);
+    if (!state.done && !isFatalSandboxError(error))
+      await close(createThrowCompletion(error, budget, callContext.stack));
     throw error;
-  } finally {
-    release();
-  }
+  } finally {release(); delete iterator.invokeOperation;}
 }
 
 async function bindObjectPattern(

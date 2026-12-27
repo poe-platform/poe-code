@@ -4,7 +4,7 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
-import { getFunctionRealmPrototype } from "./function-realm.js";
+import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
@@ -199,11 +199,13 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       setSandboxPrototype(pending, targetPrototype, budget);
     try {
       const resolvers = [capability.resolve, capability.reject];
-      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, target =>
-        guestProxyStates.has(target.callee)
-          ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
-          : invokeRawClosure(target.callee, target.args, { execution: context?.execution, compilation: context?.compilation,
-            stack: context?.stack ?? [], thisValue: target.thisValue }));
+      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, (target, _hop, executionBudget) => {
+        const invocation = {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
+          sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined, executeSyncFrame: undefined};
+        return guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget, invocation, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+      }, budget);
       if (executor.async !== true) await result;
       else if (isSandboxPromise(result) && result.synchronousPrefix !== undefined)
         await result.synchronousPrefix;
@@ -456,10 +458,13 @@ async function callPromiseClosure(
         ? coerceThrownValue(value, budget, stack)
         : value
     );
-    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: callback, args: values, thisValue}, target =>
-      guestProxyStates.has(target.callee)
-        ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
-        : invokeRawClosure(target.callee, target.args, { ...context, stack, thisValue: target.thisValue, newTarget: undefined }));
+    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: callback, args: values, thisValue}, (target, _hop, executionBudget) => {
+      const invocation = {...context, stack, thisValue: target.thisValue,
+        sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined};
+      return guestProxyStates.has(target.callee)
+        ? prepareGuestProxyCall(target.callee, target.args, budget, invocation, target.thisValue)
+        : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+    }, budget);
     if (callback.async !== true) result = await result;
     else if (isPromiseLike(result)) result = createSandboxPromise(Promise.resolve(result));
     if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
@@ -828,21 +833,23 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
   const handler = createSandboxClosure({
     sandbox: true, guest: true, name: "", length: 1,
     retainedValues: () => [aggregate.capability.promise, aggregate.capability.resolve, aggregate.capability.reject, aggregate.values],
-    call: async ([settlement]) => {
+    call: async ([settlement], invocation = context) => {
       if (entry.called) return undefined;
       entry.called = true;
+      const executionBudget = budget.forExecution(invocation?.execution?.budget ?? budget);
       const {method, values} = aggregate;
       if (method === "allSettled") {
         const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};
-        const prototype = getSandboxPrototype(result, budget);
-        if (prototype !== null) setSandboxPrototype(result, prototype, budget);
+        const prototype = getSandboxPrototype(result, executionBudget);
+        if (prototype !== null) setSandboxPrototype(result, prototype, executionBudget);
         values[entry.index] = result;
       } else values[entry.index] = settlement;
       aggregate.remaining--;
-      await completePromiseAggregate(aggregate, budget, context);
+      await completePromiseAggregate(aggregate, executionBudget, invocation);
       return undefined;
     }
   });
+  registerFunctionRealm(handler, budget);
   promiseAggregateHandlers.set(handler, {entry, action});
   return handler;
 }
@@ -1216,10 +1223,13 @@ function callInPromiseJob(
     if (thenable !== undefined) delete thenable.queued;
     if (continuation !== undefined) continuation.phase = "running";
     try {
-      let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: handler, args, thisValue}, target =>
-        guestProxyStates.has(target.callee)
-          ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), context, target.thisValue)
-          : invokeRawClosure(target.callee, target.args, { ...context, stack: [], thisValue: target.thisValue, newTarget: undefined }));
+      let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: handler, args, thisValue}, (target, _hop, executionBudget) => {
+        const invocation = {...context, stack: [], thisValue: target.thisValue,
+          sourceReference: target.sourceReference ?? context?.sourceReference, newTarget: undefined};
+        return guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), invocation, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, invocation, false, executionBudget);
+      }, budget);
       if (handler.async !== true) result = await result;
       if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
         await result.synchronousPrefix;

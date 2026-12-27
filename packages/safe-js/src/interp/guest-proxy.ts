@@ -73,7 +73,7 @@ export async function withGuestProxyTrap<Result>(
   let trap: SandboxClosure | undefined;
   const release = retainValues(budget, () => [target, handler, trap]);
   try {
-    const method = await context.getProperty(handler, name);
+    const method = await context.getProperty(handler, name, context.sourceReference);
     if (method !== undefined && method !== null) {
       if (!isSandboxClosure(method)) throw new TypeError(`Proxy trap '${name}' is not callable.`);
       trap = method;

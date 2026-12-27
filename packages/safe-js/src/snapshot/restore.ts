@@ -464,7 +464,7 @@ export function restore(
         for (const value of state.heapValueById.values()) {
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
         }
@@ -2301,6 +2301,14 @@ function restoreGuestGenerator(
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
+        : expression.kind === "iterator-acquire" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          factory: deserializeValue(expression.factory!, state) as SandboxValue,
+          ...(expression.iteratorObject === undefined ? {} : {iteratorObject: deserializeValue(expression.iteratorObject, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: {
+            callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
+            args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}),
+            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
         : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           values: deserializeValue(expression.values, state) as SandboxValue,
           ...(expression.call === undefined ? {} : {call: {
@@ -2314,7 +2322,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
-            ...(expression.call.tail ? {tail: true as const} : {}),
+            ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           current: deserializeValue(expression.current, state) as SandboxValue,
           ...(expression.completion === undefined ? {} : {completion: {...expression.completion, value: deserializeValue(expression.completion.value, state) as SandboxValue}}),
@@ -2330,6 +2338,12 @@ function restoreGuestGenerator(
           ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: deserializeValue(expression.referenceObject!, state) as SandboxValue,
             referenceKey: deserializeValue(expression.referenceKey!, state) as SandboxValue } : {}) }
         : expression.kind === "array-pattern" ? { kind: "array-pattern", phase: expression.phase, index: expression.index, done: expression.done, current: deserializeValue(expression.current, state) as SandboxValue,
+          ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue, read: expression.read}),
+          ...(expression.values === undefined ? {} : {values: deserializeValue(expression.values, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: {callee: deserializeValue(expression.call.callee, state) as SandboxValue,
+            thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue, args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}), ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+          ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
           ...(Object.hasOwn(expression, "superReceiver") ? {superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue} : {}),
@@ -2344,7 +2358,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
-            ...(expression.call.tail ? {tail: true as const} : {}),
+            ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,

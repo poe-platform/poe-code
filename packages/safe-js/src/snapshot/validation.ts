@@ -321,7 +321,7 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
-      : role === "expression" && (record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread") && key === "call" ? "iterator-call"
+      : role === "expression" && (record.kind === "iterator-acquire" || record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread" || record.kind === "array-pattern") && key === "call" ? "iterator-call"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||

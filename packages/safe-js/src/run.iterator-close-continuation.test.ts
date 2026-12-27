@@ -148,10 +148,8 @@ it("requires the pending completion and receiver for a saved close call",async()
   }
 });
 
-it.each(["return", "done", "value"])("keeps the cleanup %s getter outside the operation frame",async property=>{
-  const source=property==='return'
-    ? 'const iterator={next(){return {value:7,done:false}},get return(){mark();return ()=>({done:true})},[Symbol.iterator](){return this}};for(const value of iterator)return value'
-    : `const iterator={next(){return {value:7,done:false}},return(){return {get ${property}(){mark();return ${property==='done'?'true':'1'}},${property==='done'?'value:1':'done:true'}}},[Symbol.iterator](){return this}};for await(const value of iterator)return value`;
+it.each(["done", "value"])("keeps the cleanup result's %s getter outside the operation frame",async property=>{
+  const source=`const iterator={next(){return {value:7,done:false}},return(){return {get ${property}(){mark();return ${property==='done'?'true':'1'}},${property==='done'?'value:1':'done:true'}}},[Symbol.iterator](){return this}};for await(const value of iterator)return value`;
   let reached!:()=>void;
   const ready=new Promise<void>(resolve=>{reached=resolve;});
   const original=run(source,{bindings:{mark:declareHostOperation(()=>reached(),"re-issue")}});

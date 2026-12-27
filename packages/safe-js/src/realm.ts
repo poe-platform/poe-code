@@ -1,6 +1,6 @@
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
-import {coerceThrownValue} from "./interp/exceptions.js";
+import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
 import {createInputPromiseBinding, prepareReplayInputs, reconnectEntryInputPromises} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
@@ -872,21 +872,23 @@ class RealmState {
           let status: "fulfilled" | "rejected" = "fulfilled";
           let settled: SandboxValue;
           try {
-            const callerContext: SandboxCallContext = {
-              thisValue: values[0],
-              compilation: this.compilation,
-              stack: [],
-              getProperty: (object, key) => sandboxGetProperty(object, key, object, this.budget, bridge)
-            };
-            const bridge: SandboxCallContext = {
-              ...callerContext,
-              invokeClosure: (target, args, receiver, construct, newTarget) =>
-                invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
-            };
-            const value = await runCallTrampoline({callee: closure, args: values[1] as SandboxValue[], thisValue: values[0]}, target =>
-              guestProxyStates.has(target.callee)
+            const value = await runCallTrampoline({callee: closure, args: values[1] as SandboxValue[], thisValue: values[0]}, (target, _hop, executionBudget) => {
+              const callerContext: SandboxCallContext = {
+                thisValue: target.thisValue,
+                sourceReference: target.sourceReference,
+                compilation: this.compilation,
+                stack: [],
+                getProperty: (object, key) => sandboxGetProperty(object, key, object, this.budget, bridge)
+              };
+              const bridge: SandboxCallContext = {
+                ...callerContext,
+                invokeClosure: (target, args, receiver, construct, newTarget) =>
+                  invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
+              };
+              return guestProxyStates.has(target.callee)
                 ? prepareGuestProxyCall(target.callee, target.args, this.budget, bridge, target.thisValue)
-                : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
+                : invokeRawClosure(target.callee, target.args, callerContext, false, executionBudget);
+            }, this.budget);
             if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
               journal.callbacks.outcomes[index] = {pending: value};
               record.continuation = value;
@@ -902,7 +904,8 @@ class RealmState {
           } catch (error) {
             if (error instanceof SandboxError || this.controller.signal.aborted && error === this.controller.signal.reason) throw error;
             status = "rejected";
-            settled = coerceThrownValue(error, this.budget, []);
+            settled = isCapturedException(error) ? createThrowCompletion(error, this.budget, []).value
+              : coerceThrownValue(error, this.budget, []);
           }
           const outcome = capture(status, settled);
           const callbackIds: number[] = [];

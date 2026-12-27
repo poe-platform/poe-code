@@ -14325,3 +14325,34 @@ restoring with a larger requested limit does not raise it.
 
 Child-scope publisher **52144959138** passed and published **0.0.387**. Downloaded
 artifact validation is running. The monitored-status publisher remains pending.
+
+The admission fix is local commit **0848c74bede**, verified on remote main as
+**cb497e93c10afc33acdf220db76fe567708127a3**. Root CI **52146430228** passed.
+Publisher **52146430219** is queued behind monitored-status publisher
+**52145569875**. The temporary API rate limit reset at 17:40:22 UTC and monitoring
+resumed; authentication remained valid. Its delivery checkout was removed.
+
+Downloaded **0.0.387** verifies SHA-512 and `gitHead` against
+**639d402a01d21bd74ff541678495ab6d43ee62e9**. The installed 105-file archive passes
+**1,283 Node / 1,283 Bun tests**, including streaming `yes | head`, and two
+four-process redirection-scope recoveries. The installed consumer was removed.
+
+## Prompt expansion option isolation — 2026-12-27
+
+Native comparison exposed `promptvars` leaking from synchronous subshells and
+command substitutions into their caller. The environment and snapshots already
+stored the option, but both scope-exit paths omitted its restoration. Two field
+restorations correct that behavior without changing snapshot format 296.
+
+The regression matrix initially had **16 failures in 24 tests**: both initial
+settings, ordinary child completion and explicit child exit, direct and restored
+execution. Pipeline/background controls already passed. The tests check the
+visible `${text@P}` result as well as the option query. **770 focused Node / 518
+Bun tests** pass. A source-level audit of the 71 saved environment fields finds
+no other field absent from the restoration assignments. Build passes; lint and
+fresh-process verification are finishing.
+
+Prompt-option build, lint and both typechecks pass. Four two-process recoveries
+pause after the child option change and restore the original setting before the
+caller's prompt expansion. Each earlier marker runs once. No runtime capability
+or filesystem is carried between processes for these cases.

@@ -1,0 +1,41 @@
+--- a/coders/dpx.c
++++ b/coders/dpx.c
+@@ -1289,9 +1289,35 @@
+       q=QueueAuthenticPixels(image,0,row_offset,image->columns,1,exception);
+       if (q == (Quantum *) NULL)
+         break;
+-      length=ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
+-        quantum_type,(unsigned char *) stream,exception);
+-      (void) length;
++      if ((image->depth == 10) && (quantum_type == RGBQuantum) &&
++          (dpx.image.image_element[n].packing == 2))
++        {
++          const unsigned char
++            *p=(const unsigned char *) stream;
++
++          ssize_t
++            x;
++
++          unsigned int
++            pixel;
++
++          /* Filled method B puts the padding above the three 10-bit samples. */
++          for (x=0; x < (ssize_t) image->columns; x++)
++          {
++            p=PushLongPixel(image->endian,p,&pixel);
++            SetPixelRed(image,ScaleAnyToQuantum((pixel >> 20) & 0x3ff,1023),q);
++            SetPixelGreen(image,ScaleAnyToQuantum((pixel >> 10) & 0x3ff,1023),q);
++            SetPixelBlue(image,ScaleAnyToQuantum(pixel & 0x3ff,1023),q);
++            SetPixelAlpha(image,OpaqueAlpha,q);
++            q+=(ptrdiff_t) GetPixelChannels(image);
++          }
++        }
++      else
++        {
++          length=ImportQuantumPixels(image,(CacheView *) NULL,quantum_info,
++            quantum_type,(unsigned char *) stream,exception);
++          (void) length;
++        }
+       sync=SyncAuthenticPixels(image,exception);
+       if (sync == MagickFalse)
+         break;

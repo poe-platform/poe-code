@@ -34,15 +34,15 @@ it.each(["f", "f=3", "{f}={f:3}"])("does not replace formal parameter %s", async
   expect(await run(source)).toMatchObject({ok: true, returnValue: runInNewContext(`(function(){${source}})()`)});
 });
 
-it("keeps an implicit arguments object after a block function", async () => {
-  // ECMA-262 B.3.2.1 excludes the implicit arguments binding from legacy hoisting.
-  expect(await run('return Function("{function arguments(){return 7}}return typeof arguments")()')).toMatchObject({ok: true, returnValue: "object"});
+it("assigns a block function to the existing implicit arguments binding", async () => {
+  // FunctionDeclarationInstantiation skips creating a new binding, but still assigns the function.
+  expect(await run('return Function("{function arguments(){return 7}}return typeof arguments")()')).toMatchObject({ok: true, returnValue: "function"});
 });
 
 it.each(["", "a=1"])("preserves initial arguments before a legacy declaration with %s", async parameter => {
   const body = "const before=typeof arguments;{function arguments(){return 7}}return [before,typeof arguments]";
   const source = `return Function(${JSON.stringify(parameter)},${JSON.stringify(body)})()`;
-  expect(await run(source)).toMatchObject({ok: true, returnValue: ["object", "object"]});
+  expect(await run(source)).toMatchObject({ok: true, returnValue: ["object", "function"]});
 });
 
 it("accounts for data captured by a function escaping its block", async () => {

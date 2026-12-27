@@ -58,7 +58,7 @@ test('a pending device read lets a sibling pipeline command finish queued IO', a
   try {
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'queued\n');
@@ -90,7 +90,7 @@ for (const point of ['before-file-read', 'file-read-started', 'after-file-read']
     assert.equal(recoveries, 0); // Restore itself never runs external work.
     for (let count = 0; count < 100 && restored.executionState !== 'finished'; count++) {
       await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
+      restored = DurableExecution.restore(source, restored.snapshot(), { fs: restoredFs, commands, files: restored.files, fileOpenings: restored.fileOpenings, descriptorResolutions: restored.descriptorResolutions, globStats: restored.globStats, directoryOpenings: restored.directoryOpenings });
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(normalReads, 0);
     assert.equal(recoveries, point === 'after-file-read' ? 0 : 1);
@@ -107,7 +107,7 @@ test('completed EOF is checkpointed without another backend read', async () => {
   const source = 'read x </input'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 1); assert.equal(execution.result.exitCode, 1);
     assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
@@ -150,12 +150,12 @@ test('read receipts validate sizes, positions, phases and reservations before tr
     assert.equal(state.pendingBytes, 4); assert.equal(state.pendingOperations, 1); assert.equal(reads, 0);
     for (const [name, value] of [['size', 65537], ['size', 0], ['position', '1'], ['phase', 'unknown'], ['bytes', []], ['deadline', -1], ['id', '']] as const) {
       const bad = JSON.parse(snapshot); bad.descriptions[id].read[name] = value;
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
     }
     const bad = JSON.parse(snapshot); bad.pendingBytes = 0;
-    assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 3 } }), /Invalid/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
+    assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 3 } }), /Invalid/);
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { maxPendingBytes: 999 } });
     await restored.run();
     assert.equal(reads, 1); const final = JSON.parse(restored.snapshot());
     assert.equal(final.limits.maxPendingBytes, 4); assert.equal(final.pendingBytes, 0); assert.equal(final.pendingOperations, 0);
@@ -173,10 +173,10 @@ test('live read ownership rejects stale receipts and duplicate recovery before t
     const snapshot = execution.snapshot(), state = JSON.parse(snapshot);
     const id = Object.keys(state.descriptions).find(id => state.descriptions[id].kind === 'file')!;
     const request = state.descriptions[id].read;
-    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Incompatible file read/);
-    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
+    assert.throws(() => DurableExecution.restore(source, prepared, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Incompatible file read/);
+    assert.throws(() => DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
       fileReadRecoveries: new Map([[request.id, () => new Uint8Array()]]) }), /Incompatible file read recovery/);
-    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+    const restored = DurableExecution.restore(source, snapshot, { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     assert.throws(() => execution.snapshot(), /transferred/);
     await assert.rejects(execution.step(), /transferred/);
     await restored.run(); assert.equal(JSON.parse(restored.snapshot()).variables.x, 'a');
@@ -192,7 +192,7 @@ test('registered commands retain their pending input request while a backend rea
   const source = 'copy </input'; let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 2); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'abc');
@@ -228,7 +228,7 @@ test('KILL unwinds a pending device read and cancels it before closing the descr
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'file-read-started') break;
     execution.deliverSignal('KILL');
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 137); assert.equal(cancelled, 1);
     assert.equal(execution.files.size, 0); assert.equal(JSON.parse(execution.snapshot()).pendingOperations, 0);
@@ -259,7 +259,7 @@ test('a signal diagnostic queues behind the same descriptor read and survives re
     let queued = false;
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'before-shell-write') { queued = true; break; }
     }
     assert.equal(queued, true); assert.equal(writes, 0);
@@ -272,7 +272,7 @@ test('a signal diagnostic queues behind the same descriptor read and survives re
     execution = DurableExecution.restore(source, checkpoint, { fs, commands, files, fileReadRecoveries: recoveries });
     response.resolve(new TextEncoder().encode('unread\n'));
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(writes, 1); assert.equal(reads, 2);
     const saved = JSON.parse(execution.snapshot()); assert.equal(saved.variables.x, ''); assert.equal(saved.inputBytes, 0);
@@ -290,7 +290,7 @@ for (const result of ['oversize', 'invalid', 'unexpected-timeout'] as const) tes
     for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-file-read') break;
     const state = JSON.parse(execution.snapshot());
     const id = Object.keys(state.descriptions).find(id => state.descriptions[id].kind === 'file')!;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
+    const restored = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings,
       fileReadRecoveries: new Map([[state.descriptions[id].read.id, () => result === 'oversize' ? new Uint8Array(65537) : result === 'invalid' ? 'bad' as unknown as Uint8Array : null]]) });
     await assert.rejects(restored.run(), { code: 'EIO' });
     assert.equal(reads, 0); assert.equal(restored.files.size, 0); assert.throws(() => restored.snapshot(), /failed/);

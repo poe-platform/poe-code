@@ -50,7 +50,7 @@ for (const fixture of cases) for (const restore of [false, true]) test(`characte
   try {
     for (let count = 0; count < 10000 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.stdout);
@@ -72,7 +72,7 @@ test('unknown classes preserve pathname options, ignored names and retained repl
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!sent && event.kind === 'before-parameter-match') { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(sent);
     assert.deepEqual(rows, [['[[:unknown:]]'], [], ['1', 'a', 'b'], ['a', 'b'], ['a', 'b'], ['XXX1'], ['abcX']]);

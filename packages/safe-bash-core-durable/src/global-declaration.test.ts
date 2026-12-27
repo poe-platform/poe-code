@@ -23,7 +23,7 @@ test('global declarations update shadowed globals while local and temporary bind
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -43,7 +43,7 @@ test('global updates inside child shells and streaming pipeline functions remain
     for (const fixture of fixtures) {
       let execution = new DurableExecution(fixture.source, { fs, commands, limits: { maxPipelineBytes: 3 } });
       for (let count = 0; count < 1500 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, fixture.source);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
@@ -58,7 +58,7 @@ test('sourced global declarations preserve their temporary source binding and up
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -x a="temp"\ndeclare -- a="changed"\n');
@@ -75,7 +75,7 @@ test('global writes survive signal handlers and return unwinding while child wri
       if (!signalled && event.kind === 'after-command' && JSON.parse(execution.snapshot()).globalWrites.a?.value === 'changed') {
         execution.deliverSignal('USR1'); signalled = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
+      execution = DurableExecution.restore(source, execution.snapshot(), { files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- a="inner"\ndeclare -- a="changedsignal"\n');

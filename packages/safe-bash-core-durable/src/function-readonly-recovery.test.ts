@@ -13,7 +13,7 @@ test('readonly function flags stay isolated without restoring between child muta
     assert.equal(new TextDecoder().decode(result.stdout), 'declare -f f\n');
     assert.equal(result.stderr.length, 0);
     assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { readonly: boolean }) => entry.readonly).map((entry: { name: string }) => entry.name), []);
-    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }));
+    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }));
   } finally { await fs.destroy(); }
 });
 
@@ -27,7 +27,7 @@ test('a signal can protect a function after its definition was admitted but befo
       if (!delivered && event.kind === 'before-command' && event.offset === source.indexOf('f(){ selected=new')) {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
@@ -46,7 +46,7 @@ test('readonly operand progress survives signal changes without redefining earli
       if (!delivered && event.kind === 'before-declaration' && event.argument === 'g') {
         delivered = true; execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
@@ -66,7 +66,7 @@ test('readonly function attributes survive streaming and background task checkpo
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);
@@ -83,7 +83,7 @@ test('a rejected definition unwinds errexit and executes EXIT cleanup once acros
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       boundaries.push((await execution.step()).kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     const state = JSON.parse(execution.snapshot());

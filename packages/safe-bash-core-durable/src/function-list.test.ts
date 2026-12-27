@@ -10,7 +10,7 @@ test('bare declarations print initialized variables and functions after restorat
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), "BASHPID=2\nBASH_ARGC=([0]=\"0\")\nBASH_ARGV=()\nBASH_ARGV0=safe-bash-core-durable\nBASH_COMMAND='declare +x'\nBASH_LINENO=()\nBASH_SOURCE=()\nBASH_SUBSHELL=0\nLINENO=1\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nPPID=1\nSECONDS=0\na=one\nb='space value'\nc=\nd=$'\\377'\nf=value\nitems=([2]=\"two\")\nf () \n{ \n    :\n}\n");
@@ -29,14 +29,14 @@ END
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, []); assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/target')), 'retained');
     const saved = JSON.parse(execution.snapshot()).variables.saved as string;
     let called = new DurableExecution(saved + '; f', { fs, commands });
     for (let count = 0; count < 600 && called.executionState !== 'finished'; count++) {
-      await called.step(); called = DurableExecution.restore(saved + '; f', called.snapshot(), { fs, commands, files: called.files, fileOpenings: called.fileOpenings, globStats: called.globStats, directoryOpenings: called.directoryOpenings, invocations: called.invocations });
+      await called.step(); called = DurableExecution.restore(saved + '; f', called.snapshot(), { fs, commands, files: called.files, fileOpenings: called.fileOpenings, descriptorResolutions: called.descriptorResolutions, globStats: called.globStats, directoryOpenings: called.directoryOpenings, invocations: called.invocations });
     }
     assert.equal(called.executionState, 'finished'); assert.equal(called.result.exitCode, 0);
     assert.deepEqual(rows, [['literal $value']]);
@@ -51,7 +51,7 @@ test('signals may redefine a selected function before its listing boundary while
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-declaration-list') { execution.deliverSignal('USR1'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'f () \n{ \n    : new\n}\n');
@@ -98,7 +98,7 @@ test('function selections preserve explicit order, missing status and name-only 
       const source = 'f() { :; }; g() { : arg; }; ' + fixture.command;
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, fixture.status);
       assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);
@@ -115,7 +115,7 @@ test('printed function definitions can be evaluated after a streaming listing wi
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 3 } });
   try {
     for (let count = 0; count < 2000 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [['one'], ['space value']]);

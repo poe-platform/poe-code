@@ -26,7 +26,7 @@ test('whole-stage redirections close replaced pipes before compound bodies wait 
             assert.equal(Object.values(state.pipes)[0]!.writers, 0, stage); checked = true;
           }
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, signal: controller.signal, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, signal: controller.signal, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
       }
       assert.equal(checked, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     } finally { eof.resolve(); controller.abort(); if (execution.executionState !== 'finished') await execution.step().catch(() => {}); await fs.destroy(); }
@@ -45,7 +45,7 @@ test('whole-stage redirections remain installed for EXIT handlers across every c
     try {
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/file')), 'body\nexit\n', body);
@@ -70,7 +70,7 @@ test('aliases and temporary inner redirections preserve pipe output until the st
       let execution = new DurableExecution(source, { commands, fs, limits: { maxPipelineBytes: 2 } });
       for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished');
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/file')), file, stage);
@@ -91,7 +91,7 @@ test('a directly invoked pipeline function retains its locals and arguments thro
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished');
       const bytes = redirect ? await readFuseFile(fs, '/file') : execution.result.stdout;
@@ -112,7 +112,7 @@ test('termination can interrupt an early pipe close without leaking redirection 
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'before-pipe-close') { execution.deliverSignal('TERM', event.task); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(signalled, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 143); assert.equal(execution.files.size, 0);
@@ -130,7 +130,7 @@ test('nested pipelines in stage EXIT handlers retain the outer redirection throu
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(execution.result.stdout.length, 0); assert.equal(execution.files.size, 0);

@@ -24,7 +24,7 @@ for (const source of [
     const events = new Set<string>();
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
       events.add((await execution.step()).kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(execution.result.exitCode, 0);
     for (const kind of ['before-command-open', 'after-command-open', 'before-command-close', 'after-command-close']) assert.ok(events.has(kind), kind);
@@ -45,7 +45,7 @@ test('closing the last command-owned writer lets an inherited reader observe EOF
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let steps = 0; steps < 250 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- value="A"\ndeclare -- status="1"\n');
@@ -98,7 +98,7 @@ for (const boundary of ['before-command-open', 'after-command-open', 'before-com
       await assert.rejects(original.step(), /old process lost/);
       let execution = DurableExecution.restore(source, saved, { fs, commands, recoveries: new Map([[frame.invocation!.id, recovery]]) });
       for (let steps = 0; steps < 200 && execution.executionState !== 'finished'; steps++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual([...execution.result.stdout], [65]);
@@ -123,7 +123,7 @@ test('a full handle budget still admits close and reuses the released reservatio
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPendingOperations: 1 } });
     for (let steps = 0; steps < 200 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
     assert.equal((JSON.parse(execution.snapshot()) as Snapshot).pendingOperations, 0);
@@ -155,7 +155,7 @@ test('snapshot validation rejects forged pipe handles before recovery runs', asy
       (state: Snapshot) => { const frame = state.frames.at(-1)!; assert.equal(frame.kind, 'simple'); const request = frame.invocation!.checkpoint.requests[0]!; assert.equal(request.kind, 'read'); request.fd = 0; },
     ]) {
       const state = JSON.parse(saved) as Snapshot; mutate(state);
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid durable shell snapshot/);
     }
     assert.equal(calls, 1);
   } finally {
@@ -200,7 +200,7 @@ test('simultaneous read and write on a recovered duplex handle make progress', a
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(forged), { fs, commands, recoveries: new Map([[current.invocation!.id, () => ({ exitCode: 0 })]]) }), /Invalid durable shell snapshot/);
         checked = true;
       }
-      execution = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, checkpoint, { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1); assert.ok(checked);
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).pipes, {});
@@ -227,7 +227,7 @@ for (const recovered of [false, true]) test('TERM retires independently opened p
           execution = DurableExecution.restore(source, saved, { fs, commands, recoveries: new Map([[frame.invocation!.id, () => { continuations++; return { exitCode: 0 }; }]]) });
         }
         execution.deliverSignal('TERM', event.task);
-      } else if (!recovered || !delivered) execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, signal: controller.signal, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      } else if (!recovered || !delivered) execution = DurableExecution.restore(source, saved, { fs, commands, invocations: execution.invocations, signal: controller.signal, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1); assert.equal(continuations, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- status="143"\n');
@@ -265,7 +265,7 @@ test('inherited duplex stdin and stdout can make progress concurrently', async (
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 100 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).pipes, {});

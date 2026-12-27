@@ -12,7 +12,7 @@ test('set resumes its selected option without replaying an earlier change after 
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-shell-option' && event.name === 'nounset') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o noglob\nset -o nounset\n');
@@ -27,7 +27,7 @@ test('set retains its expanded positional arguments when a handler changes the o
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-positional-assignment' && event.args.length === 2) { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.deepEqual(JSON.parse(execution.snapshot()).positional, ['old', 'next']);
@@ -42,7 +42,7 @@ test('set queries the current option at its listing boundary without repeating c
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!delivered && event.kind === 'before-shell-option' && event.name === 'noglob') { delivered = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o allexport\nset -o braceexpand\nset +o errexit\nset +o errtrace\nset +o functrace\nset +o monitor\nset +o noclobber\nset -o noglob\nset +o notify\nset +o nounset\nset +o physical\nset +o pipefail\n');
@@ -56,7 +56,7 @@ test('set listings keep their output cursor under backpressure and early reader 
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } });
   try {
     for (let count = 0; count < 1800 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
     assert.deepEqual(rows, [['set', '+o', 'allexport'], ['set', '-o', 'braceexpand'], ['set', '+o', 'errexit'], ['set', '+o', 'errtrace'], ['set', '+o', 'functrace'], ['set', '+o', 'monitor'], ['set', '+o', 'noclobber'], ['set', '+o', 'noglob'], ['set', '+o', 'notify'], ['set', '+o', 'nounset'], ['set', '+o', 'physical'], ['set', '+o', 'pipefail']]);
@@ -121,7 +121,7 @@ test('set preserves byte arguments and rejects byte flags before any option muta
     for (const fixture of cases) {
       let execution = new DurableExecution(fixture.source, { fs, commands });
       for (let count = 0; count < 160 && execution.executionState !== 'finished'; count++) {
-        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       if (fixture.output) assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output);

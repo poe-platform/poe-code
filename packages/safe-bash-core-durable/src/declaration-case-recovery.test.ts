@@ -18,7 +18,7 @@ for (const fixture of interruptions) for (const restore of [false, true]) test(`
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && fixture.select(event)) { interrupted = true; execution.deliverSignal('USR1'); }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);

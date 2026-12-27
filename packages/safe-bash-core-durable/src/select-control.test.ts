@@ -46,7 +46,7 @@ for (const entry of cases) test('select control transfers preserve Bash status a
   let execution = new DurableExecution(entry.source, { fs, commands, stdin: entry.stdin });
   try {
     for (let count = 0; count < 800 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, entry.status);
     assert.equal(new TextDecoder().decode(execution.result.stdout), entry.output);

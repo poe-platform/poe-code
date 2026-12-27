@@ -39,7 +39,7 @@ for (const scope of ['root', 'pipeline', 'background', 'subshell']) test(`descri
         await writeFuseFile(fs, '/out', new TextEncoder().encode('retained'));
         execution.deliverSignal('USR1'); interrupted = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, scope === 'pipeline' ? 0 : 1);
     assert.equal(new TextDecoder().decode(execution.result.stdout), scope === 'pipeline' ? 'after' : '');
@@ -57,7 +57,7 @@ for (const target of ['arr[slot]', 'ref']) test(`a negated descriptor type confl
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && (target === 'ref' ? event.kind === 'before-arithmetic-assignment' && event.name === 'i' : event.kind === 'before-array-assignment' && event.value === '10')) { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
@@ -73,7 +73,7 @@ for (const target of ['arr[i++]', 'ref']) test(`readonly protection keeps preced
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!interrupted && event.kind === 'before-arithmetic-assignment' && event.name === 'i') { execution.deliverSignal('USR1'); interrupted = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.ok(interrupted); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
     assert.equal(execution.result.stdout.length, 0); assert.equal(new TextDecoder().decode(execution.result.stderr), 'arr: readonly variable\n');

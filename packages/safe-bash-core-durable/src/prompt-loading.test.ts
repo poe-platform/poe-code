@@ -83,7 +83,7 @@ for (const child of ['(record child) &', 'record child | :', 'source <(record ch
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (!signalled && event.kind === 'file-read-started') { execution.deliverSignal('USR1', '0'); signalled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
     assert.deepEqual(calls.toSorted(), [['child'], ['node.example']]); assert.equal(execution.files.size, 0);
@@ -119,7 +119,7 @@ for (const budget of ['maxInputBytes', 'maxReadBytes']) test(`prompt loading enf
     await assert.rejects(async () => {
       for (let count = 0; count < 60 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { [budget]: 1000000 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, limits: { [budget]: 1000000 } });
       }
     }, (error: unknown) => error instanceof FsError && error.code === 'EFBIG');
     assert.equal(calls, 0); assert.equal(execution.files.size, 0);
@@ -144,7 +144,7 @@ test('prompt loading rejects corrupt cursor, bytes, identity and close ownership
       else if (mutation === 'retained') bad.retained = [];
       else if (mutation === 'unavailable') loading.unavailable = true;
       else frame.identity.hostname = 'forged';
-      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(bad), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /Invalid/, mutation);
     }
     assert.equal(execution.snapshot(), snapshot); await execution.run();
   } finally { await fs.destroy(); }
@@ -166,7 +166,7 @@ test('a pending prompt read lets a sibling pipeline command deliver its result',
   try {
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['node.example']]); assert.equal(reads, 2);
     assert.equal(execution.files.size, 0);
@@ -187,7 +187,7 @@ for (const failure of [false, true]) test(`prompt identity loading restores ever
   try {
     for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
       events.push((await execution.step()).kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [[failure ? 'fallback' : 'node.example']]);
     assert.equal(reads, failure ? 1 : 2); assert.equal(releases, 1); assert.equal(execution.files.size, 0);

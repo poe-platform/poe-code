@@ -16,7 +16,7 @@ case abc in a*) record matched;; esac; set +f; record *.txt; set -o noglob; reco
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
         await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
       }
       assert.equal(execution.executionState, 'finished');
       assert.deepEqual(rows, [['a.txt', 'b.txt'], ['*.txt'], ['*.txt', 'x'], ['bc', 'XXX'], ['matched'], ['a.txt', 'b.txt'], ['*.txt'], ['a.txt', 'b.txt'], ['*.txt', 'args']]);
@@ -38,7 +38,7 @@ record "$(emit *.txt; set +f; emit *.txt)"; { record *.txt; set +f; record *.txt
     let execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['*.txt'], ['a.txt'], ['*.txt'], ['*.txta.txt'], ['*.txt'], ['a.txt'], ['*.txt'], ['a.txt']]);
@@ -56,7 +56,7 @@ test('signals cannot cancel a selected pathname traversal but affect later words
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'before-glob-directory' && !signalled) { signalled = true; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(signalled, true);
@@ -84,7 +84,7 @@ test('noglob applies to redirection targets and restores validated saved options
         }
         checked = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { directories: execution.directories, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.equal(checked, true);

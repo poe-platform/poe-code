@@ -18,7 +18,7 @@ for (const wait of ['wait -p selected "$!"', 'wait -n -p selected "$!"', 'wait -
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 1);
     assert.deepEqual(rows, [wait.includes('-n') ? ['127', 'unset'] : ['147', child], ['7']]);
@@ -36,7 +36,7 @@ test('wait -f holds a stopped child until it terminates under monitor mode', asy
       const event = await execution.step();
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
       const saved = JSON.parse(execution.snapshot()) as Snapshot, frame = saved.frames.at(-1);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (frame?.kind === 'wait' && frame.phase === 'wait') break;
     }
     let advanced = false; const pending = execution.step().then(event => { advanced = true; return event; });
@@ -62,9 +62,9 @@ test('bare monitor wait reports stopped jobs without retiring their selectors', 
       const saved = JSON.parse(execution.snapshot()) as Snapshot, frame = saved.frames.at(-1);
       if (frame?.kind === 'wait' && frame.all && frame.index > 0) {
         frame.index = Number(saved.nextTask);
-        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }), /snapshot/i);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0']]);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]-  Stopped                 gate\n[2]+  Stopped                 gate\n');
@@ -79,7 +79,7 @@ test('monitor options inherit and local option saves restore them across checkpo
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['set -o monitor']]);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o monitor\n');
@@ -102,7 +102,7 @@ for (const first of [0, 7, 128, 129, 255, 'kill'] as const) for (const operand o
       const event = await execution.step();
       if (first === 'kill' && event.kind === 'before-dispatch' && event.args[0] === 'left') execution.deliverSignal('KILL', event.task);
       if (!stopped && event.kind === 'before-dispatch' && event.args[0] === 'right') { stopped = event.task!; execution.deliverSignal('STOP', stopped); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     const numeric = operand !== '%1';
     const expected = first === 'kill' ? 128 : first <= 128 ? first + 128 : numeric ? 127 : first === 129 ? 2 : 1;
@@ -134,7 +134,7 @@ for (const restore of [false, true]) test('a stopped wait result survives pipeli
       if (event.kind === 'background-leave') finished.resolve();
       const saved = JSON.parse(execution.snapshot()) as Snapshot;
       if (restore || saved.frames.some(frame => frame.kind === 'wait' && frame.result?.stopped) && saved.jobs.some(job => job.processes?.[0]?.status !== null)) {
-        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); recovered = true;
+        execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings }); recovered = true;
       }
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.equal(recovered, true);
@@ -155,7 +155,7 @@ for (const forced of [false, true]) test('stopped job-selector waits warn once a
       const event = await execution.step();
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
       const state = JSON.parse(execution.snapshot()) as Snapshot;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       const frame = state.frames.at(-1);
       if (frame?.kind === 'wait' && frame.phase === 'wait' && !continued) {
         warned = new TextDecoder().decode(execution.result.stderr).includes('wait_for_job');
@@ -181,7 +181,7 @@ for (const wait of ['wait "$!"', 'wait', 'wait -n']) test('a known stopped job r
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'background-started') { child = event.child; execution.deliverSignal('STOP', child); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
   })();
   try {
@@ -206,7 +206,7 @@ for (const scope of ['root', 'subshell', 'substitution', 'pipeline']) test('stop
       const event = await execution.step();
       if (!stopped && event.kind === 'before-dispatch' && event.args[0] === 'right') { stopped = event.task!; execution.deliverSignal('STOP', stopped); }
       if (!observed && event.kind === 'after-command' && event.exitCode === 256) { observed = true; execution.deliverSignal('CONT', stopped); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(observed, true);
     assert.deepEqual(rows, scope === 'root' ? [['256']] : [['256'], ['0']]);
@@ -238,7 +238,7 @@ test('stopped wait observations reject forged signal provenance and force flags'
         if (mutation === 'monitor') Object.assign(forged, { monitor: 1 });
         assert.throws(() => DurableExecution.restore(source, JSON.stringify(forged), { fs, commands }), /snapshot/i, mutation);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       execution.deliverSignal('CONT', stopped); await execution.run(); break;
     }
     assert.equal(reached, true); assert.equal(execution.executionState, 'finished');

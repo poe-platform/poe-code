@@ -17,7 +17,7 @@ for (const portable of [false, true]) test(`elapsed timing survives restoration 
       const event = await execution.step();
       if (event.kind === 'before-time') { started = true; now += 30000; }
       if (event.kind === 'before-time-report') { reported = true; now += 60000; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(started && reported); assert.equal(calls, 1);
     assert.equal(execution.result.exitCode, 7);
@@ -35,7 +35,7 @@ test('a report-boundary signal selects the current format while retaining measur
     for (let steps = 0; steps < 100 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'before-time-report') { reported = true; now += 60000; execution.deliverSignal('USR1'); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(reported);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'changed 0.000\n');
@@ -50,7 +50,7 @@ test('timing output crosses bounded pipes without repeated reports', async conte
   try {
     for (let steps = 0; steps < 1000 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step(); if (event.kind === 'before-time-report') reports++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reports, 1); assert.equal(execution.result.stderr.length, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'body:elapsed');
@@ -95,7 +95,7 @@ test('timing formats consume the retained pattern-work budget', async () => {
   try {
     for (let steps = 0; steps < 50; steps++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: 10000 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxPatternSteps: 10000 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       if (event.kind === 'before-time-report') break;
     }
     await assert.rejects(execution.step(), /Pattern work limit exceeded/);

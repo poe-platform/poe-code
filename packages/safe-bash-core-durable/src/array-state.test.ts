@@ -14,7 +14,7 @@ test('saved array variables preserve scalar element zero writes and child/local 
   try {
     let execution = DurableExecution.restore(source, JSON.stringify(state), { fs, commands });
     for (let count = 0; count < 220 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['root'], ['child'], ['root'], ['local'], ['root'], ['loop']]);
@@ -55,7 +55,7 @@ test('arrays without element zero remain unset to scalar expansion, defaults and
   try {
     let execution = DurableExecution.restore(source, JSON.stringify(state), { fs, commands });
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
     assert.deepEqual(rows, [['default',''], ['1'], ['127']]);
@@ -75,7 +75,7 @@ test('arithmetic, export assignments and read update element zero while arrays s
   try {
     let execution = DurableExecution.restore(source, JSON.stringify(state), { fs, commands });
     for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['33'], ['line']]);
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).variables.a, { kind: 'indexed', elements: [['0', 'line'], ['7', 'seven']] });
@@ -109,7 +109,7 @@ test('indirection through an array without element zero follows the same missing
     for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       if (event.kind === 'parameter-reference') assert.equal(event.target, null);
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(execution.result, scalar.result);
   } finally { await fs.destroy(); }

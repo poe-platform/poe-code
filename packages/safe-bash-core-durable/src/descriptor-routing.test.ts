@@ -23,7 +23,7 @@ for (const source of [
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let step = 0; step < 300 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(effects, 1); assert.equal(opens, 0);
     assert.equal(new TextDecoder().decode(execution.result.stderr), '');
@@ -45,7 +45,7 @@ for (const path of ['/dev/./stdin', '/devices/stdin', '/alias/0']) test('source 
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let step = 0; step < 500 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
     assert.deepEqual(rows, [['first'], ['second'], ['0']]); assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).pipes, {});
@@ -65,7 +65,7 @@ test('normalized file aliases reopen retained inodes and source ordinary relativ
   try {
     let execution = new DurableExecution(source, { fs, commands });
     for (let step = 0; step < 250 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
     assert.deepEqual(rows, [['a', 'a', 'b'], ['sourced']]); assert.equal(execution.files.size, 0);
@@ -102,7 +102,7 @@ test('raw descriptor aliases reach the scheduler without decoding path bytes', a
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let step = 0; step < 400 && execution.executionState !== 'finished'; step++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(new TextDecoder().decode(execution.result.stderr), '');
     assert.deepEqual(rows, [['A'], ['sourced']]); assert.equal(rawLookups, 2);

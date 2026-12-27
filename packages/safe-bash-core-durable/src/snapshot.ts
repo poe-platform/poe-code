@@ -361,6 +361,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const directoryOwners = new Set<string>();
   const directoryOpeningOwners = new Set<string>();
   const globStatOwners = new Set<string>();
+  const descriptorResolutionOwners = new Set<string>();
   const probeOwners = new Set<string>();
   const openingOwners = new Set<string>();
   const cookie = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.length <= 20 && decimal(candidate) && String(BigInt(candidate)) === candidate && BigInt(candidate) <= 0xffffffffffffffffn;
@@ -480,6 +481,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         opening.error.code !== undefined && !isErrnoCode(opening.error.code) || Object.hasOwn(descriptions, id)) return invalid();
     } else if (opening.error !== undefined || Object.hasOwn(descriptions, id)) return invalid();
   }
+  if (!record(value.descriptorResolutions)) return invalid();
+  for (const [id, resolution] of Object.entries(value.descriptorResolutions)) {
+    if (!id || fileOperations.has(id) || !record(resolution) || Object.keys(resolution).some(key => !['path', 'exclusive', 'cancelled', 'phase', 'value', 'error'].includes(key)) ||
+      !shellValue(resolution.path) || indexValue(resolution.path, '/') !== 0 || indexValue(resolution.path, '\0') !== -1 ||
+      typeof resolution.exclusive !== 'boolean' || typeof resolution.cancelled !== 'boolean' ||
+      !['prepared', 'started', 'done'].includes(String(resolution.phase)) || resolution.phase === 'prepared' && resolution.cancelled) return invalid();
+    fileOperations.add(id);
+    if (resolution.phase === 'done') {
+      if (resolution.error === null) {
+        if (!shellValue(resolution.value) || indexValue(resolution.value, '/') !== 0 || indexValue(resolution.value, '\0') !== -1) return invalid();
+      } else if (resolution.value !== null || !record(resolution.error) || Object.keys(resolution.error).some(key => !['message', 'code'].includes(key)) ||
+        typeof resolution.error.message !== 'string' || resolution.error.code !== undefined && !isErrnoCode(resolution.error.code)) return invalid();
+    } else if (resolution.value !== undefined || resolution.error !== undefined) return invalid();
+  }
   if (!record(value.globStats)) return invalid();
   for (const [id, observation] of Object.entries(value.globStats)) {
     if (!id || fileOperations.has(id) || !record(observation) || Object.keys(observation).some(key => !['path', 'followFinal', 'cancelled', 'phase', 'result'].includes(key)) ||
@@ -507,7 +522,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 254 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 255 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -597,7 +612,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     pendingBytes += (description.write.bytes as number[]).length; pendingOperations++;
   }
   for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.probe)) pendingOperations++;
-  for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings), ...Object.values(value.globStats)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
+  for (const opening of [...Object.values(value.openings), ...Object.values(value.directoryOpenings), ...Object.values(value.globStats), ...Object.values(value.descriptorResolutions)]) { pendingBytes += valueBytes((opening as { path: Value }).path).length; pendingOperations++; }
+  for (const resolution of Object.values(value.descriptorResolutions)) if (record(resolution) && resolution.phase === 'done' && resolution.value !== null) pendingBytes += valueBytes(resolution.value as Value).length;
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   const ownedProcessIds = new Set<string>();
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
@@ -1740,6 +1756,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               (entry.backup === null || integer(entry.backup) && entry.backup >= 10 && entry.backup !== entry.fd)) ||
             (frame.phase === "apply" || frame.phase === "variable") && (frame.index === command.redirects.length || !shellValue(frame.target)) ||
             !fds(frame.saved) || frame.phase === "release" && frame.resources.length === 0) return invalid();
+          if (frame.descriptorResolution !== undefined) {
+            const resolution = typeof frame.descriptorResolution === 'string' ? (root.descriptorResolutions as Record<string, unknown>)[frame.descriptorResolution] : undefined;
+            const redirect = command.redirects[Number(frame.index)];
+            if (index < scope || frame.phase !== 'apply' || !frame.admitted || frame.opening !== undefined ||
+              typeof frame.descriptorResolution !== 'string' || !record(resolution) || descriptorResolutionOwners.has(frame.descriptorResolution) ||
+              !redirect || !['<', '>', '>>', '<>', '>&'].includes(redirect.operator) ||
+              !equalValues(resolution.path as Value, indexValue(frame.target as Value, '/') === 0 ? frame.target as Value : joinValues([String(task.cwd), '/', frame.target as Value])) ||
+              resolution.exclusive !== (['>', '>&'].includes(redirect.operator) && task.noclobber === true && redirect.operatorSpelling !== '>|')) return invalid();
+            descriptorResolutionOwners.add(frame.descriptorResolution);
+          }
           if (frame.opening !== undefined) {
             const pending = frame.opening, opening = record(pending) && typeof pending.id === 'string' ? (root.openings as Record<string, unknown>)[pending.id] : undefined;
             const redirect = command.redirects[Number(frame.index)];
@@ -2084,6 +2110,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (index < scope || frame.phase !== 'read' || !record(frame.search) || Object.keys(frame.search).some(key => !['value', 'index'].includes(key)) ||
               frame.search.value !== null && !shellValue(frame.search.value) || !integer(frame.search.index) || !shellValue(frame.path) ||
               frame.search.index >= sourcePaths(frame.path, frame.search.value as Value | null).length) return invalid();
+          }
+          if (frame.descriptorResolution !== undefined) {
+            const resolution = typeof frame.descriptorResolution === 'string' ? (root.descriptorResolutions as Record<string, unknown>)[frame.descriptorResolution] : undefined;
+            if (index < scope || frame.phase !== 'read' || !record(frame.search) || frame.opening !== undefined ||
+              typeof frame.descriptorResolution !== 'string' || !record(resolution) || descriptorResolutionOwners.has(frame.descriptorResolution) || resolution.exclusive !== false) return invalid();
+            const candidate = sourcePaths(frame.path as Value, frame.search.value as Value | null)[Number(frame.search.index)]!;
+            if (!equalValues(resolution.path as Value, indexValue(candidate, '/') === 0 ? candidate : joinValues([String(task.cwd), '/', candidate]))) return invalid();
+            descriptorResolutionOwners.add(frame.descriptorResolution);
           }
           if (frame.opening !== undefined && frame.phase !== 'read' && (frame.phase !== 'parse' || !record(frame.stream) || !record(frame.stream.translationRequest))) return invalid();
           if (frame.opening !== undefined && frame.phase === 'read') {
@@ -2661,7 +2695,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (owner && (owner.descriptor !== id || !owner.ready || owner.offset + (pending.bytes as number[]).length > owner.bytes.length ||
       !(pending.bytes as number[]).every((byte, index) => byte === owner.bytes[owner.offset + index]))) return invalid();
   }
-  if (Object.keys(root.globStats as object).some(id => !globStatOwners.has(id))) return invalid();
+  if (Object.keys(root.globStats as object).some(id => !globStatOwners.has(id)) || Object.keys(root.descriptorResolutions as object).some(id => !descriptorResolutionOwners.has(id))) return invalid();
   if (Object.keys(root.openings as object).some(id => !openingOwners.has(id)) || Object.keys(root.directoryOpenings as object).some(id => !directoryOpeningOwners.has(id))) return invalid();
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
   for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {

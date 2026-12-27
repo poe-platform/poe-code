@@ -29,7 +29,7 @@ for (const restore of [false, true]) test('streamed source executes input units 
       if (event.kind === 'before-dispatch' && event.args[0] === 'record' && event.args[1] === 'second') {
         assert.deepEqual(event.source, Array.from(new TextEncoder().encode(body))); assert.equal(event.offset, 10);
       }
-      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['first'], ['second'], ['0']]);
     const state = JSON.parse(execution.snapshot()) as Snapshot;
@@ -62,7 +62,7 @@ for (const { body, rows, script = 'source <(produce); record "$?"', syntax = fal
     let execution = new DurableExecution(script, { fs, commands, limits: { maxPipelineBytes: 2 } });
     for (let steps = 0; steps < 1600 && execution.executionState !== 'finished'; steps++) {
       await execution.step();
-      execution = DurableExecution.restore(script, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(script, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, rows);
     assert.equal(Boolean(execution.result.stderr.length), syntax);
@@ -85,7 +85,7 @@ for (const body of [
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
     for (let steps = 0; steps < 1000 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, body.startsWith('LC_ALL') ? [['\\u00E9'], ['é']] : body.startsWith('f()') ? [['😀'], ['é']] : [['é'], ['😀'], ['done']]);
@@ -100,7 +100,7 @@ for (const limit of ['maxReadBytes', 'maxInputBytes'] as const) test('streamed s
     let execution = new DurableExecution(source, { fs, commands, stdin: 'effect "unfinished\nmore\n', limits: { [limit]: 10 } });
     await assert.rejects(async () => {
       for (let steps = 0; steps < 80 && execution.executionState !== 'finished'; steps++) {
-        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { [limit]: 1000 }, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+        await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { [limit]: 1000 }, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
       }
     }, /byte limit exceeded/);
     assert.equal(calls, 0);
@@ -148,7 +148,7 @@ for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7', 'sourc
   try {
     let execution = new DurableExecution(script, { fs, commands });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(script, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
+      await execution.step(); execution = DurableExecution.restore(script, execution.snapshot(), { fs, commands, files: execution.files, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(calls, 2); assert.equal(reads, 3); assert.equal(released, script.includes('stdin') ? 2 : 1);
@@ -187,7 +187,7 @@ test('streamed source retains malformed UTF-8 bytes without changing earlier sou
   try {
     let execution = new DurableExecution(source, { fs, commands, stdin: body });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(rows, [[195, 169], [255], [100, 111, 110, 101]]);
@@ -204,7 +204,7 @@ test('a signal at the streamed parsing boundary selects the next input unit loca
     for (let steps = 0; steps < 100 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'before-source-unit' && !delivered) { execution.deliverSignal('USR1'); delivered = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered); assert.deepEqual(rows, [['\\u00E9']]);
   } finally { await fs.destroy(); }
@@ -217,7 +217,7 @@ test('repeated backticks in a streamed unit reuse their compiled source across r
   try {
     let execution = new DurableExecution(source, { fs, commands, stdin: 'for n in 1 2 3; do value=`effect`; done\n' });
     for (let steps = 0; steps < 180 && execution.executionState !== 'finished'; steps++) {
-      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, fileOpenings: execution.fileOpenings, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 3);
     assert.equal((JSON.parse(execution.snapshot()) as Snapshot).sources.filter(entry => entry.backtick !== undefined).length, 1);

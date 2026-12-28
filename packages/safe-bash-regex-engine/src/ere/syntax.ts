@@ -437,7 +437,7 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
 
 /** Compile owned byte fragments; quoted punctuation remains literal. */
 export async function compileEreBytes(input: Uint8Array | readonly EreByteFragment[], ledger: EreLedger, signal?: AbortSignal, insensitive = false,
-  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string } = { ranges: true, classes: true }): Promise<EreProgram> {
+  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string } = { ranges: true, classes: true }, noncapturingGroups = false): Promise<EreProgram> {
   ledger.check(signal);
   if (typeof insensitive !== 'boolean') throw new TypeError('Case mode must be boolean');
   localeProfile = { ...localeProfile };
@@ -456,7 +456,7 @@ export async function compileEreBytes(input: Uint8Array | readonly EreByteFragme
   ledger.charge('allocationUnits', decoded.text.length * 2 + 2, signal);
   const quoted = decoded.offsets.slice(0, -1).map(offset => literals[offset] === 1);
   ledger.charge('work', quoted.length + 1, signal);
-  const parser = new Parser(decoded.text, quoted, ledger, signal, insensitive, localeProfile, false, decoded.codes);
+  const parser = new Parser(decoded.text, quoted, ledger, signal, insensitive, localeProfile, noncapturingGroups, decoded.codes);
   let root: EreNode;
   try {
     root = await parser.expression();

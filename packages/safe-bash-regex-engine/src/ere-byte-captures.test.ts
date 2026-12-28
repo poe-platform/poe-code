@@ -7,6 +7,17 @@ import { EreLedger } from './ere/limits.js';
 const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
 const ledger = (): EreLedger => new EreLedger({ maxExpansionBytes: 10000, maxExpansionFields: 100 });
 
+test('byte ERE internal noncapturing groups preserve anchors and backreference numbers', async () => {
+  const pattern = bytes('^(?:(é)\\1|x)$');
+  await assert.rejects(compileEreBytes(pattern, ledger()), /extended group syntax/);
+  const work = ledger();
+  const program = await compileEreBytes(pattern, work, undefined, false, undefined, true);
+  assert.deepEqual((await matchEreBytes(program, bytes('éé'), work)).values, [bytes('éé'), bytes('é')]);
+  assert.equal((await matchEreBytes(program, bytes('x'), work)).matched, true);
+  for (const subject of ['é', 'ééx', 'xx']) assert.equal((await matchEreBytes(program, bytes(subject), work)).matched, false);
+  await assert.rejects(compileEreBytes(pattern, ledger()), /extended group syntax/);
+});
+
 for (const unicode of [false, true]) test(`byte ERE captures retain raw bytes and locale character rules: ${unicode}`, async () => {
   for (const [pattern, subject, expected] of [
     [bytes('(a)(b)'), bytes('zab'), [[97, 98], [97], [98]]],

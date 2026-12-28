@@ -31,9 +31,11 @@ export async function* evaluateExpression(args: Arguments, budget: Budget, write
 }
 
 export async function pipelineRows(args: Arguments, scope: InputScope, budget: Budget): Promise<ByteSource> {
-  const text = args.options!.has("file") ? await scope.expression(args.operand!) : args.operand!;
+  const stdinScript = args.options!.has("file") && args.operand === "-";
+  let text = args.options!.has("file") ? await scope.expression(stdinScript ? scope.context.stdin : args.operand!) : args.operand!;
   budget.bound("maxSelectorBytes", await budget.textSize(text));
   budget.hold(text.length * 4);
+  text = text.replaceAll("\r\n", "\n");
   const steps: string[][] = [];
   let words: string[] = [], word = "", quote = "", started = false;
   const flush = (): void => {
@@ -68,7 +70,7 @@ export async function pipelineRows(args: Arguments, scope: InputScope, budget: B
   if (quote) throw new XanError("unterminated pipeline quote");
   finish();
   if (args.inputs[0] !== "-") steps[0]!.push(args.inputs[0]!);
-  let source = scope.context.stdin;
+  let source: ByteSource = stdinScript ? { async *[Symbol.asyncIterator]() {} } : scope.context.stdin;
   for (const step of steps) {
     const parsed = await parseArguments(step, scope.context.cwd, budget);
     const context = { ...scope.context, stdin: source };

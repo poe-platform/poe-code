@@ -769,11 +769,11 @@ inspect the resulting state before repeating the action.
         outBuffer.set(bytes, outUsed);
         outUsed += bytes.length;
       };
-      const extractMatches = (parsed.flags.has("o") || colorize) && !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag)) && (colorize || !parsed.flags.has("v"));
       const displayLines = !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag));
-      const withContext = ["A", "B", "C"].some(key => parsed.values.has(key)) && displayLines && !(parsed.flags.has("o") && parsed.flags.has("v"));
+      const withContext = ["A", "B", "C"].some(key => parsed.values.has(key)) && displayLines;
       const before = withContext ? beforeContext : 0;
       const after = withContext ? afterContext : 0;
+      const extractMatches = displayLines && (colorize || parsed.flags.has("o") && (!parsed.flags.has("v") || before > 0 || after > 0));
       let emittedGroup = false;
       let anySelected = false;
       let failed = false;
@@ -814,12 +814,38 @@ inspect the resulting state before repeating the action.
           if (lineColor && end < bytes.length) await writeOut(reset);
           await writeOut(delimiterBytes);
         };
-        const emitContext = async (line: Line, position: number, offset = byteOffset, matches?: readonly { start: number; end: number }[]) => {
-          if (!parsed.flags.has("o")) {
+        const writeMatches = async (line: Line, matches: readonly { start: number; end: number }[], position: number, offset: number, selected: boolean) => {
+          const matchColor = colors[selected ? "ms" : "mc"];
+          let end = -1;
+          for (const match of matches) {
+            if (match.start === match.end || match.start < end) continue;
+            const bytes = line.bytes.subarray(match.start, match.end);
+            // Only the extracted bytes reach stdout under -o.
+            if (descriptor.unicode && binaryFiles.mode !== "text" && hasNulOrNonAscii(bytes, 0, bytes.length)) {
+              subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+              if (await isBinarySubject(bytes, subjectLedger, context.signal)) {
+                if (binaryFiles.mode === "binary") await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
+                return false;
+              }
+            }
+            await writeOut(prefix(true, position, selected ? ":" : "-", offset + match.start));
+            if (colorize && matchColor) await writeOut(sgr(matchColor));
+            await writeOut(bytes);
+            if (colorize && matchColor) await writeOut(reset);
+            await writeOut(delimiterBytes);
+            end = match.end;
+          }
+          return true;
+        };
+        const emitContext = async (line: Line, position: number, offset = byteOffset, matches: readonly { start: number; end: number }[] = []) => {
+          if (parsed.flags.has("o")) {
+            if (parsed.flags.has("v") && !await writeMatches(line, matches, position, offset, false)) return false;
+          } else {
             await writeOut(prefix(true, position, "-", offset));
             await writeLine(line.bytes, matches, false);
           }
           lastCovered = position;
+          return true;
         };
         try {
           const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", grepPath(context, name), limits.maxFileBytes ?? Infinity));
@@ -872,7 +898,7 @@ inspect the resulting state before repeating the action.
               if (!selected) {
                 if (binary) continue;
                 if (remainingAfter > 0) {
-                  await emitContext(line, number, byteOffset, found);
+                  if (!await emitContext(line, number, byteOffset, found)) return false;
                   remainingAfter--;
                   if (count >= maxCount && remainingAfter === 0) return false;
                 } else if (before > 0) {
@@ -884,8 +910,8 @@ inspect the resulting state before repeating the action.
                   }
                   const size = line.bytes.length + 1;
                   if (size > (limits.maxContextBytes ?? Infinity) - pendingBytes) throw new UsageError(`context byte limit exceeded (${limits.maxContextBytes} bytes)`);
-                  // -o needs only positions and byte charges for grouping and admission.
-                  pending!.set(number, isOnlyMatching ? size : { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset, ...(colorize ? { matches: found } : {}) });
+                  // Noninverted -o needs only positions and byte charges for grouping and admission.
+                  pending!.set(number, isOnlyMatching && !invertMatch ? size : { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset, ...(extractMatches ? { matches: found } : {}) });
                   pendingBytes += size;
                 }
                 continue;
@@ -902,7 +928,9 @@ inspect the resulting state before repeating the action.
                 if (withContext) {
                   const first = pending!.keys().next().value ?? number;
                   if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", colors.se) + delimiter);
-                  for (const [position, previous] of pending!) if (typeof previous !== "number") await emitContext(previous, position, previous.offset, previous.matches);
+                  for (const [position, previous] of pending!) {
+                    if (typeof previous !== "number" && !await emitContext(previous, position, previous.offset, previous.matches)) return false;
+                  }
                   pending!.clear();
                   pendingBytes = 0;
                   remainingAfter = after;
@@ -911,25 +939,7 @@ inspect the resulting state before repeating the action.
                 }
                 if (isOnlyMatching) {
                   if (!invertMatch) {
-                    let end = -1;
-                    for (const match of found) {
-                      if (match.start === match.end || match.start < end) continue;
-                      const bytes = line.bytes.subarray(match.start, match.end);
-                      // Only the selected bytes reach stdout under -o.
-                      if (descriptor.unicode && binaryFiles.mode !== "text" && hasNulOrNonAscii(bytes, 0, bytes.length)) {
-                        subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-                        if (await isBinarySubject(bytes, subjectLedger, context.signal)) {
-                          if (binaryFiles.mode === "binary") await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
-                          return false;
-                        }
-                      }
-                      await writeOut(prefix(true, number, ":", byteOffset + match.start));
-                      if (colorize && colors.ms) await writeOut(sgr(colors.ms));
-                      await writeOut(bytes);
-                      if (colorize && colors.ms) await writeOut(reset);
-                      await writeOut(delimiterBytes);
-                      end = match.end;
-                    }
+                    if (!await writeMatches(line, found, number, byteOffset, true)) return false;
                   }
                 } else {
                   if (!colorize && !hasLinePrefix && !lineBuffered && line.chunk !== undefined && line.start !== undefined && line.searchEnd !== undefined) {

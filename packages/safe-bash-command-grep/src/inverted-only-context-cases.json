@@ -1,0 +1,1968 @@
+[
+  {
+    "id": 96,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 97,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 98,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 99,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 100,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\nsample-6-24-hit\nsample-6-28-hit\nsample-8-37-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 101,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\nsample-6-24-hit\nsample-6-28-hit\nsample-8-37-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 102,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000sample-8-37-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 103,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000sample-8-37-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 104,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 105,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 106,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 107,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 108,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 109,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 110,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 111,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 112,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 113,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 114,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 115,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 116,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 117,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-A1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 118,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 119,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-A1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 120,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 121,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 122,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 123,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 124,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-3-13-hit\nsample-6-24-hit\nsample-6-28-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 125,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-3-13-hit\nsample-6-24-hit\nsample-6-28-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 126,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-3-13-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 127,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-3-13-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 128,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 129,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 130,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 131,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 132,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 133,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 134,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 135,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 136,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 137,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 138,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 139,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 140,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 141,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-B1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 142,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 143,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-B1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 144,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\nhit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 145,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\nhit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 146,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 147,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 148,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\nsample-3-13-hit\nsample-6-24-hit\nsample-6-28-hit\nsample-8-37-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 149,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\nsample-3-13-hit\nsample-6-24-hit\nsample-6-28-hit\nsample-8-37-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 150,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000sample-3-13-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000sample-8-37-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 151,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000sample-3-13-hit\u0000sample-6-24-hit\u0000sample-6-28-hit\u0000sample-8-37-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 152,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 153,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 154,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 155,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 156,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 157,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 158,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 159,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 160,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 161,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\nsample-2-9-hit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 162,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 163,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "-n",
+      "-b",
+      "-H",
+      "--label=sample",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "sample-2-5-hit\u0000sample-2-9-hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 164,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 165,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-C1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\nmiss\nx\nhit hit\nmiss\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 166,
+    "args": [
+      "-E",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 167,
+    "args": [
+      "-F",
+      "-a",
+      "-v",
+      "-o",
+      "--no-group-separator",
+      "-z",
+      "-C1",
+      "-m1",
+      "--color=always",
+      "hit"
+    ],
+    "input": "miss\u0000hit hit\u0000hit\u0000miss\u0000x\u0000hit hit\u0000miss\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000\u001b[01;31m\u001b[Khit\u001b[m\u001b[K\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 168,
+    "args": [
+      "-vo",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 169,
+    "args": [
+      "-vo",
+      "-c",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 170,
+    "args": [
+      "-vo",
+      "-q",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 171,
+    "args": [
+      "-o",
+      "-A1",
+      "--no-group-separator",
+      "hit"
+    ],
+    "input": "miss\nhit hit\nhit\n",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\nhit\nhit\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 172,
+    "args": [
+      "-z",
+      "-A1",
+      "--no-group-separator",
+      "hit"
+    ],
+    "input": "miss\u0000hit\u0000gap\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "hit\u0000gap\u0000hit\u0000",
+      "stderr": ""
+    }
+  },
+  {
+    "id": 173,
+    "args": [
+      "-z",
+      "-c",
+      "-A1",
+      "hit"
+    ],
+    "input": "miss\u0000hit\u0000gap\u0000hit\u0000",
+    "env": {
+      "LC_ALL": "C",
+      "TERM": "xterm",
+      "TZ": "UTC"
+    },
+    "expected": {
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    }
+  }
+]

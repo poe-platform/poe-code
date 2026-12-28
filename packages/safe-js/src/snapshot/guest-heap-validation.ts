@@ -2438,6 +2438,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
+    if (node.operation === "Intl.supportedValuesOf") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid supported values frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["phase", "index"], ["text"]);
+      if (progress.phase === "convert") {
+        if (index !== 0 || progress.text !== undefined || node.conversion === undefined) throw new TypeError("Invalid supported values conversion.");
+      } else if (progress.phase !== "scan" || typeof progress.text !== "string" || index > progress.text.length || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid supported values scan.");
+    }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
     const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));

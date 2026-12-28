@@ -1,3 +1,4 @@
+import { retainValues } from "../resources.js";
 import type { Budget } from "../budget.js";
 import { createLocaleConstructor } from "./intl-locale.js";
 import { createCollatorConstructor } from "./intl-collator.js";
@@ -29,10 +30,21 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
     },
     supportedValuesOf: async ([key], context) => {
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
-      const text = await sandboxString(key, executionBudget, context);
-      executionBudget.visitNode(text.length);
-      const values = supportedValuesOf(text as Parameters<typeof supportedValuesOf>[0]);
-      return allocateIntrinsicData(text === "unit" ? [...new Set([...values, "microsecond", "nanosecond"])].sort() : values, executionBudget);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "convert", index: 0}) as {phase: string; index: number; text?: string};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(executionBudget, () => [state]);
+      try {
+        if (state.phase === "convert") {
+          state.text = await sandboxString(key, executionBudget, context, new Set(),
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          if (frame !== undefined) delete frame.conversion;
+          state.phase = "scan";
+        }
+        while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}
+        const values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
+        return allocateIntrinsicData(state.text === "unit" ? [...new Set([...values, "microsecond", "nanosecond"])].sort() : values, executionBudget);
+      } finally { release(); }
     }
   };
   const intl = createIntrinsicObject();
@@ -58,7 +70,7 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
   Object.defineProperty(intl, "DurationFormat", { value: durationFormat, writable: true, configurable: true });
   for (const [name, call] of Object.entries(methods)) {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name, length: 1, call });
-    if (name === "getCanonicalLocales") reflectionMethods.set(closure, "Intl.getCanonicalLocales");
+    if (name === "getCanonicalLocales" || name === "supportedValuesOf") reflectionMethods.set(closure, `Intl.${name}`);
     Object.defineProperty(intl, name, { value: closure, writable: true, configurable: true });
   }
   Object.defineProperty(intl, Symbol.toStringTag, { value: "Intl", configurable: true });

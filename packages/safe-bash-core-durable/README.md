@@ -3145,7 +3145,9 @@ Invalid explicit targets are rejected before a new local can hide an existing
 binding. Self-referential local targets retain their warning order, including
 indexed targets and declarations rejected by readonly protection. Rejected
 integer/nameref assignments preserve the existing value and still apply the
-requested variable attributes, matching Bash.
+requested variable attributes, matching Bash. Converting a scalar to a nameref
+clears its old integer and case-conversion attributes before applying the requested
+attributes, so they cannot rewrite the reference target.
 
 ```bash
 values=(first second)

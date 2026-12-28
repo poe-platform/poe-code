@@ -15816,3 +15816,38 @@ fresh installation and recovery checks. No consumer pins changed.
 The next independent audit confirms conversion failures when existing integer or
 case attributes survive successful nameref conversion. Recorded global, inherited
 local and hidden-global cases include append failures and attribute removals.
+
+### Preserve target text during nameref conversion — 2026-12-28
+
+The initial 230-case matrix reproduced **238 failures / 460 tests**. Conversion
+now clears a scalar's previous integer/case attributes before applying requested
+attributes and writing the reference target. Invalid raw targets reject before
+mutation; invalid concatenated targets retain Bash's failure status and attribute
+changes without the spurious diagnostic. Bare operands validate their existing
+value before conversion, including combined `-n +n` flags.
+
+Temporary declaration bindings preserve the distinct persistent attributes. A
+nameref attribute reaches the persistent variable only when the temporary binding
+is retained through export/readonly. This also preserves the existing two-pass
+integer promotion. The expanded temporary-binding matrix reproduced and corrected
+**48 failures / 540 tests** before its final failure cases were added.
+
+The final **612-test regression**, full **36,549 Node tests**, **4,283 focused Bun
+tests**, lint, source/test typechecks and build pass. Four four-process recoveries
+cover successful conversion and failed append with text/raw source, preserving the
+expanded target through signals without repeating host commands. One- and
+three-byte pipelines stream matching statuses and declaration listings. Snapshot
+format remains **323**, with no consumer integration.
+
+Incompatible-attribute local **e70da1f651112** is verified on remote main as
+**6d1b97330ccbce8ddb1780919d512d78e9d8df01**. Root **52198421636** passed;
+publisher **52198421614** is running. The registry metadata parse failure from the
+previous run did not reproduce: a fresh authenticated read parsed all 421 versions
+successfully. Downloaded **0.0.421** verification is complete: SHA-512/gitHead,
+105-file payload, fresh installation, **7,555 Node and 7,555 Bun tests**, and
+selected fresh-process recovery. Its temporary consumer was removed.
+
+The next recorded audit confirms premature mutation of existing namerefs when
+rejecting array-shaped declaration operands, and incorrect precedence between
+nameref and explicit array attributes. The reference cases also check that
+rejected subscripts do not evaluate increment expressions.

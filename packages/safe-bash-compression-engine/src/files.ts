@@ -63,10 +63,13 @@ function outputPath(source: string, options: CompressionOptions): string {
       if (source.endsWith(".tbz2")) return source.slice(0, -5) + ".tar";
       if (source.endsWith(".tbz")) return source.slice(0, -4) + ".tar";
     }
-    if (options.decompress && options.suffix === undefined) {
-      if (options.format === "zstd" && source.endsWith(".tzst")) return source.slice(0, -5) + ".tar";
+    if (options.format === "zstd" && options.decompress && options.suffix === undefined) {
+      const tarSuffix = [".tzst", ".tgz", ".txz"].find(suffix => source.endsWith(suffix));
+      if (tarSuffix) return source.slice(0, -tarSuffix.length) + ".tar";
     }
     const suffix = options.suffix ?? (options.format === "bzip2" && options.decompress && source.endsWith(".bz") ? ".bz"
+      : options.format === "zstd" && options.decompress
+        ? [".zst", ".zstd", ".gz", ".xz", ".lzma"].find(suffix => source.endsWith(suffix)) ?? formats.zstd.suffix
       : formats[options.format].suffix);
     if (options.decompress) {
       if (options.format === "bzip2" && !source.endsWith(suffix)) return source + ".out";

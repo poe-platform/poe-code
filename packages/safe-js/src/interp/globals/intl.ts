@@ -43,7 +43,14 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
         }
         while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}
         const values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
-        return allocateIntrinsicData(state.text === "unit" ? [...new Set([...values, "microsecond", "nanosecond"])].sort() : values, executionBudget);
+        if (state.text === "unit") values.push("microsecond", "nanosecond");
+        if (state.text === "timeZone") {
+          values.push("UTC");
+          for (let offset = -14; offset <= 12; offset++) {
+            if (offset !== 0) values.push(`Etc/GMT${offset > 0 ? "+" : ""}${offset}`);
+          }
+        }
+        return allocateIntrinsicData(state.text === "unit" || state.text === "timeZone" ? [...new Set(values)].sort() : values, executionBudget);
       } finally { release(); }
     }
   };

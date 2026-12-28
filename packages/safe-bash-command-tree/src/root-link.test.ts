@@ -29,6 +29,28 @@ async function run(fs: FuseFileSystem, args: readonly string[]) {
 // Recorded tree 2.2.1 reproduction; neighboring JSON output also checked with 2.1.1.
 const listing = "r/linkdir\n|-- deep\n|   |-- empty\n|   `-- end.ts\n|-- one.ts\n`-- two.js\n";
 
+// Recorded tree 2.2.1 and 2.1.1 outputs, including slash-terminated operands.
+for (const flags of [["-F"], ["-l", "-F"], ["-Q", "-F"]]) {
+  for (const [operand, suffix] of [
+    ["dir", "/"], ["dir/", "/"], ["dir///", "/"], ["./dir/", "/"],
+    ["alias", "@"], ["alias/", "/"], ["alias///", "/"], ["./alias/", "/"],
+  ]) {
+    test(`tree ${flags.join(" ")} classifies root ${operand}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await mkdirFusePath(fs, "/dir/sub", { recursive: true });
+        await writeFuseFile(fs, "/dir/leaf", new Uint8Array([120]));
+        await writeFuseFile(fs, "/dir/sub/child", new Uint8Array([121]));
+        await symlinkFusePath(fs, "dir", "/alias");
+        const expected = flags.includes("-Q")
+          ? `"${operand}"${suffix}\n|-- "leaf"\n\`-- "sub"/\n    \`-- "child"\n`
+          : `${operand}${suffix}\n|-- leaf\n\`-- sub/\n    \`-- child\n`;
+        assert.equal(await run(fs, ["-n", "--noreport", "--charset=ASCII", ...flags, operand!]), expected);
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
 test("directory link operands are traversed with and without -l", async () => {
   const fs = await fixture();
   try {

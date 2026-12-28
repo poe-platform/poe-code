@@ -433,7 +433,7 @@ class Walker {
       const safe = [...uri].map(character => character.codePointAt(0)! < 32 || character.codePointAt(0)! === 127 ? encodeURIComponent(character) : character).join("");
       text = concatBytes([bytesFrom(`\x1b]8;;${safe}\x1b\\`), text, bytesFrom("\x1b]8;;\x1b\\")]);
     }
-    if (this.args.classify && (target || entry.target === undefined)) text = concatBytes([text, bytesFrom(indicator(kind, stat?.mode))]);
+    if (this.args.classify && (root || target || entry.target === undefined)) text = concatBytes([text, bytesFrom(root && kind === "symlink" ? "@" : indicator(kind, stat?.mode))]);
     this.budget.outputText(text);
     return text;
   }
@@ -505,7 +505,13 @@ class Walker {
     const operands = root ? [root.display] : this.args.operands;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index]!;
-      if (!root) this.rootDisplay = operand;
+      let display = operand;
+      if (this.args.full) {
+        let end = display.length;
+        while (end > 1 && display[end - 1] === 47) end--;
+        display = display.subarray(0, end);
+      }
+      if (!root) this.rootDisplay = display;
       this.budget.text(operand);
       this.budget.entry();
       if (this.args.format === "json" && index) await this.write(`,${this.newline()}`);
@@ -516,7 +522,7 @@ class Walker {
         pathOf(this.budget.context, "/");
         const path = new BytePath(operand[0] === 47 ? operand : joinName(bytesFrom(this.budget.context.cwd), operand));
         if (this.args.input !== "filesystem") {
-          entry = { path, display: operand, name: operand, relative: undefined, ignores: [], comments: [] };
+          entry = { path, display, name: operand, relative: undefined, ignores: [], comments: [] };
           try { entry.input = await readListing(new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand), this.args, this.budget); }
           catch (error) {
             this.budget.context.signal.throwIfAborted();
@@ -524,7 +530,7 @@ class Walker {
             entry.error = message(error, this.budget);
           }
         } else {
-          entry = await this.inspect(path, operand, operand);
+          entry = await this.inspect(path, display, operand);
         }
       }
       if (!root) {

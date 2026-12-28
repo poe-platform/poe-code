@@ -18,12 +18,13 @@ it('compiles only used grammars and reuses them across synchronous searches and 
   try {
     const { parseCode, findMatches, rewriteCode, languageFor } = await import('./index.js');
     // Only the shared async runtime is initialized so parseCode remains synchronous.
+    // Brotli decodes its shared dictionary once, independently of grammar loading.
     expect(modules).toHaveLength(1);
-    expect(decode).toHaveBeenCalledTimes(1);
+    expect(decode).toHaveBeenCalledTimes(2);
     expect(languageFor('example.py')).toBe('python');
     expect(findMatches(parseCode('print(value)', 'javascript'), 'print($X)')).toHaveLength(1);
     expect(modules).toHaveLength(1);
-    expect(decode).toHaveBeenCalledTimes(1);
+    expect(decode).toHaveBeenCalledTimes(2);
     for (const [filename, source, count] of [
       ['example.py', 'print(value)', 2],
       ['example.py', 'print(other)', 2],
@@ -37,7 +38,7 @@ it('compiles only used grammars and reuses them across synchronous searches and 
       expect(matches).toHaveLength(1);
       expect(rewriteCode(tree, 'print($X)', 'log($X)')).toBe(source.replace('print(', 'log('));
       expect(modules).toHaveLength(count);
-      expect(decode).toHaveBeenCalledTimes(count);
+      expect(decode).toHaveBeenCalledTimes(count + 1);
     }
     expect(WebAssembly.Module.exports(modules[1]!).some(entry => entry.name === 'tree_sitter_python')).toBe(true);
     expect(WebAssembly.Module.exports(modules[2]!).some(entry => entry.name === 'tree_sitter_rust')).toBe(true);

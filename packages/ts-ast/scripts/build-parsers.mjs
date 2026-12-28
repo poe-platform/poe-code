@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { mkdir, writeFile, readFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const languages = ['bash', 'c', 'cpp', 'c_sharp', 'dart', 'elixir', 'go', 'haskell', 'hcl',
@@ -11,11 +11,16 @@ for (const workerd of [false, true]) await build({
   stdin: {
     resolveDir: root,
     contents: `import { Parser, Language } from 'web-tree-sitter';
-${workerd ? '' : "import { gunzipSync, strToU8 } from 'fflate';"}
+${workerd ? '' : `import { decompress } from 'brotli/decompress';
+function decode(text) {
+  const binary = atob(text), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new WebAssembly.Module(decompress(bytes));
+}`}
 import runtime from 'web-tree-sitter/web-tree-sitter.wasm';
 ${languages.map((name, i) => `import grammar${i} from 'tree-sitter-wasm/${name}/tree-sitter-${name}.wasm';`).join('\n')}
 await Parser.init({ instantiateWasm(imports, receive) {
-  const module = ${workerd ? 'runtime' : 'new WebAssembly.Module(gunzipSync(strToU8(atob(runtime), true)))'};
+  const module = ${workerd ? 'runtime' : 'decode(runtime)'};
   const instance = new WebAssembly.Instance(module, imports);
   receive(instance, module);
   return instance.exports;
@@ -29,7 +34,7 @@ let parser;
 export function parse(source, language) {
   let grammar = languages.get(language);
   if (!grammar) {
-    grammar = Language.loadSync(${workerd ? 'grammars[language]' : 'new WebAssembly.Module(gunzipSync(strToU8(atob(grammars[language]), true)))'});
+    grammar = Language.loadSync(${workerd ? 'grammars[language]' : 'decode(grammars[language])'});
     languages.set(language, grammar);
   }
   parser ??= new Parser();
@@ -44,7 +49,9 @@ export function parse(source, language) {
   // Remove the upstream Node filesystem loading branch.
   define: { process: 'undefined', 'globalThis.process': 'undefined' },
   plugins: workerd ? [] : [{ name: 'compressed-grammars', setup(build) {
-    build.onLoad({ filter: /\.wasm$/ }, async ({ path }) => ({ contents: gzipSync(await readFile(path), { level: 9 }).toString('base64'), loader: 'text' }));
+    build.onLoad({ filter: /\.wasm$/ }, async ({ path }) => ({ contents: brotliCompressSync(await readFile(path), { params: {
+      [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24
+    } }).toString('base64'), loader: 'text' }));
   } }], loader: { '.wasm': 'copy' },
   outfile: root + (workerd ? 'dist/parsers.workerd.js' : 'dist/parsers.js'),
 });
@@ -57,3 +64,4 @@ export declare function parse(source: string, language: string): { rootNode: Syn
 `);
 await copyFile(new URL('./LICENSE', import.meta.resolve('tree-sitter-wasm')), root + 'dist/GRAMMARS-LICENSE');
 await copyFile(new URL('./LICENSE', import.meta.resolve('web-tree-sitter')), root + 'dist/TREE-SITTER-LICENSE');
+await copyFile(new URL('../LICENSE.Brotli', import.meta.url), root + 'dist/BROTLI-LICENSE');

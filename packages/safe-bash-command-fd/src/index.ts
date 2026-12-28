@@ -182,7 +182,13 @@ export function evalSyncFd(
             (entryType === "file" && entrySize === 0) ||
             (entryType === "directory" && ((derefNode ?? inspectNode(childAbs))?.children?.length ?? 1) === 0);
         }
-        const sizeOk = sizeChecks.length === 0 || (entryType === "file" && sizeChecks.every(fn => fn(entrySize)));
+        if (sizeChecks.length && depthOk && typeOk && entryType === "symlink") {
+          derefNode ??= inspectNode(childAbs);
+          // An unresolved target needs the async filesystem evaluator.
+          if (!derefNode || derefNode.type === "symlink") return false;
+        }
+        const sizeOk = sizeChecks.length === 0 ||
+          ((entryType === "file" || (entryType === "symlink" && derefNode?.type === "file")) && sizeChecks.every(fn => fn(entrySize)));
         let extOk = a.extensions.length === 0;
         if (!extOk) {
           const lower = entry.name.toLowerCase();

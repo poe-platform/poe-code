@@ -311,7 +311,21 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     for (const pattern of a.patterns) if (pattern && !await matcher.pattern(pattern,a.fullPath ? path : name,a.mode,a.caseMode)) return false;
     const executable=executableType && type==='file';
     if ((ordinary.length || executableType) && !ordinary.includes(type) && !executable) return false;
-    if (sizes.length && type!=='file') return false;
+    if (sizes.length && type!=='file') {
+      if (type!=='symlink') return false;
+      assertCommandRequirements(context,requirements,['metadata']);
+      try {
+        // Size eligibility follows the target, but without -L the size below
+        // still comes from the link itself and -t l keeps its entry type.
+        const target=await statFusePath(fs,fdFilesystemPath(path),io);
+        checkBudget();
+        if (target.type!=='file') return false;
+      } catch(error) {
+        checkBudget();
+        if (isFsErrorInstance(error) && (error.code==='ENOENT' || error.code==='ENOTDIR' || error.code==='ELOOP')) return false;
+        throw error;
+      }
+    }
     if (emptyType) {
       if (type==='directory') {
         const directory = await resolveFusePath(fs, fdFilesystemPath(path), io);

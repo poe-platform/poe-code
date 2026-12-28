@@ -11,6 +11,7 @@ export type ConstructionState = {
   thisScope: Scope | undefined;
   initialized: boolean;
   activeCalls: number;
+  fields?: {index: number; scope?: Scope};
 };
 
 export const constructionStates = new WeakMap<object, ConstructionState>();

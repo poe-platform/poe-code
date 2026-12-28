@@ -516,8 +516,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.action !== "fulfilled" && node.action !== "rejected") throw new TypeError("Invalid thenable resolver action.");
     state(node.state);
   } else if (node.kind === "construction-environment") {
-    fields(node, ["kind", "constructor", "newTarget", "prototype", "thisValue", "thisScope", "initialized"]);
+    fields(node, ["kind", "constructor", "newTarget", "prototype", "thisValue", "thisScope", "initialized"], ["fields"]);
     const owner = reference(node.constructor, ["guest-class"]);
+    if (node.fields !== undefined) {
+      const progress = record(node.fields);
+      fields(progress, ["index", "scope"]);
+      if (!node.initialized || integer(progress.index) >= array(owner.fields).length) throw new TypeError("Invalid instance field position.");
+      const scope = reference(progress.scope, ["scope-frame"]);
+      if (scope === reference(node.thisScope, ["scope-frame"]) ||
+          reference(scope.parent, ["scope-frame"]) !== reference(owner.scope, ["scope-frame"]) || scope.functionBoundary !== true)
+        throw new TypeError("Invalid instance field scope.");
+      const binding = array(scope.bindings).map(array).find(entry => entry[0] === "this");
+      const cell = binding === undefined ? undefined : record(array(scope.cells)[integer(binding[1])]);
+      if (cell?.kind !== "const" || cell.initialized !== true || reference(cell.value) !== reference(node.thisValue))
+        throw new TypeError("Invalid instance field this binding.");
+    }
     callable(node.newTarget);
     const prototype = reference(node.prototype);
     const scope = reference(node.thisScope, ["scope-frame"]);
@@ -2106,7 +2119,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (frame.parameters !== undefined) {
         const parameters = record(frame.parameters);
-        fields(parameters, ["args", "index"], ["rest"]);
+        fields(parameters, ["args", "index"], ["rest", "initialize"]);
+        if (parameters.initialize !== undefined && (parameters.initialize !== true || parameters.index !== 0 || parameters.rest !== undefined)) throw new TypeError("Invalid instance field initialization.");
         reference(parameters.args, ["array", "guest-array"]);
         if (parameters.rest !== undefined) reference(parameters.rest, ["array", "guest-array"]);
         if (integer(parameters.index) < 0 || node.executionRoot !== undefined)
@@ -2264,6 +2278,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid binary operation frame.");
           if (expression.phase === undefined && (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined))
             throw new TypeError("Unexpected binary conversion progress.");
+        } else if (expression.kind === "field") {
+          fields(expression, ["kind", "value", "frame"]);
+          if (reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.defineProperty") throw new TypeError("Invalid field definition frame.");
         } else if (expression.kind === "class") {
           fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"], ["frame", "classValue", "initializerScope", "privateScope"]);
           if (!["heritage", "prototype", "keys", "key", "static"].includes(String(expression.phase))) throw new TypeError("Invalid class phase.");
@@ -2688,7 +2705,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "sourceReference", "tail", "constructThis", "construction"]);
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "sourceReference", "tail", "constructThis", "construction", "fieldYield"]);
+          if (expression.fieldYield !== undefined && (integer(expression.fieldYield) < 0 || expression.kind !== "call" || expression.frame !== undefined || expression.consumer !== undefined || expression.tail !== undefined)) throw new TypeError("Invalid field initialization continuation.");
           sourceReference(expression.sourceReference);
           if (expression.consumer !== undefined) {
             reference(expression.consumer, ["iterator-consumer"]);

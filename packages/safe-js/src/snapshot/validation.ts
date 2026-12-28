@@ -264,7 +264,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
+  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "instance-fields" | "resource-state" | "property-map" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -328,8 +328,9 @@ function validateDumpReferences(
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expression" && (record.kind === "declaration" || record.kind === "update" || record.kind === "unary" || record.kind === "identifier-assignment" || record.kind === "member-assignment" || record.kind === "binary" || record.kind === "iterator-acquire" || record.kind === "for-of-iterator" || record.kind === "yield-delegate" || record.kind === "spread" || record.kind === "array-pattern") && key === "call" ? "continuation-call"
       : role === "heap-node" && ["promise-reaction", "thenable-state", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
+      : role === "heap-node" && record.kind === "construction-environment" && key === "fields" ? "instance-fields"
       : role === "expressions" ? "expression" : "data";
-    const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
+    const scopeField = (role === "instance-fields" && key === "scope") || (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["binding", "update", "identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
       (record.kind === "binding" && ["scope", "globalEnvironment"].includes(key)) || (record.kind === "class" && ["initializerScope", "privateScope"].includes(key)) ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
@@ -347,7 +348,7 @@ function validateDumpReferences(
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
       (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
-        : (role === "continuation-call" || role === "expression" && (record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
+        : (role === "continuation-call" || role === "expression" && (record.kind === "field" || record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);

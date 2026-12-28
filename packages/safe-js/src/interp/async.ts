@@ -98,9 +98,9 @@ export type AsyncEvaluationContext = {
     homeObject?: SandboxObject | SandboxClosure;
     construction?: {
       derived: boolean;
-      initialize(scope: Scope): Promise<void>;
+      initialize(scope: Scope, context: AsyncEvaluationContext): Promise<void>;
       superConstructor(): SandboxClosure;
-      initializeThis(receiver: SandboxValue): Promise<SandboxValue>;
+      initializeThis(receiver: SandboxValue, context: AsyncEvaluationContext, resumed: boolean): Promise<SandboxValue>;
     };
   };
   assertActive?: () => void;
@@ -826,14 +826,18 @@ export async function createClosureScope(
         else scope.declare("arguments", kind, createSandboxArguments(args, undefined, getArrayValuesIntrinsic(context.budget)));
       }
     }
-    await construction?.initialize(scope);
   }
-  const parameters = resumed ?? {args, index: 0};
+  const parameters = resumed ?? {args, index: 0, ...(node.type === "ArrowFunctionExpression" || context.functionEnvironment?.construction === undefined ? {} : {initialize: true as const})};
   if (origin?.syncFrame !== undefined) {
     origin.scope = scope;
     origin.syncFrame.parameters = parameters;
   }
-  await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var", parameters, resumed !== undefined);
+  const resumingParameters = resumed !== undefined && !parameters.initialize;
+  if (parameters.initialize) {
+    await context.functionEnvironment!.construction!.initialize(scope, context);
+    delete parameters.initialize;
+  }
+  await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var", parameters, resumingParameters);
   if (mapped) scope.declare("arguments", "var", createMappedSandboxArguments(
     args, node.params.map(param => {if (param.type !== "Identifier") throw new TypeError("Invalid mapped parameter."); return param.name;}),
     scope, context.callee, getArrayValuesIntrinsic(context.budget)

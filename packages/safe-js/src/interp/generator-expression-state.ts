@@ -21,6 +21,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
       referenceKind: "binding" | "object" | "member"; referenceScope?: S; object?: T; property?: T; superReceiver?: T; privateName?: string }
   | { kind: "await"; value: T; frame: T; phase?: "yield" | "return" | "resume-return" }
+  | { kind: "field"; value: T; frame: T }
   | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number; frame?: T; classValue?: T; initializerScope?: S; privateScope?: S }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
@@ -51,7 +52,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
   | { kind: "template"; prefix: string; index: number }
   | { kind: "object"; value: T; index: number; key?: T }
-  | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; sourceReference?: T; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T }
+  | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; sourceReference?: T; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T; fieldYield?: number }
   | { kind: "array-call"; target: T; method: string; args: T; index: number; frame?: T }
   | { kind: "array"; values: T; index: number };
 

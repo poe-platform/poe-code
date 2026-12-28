@@ -1,0 +1,22 @@
+--- a/src/builtin.c
++++ b/src/builtin.c
+@@ -1707,9 +1707,19 @@
+   if (localtime) {
+     tm->tm_isdst = -1;
+     mktime(tm);
++#ifdef __EMSCRIPTEN__
++    // Emscripten's mktime leaves tm_zone unset. Use its timezone names,
++    // spelling the fixed zero-offset zone as UTC instead of UTC-0000.
++    if (!tm->tm_zone)
++      tm->tm_zone = timezone == 0 && !daylight ? "UTC" : tzname[tm->tm_isdst > 0];
++#endif
+   } else {
+ #ifdef HAVE_TIMEGM
+     timegm(tm);
++#ifdef __EMSCRIPTEN__
++    // Emscripten's timegm also leaves tm_zone unset after jv2tm clears it.
++    if (!tm->tm_zone) tm->tm_zone = "GMT";
++#endif
+ #elif HAVE_TM_TM_GMT_OFF
+     // tm->tm_gmtoff = 0;
+     tm->tm_zone = "GMT";

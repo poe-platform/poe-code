@@ -1,4 +1,4 @@
-import {reflectionMethods} from "../reflection-frame.js";
+import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
 import {retainValues} from "../resources.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import type { HostCallJournal } from "../host-call.js";
@@ -170,31 +170,31 @@ export function createDateGlobal(
   reflectionMethods.set(staticProperties.parse, "Date.parse");
   reflectionMethods.set(staticProperties.UTC, "Date.UTC");
   const methods = new Map<PropertyKey, SandboxClosure>();
-  for (const [name, method] of dateMethods)
-    methods.set(
+  for (const [name, method] of dateMethods) {
+    const closure = createSandboxClosure({
+      guest: true,
+      sandbox: true,
       name,
-      createSandboxClosure({
-        guest: true,
-        sandbox: true,
-        name,
-        length: method.length,
-        call: (args, context) => {
-          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-          const receiver = context?.thisValue;
-          if (name === "toJSON") return dateToJSON(receiver, budget, context);
-          if (!isSandboxDate(receiver))
-            throw new TypeError(`Date#${name} requires a Date receiver.`);
-          // Bounded native reads are already charged at their call site.
-          if (name.startsWith("toLocale") || name.startsWith("set")) budget.visitNode();
-          if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
-          if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
-          const value = method.invoke(receiver, args);
-          return typeof value === "string"
-            ? budget.allocateString(value)
-            : (value as SandboxValue);
-        }
-      })
-    );
+      length: method.length,
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        const receiver = context?.thisValue;
+        if (name === "toJSON") return dateToJSON(receiver, budget, context);
+        if (!isSandboxDate(receiver))
+          throw new TypeError(`Date#${name} requires a Date receiver.`);
+        // Bounded native reads are already charged at their call site.
+        if (name.startsWith("toLocale")) budget.visitNode();
+        if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
+        if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
+        const value = method.invoke(receiver, args);
+        return typeof value === "string"
+          ? budget.allocateString(value)
+          : (value as SandboxValue);
+      }
+    });
+    methods.set(name, closure);
+    if (name.startsWith("set")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
+  }
   methods.set("toGMTString", methods.get("toUTCString")!);
   const toTemporalInstant = createSandboxClosure({
     guest: true, sandbox: true, name: "toTemporalInstant", length: 0,
@@ -252,13 +252,27 @@ async function coerceDateParts(args: readonly SandboxValue[], utc: boolean, budg
 
 async function coerceDateSetter(name: string, receiver: Date, args: readonly SandboxValue[], budget: Budget, context?: SandboxCallContext): Promise<number> {
   const method = dateMethods.get(name)!;
-  const initialTime = dateTime(receiver);
-  const converted: number[] = [];
-  for (const value of args.slice(0, method.length)) converted.push(await sandboxNumber(value, budget, context));
-  // Invalid component setters return without overwriting coercion side effects.
-  if (Number.isNaN(initialTime) && name !== "setTime" && name !== "setYear" && !name.endsWith("FullYear")) return NaN;
-  const result = method.invoke(createSandboxDate(initialTime), converted) as number;
-  return dateMethods.get("setTime")!.invoke(receiver, [result]) as number;
+  const frame = context?.reflectionFrame;
+  const state = (frame === undefined ? {phase: "step", parts: []} : frame.state ??= {phase: "step", parts: []}) as {
+    phase: string; time?: number; parts: number[];
+  };
+  const release = retainValues(budget, () => state.parts);
+  try {
+    if (state.phase === "step") {
+      budget.visitNode();
+      state.time = dateTime(receiver);
+      state.phase = "convert";
+    }
+    while (state.parts.length < Math.min(args.length, method.length)) {
+      state.parts.push(await sandboxNumber(args[state.parts.length], budget, context, false,
+        frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+      if (frame !== undefined) delete frame.conversion;
+    }
+    // Invalid component setters return without overwriting coercion side effects.
+    if (Number.isNaN(state.time) && name !== "setTime" && name !== "setYear" && !name.endsWith("FullYear")) return NaN;
+    const result = method.invoke(createSandboxDate(state.time!), state.parts) as number;
+    return dateMethods.get("setTime")!.invoke(receiver, [result]) as number;
+  } finally {release();}
 }
 
 export async function dateToJSON(receiver: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {

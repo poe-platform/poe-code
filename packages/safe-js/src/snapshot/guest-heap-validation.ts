@@ -1,3 +1,4 @@
+import {dateMethods} from "../interp/date.js";
 import {budgetCheckpointOperations, reflectionPaths} from "../interp/reflection-frame.js";
 import {builtinSources} from "../parse/function-source.js";
 import {iteratorHelperPaths} from "../interp/iterator-helper-frame.js";
@@ -2370,6 +2371,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (phase !== "time" && node.conversion !== undefined || !["time", "prototype"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Date construction conversion or child call.");
+    }
+    if (String(node.operation).startsWith("Date.set")) {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date setter frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "parts"], ["time"]);
+      const parts = array(reference(progress.parts, ["array"]).items);
+      const length = dateMethods.get(String(node.operation).slice("Date.".length))!.length;
+      if (!["step", "convert"].includes(String(progress.phase)) || parts.length > length ||
+          parts.some(value => typeof value !== "number" && record(value).kind !== "number"))
+        throw new TypeError("Invalid Date setter components.");
+      if (progress.phase === "step") {
+        if (parts.length !== 0 || progress.time !== undefined || node.call !== undefined || node.conversion !== undefined)
+          throw new TypeError("Unexpected Date setter conversion.");
+      } else {
+        if (parts.length >= length || node.conversion === undefined) throw new TypeError("Invalid active Date setter conversion.");
+        const time = progress.time;
+        if (typeof time === "number" ? !Number.isInteger(time) || Math.abs(time) > 8.64e15 || Object.is(time, -0)
+          : record(time).kind !== "number" || record(time).value !== "NaN") throw new TypeError("Invalid Date setter original time.");
+      }
     }
     if (node.operation === "Date.parse") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date.parse frame.");

@@ -7,7 +7,7 @@ import { sandboxIsExtensible } from "./guest-proxy-extensibility.js";
 import { sandboxGetOwnPropertyDescriptor } from "./guest-proxy-descriptor.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { objectProperties } from "./globals/object-array.js";
-import { getSandboxPrototype } from "./object-model.js";
+import { getSandboxPrototype, markDescriptorObject } from "./object-model.js";
 import { isNumericTypedArray, isTypedArrayIndex } from "./typed-array.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { isGuestHostObject, hasHostObjectMember } from "./host-capabilities.js";
@@ -30,6 +30,7 @@ export function sandboxHasProperty(
         if(progress.phase==="descriptor") {
           const descriptor=await sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
           progress.descriptor=Object.create(null);
+          markDescriptorObject(progress.descriptor!);
           if(descriptor!==undefined)Object.defineProperty(progress.descriptor,"property",descriptor);
           delete progress.child;progress.phase="extensible";
         }

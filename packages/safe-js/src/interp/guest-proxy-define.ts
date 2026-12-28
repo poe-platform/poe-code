@@ -8,6 +8,7 @@ import { invokeBuiltinClosure } from "./builtin-call.js";
 import { defineDataProperty } from "./globals/object-array.js";
 import { accessorClosure, retainedAccessorClosures } from "./accessors.js";
 import { retainValues } from "./resources.js";
+import { markDescriptorObject } from "./object-model.js";
 
 export function defineGuestProxyProperty(
   proxy: object, key: PropertyKey, descriptor: PropertyDescriptor, budget: Budget, context?: SandboxCallContext,
@@ -37,6 +38,7 @@ export function defineGuestProxyProperty(
     if (progress.phase === "descriptor") {
       targetDescriptor = await sandboxGetOwnPropertyDescriptor(target, key, budget, context, progress.child ??= {phase:"init"});
       progress.descriptor = Object.create(null);
+      markDescriptorObject(progress.descriptor!);
       if (targetDescriptor !== undefined) Object.defineProperty(progress.descriptor!, "property", targetDescriptor);
       delete progress.child;
       progress.phase = "extensible";

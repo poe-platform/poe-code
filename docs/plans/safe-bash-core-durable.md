@@ -15889,3 +15889,39 @@ Bare attribute changes must select the referenced binding before clearing the
 alias; readonly scalar failures label the declared alias, while array-element
 failures label the array root. Recorded local/global, chain and readonly cases are
 retained for the next independent implementation.
+
+### Retain selected nameref removals across recovery — 2026-12-28
+
+The initial 158-case matrix reproduced **160 failures / 316 tests**. Combining
+`declare +n` with other attributes now selects the referenced binding before
+clearing the last nameref in its chain. Local declarations keep their own binding.
+Scalar readonly errors name the declared alias; array-element errors retain the
+array root. Array references remove their attribute at the correct earlier point,
+including failures. A signal that installs a new reference after that point does
+not cause a second removal.
+
+Snapshot format **324** stores the selected reference and whether removal was
+already applied. Validation rejects a missing selection, wrong owner or binding,
+invalid names/flags, extra fields and a repeated-removal state. The two negative
+checks for missing/repeated selections failed before validation was tightened.
+
+The final **326-test regression**, full **37,461 Node tests**, **5,195 focused Bun
+tests**, lint, source/test typechecks and build pass. Four four-process recoveries
+cover scalar chains and array elements with text/raw source. A signal retargets the
+original alias; the saved selection remains correct, and arithmetic increments
+run once. One- and three-byte pipelines retain attribute listings and readonly
+error labels.
+
+Array-declaration local **499166f37064a** is verified on remote main as
+**cdc3fff9100c21e854839fd4d7443910d1fa6975**. Root **52200914759** passed;
+publisher **52200914699** is pending. Conversion publisher **52199350546** passed;
+its exact version and downloaded artifact are next. Downloaded **0.0.422** passed
+SHA-512/gitHead, 105-file payload inspection, fresh installation, **8,645 Node and
+8,645 Bun tests**, and all selected fresh-process recoveries. The temporary
+consumer was removed. No consumer pins changed.
+
+Three readonly-array assignment cases from the removal audit belong to a separate
+assignment-order defect and remain queued explicitly: requesting readonly through
+an array-element nameref must preserve the element value, evaluate the subscript
+once, skip integer RHS effects, emit the root readonly diagnostic and retain Bash's
+status. The expanded recorded matrix now contains 49 cases; this is the next fix.

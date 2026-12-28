@@ -1,0 +1,37 @@
+{
+  "name": "@poe-code/document-fonts",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Shared portable document font bytes",
+  "license": "MIT AND OFL-1.1",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "LICENSE.Noto",
+    "LICENSE.Brotli"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",
+    "lint": "eslint src scripts",
+    "test:unit": "cd ../.. && vitest run packages/document-fonts"
+  },
+  "devDependencies": {
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+  },
+  "poeCode": {
+    "bundle": {
+      "prebuilt": true
+    }
+  },
+  "private": true
+}

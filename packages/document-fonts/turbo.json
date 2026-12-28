@@ -1,0 +1,19 @@
+{
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf"
+      ]
+    },
+    "test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf"
+      ]
+    }
+  }
+}

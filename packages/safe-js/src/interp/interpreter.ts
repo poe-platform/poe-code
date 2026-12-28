@@ -4043,7 +4043,12 @@ function getPropertyValue(
   let depth = 0;
   while (target !== null) {
     if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
-    if (typeof property === "symbol") return undefined;
+    if (typeof property === "symbol") {
+      if (typeof target !== "object") return undefined;
+      target = getSandboxPrototype(target, context.budget) as SandboxValue;
+      if (target !== null) assertSandboxDataDepth(++depth);
+      continue;
+    }
     if (typeof target === "string") return getStringMember(target, property, context.budget);
     if (typeof target === "number") return getNumberMember(property, context.budget);
     if (typeof target === "boolean") return undefined;

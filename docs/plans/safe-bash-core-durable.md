@@ -15954,3 +15954,36 @@ element while applying attributes globally (96 recorded cases), and redeclaring
 an existing local array-element nameref creates a literal local binding without
 evaluating its subscript. The latter also requires snapshot validation to admit
 that precise Bash-created variable shape. These are open work, not passing cases.
+
+### Keep hidden global array assignments on the selected local element — 2026-12-28
+
+The initial 96-case matrix reproduced **192 failures / 192 tests**. A global
+array-element nameref declaration now writes the selected visible local element
+and captures that element's append base, while applying declaration attributes to
+the hidden global array. Indexed/associative keys, integer evaluation, local
+readonly protection and local case attributes follow the selected destination.
+
+The expanded **342-test regression** passes. The first broad run caught four
+scalar-nameref readonly regressions; the new readonly check is now limited to
+selected array elements, preserving those existing Bash results. The final full
+**38,051 Node tests**, **398 focused Bun tests**, lint, source/test typechecks and
+build pass. Four four-process recoveries cover both global array kinds with
+text/raw source: a signal retargets the alias after local selection, and the saved
+index, append base and arithmetic effects still run exactly once. One- and
+three-byte pipelines preserve local uppercase conversion. Snapshot format remains
+**324**, and no consumers were connected.
+
+Readonly-order local **dfb27f6006d5b** is verified on remote main as
+**4fa38512341c157dbf8bda1fbd593d3a112259da**. Root **52203279653** passed;
+publisher **52203279669** is running. Removal publisher **52202286254** was
+superseded in the release queue; its changes are included in that newer revision.
+Array-declaration publisher **52200914699** passed as **0.0.424**. Its downloaded
+artifact verification is running. Downloaded **0.0.423** completed all integrity,
+installation, Node/Bun and fresh-process checks, and its consumer was removed.
+
+The next 40-case recorded audit confirms that redeclaring an existing local
+array-element nameref creates a literal bracketed local name. Nameref reads and
+variable-name listings see that binding; ordinary array access remains separate.
+Bash also permits invalid UTF-8 bytes inside that literal name. Implementation
+must preserve those names and their scope directly through snapshots rather than
+silently decoding them or evaluating their subscripts.

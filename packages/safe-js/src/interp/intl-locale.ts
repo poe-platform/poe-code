@@ -51,7 +51,7 @@ export function localeMember(value: unknown, name: string): SandboxValue {
     if (keyword !== undefined) return [keyword];
   }
   let native = locales.get(value as object)!.native;
-  if (name === "getHourCycles" && native.region === undefined) {
+  if ((name === "getCalendars" || name === "getHourCycles" || name === "getWeekInfo") && native.region === undefined) {
     const subdivision = keywords.get("sd");
     if (subdivision !== undefined) {
       const alphabetic = (character: string) => character >= "a" && character <= "z";

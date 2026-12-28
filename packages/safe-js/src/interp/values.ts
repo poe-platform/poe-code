@@ -1486,10 +1486,10 @@ function measureSandboxDataWithSeen(
         // Their closure branch never consumes stack snapshots; registered weak,
         // source, proxy and private roots are still reconciled normally.
         const knownClosure = closureData?.closure === true;
-        const disposableResources = !knownClosure
-          ? disposableStackStates.get(value)?.resources.map(resource =>
-              [resource.method, resource.receiver, ...resource.args])
-          : undefined;
+        const disposableState = knownClosure ? undefined : disposableStackStates.get(value);
+        const disposableResources = disposableState === undefined ? undefined : [
+          ...(disposableState.activeFrame === undefined ? [] : [[disposableState.activeFrame as unknown as SandboxValue]]),
+          ...disposableState.resources.map(resource => [resource.method, resource.receiver, ...resource.args])];
         const asyncDisposableResources = !knownClosure
           ? asyncDisposableStackStates.get(value)?.resources.map(resource =>
               [resource.method, resource.receiver, ...resource.args])

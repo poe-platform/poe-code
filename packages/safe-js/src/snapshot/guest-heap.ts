@@ -117,7 +117,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-disposable-stack"; disposed: boolean; resources: T | AsyncResourceData<T>[]; state: GuestObjectState<T>}
   | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
-  | { kind: "disposable-stack"; disposed: boolean; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
+  | { kind: "disposable-stack"; disposed: boolean; cleanup?: T; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
   | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
@@ -376,8 +376,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     action: cleanupHandler.action, generation: cleanupHandler.generation, state: captureObjectState(value, encode)!};
   const disposable = disposableStackStates.get(value);
   if (disposable !== undefined) {
-    if (disposable.active) throw new SnapshotNotReadyError("Cannot snapshot active synchronous resource cleanup.");
+    if (disposable.active && disposable.activeFrame?.call === undefined) throw new SnapshotNotReadyError("Cannot snapshot active synchronous resource cleanup.");
     return {kind: "disposable-stack", disposed: disposable.disposed,
+      ...(disposable.activeFrame === undefined ? {} : {cleanup: encode(disposable.activeFrame)}),
       resources: encode(disposable.resources),
       state: captureObjectState(value, encode)!};
   }

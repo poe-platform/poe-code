@@ -2170,7 +2170,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         return {method, receiver: deserializeValue(resource.receiver, state) as SandboxValue,
           args: resource.args.map(arg => deserializeValue(arg, state) as SandboxValue)};
       });
-      disposableStackStates.set(value as object, {disposed: serialized.disposed, active: false, resources});
+      disposableStackStates.set(value as object, {disposed: serialized.disposed, active: serialized.cleanup !== undefined, resources,
+        ...(serialized.cleanup === undefined ? {} : {activeFrame: deserializeValue(serialized.cleanup, state) as unknown as ReflectionFrame})});
     }
     if (serialized.kind === "async-disposable-stack") {
       asyncDisposableStackStates.set(value as object, {disposed: serialized.disposed, resources: restoreAsyncResources(serialized.resources, state)});

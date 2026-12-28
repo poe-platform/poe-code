@@ -113,13 +113,19 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
   }
   const fmMatch = /^---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
   if (fmMatch && extensions.yaml_metadata_block !== false) {
-    const strings: {text: string; value: {t: "MetaInlines"; c: readonly Inline[]}}[] = [];
+    const strings: {text: string; value: {t: "MetaInlines"; c: readonly Inline[]} | {t: "MetaBlocks"; c: readonly Block[]}}[] = [];
     if (parseCommonMarkMetadata(fmMatch[1]!, metadata, text => {
-      const value: {t: "MetaInlines"; c: readonly Inline[]} = {t: "MetaInlines", c: []};
+      // Pandoc uses the decoded trailing newline, including YAML chomping,
+      // to distinguish block-valued scalars from ordinary inline strings.
+      const value: typeof strings[number]["value"] = {t: /\n[ \t]*$/.test(text) ? "MetaBlocks" : "MetaInlines", c: []};
       strings.push({text, value}); return value;
     })) text = text.slice(fmMatch[0].length);
-    for (const entry of strings) entry.value.c = await parseCommonMarkInlines({kind: "pendingInline",
-      lines: entry.text.split("\n").map((text, index) => ({text: text.trim(), start: {line: index + 1, column: 1}}))}, [], context, extensions);
+    for (const entry of strings) {
+      if (entry.value.t === "MetaBlocks") entry.value.c = (await parseCommonMarkSource(entry.text, base, context,
+        {...extensions, yaml_metadata_block: false, pandoc_title_block: false})).blocks;
+      else entry.value.c = await parseCommonMarkInlines({kind: "pendingInline",
+        lines: entry.text.split("\n").map((text, index) => ({text: text.trim(), start: {line: index + 1, column: 1}}))}, [], context, extensions);
+    }
   }
   extensions = {...extensions, citations: extensions.citations ?? (metadata.bibliography !== undefined || metadata.references !== undefined)};
   const identifiers = new Set<string>();

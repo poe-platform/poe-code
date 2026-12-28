@@ -155,7 +155,18 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
         if (await ast.count(authors)) await ast.push(title, await ast.value(["author", await ast.tag("MetaList", authors)]));
         const envelope = extensions.yaml_metadata_block === false ? undefined : await frontmatter(source, range, context);
         const metadata = await readRetainedYamlMetadata(source, envelope?.yaml, tape, wireStore, units => context.cooperate(units), async (chunks, target) => {
-          const range = await source.trim(await source.append(chunks));
+          const value = await source.append(chunks);
+          let end = value.end;
+          while (end > value.start && [" ", "\t"].includes(await source.unit(end - 1))) {end--; await context.cooperate();}
+          if (end > value.start && await source.unit(end - 1) === "\n") {
+            const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
+            await parser.parse(value);
+            const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, extensions);
+            await normalize(blocks);
+            await ast.write(await ast.tag("MetaBlocks", blocks), target);
+            return;
+          }
+          const range = await source.trim(value);
           const inlines = await parseRetainedCommonMarkInlines(new RetainedCommonMarkSyntax(source, range, context), tape, ast, context, extensions);
           await normalize(inlines);
           await ast.write(await ast.tag("MetaInlines", inlines), target);

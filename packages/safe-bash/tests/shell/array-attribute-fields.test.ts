@@ -28,6 +28,25 @@ for (const [ifs, separator] of [
   ["IFS=:,", ":"],
   ["IFS=💠:", "💠"],
 ] as const) {
+  // Recorded GNU Bash 5.2/5.3 behavior: unassigned declarations retain flags,
+  // assigned-empty arrays have no attribute fields, and populated arrays join them.
+  for (const flags of ["a", "ai", "ar", "ax", "A", "Ai", "Ar", "Ax"]) {
+    for (const nounset of [false, true]) {
+      test(`quoted star attributes retain declaration state: ${flags}, ${ifs}, nounset=${nounset}`, async t => {
+        const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+        t.after(() => shell.dispose());
+        const result = await shell.exec(`${nounset ? "set -u; " : ""}${ifs}; ` +
+          `declare -${flags} x y=() z=([2]=10 [5]=20); ` +
+          'joined="${x[*]@a}"; args "${x[*]@a}" "before${x[*]@a}after" "$joined" "${x[@]@a}"; ' +
+          'args "${y[*]@a}" "${y[@]@a}"; args "${z[*]@a}" "${z[@]@a}"');
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, JSON.stringify([flags, `before${flags}after`, flags, flags]) +
+          JSON.stringify([""]) + JSON.stringify([`${flags}${separator}${flags}`, flags, flags]));
+      });
+    }
+  }
+
   for (const [declaration, flags] of [
     ["x=(one 'two words' '')", ["a", "a", "a"]],
     ["x=([2]=one [100]='')", ["a", "a"]],

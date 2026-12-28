@@ -13059,7 +13059,7 @@ export class Runtime {
       const selector = getArraySelector(part);
       if (binding && part.quoted && selector?.kind === "members" && selector.separator === "*") {
         const count = binding.values.size;
-        if (!count) return "";
+        if (!count) return binding.assigned ? "" : flags;
         const separator = this.ifsSeparator(state, io);
         if (count * flags.length + (count - 1) * shellValueByteLength(separator) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
         io[valueScope]?.reserve(count * 32, 0);

@@ -13056,6 +13056,15 @@ export class Runtime {
         if (!hasBindingOrVar) return "";
         return [binding ? "array" : "scalar", ...(state.exported.has(name) ? ["export"] : []), ...(state.readonlyVariables?.has(name) ? ["readonly"] : [])].join("-");
       }
+      const selector = getArraySelector(part);
+      if (binding && part.quoted && selector?.kind === "members" && selector.separator === "*") {
+        const count = binding.values.size;
+        if (!count) return "";
+        const separator = this.ifsSeparator(state, io);
+        if (count * flags.length + (count - 1) * shellValueByteLength(separator) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+        io[valueScope]?.reserve(count * 32, 0);
+        return this.arrayJoin(requireArrays(state).owner, Array<string>(count).fill(flags), separator);
+      }
       return hasBindingOrVar ? flags : "";
     }
     if (part.transform === "A") {

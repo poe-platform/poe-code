@@ -1,6 +1,52 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
+
+for (const [ifs, separator] of [
+  ["unset IFS", " "],
+  ["IFS=", ""],
+  ["IFS=:,", ":"],
+  ["IFS=💠:", "💠"],
+] as const) {
+  for (const [declaration, flags] of [
+    ["x=(one 'two words' '')", ["a", "a", "a"]],
+    ["x=([2]=one [100]='')", ["a", "a"]],
+    ["declare -ai x=(10 20)", ["ai", "ai"]],
+    ["declare -au x=(one two)", ["au", "au"]],
+    ["declare -Ai x=([one]=10 [two]=20)", ["Ai", "Ai"]],
+    ["x=()", []],
+    ["declare -ai x=()", []],
+    ["x=(one)", ["a"]],
+    ["declare -i x=10", ["i"]],
+    ["x=", [""]],
+  ] as const) {
+    test(`quoted star attributes join populated members: ${ifs}; ${declaration}`, async () => {
+      const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+      try {
+        const result = await shell.exec(`${ifs}; ${declaration}; ` +
+          'joined="${x[*]@a}"; args "${x[*]@a}" "before${x[*]@a}after" "$joined" "${x[@]@a}"');
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        const joined = flags.join(separator);
+        assert.deepEqual(JSON.parse(result.stdout), [joined, `before${joined}after`, joined, ...flags]);
+      } finally { await shell.dispose(); }
+    });
+  }
+}
+
+test("quoted star attributes charge the full joined expansion", async t => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+  const session = shell.createSession();
+  t.after(async () => { await session.dispose(); await shell.dispose(); });
+  const initialized = await session.exec(`IFS=💠; x=(${Array(128).fill("''").join(" ")})`);
+  assert.equal(initialized.exitCode, 0, initialized.stderr);
+  await assert.rejects(session.exec('args "${x[*]@a}"', { limits: { maxExpansionBytes: 512 } }),
+    error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
+  const recovered = await session.exec('args "${x[*]@a}"');
+  assert.deepEqual([recovered.exitCode, recovered.stderr, recovered.stdout],
+    [0, "", JSON.stringify([Array(128).fill("a").join("💠")])]);
+});
 
 for (const [declaration, expected] of [
   ["declare -ai x=([2]=10 [5]=20)", "2 ai\n5 ai\n"],

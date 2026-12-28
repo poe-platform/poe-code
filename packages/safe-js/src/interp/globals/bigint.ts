@@ -5,6 +5,7 @@ import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from 
 import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from "../values.js";
 import { formatNumberLocale } from "../number-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
+import { retainValues } from "../resources.js";
 
 export async function sandboxBigInt(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowNumber = false, progress?: PrimitiveConversionState): Promise<bigint> {
     const primitive = value !== null && typeof value === "object"
@@ -96,24 +97,48 @@ export function createBigIntGlobal(realmBudget: Budget) {
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   for (const name of ["asIntN", "asUintN"] as const) {
-    Object.defineProperty(properties, name, {
-      writable: true, configurable: true,
-      value: createSandboxClosure({ sandbox: true, name, length: 2,
+    const closure = createSandboxClosure({ sandbox: true, name, length: 2,
         call: async ([bits, input], context) => {
           const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-          const number = await sandboxNumber(bits, budget, context);
-          const width = Number.isNaN(number) ? 0 : Math.trunc(number);
-          if (width < 0 || !Number.isSafeInteger(width)) throw new RangeError("Invalid BigInt width.");
-          const value = await sandboxBigInt(input, budget, context);
-          const size = value.toString(16).length;
-          budget.visitNode(size);
-          if (width >= size * 4 + 1 && (name === "asIntN" || value >= 0n)) return value;
+          const frame = context?.reflectionFrame;
+          const state = (frame?.state ?? {phase: "bits", index: 0}) as {
+            phase: "bits" | "value" | "cost" | "truncate"; index: number; width?: number; value?: SandboxValue;
+          };
+          if (frame !== undefined) frame.state = state;
+          const release = retainValues(budget, () => [bits, input, state]);
           const allocation = {};
-          budget.setRetainedDataUsage(allocation, Math.ceil(width / 4) + 1);
-          try { return BigInt[name](width, value); }
-          finally { budget.setRetainedDataUsage(allocation, 0); }
-        } })
-    });
+          try {
+            if (state.phase === "bits") {
+              const number = await sandboxNumber(bits, budget, context, false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+              const width = Math.trunc(number) || 0;
+              if (width < 0 || !Number.isSafeInteger(width)) throw new RangeError("Invalid BigInt width.");
+              state.width = width; state.phase = "value";
+              if (frame !== undefined) delete frame.conversion;
+            }
+            if (state.phase === "value") {
+              state.value = input !== null && typeof input === "object"
+                ? await objectToPrimitive(input, budget, context, new Set(), "number", false,
+                  frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+              state.phase = "cost";
+              if (frame !== undefined) delete frame.conversion;
+            }
+            if (state.phase === "cost") {
+              state.value = budgetedBigInt(state.value, budget, false, state);
+              state.index = 0; state.phase = "truncate";
+            }
+            const value = state.value as bigint, width = state.width!, size = value.toString(16).length;
+            while (state.index < size) {
+              const cost = Math.min(size - state.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+              budget.visitNode(cost); state.index += cost;
+            }
+            if (width >= size * 4 + 1 && (name === "asIntN" || value >= 0n)) return value;
+            budget.setRetainedDataUsage(allocation, Math.ceil(width / 4) + 1);
+            return BigInt[name](width, value);
+          } finally { budget.setRetainedDataUsage(allocation, 0); release(); }
+        } });
+    reflectionMethods.set(closure, `BigInt.${name}`);
+    Object.defineProperty(properties, name, {value: closure, writable: true, configurable: true});
   }
   installBoxedPrototype(realmBudget, prototype, constructor, "bigint");
   return constructor;

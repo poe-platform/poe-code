@@ -1,5 +1,6 @@
 import { assert, expect, it } from "vitest";
 import { run } from "../run.js";
+import { SandboxJobQueue } from "../interp/jobs.js";
 import { Budget } from "../interp/budget.js";
 import { invokeBuiltinClosure } from "../interp/builtin-call.js";
 import { awaitSandboxValue } from "../interp/cancel.js";
@@ -53,7 +54,8 @@ it("restores a queued request captured directly and preserves its owner across a
   let snapshot = serialize({source,currentAstNodeId:1,scopeChain:[{id:"module",bindings:{pending:pending!,resolve:resolve!}}],callStack:[],pendingPromises:[],moduleBindings:{}});
   for (let cycle=0;cycle<2;cycle++) {
     const budget = new Budget();
-    const restored = restore(JSON.parse(JSON.stringify(snapshot)), {source,budget});
+    const jobs = new SandboxJobQueue();
+    const restored = restore(JSON.parse(JSON.stringify(snapshot)), {source,budget,jobs});
     const request = restored.currentScope.lookup("pending");
     const resolver = restored.currentScope.lookup("resolve");
     assert(request.found && isSandboxPromise(request.value));
@@ -65,7 +67,11 @@ it("restores a queued request captured directly and preserves its owner across a
     } else {
       await invokeBuiltinClosure(resolver.value,[7],budget,undefined,undefined);
       expect(await awaitSandboxValue(request.value,undefined,budget)).toEqual({value:2,done:false});
+      // The result reaction can run before the resumable resolver frame finishes.
+      await jobs.drain();
       expect(asyncGeneratorRequestOwners.has(request.value)).toBe(false);
+      expect(owner).toMatchObject({phase:"idle",requests:[]});
+      expect(owner?.settling).toBeUndefined();
     }
   }
 });

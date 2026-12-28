@@ -201,6 +201,48 @@ test("od requires the short string-length argument", async () => {
   assert.equal((await run(["-S"], createMemoryFuseFileSystem())).exitCode, 2);
 });
 
+for (const type of [["-tx1"], ["-t", "o2"], ["-c"], ["-a"], ["--format=x1"], ["--type", "x1"]]) {
+  for (const strings of ["-S3", "--strings"]) {
+    test(`od rejects ${strings} with ${type.join(" ")} before accessing input`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      let inputAccesses = 0;
+      const open = fs.open.bind(fs);
+      fs.open = async (...args) => { inputAccesses++; return open(...args); };
+      const getattr = fs.getattr.bind(fs);
+      fs.getattr = async (...args) => { inputAccesses++; return getattr(...args); };
+      for (const options of [[strings, ...type], [...type, strings]]) {
+        for (const operands of [[], ["/missing"], ["-N0", "/missing"], ["-w3"]]) {
+          let stdout = "";
+          let stderr = "";
+          const result = await createOdCommand().execute({
+            command: "od", args: createCommandArguments([...options, ...operands]).args,
+            cwd: "/", env: {}, fs,
+            stdin: (async function* () { inputAccesses++; yield new TextEncoder().encode("abc\0def\0"); })(),
+            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+            signal: new AbortController().signal,
+          });
+          assert.equal(result.exitCode, 2);
+          assert.equal(stdout, "");
+          assert.equal(stderr, "od: no type may be specified when dumping strings\n");
+          assert.equal(inputAccesses, 0);
+        }
+      }
+    });
+  }
+}
+
+test("od keeps string, explicit type, and default type modes working independently", async () => {
+  const fs = createMemoryFuseFileSystem();
+  for (const [args, stdout] of [
+    [["-S3"], "0000000 abc\n0000004 def\n"],
+    [["-tx1"], "0000000 61 62 63 00 64 65 66 00\n0000010\n"],
+    [[], "0000000 061141 000143 062544 000146\n0000010\n"],
+  ] as const) {
+    assert.deepEqual(await run([...args], fs, 1024, "abc\0def\0"), { exitCode: 0, stdout, stderr: "" });
+  }
+});
+
 for (const [args, mixed] of [
   [["-S0"], "0000000 \n0000001 A\n0000003 abc\n"],
   [["-S", "0"], "0000000 \n0000001 A\n0000003 abc\n"],

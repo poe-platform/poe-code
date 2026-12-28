@@ -740,6 +740,9 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       }
     }
     const parsed = parseOptions(rewritten, shortOptions, longOptions);
+    if (parsed.values.has("S") && parsed.values.has("t")) {
+      throw new UsageError("no type may be specified when dumping strings");
+    }
     const radix = validatedOption(
       parsed,
       "A",

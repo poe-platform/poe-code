@@ -347,8 +347,30 @@ const dispatchTable: DispatchTable = {
   AwaitExpression: evaluateAwait,
   BinaryExpression: evaluateBinaryExpression,
   BigIntLiteral: async (node, context) => {
+    const saved = context.generatorResume === undefined || node.nodeId === undefined
+      ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+    if (saved !== undefined && saved.kind !== "bigint-literal") throw new TypeError("Invalid BigInt literal continuation.");
+    const state = {kind: "bigint-literal" as const, index: saved?.index ?? 0};
+    if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
+      ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
+    };
+    if (saved !== undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    try {
+      while (state.index < node.value.length) {
+        const units = Math.min(node.value.length - state.index,
+          Math.max(1, (context.budget.limits.maxSteps ?? Infinity) - context.budget.stepsUsed));
+        context.budget.visitNode(units);
+        state.index += units;
+      }
+    } catch (error) { await suspendBudgetFailure(error, node, context); }
     const allocation = {};
-    context.budget.visitNode(node.value.length);
     context.budget.setRetainedDataUsage(allocation, node.value.length);
     try {
       return { kind: "normal", hasValue: true, value: BigInt(node.value) };
@@ -777,7 +799,7 @@ export async function evaluateNode(
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
-    resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
+    resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);

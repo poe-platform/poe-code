@@ -2419,7 +2419,7 @@ function restoreGuestGenerator(
           ...(expression.privateScope === undefined ? {} : {privateScope: state.guestScopes.get((expression.privateScope as SerializedReferenceValue).id)!}) });
         continue;
       }
-      expressions.set(Number(id), expression.kind === "binding"
+      expressions.set(Number(id), expression.kind === "bigint-literal" ? {...expression} : expression.kind === "binding"
         ? mapBindingExpression(expression, (value, field) => restoreContinuationValue(value, state, field),
           value => state.guestScopes.get((value as SerializedReferenceValue).id)!)
         : expression.kind === "update"

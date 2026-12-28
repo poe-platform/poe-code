@@ -553,7 +553,14 @@ async function executeHeadTailSlow(
           headerWritten = true;
         }
         if (name === "head" && !negative && count === 0) continue;
-        if (directoryPath !== undefined) throw new FsError("EISDIR", { path: directoryPath });
+        if (directoryPath !== undefined) {
+          await diagnostic(context, new FsError("EISDIR", { path: directoryPath }), file);
+          exitCode = 1;
+          // GNU tail's dump_remainder read failures are fatal; skipping lines
+          // and collecting a line suffix report the error and continue.
+          if (name === "tail" && (bytes || positive && count <= 1)) break;
+          continue;
+        }
         if (name === "head" && !negative) {
           const native = shellValueText(file) === "-" || !bytes ? undefined : context.fs;
           const source = native ? (async function* () {

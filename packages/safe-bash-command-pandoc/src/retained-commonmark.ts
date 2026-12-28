@@ -20,7 +20,7 @@ import {retainInput} from "./retained-input.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource, WorkingStorageOptions} from "./types.js";
 
-/** Recognize precisely the existing frontmatter envelope using source spans.
+/** Delimit candidate YAML frontmatter; the YAML parser validates its contents.
  * Ordinary Markdown, including arbitrarily long first lines, stays backed. */
 async function frontmatter(source: RetainedSourceText, range: SourceRange, context: ExecutionContext): Promise<{yaml: SourceRange; end: number} | undefined> {
   const line = async (start: number) => {
@@ -38,26 +38,13 @@ async function frontmatter(source: RetainedSourceText, range: SourceRange, conte
   if (!await source.starts(range, "---")) return;
   const first = await line(range.start);
   if (!first || !await marker(first)) return;
-  const begin = first.end + 1; let start = begin, count = 0;
+  const begin = first.end + 1; let start = begin;
   while (start < range.end) {
     const current = await line(start) ?? {start, end: range.end};
     if (await marker(current, true)) {
-      if (!count) return;
       return {yaml: {start: begin, end: start}, end: Math.min(current.end + 1, range.end)};
     }
-    const initial = await source.unit(start);
-    if (initial !== " " && initial !== "\t") {
-      const letter = (char: string) => char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char === "_";
-      if (!letter(initial)) return;
-      let cursor = start + 1;
-      for (; cursor < current.end; cursor++) {
-        const char = await source.unit(cursor); if (!letter(char) && !(char >= "0" && char <= "9") && char !== "-") break;
-        await context.cooperate();
-      }
-      while (cursor < current.end && [" ", "\t"].includes(await source.unit(cursor))) {cursor++; await context.cooperate();}
-      if (await source.unit(cursor) !== ":") return;
-    }
-    count++; start = current.end + 1;
+    start = current.end + 1;
   }
   return;
 }

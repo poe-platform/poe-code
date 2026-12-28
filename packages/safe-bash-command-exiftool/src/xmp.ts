@@ -270,7 +270,12 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
           resources.admit("work", 1);
           if (child.namespace !== rdf || child.localName !== "Alt") continue;
           resources.admit("retained", 128);
-          preserved.add(property);
+          if (changes.get(name)!.length || child.children.some(item => {
+            resources.admit("work", item.attributes.length + 1);
+            if (item.namespace !== rdf || item.localName !== "li") return false;
+            const language = item.attributes.find(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "lang")?.value;
+            return language && language !== "x-default";
+          })) preserved.add(property);
           alternatives.set(child, changes.get(name)!);
         }
       }

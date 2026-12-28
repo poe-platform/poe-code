@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
+import { SaxesParser } from "saxes";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolArguments, createExiftoolCommand, editJpeg, evalSyncExiftool, inspectJpeg } from "./index.js";
 import { Resources, type ResourceLimits } from "./resources.js";
 import { segments } from "./jpeg.js";
 import { adobeApp14, jpegFrameScan } from "../tests/fixtures.js";
+import deletion from "./fixtures/jpeg-title-delete.json" with { type: "json" };
 
 const signal = new AbortController().signal;
 const signature = "http://ns.adobe.com/xap/1.0/\0";
@@ -26,6 +28,44 @@ async function invoke(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: r
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   return { ...result, stdout, stderr };
+}
+
+// Read the written packet independently: our metadata reader hides empty Title containers.
+function xmpProperties(bytes: Uint8Array) {
+  const jpeg = Buffer.from(bytes);
+  const start = jpeg.indexOf(signature);
+  assert.ok(start > 0);
+  const xml = jpeg.subarray(start + signature.length, start + jpeg.readUInt16BE(start - 2) - 2);
+  let titles = 0;
+  const text: string[] = [];
+  const parser = new SaxesParser({ xmlns: true });
+  parser.on("opentag", tag => { if (tag.uri === "http://purl.org/dc/elements/1.1/" && tag.local === "title") titles++; });
+  parser.on("text", value => text.push(value));
+  parser.write(xml.toString()).close();
+  return { titles, text };
+}
+
+for (const mode of ["CLI", "SDK"]) for (const recorded of deletion.cases) for (const expected of deletion.expected) {
+  test(`JPEG last Title ${mode} value=${JSON.stringify(expected.value)} whitespace=${JSON.stringify(recorded.space)}`, async t => {
+    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+    const input = new Uint8Array(Buffer.from(recorded.input, "hex"));
+    await writeFuseFile(fs, "/image.jpg", input);
+    const args = mode === "CLI" ? ["-overwrite_original", `-Title=${expected.value}`, "image.jpg"]
+      : createExiftoolArguments({ files: ["image.jpg"], assignments: assignment(expected.value), overwrite: "replace" }, { signal }).args;
+    assert.deepEqual(await invoke(fs, args), { exitCode: 0, stdout: "    1 image files updated\n", stderr: "" });
+    const output = await readFuseFile(fs, "/image.jpg");
+    const properties = xmpProperties(output);
+    assert.equal(properties.titles, expected.value ? 1 : 0, "deleting the last value must remove dc:title");
+    if (expected.value) assert.ok(properties.text.includes(expected.value));
+    assert.ok(properties.text.includes("Keep me"));
+    const read = await invoke(fs, ["-j", "-Title", "-Subject", "-Artist", "-ISO", "image.jpg"]);
+    assert.equal(read.exitCode, 0, read.stderr);
+    assert.deepEqual(JSON.parse(read.stdout), expected.tags);
+    // The first APP1 contains XMP; all other metadata and compressed image bytes survive.
+    const tail = input.subarray(4 + new DataView(input.buffer).getUint16(4));
+    assert.deepEqual(output.subarray(-tail.length), tail);
+    await assert.rejects(readFuseFile(fs, "/image.jpg_original"), { code: "ENOENT" });
+  });
 }
 
 // Recorded ExifTool 13.59 (2200871d9cef988051d2a99d67df3bda6cbb30a8):
@@ -51,6 +91,9 @@ test("JPEG Title replacement and deletion preserve language alternatives and unr
     const tags = inspectJpeg(output, { signal }).tags;
     assert.equal(tags.find(tag => tag.name === "Title")?.value, value || undefined);
     assert.equal(tags.find(tag => tag.name === "Title-fr")?.value, "Titre français");
+    const properties = xmpProperties(output);
+    assert.equal(properties.titles, 1);
+    assert.ok(properties.text.includes("Titre français"));
     assert.equal(tags.find(tag => tag.name === "Description")?.value, "Unrelated");
     const packet = new TextDecoder().decode(tags.find(tag => tag.name === "XMP")!.raw);
     assert.ok(packet.includes('custom:keep="yes"'));

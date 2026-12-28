@@ -86,7 +86,7 @@ impl Default for DiffOptions {
     }
 }
 
-fn quote_path(path: &str, quote_high_bytes: bool) -> String {
+pub(crate) fn quote_path(path: &str, quote_high_bytes: bool) -> String {
     if !path.chars().any(|c| {
         c <= '\u{1f}' || c == '\u{7f}' || c == '"' || c == '\\'
             || (quote_high_bytes && !c.is_ascii())

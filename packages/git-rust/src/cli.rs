@@ -394,6 +394,18 @@ pub fn execute_git_cli_with_input(
                         .filter(|(p, _, _, _)| seen.insert(p.clone()))
                         .collect();
                     if short {
+                        let quote_high_bytes = get_config(fs, &gitdir, "core.quotePath")
+                            .and_then(|value| value.as_bool())
+                            .unwrap_or(true);
+                        let quote_path = |path: &str| {
+                            let quoted = crate::cli_files::quote_path(path, quote_high_bytes);
+                            // Short status also quotes spaces, unlike diff path fields.
+                            if path.contains(' ') && !quoted.starts_with('"') {
+                                format!("\"{quoted}\"")
+                            } else {
+                                quoted
+                            }
+                        };
                         let unmerged = match crate::GitIndexManager::acquire(fs, &gitdir, |index| {
                             Ok(index.entries_map().iter().filter_map(|(path, entry)| {
                                 let stages = entry.stages.iter().flatten()
@@ -450,6 +462,7 @@ pub fn execute_git_cli_with_input(
                         }
                         for (path, head, workdir, stage) in rows {
                             if let Some(code) = unmerged.get(&path) {
+                                let path = quote_path(&path);
                                 out.push_str(&format!("{code} {path}\n"));
                                 continue;
                             }
@@ -472,7 +485,9 @@ pub fn execute_git_cli_with_input(
                                 (s, w) if s != w => 'M',
                                 _ => ' ',
                             };
+                            let path = quote_path(&path);
                             if let Some(source) = source {
+                                let source = quote_path(source);
                                 out.push_str(&format!("{idx_char}{wt_char} {source} -> {path}\n"));
                             } else {
                                 out.push_str(&format!("{idx_char}{wt_char} {path}\n"));
@@ -483,6 +498,7 @@ pub fn execute_git_cli_with_input(
                                 if entry != ".git"
                                     && crate::is_ignored(fs, &repo_root, Some(&gitdir), &entry)
                                 {
+                                    let entry = quote_path(&entry);
                                     out.push_str(&format!("!! {entry}\n"));
                                 }
                             }

@@ -45,7 +45,7 @@ fn status_preserves_literal_backslashes_in_tracked_and_ignored_paths() {
         vec!["status", "--short", "--untracked-files=no"],
         vec!["status", "--short", "--", r"back\slash"],
     ] {
-        assert_eq!(ok(&fs, &args), " M back\\slash\n");
+        assert_eq!(ok(&fs, &args), " M \"back\\\\slash\"\n");
     }
     assert_eq!(ok(&fs, &["status", "--short", "--", "ordinary"]), "");
     ok(&fs, &["add", r"back\slash"]);

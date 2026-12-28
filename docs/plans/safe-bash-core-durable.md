@@ -15586,3 +15586,42 @@ the shared queue. Bracket **0.0.415** verification completed with **5,632 Node /
 5,632 Bun tests**, SHA-512/gitHead validation and selected fresh-process recovery;
 its temporary consumer was removed. Quoted compound declarations remain the next
 confirmed behavior gap, with grammar and attribute reference matrices retained.
+
+
+### Quoted compound declarations — 2026-12-28
+
+The initial 119-case reference matrix reproduced **188 failures / 238 tests**:
+quoted array operands were stored as literal values. Declarations now compile the
+selected compound operand into retained AST frames. Replacement arrays retain
+pending values until publication; associative appends expose completed entries to
+later expansions. Rejected unkeyed entries never execute their expansions.
+Malformed compound grammar retains its diagnostic and fails before body effects.
+
+Snapshot format **320** binds each compiled operand to its declaration argument,
+selected destination, pending replacement and array continuation. Translation uses
+the existing catalogue reader and retains its selected array kind; source ownership
+and translation receipts remain independently validated. Forged argument/source
+pointers, array pointers and unrelated pending variables reject. Required-parameter
+errors retain the compound-assignment status of one through recovery.
+
+The expanded **494-test regression**, full **33,835 Node tests**, **1,327 focused
+Bun tests**, lint, source/test typechecks and build pass. Eight four-process
+recoveries cover declare/export/readonly/local with text and raw byte input,
+pause after a completed value command, deliver a signal and resume without
+repeating effects. One- and three-byte streaming pipelines retain ownership.
+The scope audit covers global integer/case attributes, hidden globals and namerefs;
+export/readonly need explicit array flags for quoted parsing and preserve their
+separate global assignment and visible-binding attributes.
+
+Parser-budget local **430077bcd03dc** is verified on remote main as
+**80fc5cbf7d5d883c6e9826bd5fab1d9d3926e933**. Publisher **52189969562** is running;
+root **52189969638** was cancelled by the shared queue. Expanded-index publisher
+**52188932846** passed with **0.0.417**; root **52188932783** was cancelled.
+Downloaded **0.0.416** and **0.0.417** verify SHA-512/gitHead and their 105-file
+payloads, pass respectively **5,788 / 6,034 tests in each of Node and Bun**, plus
+selected fresh-process recovery. Both temporary consumers were removed.
+
+A separate 32-case audit confirms **16 ordinary associative replacement mismatches**:
+`a=([key]=3 [key]+=2)` must read an append base from the previous array rather
+than the new first entry. Quoted compounds now preserve that behavior; the
+ordinary-assignment follow-up remains separately queued with recorded evidence.

@@ -3,7 +3,7 @@ import { formatShell } from './display.js';
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
 import { sampleDynamic, readVariable, type Variables, type VariableState } from './variable.js';
-import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
+import { valueBytes, valueFromBytes, sliceValue, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean; warning?: Value; spelling?: Value }
@@ -145,7 +145,7 @@ class OperandParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { work?: (amount: number) => void; file?: true; literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { compound?: true; work?: (amount: number) => void; file?: true; literal?: true; indexed?: true; prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -1794,6 +1794,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               }
               if (source[position] !== ')') syntax('Unclosed array assignment');
               position++;
+              if (inputUnit?.compound && compoundArrays === 1 && depth === 0 && position !== source.length) { position--; syntax('Unexpected token'); }
               } finally { compoundArrays--; }
             }
             const arrayWord: Word = { parts: [], endLine: endLine() - callLine + line, assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label,
@@ -1949,6 +1950,16 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) {
     scripts.length = start;
+    if (inputUnit?.compound && reason instanceof SyntaxError) {
+      const begin = indexValue(input, '(') + 1, body = sliceValue(input, begin, -1);
+      const offset = Math.max(0, (offsets[position] ?? input.length) - begin);
+      let line = 1, lineStart = 0, lineEnd = indexValue(body, '\n');
+      while (lineEnd >= 0 && lineEnd < offset) { line++; lineStart = lineEnd + 1; lineEnd = indexValue(body, '\n', lineStart); }
+      if (unmatchedQuote !== undefined) { scripts.push({ lists: [], error: `array assign: line ${line}: unexpected EOF while looking for matching \`${unmatchedQuote}'` }); return scripts; }
+      const token = source[position] ?? 'end of file';
+      scripts.push({ lists: [], error: joinValues([`array assign: line ${line}: syntax error near unexpected token `, "`", token, "'\n", `array assign: line ${line}: `, "`", sliceValue(body, lineStart, lineEnd < 0 ? body.length : lineEnd), "'"]) });
+      return scripts;
+    }
     if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
     if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick || warnings.length)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message, ...(reason instanceof GrammarError ? { grammarError: true as const } : {}) }); }
     else throw reason;

@@ -1010,7 +1010,7 @@ inspect the resulting state before repeating the action.
           if (parsed.flags.has("q")) return;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
             await writeOutput(concatenate([paintedName, parsed.flags.has("Z") ? NUL_BYTES : NEWLINE_BYTES]));
-          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await writeOutput(concatenate([prefix(), encoder.encode(count + delimiter)]));
+          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await writeOutput(concatenate([prefix(), encoder.encode(count + "\n")]));
         } catch (error) {
           if (controller.signal.aborted) throw error;
           await flushOut();

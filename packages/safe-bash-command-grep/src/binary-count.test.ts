@@ -17,7 +17,7 @@ for (const [input, flags, pattern, stdout, exitCode] of [
   ["hit\0hit\n", [], "absent", "0\n", 1],
   ["hit\0hit\n", ["-I"], "hit", "0\n", 1],
   ["hit\0hit\n", ["-m1"], "hit", "1\n", 0],
-  ["hit\0hit\n", ["-z"], "hit", "2\0", 0],
+  ["hit\0hit\n", ["-z"], "hit", "2\n", 0],
 ] as const) {
   for (const mode of [[], ["-F"], ["-E"]]) {
     test(`grep binary count ${JSON.stringify([input, flags, mode, pattern])}`, async () => {

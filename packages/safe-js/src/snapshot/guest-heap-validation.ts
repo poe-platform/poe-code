@@ -11,7 +11,7 @@ import { sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { createRawJson } from "../interp/raw-json.js";
 import { createSandboxLocale, localeTag } from "../interp/intl-locale.js";
 import { createSandboxCollator, collatorState, collatorOptions } from "../interp/intl-collator.js";
-import { createSandboxListFormat, listFormatState } from "../interp/intl-listformat.js";
+import { createSandboxListFormat, listFormatState, listFormatOptions } from "../interp/intl-listformat.js";
 import { createSandboxRelativeTimeFormat, relativeTimeFormatState } from "../interp/intl-relativetimeformat.js";
 import { createSandboxDisplayNames, displayNamesState, displayNamesOptions } from "../interp/intl-displaynames.js";
 import { createSandboxPluralRules, pluralRulesState, type ResolvedPluralRulesOptions } from "../interp/intl-pluralrules.js";
@@ -2514,7 +2514,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
     const numberConstructor = node.operation === "Intl.NumberFormat.create";
     const pluralConstructor = node.operation === "Intl.PluralRules.create";
-    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor;
+    const listConstructor = node.operation === "Intl.ListFormat.create";
+    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
@@ -2641,7 +2642,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, [pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
+          reference(progress.result, [listConstructor ? "guest-listformat" : pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
@@ -2665,7 +2666,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
       } else if (!numberConstructor && !pluralConstructor) {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
-        const optionTypes = displayNamesConstructor ? displayNamesOptions : collatorConstructor ? collatorOptions : dateTimeOptions;
+        const optionTypes = listConstructor ? listFormatOptions : displayNamesConstructor ? displayNamesOptions : collatorConstructor ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
         if (!["step", "get", "convert"].includes(String(options.phase)) || index >= optionTypes.length)
           throw new TypeError("Invalid Date locale option position.");

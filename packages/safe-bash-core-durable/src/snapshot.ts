@@ -562,7 +562,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 320 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 321 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1068,6 +1068,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const command = frame.reference === undefined ? integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined : program[Number(frame.reference)]?.lists[0]?.commands[0];
       let array = command?.kind === 'simple' && integer(frame.word) ? command.words[frame.word]?.array : undefined;
       const quoted = frame.reference !== undefined && array?.compound === true;
+      const replacement = parent?.kind === 'simple' && array?.compound && frame.arrayKind === 'associative' &&
+        (frame.scope !== undefined || Array.isArray(parent.args) && parent.args.length === 0) && command?.kind === 'simple' && !command.words[frame.word as number]!.assignment!.endsWith('+');
+      if (frame.pending !== undefined) {
+        const name = record(frame.binding) ? frame.binding.name : command?.kind === 'simple' ? command.words[frame.word as number]?.assignment : undefined;
+        if (!replacement || !['subscript', 'evaluate', 'write', 'warning', 'error', 'invalid', 'finish'].includes(String(frame.phase)) ||
+          typeof name !== 'string' || !record(frame.pending) || !variables(frame.pending) || Object.keys(frame.pending).length !== 1 ||
+          !Object.hasOwn(frame.pending, name) || !record(frame.pending[name]) || frame.pending[name].kind !== 'associative') return invalid();
+      } else if (replacement && ['subscript', 'evaluate', 'write', 'warning', 'error', 'invalid'].includes(String(frame.phase))) return invalid();
       if (frame.phase === 'target-error' && frame.scope === undefined && array?.compound) {
         if (!array?.error || parent?.kind !== 'simple' && parent?.kind !== 'declaration' && parent?.kind !== 'export' || frame.word !== (parent.kind === 'export' ? 0 : parent.word) || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
           parent.phase !== (parent.kind === 'simple' ? 'assignments' : 'array') || frame.arrayKind !== null ||

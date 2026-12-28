@@ -3093,7 +3093,7 @@ export class DurableExecution {
             const selectedName = name;
             const bound = Object.hasOwn(variables, name);
             if (this.#readonlyAttribute(name, frame.global) && (frame.local || !frame.namerefSet || frame.integer || frame.retaining || frame.visible) && (frame.local && !frame.binding ? !state.frames.some(entry => 'locals' in entry && entry.locals[selectedName]?.declared) || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name) : equals !== -1 || builtin !== 'readonly' && frame.readonlyUnset || !frame.global && frame.exportSet && Object.hasOwn(frame.assignments, name))) {
-              await this.#diagnostic(`${builtin}: ${builtin === 'readonly' ? name : declaredName}: readonly variable\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
+              await this.#diagnostic(joinValues([builtin === 'readonly' && this.#literalVariable(name) ? '' : builtin + ': ', builtin === 'readonly' ? variableSpelling(name) : declaredName, ': readonly variable\n'])); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
             }
             if (frame.local && !frame.integer && (!frame.binding || !identifier(frame.binding.name))) {
               const current = variables[name];
@@ -4535,7 +4535,7 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "error" || frame.phase === "invalid" || invalidReference) {
-              const label = missingReference && !invalidReference ? '!' + parameter.name : parameter.name;
+              const label = missingReference && !invalidReference ? '!' + parameter.name : this.#literalVariable(parameter.name) ? sourceParameter!.name : parameter.name;
               const message = parameter.length && parameter.subscript ? joinValues([sliceValue(parameter.label!, sourceParameter!.name.length + 1), ': bad array subscript'])
                 : invalidReference ? frame.target === null ? `${parameter.name}: invalid indirect expansion` : joinValues([frame.target!, ': invalid variable name'])
                 : parameter.operator === ':' ? `${parameter.name}: substring expression < 0`
@@ -6270,10 +6270,16 @@ export class DurableExecution {
           if (frame.phase === 'clear' || frame.phase === 'publish') {
             const clearing = frame.phase === 'clear';
             if (frame.variable !== null) {
-              const name = frame.variable;
-              if (typeof name === 'string' && identifier(name)) {
-                if (state.readonlyVariables.includes(name)) { await this.#diagnostic(joinValues(['wait: ', variableSpelling(name), ': readonly variable\n'])); frame.status = 1; frame.phase = 'finish'; continue; }
-                if (clearing) { delete state.variables[name]; this.#setInteger(name, false); if (name === 'OPTIND') this.#syncGetopts(); if (name === 'GLOBIGNORE') this.#syncGlobIgnore(); state.exported = state.exported.filter(entry => entry !== name); }
+              let name = frame.variable;
+              if (typeof name === 'string' && state.namerefs.includes(name)) {
+                const target = await this.#resolveNameref(name, state.variables);
+                if (typeof target === 'string' && (identifier(target) || this.#literalVariable(target))) name = target;
+                // A failed lookup is repeated by Bash's unset operation.
+                else if (target === null && clearing) await this.#resolveNameref(name, state.variables);
+              }
+              if (typeof name === 'string' && (identifier(name) || this.#literalVariable(name))) {
+                if (state.readonlyVariables.includes(name)) { await this.#diagnostic(joinValues(['wait: ', clearing ? frame.variable : variableSpelling(name), clearing ? ': cannot unset: readonly variable\n' : ': readonly variable\n'])); frame.status = 1; frame.phase = 'finish'; continue; }
+                if (clearing) await this.#unset(['-v', name], {});
                 else { this.#writeVariable(state.variables, name, (frame.result!.pid ?? frame.result!.id), amount => this.#patternWork(amount)); this.#autoexport(name); }
               } else {
                 const target = this.#compileReference(name);
@@ -6465,7 +6471,7 @@ export class DurableExecution {
               if ('sequence' in binding) return binding;
               name = binding.name;
             }
-            if (typeof name !== 'string' || !identifier(name)) {
+            if (typeof name !== 'string' || !identifier(name) && !this.#literalVariable(name)) {
               await this.#diagnostic(joinValues(['getopts: `', name, "': not a valid identifier\n"])); frame.status = 1;
             } else if (state.readonlyVariables.includes(name)) {
               await this.#diagnostic(joinValues([variableSpelling(name), ': readonly variable\n'])); frame.status = result.kind === 'end' ? 1 : 2;

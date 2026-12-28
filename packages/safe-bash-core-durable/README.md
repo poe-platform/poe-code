@@ -506,7 +506,9 @@ Redeclaring an existing local nameref such as `items[i++]` retains Bash's
 literal local name without evaluating `i++`. Its values, array elements and
 attributes survive checkpoints and disappear when the function returns. Names
 containing invalid UTF-8 retain their original bytes in declarations, events,
-exports and restored execution.
+exports and restored execution. `getopts` writes through these bindings, including
+integer conversion paused across a signal. Required-value and readonly errors
+retain the supplied alias or original name bytes as appropriate.
 `local -I` copies the visible binding's value and attributes, except the nameref
 attribute, into a new local binding. Arrays keep their elements independently of
 the caller; repeated declarations keep an existing local value. `declare -I` and
@@ -2265,6 +2267,10 @@ before any stage has started. Waiting for any visible stage reports the whole
 pipeline's status, including `pipefail`. After job cleanup, only the final
 stage's numeric receipt remains available. Ordinary numeric `wait -p` publishes
 the requested stage; job selectors and `wait -n -p` publish the final stage.
+`wait -p` follows references to whole variables when clearing and publishing its
+destination, preserving local scope. A signal can change that reference between
+the two operations. References to ordinary array elements are removed before
+publication, while literal local bindings remain addressable.
 Listing a running job does not prevent waiting for it; completion becomes
 reportable again. `-r` selects running jobs and `-s` selects stopped jobs.
 Explicit selectors bypass these state filters. A pipeline is stopped when all

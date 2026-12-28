@@ -13,6 +13,7 @@ import { metadataCommand, permissionString, settings, type MetadataCommandsOptio
 const longOptions = {
   recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
   "no-dereference": "h", dereference: false, "preserve-root": false, "no-preserve-root": false,
+  help: false, version: false,
 } as const;
 
 function operandPath(context: CommandContext, operand: ShellValue): FusePath {

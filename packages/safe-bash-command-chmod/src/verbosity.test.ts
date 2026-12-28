@@ -17,6 +17,47 @@ async function run(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: stri
   return { ...result, stdout, stderr };
 }
 
+// Recorded GNU coreutils 9.10: --v/--ver match both --verbose and --version.
+for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }] as Record<string, string>[]) {
+  for (const option of ["--v", "--ver"]) test(`chmod ${option} rejects ambiguity with env ${JSON.stringify(env)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array(), { mode: 0o644 });
+    const result = await run(fs, [option, "u+x", "file"], {}, env);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(`option '${option}' is ambiguous; possibilities: '--verbose' '--version'`), result.stderr);
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
+  });
+
+  for (const option of ["--verb", "--vers"]) test(`chmod ${option} remains unambiguous with env ${JSON.stringify(env)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array(), { mode: 0o644 });
+    const result = await run(fs, [option, "u+x", "file"], {}, env);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    if (option === "--verb") assert.equal(result.stdout, "mode of 'file' changed from 0644 (rw-r--r--) to 0744 (rwxr--r--)\n");
+    else assert.equal(result.stdout, "chmod (safe-bash virtual implementation)\n");
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, option === "--verb" ? 0o744 : 0o644);
+  });
+
+  test(`chmod treats --ver as a filename after option parsing ends with env ${JSON.stringify(env)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/--ver", new Uint8Array(), { mode: 0o644 });
+    const args = env.POSIXLY_CORRECT === undefined ? ["--", "u+x", "--ver"] : ["u+x", "--ver"];
+    assert.deepEqual(await run(fs, args, {}, env), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, "/--ver")).mode! & 0o7777, 0o744);
+  });
+}
+
+for (const option of ["--v", "--ver"]) test(`sync chmod ${option} falls back before accessing files`, () => {
+  let calls = 0;
+  assert.equal(evalSyncChmod([option, "u+x", "file"], 0, () => {
+    calls++;
+    return true;
+  }), undefined);
+  assert.equal(calls, 0);
+});
+
 // Recorded GNU coreutils 9.5 chmod.c: V_changes_only/V_high replace each other;
 // describe_change uses quoteaf and emits failures only at V_high.
 for (const [flags, retained] of [

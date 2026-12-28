@@ -146,7 +146,7 @@ export function evalSyncPatch(
     let remOld = reverse ? rawNewCount : rawOldCount;
     let remNew = reverse ? rawOldCount : rawNewCount;
     const startLineNum = Number(reverse ? m[3]! : m[1]!);
-    const oldStart = startLineNum === 0 ? 0 : startLineNum - 1;
+    const oldStart = remOld === 0 || startLineNum === 0 ? startLineNum : startLineNum - 1;
     if (oldStart < origPos || oldStart > origLines.length) return undefined;
     while (origPos < oldStart) outLines.push(origLines[origPos++]!);
     idx++;

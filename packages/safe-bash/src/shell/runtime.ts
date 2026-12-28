@@ -13100,6 +13100,10 @@ export class Runtime {
           pairs.push(`${qk} ${lastQuote}`);
         } else pairs.push(shellValueText(k), shellValueText(v));
       }
+      const selector = getArraySelector(part);
+      if (part.transform === "k" && part.quoted && selector?.kind === "members" && selector.separator === "*") {
+        return this.arrayJoin(binding.owner, pairs, this.ifsSeparator(state, io));
+      }
       return pairs.join(" ") + (part.transform === "K" && binding.associative && pairs.length ? " " : "");
     }
     const rawVal = this.variable(state, name);

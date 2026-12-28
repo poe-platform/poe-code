@@ -79,9 +79,9 @@ for (const [args, input, expected] of [
   [["-bx"], "a\x1b9b\x1b9c\n", "a\n bc\n"],
   [["-bx"], "a\x1b8b\x1b8c\n", ""],
   [["-bx"], "a\x1b9b\x1b8c\n", "a c\n b\n"],
-  [["-bx"], "\x1b8\na", "\na\n"],
+  [["-bx"], "\x1b8\na", "\na"],
   [["-bx"], "\x1b8\x1b8\x1b8a", "a\n"],
-  [["-bx"], "a\x1b9b", "a\n b\n"],
+  [["-bx"], "a\x1b9b", "a\n b"],
   [["-bx"], "\x1b9\x1b9\x1b9", "\n\n"],
   [["-bx"], "\x1b8\x1b8\x1b8", ""],
   [["-bfx"], "a\x1b9b\n", "a\x1b9\r b\n\x1b9"],
@@ -186,6 +186,26 @@ test("col counts emitted character-set shifts against the output limit", async (
   assert.deepEqual(await run(["-bx"], "\x0ea\n", {limits: {maxOutputBytes: 4}}),
     {exitCode: 0, stdout: "\x0ea\x0f\n", stderr: ""});
 });
+
+// Recorded from util-linux col 2.39.3, LC_ALL=C.UTF-8.
+for (const args of [[], ["-b"], ["-x"], ["-bx"], ["-f"], ["-bfx"]]) {
+  for (const [input, normal, fine] of [
+    ["\x1b\tX\v", "\nX", "\x1b9\rX\x1b9\r"],
+    ["\x1b\tX\v\n", "\nX", "\x1b9\rX\x1b9\r"],
+    ["\x1b\tX\vY\n", " Y\nX", " Y\nX\x1b9\r"],
+    ["A\x1b\tX\vY\n", "A Y\n X", "  Y\x1b9\rA\x1b9\r X\x1b9\r"],
+    ["\x1b\tX\v\n\n", "\nX\n", "\x1b9\rX\n\x1b9"],
+  ] as const) test(`col half-line EOF: ${JSON.stringify(args)} ${JSON.stringify(input)}`, async () => {
+    const expected = { exitCode: 0, stdout: args.some(arg => arg.includes("f")) ? fine : normal, stderr: "" };
+    for (const size of [1, 3, 4096]) {
+      const bytes = Buffer.from(input);
+      const chunks: ByteSource = { async *[Symbol.asyncIterator]() {
+        for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
+      } };
+      assert.deepEqual(await run(args, chunks), expected);
+    }
+  });
+}
 
 // Recorded from util-linux col 2.39.3, LC_ALL=C.UTF-8.
 for (const args of [[], ["-f"]]) {

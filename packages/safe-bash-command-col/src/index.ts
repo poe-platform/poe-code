@@ -136,7 +136,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const singles: Cell[][] = [];
     const rows = new Map<number, { cells: Map<number, Cell[]> | number[]; bytes: number }>();
     const plainOutput = noBackspaces ? new ByteOutput(session) : undefined;
-    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
+    let row = 0, column = 0, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
     let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
     const scale = fine ? 1 : 2;
@@ -219,11 +219,11 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           escape = false;
           if (character === "7" || character === "\x07") row -= 2;
           else if (character === "8" || character === "\x08") row--;
-          else if (character === "9" || character === "\x09") { row++; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
+          else if (character === "9" || character === "\x09") { row++; maxMotion = Math.max(maxMotion, row); }
           continue;
         }
         if (character === "\x1b") { escape = true; continue; }
-        if (character === "\n") { row += 2; column = 0; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
+        if (character === "\n") { row += 2; column = 0; maxMotion = Math.max(maxMotion, row); continue; }
         if (character === "\v") { row -= 2; continue; }
         if (character === "\r") { column = 0; continue; }
         if (character === "\b") { if (column > 0) column = Math.max(0, column - lastWidth); continue; }
@@ -271,7 +271,6 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
             line.cells[column] = codePoint;
             lastWidth = 1;
             column++;
-            lastLine = Math.max(lastLine, position + 1);
             continue;
           }
           // Wide/zero-width characters and shifts need the full cell model.
@@ -299,7 +298,6 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         else previous.push(cell);
         lastWidth = cell.width;
         column += Math.max(0, cell.width);
-        lastLine = Math.max(lastLine, position + 1);
       }
     };
     const decoder = utf8 ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }) : undefined;
@@ -321,15 +319,14 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
       if (decoder) await consume(decoder.decode());
     });
     if (maxMotion === 0 && column === 0) return;
-    lastLine = Math.max(lastLine, firstLine + 1);
     await flush(Infinity);
     if (outputAlternate) await session.output(Uint8Array.of(15));
-    if (fine) {
-      let trailing = maxMotion - Math.max(0, outputLine);
-      if (maxMotion % 2) trailing++;
-      else if (!trailing) trailing = 2;
-      await advance(trailing);
-    } else await advance(Math.max(1, lastLine - Math.max(0, outputLine)));
+    // Compute pending motion in half-lines before rounding for normal mode.
+    // A character rounded onto the next full row can leave no trailing motion.
+    let trailing = maxMotion - Math.max(0, outputLine * scale);
+    if (maxMotion % 2) trailing++;
+    else if (!trailing) trailing = 2;
+    await advance(fine ? trailing : Math.ceil(trailing / 2));
   });
 }
 

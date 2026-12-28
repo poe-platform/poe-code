@@ -155,7 +155,8 @@ export function createDateGlobal(
           if (name === "toJSON") return dateToJSON(receiver, budget, context);
           if (!isSandboxDate(receiver))
             throw new TypeError(`Date#${name} requires a Date receiver.`);
-          budget.visitNode();
+          // Bounded native reads are already charged at their call site.
+          if (name.startsWith("toLocale") || name.startsWith("set")) budget.visitNode();
           if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
           if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
           const value = method.invoke(receiver, args);

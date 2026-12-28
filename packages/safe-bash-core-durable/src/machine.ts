@@ -6,7 +6,7 @@ import { printfTime } from 'safe-bash-command-printf/printf-time';
 import { cataloguePaths, catalogueTranslation, type TranslationLocale } from './locale.js';
 import type { Translation } from './parse.js';
 import { callerContext } from './caller.js';
-import { invocationEnvironments } from './environment.js';
+import { environmentEntries, invocationEnvironments } from './environment.js';
 import { selectValue, selectMenu } from './select.js';
 import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
 import { createDeviceFuseFileSystem, scopeFuseFileSystem, type FuseDescriptorSource } from '@poe-code/safe-fs/core';
@@ -31,7 +31,7 @@ import { variableKey, variableSpelling, isArrayVariable, sampleDynamic, removeEl
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { ACCESS_MODES, compareFuseInodes, FsError, isErrnoCode, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, compareValues, quoteLiteral, type Value } from './value.js';
-import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type ShellValue, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
+import { createCommandArguments, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type ShellValue, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, GrammarError, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { killOptions, killNumber, killListing } from './kill.js';
@@ -125,7 +125,7 @@ export interface ExecutionOptions {
   fileOpenings?: Map<string, FileOpenBinding>;
   fileOpenRecoveries?: ReadonlyMap<string, FileOpenRecovery>;
 }
-type Environment = Pick<Snapshot, "random" | "seconds" | "argv0" | "diagnosticName" | "currentCommand" | "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "tracedVariables" | "caseAttributes" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "closeOnExec" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extdebug" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "arithmeticExpanded" | "assoc_expand_once" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "shellSignals" | "childSignals">;
+type Environment = Pick<Snapshot, "random" | "seconds" | "argv0" | "diagnosticName" | "currentCommand" | "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "tracedVariables" | "caseAttributes" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "inheritedEnvironment" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "closeOnExec" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extdebug" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "arithmeticExpanded" | "assoc_expand_once" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "shellSignals" | "childSignals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -229,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 326;
+  version: 327;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -298,6 +298,7 @@ export interface Snapshot {
   closing: string | null;
   frames: Frame[];
   variables: Variables;
+  inheritedEnvironment: Record<string, Value>;
   globalWrites: Record<string, { value: Variable; exported: boolean; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: CaseAttribute | null; nameref: boolean }>;
   exported: string[];
   functions: { name: Value; body: number; exported: boolean; readonly: boolean; traced: boolean; caseAttribute?: CaseAttribute }[];
@@ -562,7 +563,14 @@ export class DurableExecution {
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
-    const variables: Variables = Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; }));
+    const variables: Variables = {}, inheritedEnvironment: Record<string, Value> = {};
+    for (const entry of environmentEntries(options.env ?? {})) {
+      const name = typeof entry.name === 'string' ? entry.name : valueFromBytes(shellValueBytes(entry.name));
+      const value = typeof entry.value === 'string' ? entry.value : valueFromBytes(shellValueBytes(entry.value));
+      if (indexValue(name, '\0') >= 0 || indexValue(name, '=') >= 0) throw new TypeError('Invalid environment name');
+      Object.defineProperty(identifier(name) ? variables : inheritedEnvironment, variableKey(name), { value, enumerable: true, writable: true, configurable: true });
+    }
+    const exported = Object.keys(variables).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO');
     variables.FUNCNAME = { kind: 'indexed', elements: [], unassigned: true, callStack: true };
     variables.BASH_SOURCE = { kind: 'indexed', elements: [], callStack: true };
     variables.BASH_LINENO = { kind: 'indexed', elements: [], callStack: true };
@@ -588,8 +596,8 @@ export class DurableExecution {
       patternSteps += amount;
     } });
     this.#state = {
-      version: 326, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
-      variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
+      version: 327, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      variables, inheritedEnvironment, exported, cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" }, closeOnExec: [],
@@ -7587,7 +7595,7 @@ export class DurableExecution {
               const value = isArrayVariable(variable) || variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && ('unassigned' in variable && variable.unassigned || variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined) ? undefined : variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime' || variable.kind === 'command' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.exported ??= variable.value : variable.value : readVariable(state.variables, key, amount => this.#patternWork(amount), [], this.#task);
               if (value !== undefined) Object.defineProperty(env, key, { value, enumerable: true, writable: true, configurable: true });
             }
-            const environment = Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1])).map(([name, value]) => ({ name: variableSpelling(name), value }));
+            const environment = Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments, ...state.inheritedEnvironment }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1])).map(([name, value]) => ({ name: variableSpelling(name), value }));
             if (!frame.exec?.clear) for (const { name, body, exported } of state.functions) {
               this.#patternWork(name.length + 12);
               if (!exported) continue;
@@ -9090,7 +9098,7 @@ export class DurableExecution {
 
   #environment(): Environment {
     const state = this.#task;
-    return { seconds: { ...state.seconds }, random: { ...state.random }, argv0: state.argv0, diagnosticName: state.diagnosticName, currentCommand: state.currentCommand, processId: state.processId, subshellLevel: state.subshellLevel, aliases: state.aliases, expand_aliases: state.expand_aliases, disabledBuiltins: state.disabledBuiltins, jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
+    return { seconds: { ...state.seconds }, random: { ...state.random }, argv0: state.argv0, diagnosticName: state.diagnosticName, currentCommand: state.currentCommand, processId: state.processId, subshellLevel: state.subshellLevel, aliases: state.aliases, expand_aliases: state.expand_aliases, disabledBuiltins: state.disabledBuiltins, jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, inheritedEnvironment: state.inheritedEnvironment, exported: state.exported, functions: state.functions,
       positional: state.positional, integers: state.integers, readonlyVariables: state.readonlyVariables, tracedVariables: state.tracedVariables, caseAttributes: state.caseAttributes, namerefs: state.namerefs, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, closeOnExec: state.closeOnExec, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, functrace: state.functrace, errtrace: state.errtrace, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, patsub_replacement: state.patsub_replacement, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, globignore: state.globignore, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, extdebug: state.extdebug, extglob: state.extglob, lastpipe: state.lastpipe, localvar_inherit: state.localvar_inherit, localvar_unset: state.localvar_unset, promptvars: state.promptvars, arithmeticExpanded: state.arithmeticExpanded, assoc_expand_once: state.assoc_expand_once, noexpand_translation: state.noexpand_translation, messageLanguage: state.messageLanguage, physical: state.physical, allexport: state.allexport, monitor: state.monitor, notify: state.notify, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals, shellSignals: state.shellSignals, childSignals: state.childSignals };
   }
 

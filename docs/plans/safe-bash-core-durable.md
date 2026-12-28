@@ -16073,3 +16073,30 @@ The prior raw-name change, local **0fd20f1ea5c14**, is verified on remote main a
 package is unconnected. Next concrete findings: forwarding a command's byte-named
 environment into another execution drops its raw entries, and NUL-containing
 host environment names can collide with internal raw-name keys.
+
+### Imported environments retain raw names separately from variables
+
+Confirmed that forwarding `context.env` into a new execution dropped raw names.
+Also reproduced NUL-name collisions with the internal literal-name encoding and
+invalid `=` names that could run but could not restore at invocation. Construction
+now reads owned environment entries and rejects these invalid names before
+execution. Valid shell identifiers populate variables; other inherited entries
+remain separate data, matching Bash's invalid-identifier environment handling.
+They survive scopes, jobs and recovery, override same-name variable exports, and
+are omitted by `exec -c`. Function metadata remains non-executable environment
+data alongside explicitly exported definitions, preserving duplicate entries.
+
+Snapshot format **327** validates the inherited table's canonical names and values;
+variable records still require valid identifiers or compiled literal references.
+**22 focused tests**, the full **39,343 Node tests**, and **1,416 focused Bun tests**
+pass. Build, lint and source/test typechecks pass. A four-process recovery transfers
+two distinct byte-named entries into a child, then resumes through subshell and
+function boundaries without repeating completed commands or losing either name.
+
+The builtin fix, local **b68d6a6a98966**, is verified on remote main as
+**ccb3e18b7cf378a9146c2c1fe81ef1de38f453cb**. Root **52211564364** passed; publisher
+**52211564314** and Pages **52211564240** remain under observation. The prior
+**0.0.428** publisher **52210477279**, root **52210477132**, and Pages **52210477199**
+passed. Its downloaded artifact passed hash/gitHead/payload checks, fresh install,
+**1,096 Node and 1,096 Bun tests**, and fresh-process recovery; its consumer was
+removed. The package remains unconnected.

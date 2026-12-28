@@ -880,6 +880,7 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
     const language = html && element(html) ? value(html, "lang") || value(html, "xml:lang") : "";
     const dir = html && element(html) ? value(html, "dir") : "";
     const metadata: Record<string, MetaValue> = {};
+    const authors: MetaValue[] = [];
     const head = html && element(html) ? html.childNodes.find(n => element(n) && n.tagName === "head") : undefined;
     if (head && element(head)) for (const node of head.childNodes) {
       await ctx.cooperate();
@@ -889,8 +890,11 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
       const content = await inlines(key === "title" ? node.childNodes : [{nodeName: "#text", value: value(node, "content"), parentNode: null}]);
       while (content[0]?.t === "Space") content.shift();
       while (content.at(-1)?.t === "Space") content.pop();
-      metadata[key] = {t: "MetaInlines", c: content};
+      const entry: MetaValue = {t: "MetaInlines", c: content};
+      if (key === "author") authors.push(entry);
+      else metadata[key] = entry;
     }
+    if (authors.length) metadata.author = authors.length === 1 ? authors[0]! : {t: "MetaList", c: authors};
     let content = await flow(body && element(body) ? body.childNodes : []);
     if (body && element(body)) {
       const attributes = attr(body);

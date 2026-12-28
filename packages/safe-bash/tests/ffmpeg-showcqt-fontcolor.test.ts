@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 // Recorded FFmpeg 7.0.2 RGB24 frames with the same local DejaVu Sans font.
 const cases = JSON.parse(gunzipSync(readFileSync(new URL(
@@ -13,7 +15,7 @@ const cases = JSON.parse(gunzipSync(readFileSync(new URL(
 }[];
 
 test("bundled showcqt evaluates fontcolor only within the axis band", async t => {
-  const font = readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url));
+  const font = decodeFont(dejavuSans);
   assert.equal(createHash("sha256").update(font).digest("hex"),
     "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280");
   const outputs: Buffer[] = [];

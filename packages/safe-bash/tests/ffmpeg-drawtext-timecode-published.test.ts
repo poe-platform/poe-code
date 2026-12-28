@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 async function render(fs: ReturnType<typeof createMemoryFuseFileSystem>, options: string, frames = 1) {
   let stderr = "";
@@ -38,7 +39,7 @@ test("bundled drawtext renders timecode with timecode_rate, r, and rate", async 
   t.after(() => fs.destroy());
   const input = new Uint8Array(128 * 96 * 3);
   await writeFuseFile(fs, "/in", input);
-  await writeFuseFile(fs, "/DejaVuSans.ttf", readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url)));
+  await writeFuseFile(fs, "/DejaVuSans.ttf", decodeFont(dejavuSans));
 
   assert.deepEqual(await render(fs, "text="), input);
   const literal = await render(fs, "text='00\\:00\\:00\\:00'");
@@ -55,7 +56,7 @@ test("bundled drawtext advances timecode by frames and retains the text prefix",
   const frameBytes = 128 * 96 * 3;
   const input = new Uint8Array(2 * frameBytes);
   await writeFuseFile(fs, "/in", input);
-  await writeFuseFile(fs, "/DejaVuSans.ttf", readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url)));
+  await writeFuseFile(fs, "/DejaVuSans.ttf", decodeFont(dejavuSans));
   const before = await render(fs, "fontsize=12:text='TC=00\\:00\\:00\\:24'");
   const after = await render(fs, "fontsize=12:text='TC=00\\:00\\:01\\:00'");
   assert.notDeepEqual(before, after);

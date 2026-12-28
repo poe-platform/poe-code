@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixture from "./fixtures/ffmpeg-showcqt-font.json" with { type: "json" };
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
-const font = readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url));
+const font = decodeFont(dejavuSans);
 const input = gunzipSync(Buffer.from(fixture.input, "base64"));
 
 // Recorded FFmpeg 7.0.2 RGB24 output; no native processes or host font lookup.
@@ -40,7 +41,7 @@ test("bundled showcqt selects identical local glyphs by fontfile and family", as
     assert.equal(Buffer.compare(output, expected), 0, `${sample.name}: recorded RGB24 bytes`);
     assert.ok(checks > 1, "execution checks the caller budget");
     assert.equal(reserved, 0, "execution releases its working memory");
-    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/local.ttf")), font);
+    assert.deepEqual(await readFuseFile(fs, "/local.ttf"), font);
     outputs.push(output);
   }
   const [builtin, file, family] = outputs as [Buffer, Buffer, Buffer];

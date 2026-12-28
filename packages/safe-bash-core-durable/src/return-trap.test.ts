@@ -482,7 +482,12 @@ const cases = [
 {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "", "stdout": "R:1;A:0", "stderr": "", "status": 0},
 {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "# comment\n", "stdout": "R:1;A:0", "stderr": "", "status": 0},
 {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "printf \"S:%s;\" \"$?\"", "stdout": "S:1;R:0;A:0", "stderr": "", "status": 0},
-{"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\nprintf \"S:%s;\" \"$?\"\n", "stdout": "S:1;R:0;A:0", "stderr": "", "status": 0}
+{"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\nprintf \"S:%s;\" \"$?\"\n", "stdout": "S:1;R:0;A:0", "stderr": "", "status": 0},
+  {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\nfalse\n", "stdout": "R:1;A:1", "stderr": "", "status": 0},
+  {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\nprintf \"B:%s;\" \"$?\"\n", "stdout": "B:1;R:0;A:0", "stderr": "", "status": 0},
+  {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\n# comment\n", "stdout": "R:1;A:0", "stderr": "", "status": 0},
+  {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "false\n", "stdout": "R:1;A:1", "stderr": "", "status": 0},
+  {"source": "set -T; trap 'printf \"R:%s;\" \"$?\"' RETURN; false; source /dev/stdin; printf \"A:%s\" \"$?\"", "stdin": "\ntrue\n", "stdout": "R:0;A:0", "stderr": "", "status": 0},
 ];
 for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`RETURN trap ${index}, restore=${restore}`, async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand(),

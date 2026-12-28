@@ -578,7 +578,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 331 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 332 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -2414,7 +2414,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               (stream.origin === null ? frame.body !== null || source.length !== 0 : !integer(frame.body) || !sources.get(JSON.stringify(source))?.has(frame.body) ||
                 !equalValues(sliceValue(retainedSources.get(stream.origin as number)!, 0, source.length), source)) ||
               frame.phase === 'body' && (stream.byteLocale === null || frame.body === null || (stream.bytes as number[]).length !== 0) ||
-              frame.phase === 'parse' && !stream.eof && (stream.bytes as number[]).at(-1) !== 10) return invalid();
+              (frame.phase === 'parse' || frame.phase === 'body') && !stream.eof ||
+              frame.phase === 'input' && (stream.eof || stream.byteLocale !== null) ||
+              (frame.phase === 'input' || frame.phase === 'parse') && (stream.origin !== null || stream.offset !== 0)) return invalid();
             if (stream.translationRequest !== undefined) {
               const pending = stream.translationRequest;
               if (frame.phase !== 'parse' || !record(pending) || !shellValue(pending.message) || !integer(pending.offset) || !integer(pending.index) || !translation(stream.translation) ||
@@ -2426,8 +2428,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               }
               const input = [...valueBytes(source as Value), ...(stream.bytes as number[])], parsed: Script[] = [];
               try { parsedWork = 0; parse(input, maxSyntaxDepth, parsed, false, { work, offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,
-                extglob: stream.extglob as boolean, disabledBuiltins: stream.disabledBuiltins as string[], aliases: stream.aliases as Snapshot['aliases'], translation: stream.translation,
-                ...(!stream.eof ? { partial: true } as const : {}) }); } catch { return invalid(); }
+                extglob: stream.extglob as boolean, disabledBuiltins: stream.disabledBuiltins as string[], aliases: stream.aliases as Snapshot['aliases'], translation: stream.translation }); } catch { return invalid(); }
               if (!parsed[0]?.translation || !equalValues(parsed[0].translation.message, pending.message) || parsed[0].translation.offset !== pending.offset) return invalid();
             }
           } else if (command.kind !== "simple" || !["read", "enter", "start", "body", "finish"].includes(String(frame.phase)) ||

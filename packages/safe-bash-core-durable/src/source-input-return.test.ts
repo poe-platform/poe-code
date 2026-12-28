@@ -152,7 +152,8 @@ for (const fixture of cases) for (const restore of [false, true]) test(`source i
   } finally { await fs.destroy(); }
 });
 
-for (const phase of ['input', 'parse'] as const) for (const completed of [false, true]) for (const action of ['resume', 'host', 'TERM', 'KILL', 'STOP', 'abort'] as const) test(`source ${phase} return retains caller after recovery: completed=${completed}, ${action}`, async () => {
+for (const phase of ['input', 'parse', 'body'] as const) for (const action of ['resume', 'host', 'TERM', 'KILL', 'STOP', 'abort'] as const) test(`source ${phase} return retains caller after recovery: ${action}`, async () => {
+  const completed = phase === 'body';
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const rows: string[][] = []; let effects = 0;
   const commands = new CommandRegistry([
@@ -165,7 +166,7 @@ for (const phase of ['input', 'parse'] as const) for (const completed of [false,
     let reached = false;
     for (let count = 0; count < 500; count++) {
       const event = await execution.step();
-      if (event.kind === (phase === 'input' ? 'before-source-read' : 'before-source-unit') && rows.length === Number(completed) && JSON.parse(execution.snapshot()).frames.at(-1).phase === phase) { reached = true; break; }
+      if (event.kind === (phase === 'input' ? 'before-source-read' : 'before-source-unit') && rows.length === Number(completed) && JSON.parse(execution.snapshot()).frames.findLast((frame: { kind: string }) => frame.kind === 'source')?.phase === phase) { reached = true; break; }
     }
     assert.ok(reached); assert.equal(effects, 1);
     execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
@@ -183,7 +184,7 @@ for (const phase of ['input', 'parse'] as const) for (const completed of [false,
     assert.equal(owner.body !== null, completed);
     const wrongCaller = JSON.parse(snapshot); wrongCaller.frames.at(-1).target = saved.frames.findIndex((frame: { kind: string }) => frame.kind === 'call');
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(wrongCaller), { fs, commands }), /Invalid durable shell snapshot/);
-    const wrongOrigin = JSON.parse(snapshot); wrongOrigin.frames.at(-1).interrupt = null;
+    const wrongOrigin = JSON.parse(snapshot); wrongOrigin.frames.at(-1).interrupt = phase === 'body' ? 'syntax' : null;
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(wrongOrigin), { fs, commands }), /Invalid durable shell snapshot/);
     execution = DurableExecution.restore(source, snapshot, { fs, commands, signal: controller.signal });
     if (action === 'abort') {

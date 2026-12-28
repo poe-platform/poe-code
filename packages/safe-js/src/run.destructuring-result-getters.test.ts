@@ -40,7 +40,7 @@ it("checkpoints done, value and the following next call without repeating reads"
     try{await execution.pause();snapshot=JSON.parse(await dump(execution));}
     finally{execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:[7,8,2]});}
     if(step===3)continue;
-    for(const mutation of ["read","result","receiver","getter"]){
+    for(const mutation of ["read","result","receiver","getter","arguments"]){
       const wire=structuredClone(snapshot);
       const state=Object.values(wire.heap as Record<string,{expressionStates?:Record<string,Record<string,unknown>>}>)
         .flatMap(node=>Object.values(node.expressionStates??{})).find(state=>state.kind==="array-pattern")!;
@@ -48,6 +48,7 @@ it("checkpoints done, value and the following next call without repeating reads"
       if(mutation==="result")state.iteration=null;
       if(mutation==="receiver")(state.call as Record<string,unknown>).thisValue=null;
       if(mutation==="getter")(state.call as Record<string,unknown>).getter=false;
+      if(mutation==="arguments")wire.heap[(state.call as {args:{id:number}}).args.id].items.push(1);
       expect(()=>restore(wire,{source}),mutation).toThrow();
     }
   }

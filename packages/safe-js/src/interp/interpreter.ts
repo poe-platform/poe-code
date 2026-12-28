@@ -4072,11 +4072,32 @@ export function createPatternContext(
       try { await closeIterator(iterator, preserveThrow, undefined, state.closeProperty as PropertyOperationState); }
       catch (error) { if (state.call === undefined) await suspendBudgetFailure(error, node, invocation); throw error; }
     },
+    readIteratorResult: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
+      : async (node, state, iterator, result, property) => {
+      const invocation = {...evaluationContext,
+        generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
+      state.readProperty ??= {phase: "init"};
+      if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(scope, context.generatorBlockScopes, context.finallyCompletions,
+          invocation.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+      try {
+        const value = await readIteratorResult(iterator, result, property,
+          (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true), undefined,
+          state.readProperty as PropertyOperationState);
+        delete state.readProperty;
+        return value;
+      } catch (error) { if (state.call === undefined) await suspendBudgetFailure(error, node, invocation); throw error; }
+    },
     invokeIterator: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
       : async (node, state, callee, receiver, args, getter, proxyTarget) => {
         if (!getter && state.phase === "close") delete state.closeProperty;
         const call = state.call === undefined ? {callee, thisValue: receiver, args: [...args], ...(getter ? {getter} : {}),
-          ...(getter && state.closeProperty !== undefined ? {property: state.closeProperty} : {}),
+          ...(getter && (state.closeProperty ?? state.readProperty) !== undefined ? {property: state.closeProperty ?? state.readProperty} : {}),
           ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...state.call};
         if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid pattern iterator call continuation.");
         state.call = call;

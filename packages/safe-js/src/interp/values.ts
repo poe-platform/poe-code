@@ -1886,6 +1886,7 @@ function measureSandboxDataWithSeen(
                 if ("factory" in expression) visit(expression.factory, depth + 1);
                 if ("iteratorObject" in expression) visit(expression.iteratorObject, depth + 1);
                 if ("closeProperty" in expression) visit(expression.closeProperty, depth + 1);
+                if ("readProperty" in expression) visit(expression.readProperty, depth + 1);
                 if ("iteration" in expression) visit(expression.iteration, depth + 1);
                 if ("callee" in expression) visit(expression.callee, depth + 1);
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);

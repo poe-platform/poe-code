@@ -2720,13 +2720,14 @@ export class DurableExecution {
             }
             if (typeof name !== 'string' || !identifier(name)) {
               await this.#diagnostic(joinValues(['export: `', name, "': not a valid identifier\n"])); frame.status = 1;
-            } else if (!frame.arrayKind && (equals !== -1 || !frame.remove && Object.hasOwn(frame.assignments, name)) && state.readonlyVariables.includes(name)) {
-              await this.#diagnostic(`${name}: readonly variable\n`); frame.status = 1;
             } else {
               const compound = frame.arrayKind !== null && equals !== -1 && sliceValue(argument, equals + 1, equals + 2) === '(' && sliceValue(argument, -1) === ')';
               const temporary = Object.hasOwn(frame.assignments, name), variables = compound || frame.binding?.local !== undefined ? this.#globalVariables() : state.variables, current = variables[name];
               if (equals !== -1 || temporary && !frame.remove) exportAssignment: {
                 if (frame.binding?.unreadable) { frame.status = 1; break exportAssignment; }
+                if (!frame.arrayKind && this.#readonlyAttribute(name, frame.binding?.local !== undefined)) {
+                  await this.#diagnostic(`${name}: readonly variable\n`); frame.status = 1; break exportAssignment;
+                }
                 const arrayKind = frame.indexedSet ? 'indexed' : frame.arrayKind;
                 if (arrayKind && equals !== -1) {
                   if (this.#readonlyAttribute(name, compound)) {

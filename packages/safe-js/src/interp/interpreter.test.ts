@@ -2473,14 +2473,10 @@ describe("interpret", () => {
     });
   });
 
-  it.each([
-    ["[1].shuffle()", "Array#shuffle is not a supported method."],
-    ['"value".shuffle()', "String#shuffle is not a supported method."],
-    ["1..shuffle()", "Number#shuffle is not a supported method."]
-  ])("reports unsupported member calls for %s", async (source, message) => {
+  it.each(["[1].shuffle()", '"value".shuffle()', "1..shuffle()"])("rejects missing member calls for %s", async source => {
     await expect(interpret(parse(`return ${source}`))).rejects.toMatchObject({
       name: "TypeError",
-      message
+      message: "Attempted to call a non-function value."
     });
   });
 

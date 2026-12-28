@@ -66,7 +66,8 @@ Use explicit `-read` and `-write` operations, for example:
 ```
 
 For a bundled host, copy `dist/runtime/` beside the bundle and pass its directory
-URL to `preloadImageMagickWasm` before sealing host filesystem access. Assets are
+URL to `preloadImageMagickWasm` before sealing host filesystem access.
+Custom byte readers return the compressed `magick.wasm.br` asset; preloading restores the original module before compilation. Assets are
 loaded once per process; the engine compiles only on its first command. Requires Node or Bun worker threads.
 
 The JavaScript integration is MIT licensed. The native runtime includes AGPLv3

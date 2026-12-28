@@ -1,4 +1,5 @@
-import { readFile, mkdir, copyFile, writeFile, rename } from 'node:fs/promises';
+import { brotliCompressSync, constants } from 'node:zlib';
+import { readFile, mkdir, copyFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeBuild } from '../../safe-bash-media-wasm/scripts/native-build.mjs';
@@ -260,7 +261,10 @@ run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities
 // Instrument the final optimized binary: subsequent optimization could remove
 // the host checkpoints. The original ImageMagick and delegate code stays intact.
 const wasm = join(destination, 'magick.wasm');
-await writeFile(wasm, interruptImageMagickLoops(await readFile(wasm)));
+await writeFile(wasm + '.br', brotliCompressSync(interruptImageMagickLoops(await readFile(wasm)), { params: {
+  [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24
+} }));
+await unlink(wasm);
 const licenses = ['ImageMagick-7.1.2-38/LICENSE', 'ghostscript-10.08.1/LICENSE', 'ghostscript-10.08.1/DroidSansFallback.NOTICE',
   'ghostscript-10.08.1/brotli/LICENSE', 'ghostscript-10.08.1/openjpeg/LICENSE', 'ghostscript-10.08.1/jbig2dec/LICENSE',
   'libxml2-2.15.4/Copyright', 'openexr-3.5.5/LICENSE.md', 'Imath-3.2.3/LICENSE.md', 'libdeflate-1.25/COPYING',

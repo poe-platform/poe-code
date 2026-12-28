@@ -1,5 +1,5 @@
 import { runMagickFiles } from './script-files.js';
-import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
+import { loadMediaAssets, readCompressedMediaBytes, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type ImagemagickLimits = MediaWasmLimits;
@@ -12,7 +12,8 @@ let runtime: Promise<MediaWasmRuntime> | undefined;
 
 /** Load trusted runtime assets before a host seals filesystem access. */
 export function preloadImageMagickWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<MediaWasmRuntime> {
-  return runtime ??= loadMediaAssets(directory, 'magick', readWasm).then(assets => Object.assign(assets, { threaded: false }));
+  return runtime ??= loadMediaAssets(directory, 'magick', (_url, signal) =>
+    readCompressedMediaBytes(new URL('magick.wasm.br', directory), readWasm, signal)).then(assets => Object.assign(assets, { threaded: false }));
 }
 
 function command(name: string, options: ImageMagickCommandOptions): CommandDefinition {

@@ -162,7 +162,13 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     }
     return lines.join("");
   }
-  const extent = file.length + tags.reduce((sum, tag) => sum + tag.name.length + tag.value.length + 128, 0) + (invocation.template?.length ?? 0) + 512;
+  const xmlLists = invocation.xml && (invocation.style === "description" || invocation.style === "long");
+  const extent = file.length + tags.reduce((sum, tag) => {
+    const items = xmlLists ? tag.listValues : undefined;
+    resources.admit("work", items?.length ?? 0);
+    return sum + tag.name.length + tag.value.length + 128
+      + (items?.reduce((size, value) => size + value.length + 32, 0) ?? 0);
+  }, 0) + (invocation.template?.length ?? 0) + 512;
   resources.admit("work", extent * 16);
   resources.admit("retained", extent * 96);
   const text = (value: string): string => invocation.escapeC ? escapeValue(value, "c", resources) : printable(value, { ...resources.limits, signal: resources.signal });
@@ -188,7 +194,15 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
       return "  xmlns:" + group + "='http://ns.exiftool.org/" + family + "/" + group + "/1.0/'";
     }).join("\n");
     const parts = ["\n<rdf:Description rdf:about='", xml(file), "'\n  xmlns:et='http://ns.exiftool.org/1.0/' et:toolkit='Image::ExifTool ", exiftoolRegistry.source.version, "'\n", namespaces, ">\n"];
-    for (const tag of tags) parts.push(" <", tag.group, ":", tag.name, ">", xml(tag.value), "</", tag.group, ":", tag.name, ">\n");
+    for (const tag of tags) {
+      parts.push(" <", tag.group, ":", tag.name, ">");
+      if (xmlLists && tag.listValues && tag.listValues.length > 1) {
+        parts.push("\n  <rdf:Bag>\n");
+        for (const value of tag.listValues) parts.push("   <rdf:li>", xml(value), "</rdf:li>\n");
+        parts.push("  </rdf:Bag>\n ");
+      } else parts.push(xml(tag.value));
+      parts.push("</", tag.group, ":", tag.name, ">\n");
+    }
     parts.push("</rdf:Description>\n");
     const length = parts.reduce((sum, part) => sum + part.length, 0);
     // Reserve escaped output, both joins and UTF-8 encoding before assembling.

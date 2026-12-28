@@ -765,9 +765,16 @@ async function observeByteTail(command: "head" | "tail", count: number, sizes: n
   assert.equal(Buffer.concat(stderr).toString(), "");
   assert.deepEqual(Buffer.concat(stdout), command === "head"
     ? input.subarray(0, Math.max(0, input.length - count)) : input.subarray(input.length - Math.min(count, input.length)));
-  assert.equal(finalized, true);
-  assert.equal(checkpoints, sizes.length);
-  assert.ok(queue, "observation must capture the owned queue");
+  if (command === "tail" && count === 0) {
+    assert.equal(finalized, false);
+    assert.equal(checkpoints, 0);
+    assert.equal(queue, undefined);
+    assert.equal(allocations, 0);
+  } else {
+    assert.equal(finalized, true);
+    assert.equal(checkpoints, sizes.length);
+    assert.ok(queue, "observation must capture the owned queue");
+  }
   return { copiedBytes, allocations, maxBacking, maxSlots, inputBytes: input.length };
 }
 

@@ -534,6 +534,7 @@ async function executeHeadTailSlow(
     }, maxTailFollowHandles, (target, source) => positive
       ? prefix(target, source, Math.max(0, count - 1), bytes, true, delimiter)
       : suffix(target, source, count, bytes, false, delimiter));
+    if (name === "tail" && !positive && count === 0) return { exitCode: 0 };
     assertInputRequirements(context, names.map(shellValueText));
     assertCommandRequirements(context, inspectedInputRequirements, [names.some(name => shellValueText(name) !== "-") ? "file" : "stdin"]);
     let exitCode = 0;

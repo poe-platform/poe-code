@@ -99,6 +99,24 @@ test("tail -f on consumed stdin finishes at EOF", async () => {
   assert.equal(run.text(), "last\n");
 });
 
+for (const args of [["-n", "0"], ["-n", "-0"], ["-c", "0"], ["-c", "-0"]]) {
+  test(`tail -f ${args.join(" ")} emits appended bytes`, async context => {
+    const clock = new Clock(context);
+    const fs = await fixture();
+    const run = launch(["-f", ...args, "/log"], fs);
+    try {
+      await until(() => clock.timers.size > 0 || run.settled);
+      assert.equal(run.settled, false);
+      assert.equal(run.text(), "");
+      await writeFuseFile(fs, "/log", encode("append\n"), { flag: "a" });
+      clock.advance(100);
+      await until(() => run.text() === "append\n" || run.settled);
+      assert.equal(run.text(), "append\n");
+      assert.equal(run.errors(), "");
+    } finally { run.controller.abort(); await run.completion.catch(() => {}); }
+  });
+}
+
 test("tail -F explicitly refuses stdin by name", async () => {
   const run = launch(["-F", "-"], (await fixture()));
   assert.equal((await run.completion).exitCode, 1);

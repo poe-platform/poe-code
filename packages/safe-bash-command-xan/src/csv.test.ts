@@ -107,3 +107,41 @@ test("plain and quoted growth yield to cancellation and release retained bytes",
     } finally { clearTimeout(timer); await scanner.close(); }
   }
 });
+
+test("cell mutation and independent disposal preserve capacity charges and borrowed views", async () => {
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const scanner = new Scanner(toByteSource('abc,"def",tail\nnext,row,kept\n'), 44, "sort", budget);
+  try {
+    const row = (await scanner.next())!;
+    const [plain, quoted, tail] = row.cells;
+    assert.equal(budget.retained, 148);
+    const view = plain!.raw.view();
+    view[0] = 122;
+    assert.deepEqual(plain!.decoded.view(), encoder.encode("zbc"));
+    plain!.decoded.pop();
+    await plain!.decoded.push(100);
+    assert.deepEqual(view, encoder.encode("zbd"));
+    await plain!.decoded.push(101);
+    await plain!.decoded.push(102);
+    assert.deepEqual(plain!.raw.view(), encoder.encode("zbdef"));
+    assert.deepEqual(view, encoder.encode("zbd"));
+    assert.equal(budget.retained, 152);
+    quoted!.decoded.view()[0] = 120;
+    assert.deepEqual(quoted!.raw.view(), encoder.encode('"def"'));
+    tail!.raw.free();
+    tail!.decoded.free();
+    assert.equal(budget.retained, 148);
+    const next = (await scanner.next())!;
+    next.free();
+    assert.equal(budget.retained, 148);
+    row.free();
+    row.free();
+    assert.equal(budget.retained, 0);
+    assert.deepEqual(view, encoder.encode("zbd"));
+    await plain!.raw.push(42);
+    assert.deepEqual(plain!.decoded.view(), Uint8Array.of(42));
+    assert.equal(budget.retained, 1);
+    plain!.raw.free();
+    assert.equal(budget.retained, 0);
+  } finally { await scanner.close(); }
+});

@@ -83,42 +83,48 @@ export class Budget {
 
 const empty = new Uint8Array(0);
 export class Bytes {
-  private storage = empty;
+  private storage: Uint8Array | number[] = empty;
   length = 0;
   constructor(readonly budget: Budget) {}
-  get capacity(): number { return this.storage.byteLength; }
+  get capacity(): number { return this.storage.length; }
   at(index: number): number | undefined { return this.storage[index]; }
-  view(): Uint8Array { return this.storage === empty ? new Uint8Array(0) : this.storage.subarray(0, this.length); }
+  view(): Uint8Array {
+    if (Array.isArray(this.storage)) this.storage = new Uint8Array(this.storage);
+    return this.storage === empty ? new Uint8Array(0) : this.storage.subarray(0, this.length);
+  }
   push(value: number): void | Promise<void> {
     if (this.length === this.storage.length) {
       if (this.length <= 4096) {
         const capacity = Math.max(1, this.storage.length * 2);
         this.budget.hold(capacity);
         try {
-          const next = new Uint8Array(capacity);
+          // Tiny cells avoid a typed-array owner until a mutable view is needed.
+          const next = capacity <= 8 ? new Array<number>(capacity).fill(0) : new Uint8Array(capacity);
           if (this.length > 0) {
             this.budget.work(this.length);
-            next.set(this.storage.subarray(0, this.length), 0);
+            if (Array.isArray(next)) for (let index = 0; index < this.length; index++) next[index] = this.storage[index]!;
+            else next.set(this.storage, 0);
           }
           const c = this.budget.checkpoint();
           this.budget.work();
           this.budget.release(this.storage.length);
           this.storage = next;
-          this.storage[this.length++] = value;
+          this.storage[this.length++] = value & 255;
           return c;
         } catch (error) { this.budget.release(capacity); throw error; }
       }
       return this.growAndPushAsync(value);
     }
-    this.budget.work(); this.storage[this.length++] = value;
+    this.budget.work(); this.storage[this.length++] = value & 255;
   }
   private async growAndPushAsync(value: number): Promise<void> {
     const capacity = Math.max(1, this.storage.length * 2);
     this.budget.hold(capacity);
     try {
       const next = new Uint8Array(capacity);
+      const storage = this.view();
       for (let offset = 0; offset < this.length; offset += 4096) {
-        const fragment = this.storage.subarray(offset, Math.min(this.length, offset + 4096));
+        const fragment = storage.subarray(offset, Math.min(this.length, offset + 4096));
         this.budget.work(fragment.length); next.set(fragment, offset);
         const c = this.budget.checkpoint(); if (c) await c;
       }

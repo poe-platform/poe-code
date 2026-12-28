@@ -3277,20 +3277,40 @@ pub fn execute_git_cli_with_input(
                 return CliResult::ok(out);
             }
             if others_mode || modified_mode || deleted_mode {
-                let matrix = status_matrix(fs, &repo_root, Some(&gitdir), None, None).unwrap_or_default();
+                let mut paths = std::collections::BTreeSet::new();
+                if others_mode {
+                    let tracked: std::collections::BTreeSet<_> = list_files(fs, &gitdir, None)
+                        .unwrap_or_default().into_iter().collect();
+                    let prefix = format!("{repo_root}/");
+                    for absolute in fs.readdir_deep(&repo_root) {
+                        let Some(path) = absolute.strip_prefix(&prefix) else { continue };
+                        if path == ".git" || path.starts_with(".git/") || tracked.contains(path) {
+                            continue;
+                        }
+                        if exclude_std && crate::is_ignored(fs, &repo_root, Some(&gitdir), path) {
+                            continue;
+                        }
+                        paths.insert(path.to_string());
+                    }
+                }
+                if modified_mode || deleted_mode {
+                    let matrix = status_matrix(fs, &repo_root, Some(&gitdir), None, None).unwrap_or_default();
+                    for (path, _h, w, st) in matrix {
+                        if (modified_mode && st != 0 && w != st)
+                            || (deleted_mode && st != 0 && w == 0)
+                        {
+                            paths.insert(path);
+                        }
+                    }
+                }
                 let mut out = String::new();
-                for (path, _h, w, st) in matrix {
+                for path in paths {
                     if !filter_paths.is_empty()
                         && !crate::cli_history::matches_path(&path, &filter_paths)
                     {
                         continue;
                     }
-                    let include = (others_mode && st == 0 && w == 2 && (!exclude_std || !crate::is_ignored(fs, &repo_root, Some(&gitdir), &path)))
-                        || (modified_mode && st != 0 && w != st)
-                        || (deleted_mode && st != 0 && w == 0);
-                    if include {
-                        out.push_str(&format!("{path}{sep_ch}"));
-                    }
+                    out.push_str(&format!("{path}{sep_ch}"));
                 }
                 return CliResult::ok(out);
             }

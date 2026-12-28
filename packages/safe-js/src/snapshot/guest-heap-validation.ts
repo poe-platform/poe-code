@@ -2020,6 +2020,42 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid typed array iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
     }
+    if (node.operation === "DataView.create") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DataView construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"], ["offset", "length", "size", "prototype", "result", "conversion", "property", "lookup"]);
+      const phase = String(progress.phase);
+      if (!["offset", "size", "prototype", "allocate", "install"].includes(phase)) throw new TypeError("Invalid DataView construction phase.");
+      if (phase === "offset") {
+        if (progress.offset !== undefined || progress.length !== undefined) throw new TypeError("Unexpected DataView offset.");
+      } else if (integer(progress.offset) > integer(progress.length)) throw new TypeError("Invalid DataView offset.");
+      if (progress.size !== undefined && (!["prototype", "allocate", "install"].includes(phase) || integer(progress.offset) + integer(progress.size) > integer(progress.length)))
+        throw new TypeError("Invalid DataView size.");
+      if (["allocate", "install"].includes(phase)) reference(progress.prototype, objectKinds);
+      else if (progress.prototype !== undefined) throw new TypeError("Unexpected DataView construction prototype.");
+      if (phase === "install") reference(progress.result, ["dataview"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected DataView construction result.");
+      if (progress.property !== undefined) {
+        if (phase !== "prototype") throw new TypeError("Unexpected DataView construction property.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.lookup !== undefined) {
+        if (phase !== "install") throw new TypeError("Unexpected DataView construction prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "offset" && phase !== "size") throw new TypeError("Unexpected DataView construction conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid DataView construction conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid DataView construction conversion entry.");
+      }
+    }
     if (node.operation === "ArrayBuffer.create" || node.operation === "SharedArrayBuffer.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer construction frame.");
       const progress = record(reference(node.state, ["object"]).entries);

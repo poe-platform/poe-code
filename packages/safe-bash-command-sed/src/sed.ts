@@ -592,26 +592,31 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     ? (context.stdout as unknown as { writeSync(chunk: Uint8Array): boolean | void })
     : undefined;
   let stdoutBuf: Uint8Array | undefined;
+  let stdoutCapacity = 0;
   let stdoutLen = 0;
   const sepCode = separator.charCodeAt(0) & 0xff;
   const appendStdout = (text: string): void => {
     const tLen = text.length;
     if (tLen === 0) return;
-    if (!stdoutBuf) {
-      stdoutBuf = new Uint8Array(Math.max(STDOUT_CAP, tLen + 1));
-    } else if (stdoutLen + tLen > stdoutBuf.length) {
-      const grown = new Uint8Array(Math.max(stdoutBuf.length * 2, stdoutLen + tLen + 1));
-      grown.set(stdoutBuf.subarray(0, stdoutLen), 0);
+    let capacity = stdoutCapacity;
+    if (capacity === 0) capacity = Math.max(STDOUT_CAP, tLen + 1);
+    else if (stdoutLen + tLen > capacity) capacity = Math.max(capacity * 2, stdoutLen + tLen + 1);
+    if (!stdoutBuf || capacity !== stdoutCapacity) {
+      const grown = new Uint8Array(capacity);
+      if (stdoutBuf) grown.set(stdoutBuf.subarray(0, stdoutLen), 0);
       stdoutBuf = grown;
+      stdoutCapacity = capacity;
     }
     writeEncodedBytes(stdoutBuf, text, stdoutLen, tLen, "latin1");
     stdoutLen += tLen;
   };
   const appendStdoutSep = (): void => {
     if (!stdoutBuf) {
-      stdoutBuf = new Uint8Array(STDOUT_CAP);
+      stdoutCapacity ||= STDOUT_CAP;
+      stdoutBuf = new Uint8Array(stdoutCapacity);
     } else if (stdoutLen + 1 > stdoutBuf.length) {
-      const grown = new Uint8Array(stdoutBuf.length * 2);
+      stdoutCapacity *= 2;
+      const grown = new Uint8Array(stdoutCapacity);
       grown.set(stdoutBuf.subarray(0, stdoutLen), 0);
       stdoutBuf = grown;
     }
@@ -623,6 +628,12 @@ async function execute(program: readonly Instruction[], context: CommandContext,
       const chunk = new Uint8Array(stdoutBuf.buffer, stdoutBuf.byteOffset, flushedLen);
       stdoutLen = 0;
       context.signal.throwIfAborted();
+      if (!stdoutSync && flushedLen > STDOUT_CAP && flushedLen === stdoutCapacity) {
+        // Transfer a full buffer without copying. Preserve its logical capacity
+        // because fused substitutions can charge steps before a capacity miss.
+        stdoutBuf = undefined;
+        return writeBytes(context.stdout, chunk, context.signal);
+      }
       if (stdoutSync && stdoutSync.writeSync(chunk.slice()) !== false) {
         return undefined;
       }
@@ -961,7 +972,10 @@ async function execute(program: readonly Instruction[], context: CommandContext,
                     record.terminated &&
                     !outputState.stdoutUnterminated
                   ) {
-                    if (!stdoutBuf) stdoutBuf = new Uint8Array(STDOUT_CAP);
+                    if (!stdoutBuf) {
+                      stdoutCapacity ||= STDOUT_CAP;
+                      stdoutBuf = new Uint8Array(stdoutCapacity);
+                    }
                     const newPosOrPromise = trySubstitutePairToBufferSync(
                       pattern,
                       expression,
@@ -1000,7 +1014,10 @@ async function execute(program: readonly Instruction[], context: CommandContext,
                           if (batchIndex === 0 && currentBatch.firstLinePrefix) break;
                           const lStart = batchIndex === 0 ? 0 : batchEnds[batchIndex - 1]! + 1;
                           const lEnd = batchEnds[batchIndex]!;
-                          if (!stdoutBuf) stdoutBuf = new Uint8Array(STDOUT_CAP);
+                          if (!stdoutBuf) {
+                            stdoutCapacity ||= STDOUT_CAP;
+                            stdoutBuf = new Uint8Array(stdoutCapacity);
+                          }
                           const nextPosOrPromise = trySubstitutePairToBufferSync(
                             batchText,
                             expression,

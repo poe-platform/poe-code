@@ -15925,3 +15925,32 @@ assignment-order defect and remain queued explicitly: requesting readonly throug
 an array-element nameref must preserve the element value, evaluate the subscript
 once, skip integer RHS effects, emit the root readonly diagnostic and retain Bash's
 status. The expanded recorded matrix now contains 49 cases; this is the next fix.
+
+### Preserve readonly array assignment order — 2026-12-28
+
+Requesting readonly through an array-element nameref now preserves the existing
+element after evaluating its subscript once. Integer RHS evaluation is skipped;
+requested attributes and the root readonly diagnostic retain Bash's order/status.
+The initial 49-case matrix reproduced **70 failures / 98 tests** before the
+four-line implementation.
+
+The final **248-test regression**, full **37,709 Node tests**, **6,398 focused Bun
+tests**, lint, source/test typechecks and build pass. Four four-process recoveries
+cover text/raw source with and without nameref removal. A signal retargets the
+alias after selection; the original array is still selected, its subscript runs
+once, and the rejected RHS never increments its variable. One- and three-byte
+pipelines retain diagnostics and attributes. Snapshot format remains **324**.
+
+Removal local **6dc83e3195597** is verified on remote main as
+**c419d25e71ae4af4b69d2822f09132105da7a3b6**. Root **52202286304** passed;
+publisher **52202286254** is queued behind array-declaration publisher
+**52200914699**. Downloaded **0.0.423** passed SHA-512/gitHead, payload inspection,
+fresh installation and **9,257 Node plus 9,257 Bun tests**; its additional
+fresh-process checks remain in progress. No consumer pins changed.
+
+The expanded audit found two distinct selection defects, retained for the next
+changes: assignments through a hidden global array must write the selected local
+element while applying attributes globally (96 recorded cases), and redeclaring
+an existing local array-element nameref creates a literal local binding without
+evaluating its subscript. The latter also requires snapshot validation to admit
+that precise Bash-created variable shape. These are open work, not passing cases.

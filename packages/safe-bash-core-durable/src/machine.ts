@@ -3201,6 +3201,10 @@ export class DurableExecution {
                 if (frame.visible.local !== undefined && target === name) variables[name] = this.#globalVariables()[name]!;
               }
             }
+            else if (equals !== -1 && !frame.retaining && frame.readonlySet && !frame.readonlyUnset && frame.binding && frame.binding.reference !== null) {
+              this.#setReadonly(name, true, frame.global);
+              await this.#diagnostic(`${name}: readonly variable\n`);
+            }
             else if (equals !== -1 && !frame.retaining) {
               const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append && !(builtin === 'readonly' && temporary) ? frame.binding?.key !== undefined && frame.binding.key !== null
                 ? isArrayVariable(current) ? readElement(current, frame.binding.key, amount => this.#patternWork(amount)) ?? '' : frame.binding.key === '0' ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : ''

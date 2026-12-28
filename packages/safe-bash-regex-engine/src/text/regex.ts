@@ -237,8 +237,10 @@ export const unicodeClasses: Record<string, (character: string) => boolean> = {
   ...classes,
   alpha: character => /^[\p{Alphabetic}\p{Nd}]$/u.test(character) && !classes.digit!(character),
   alnum: character => /^[\p{Alphabetic}\p{Nd}]$/u.test(character),
-  lower: character => /^\p{Lowercase}$/u.test(character),
-  upper: character => /^\p{Uppercase}$/u.test(character),
+  // glibc includes every titlecase letter in upper, but only Latin digraph
+  // titlecases in lower; Greek titlecases have no simple uppercase mapping.
+  lower: character => /^[\p{Lowercase}\u01c5\u01c8\u01cb\u01f2]$/u.test(character),
+  upper: character => /^[\p{Uppercase}\p{Lt}]$/u.test(character),
   space: character => /^[ \t\n\r\v\f\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]$/u.test(character),
   blank: character => /^[ \t\u1680\u2000-\u2006\u2008-\u200a\u205f\u3000]$/u.test(character),
   cntrl: character => /^[\p{Cc}\u2028\u2029]$/u.test(character),

@@ -139,6 +139,9 @@ export interface McpClientOptions {
   clientInfo: Implementation;
   requestTimeoutMs?: number;
   maxConcurrentRequests?: number;
+  /** Maximum incoming JSON-RPC line size in UTF-8 bytes, excluding LF. Defaults to 16 MiB.
+   * Transport-specific limits still apply. */
+  maxMessageBytes?: number;
   protocolVersion?: McpProtocolVersion;
   capabilities?: ClientCapabilities;
   onToolsChanged?: () => void | Promise<void>;
@@ -236,7 +239,8 @@ export class McpClient {
       transport.writable,
       this.options.requestTimeoutMs,
       transportClosedReason,
-      this.options.maxConcurrentRequests
+      this.options.maxConcurrentRequests,
+      this.options.maxMessageBytes
     );
     this.subscriptions = null;
     this.resourceSubscriptions.clear();
@@ -3767,11 +3771,14 @@ export class JsonRpcMessageLayer {
     output: Writable,
     requestTimeoutMs = 30_000,
     inputClosedReason?: Promise<Error>,
-    private readonly maxConcurrentRequests = 128
+    private readonly maxConcurrentRequests = 128,
+    private readonly maxMessageBytes = 16 * 1024 * 1024
   ) {
     validateRequestTimer(requestTimeoutMs, "requestTimeoutMs");
     if (!Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests < 1)
       throw new Error("maxConcurrentRequests must be a positive safe integer");
+    if (!Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 1)
+      throw new Error("maxMessageBytes must be a positive safe integer");
 
     this.input = input;
     this.output = output;
@@ -4031,7 +4038,7 @@ export class JsonRpcMessageLayer {
 
   private async consumeInput(): Promise<void> {
     try {
-      for await (const line of readLines(this.input)) {
+      for await (const line of readLines(this.input, this.maxMessageBytes)) {
         if (this.disposedError !== undefined) {
           break;
         }

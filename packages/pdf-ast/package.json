@@ -115,7 +115,7 @@
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
     "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz",
     "saxes": "https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz",
-    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.2"
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3"
   },
   "sideEffects": false
 }

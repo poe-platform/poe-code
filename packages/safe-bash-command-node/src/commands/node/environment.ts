@@ -18,6 +18,7 @@ export async function nodeEnvironment(
     }
     remainingBytes -= byteLength(source);
     if (remainingBytes < 0) throw new SafeJsCommandLimitError("maxSourceBytes");
+    source = source.replace(/\r\n/g, "\n");
     let index = 0;
     const nextLine = (): void => { while (index < source.length && source[index] !== "\n") index++; index++; };
     while (index < source.length) {

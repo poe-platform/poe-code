@@ -1,4 +1,5 @@
 import type { Budget } from "../budget.js";
+import {reflectionMethods} from "../reflection-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
   createSandboxBox,
@@ -6,7 +7,7 @@ import {
   type BoxedKind,
   type BoxedPrimitive
 } from "../boxed.js";
-import { createIntrinsicBox, createIntrinsicObject, installBoxedPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicBox, createIntrinsicObject, createOrdinaryObject, installBoxedPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
 import { nextStringIterator, restoreSandboxStringIterator } from "../string-iterator.js";
 import { sandboxString } from "../string-coercion.js";
@@ -130,6 +131,7 @@ export function createPrimitiveConstructor(
       [Symbol.toStringTag]: { value: "String Iterator", configurable: true }
     });
     registerBuiltinIdentities(realmBudget, { "%StringIteratorPrototype%": iteratorPrototype });
+    reflectionMethods.set(iteratorPrototype.next as SandboxClosure, "StringIterator.next");
     registerIntrinsicObject(realmBudget, iteratorPrototype);
     Object.defineProperty(prototype, Symbol.iterator, { value: createSandboxClosure({
       guest: true, sandbox: true, name: "[Symbol.iterator]", length: 0,
@@ -138,9 +140,7 @@ export function createPrimitiveConstructor(
         const receiver = context?.thisValue;
         if (receiver === null || receiver === undefined) throw new TypeError("String iterator requires a receiver.");
         const input = await sandboxString(receiver, budget, context);
-        const iterator = restoreSandboxStringIterator({ input, index: 0 });
-        setSandboxPrototype(iterator, iteratorPrototype, budget);
-        return iterator;
+        return restoreSandboxStringIterator({ input, index: 0 }, createOrdinaryObject(iteratorPrototype));
       }
     }), writable: true, configurable: true });
   }

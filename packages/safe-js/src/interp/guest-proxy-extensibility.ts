@@ -11,7 +11,7 @@ import { isNumericTypedArray, typedArrayStorage, typedArrayViewLayouts } from ".
 export function sandboxIsExtensible(value: SandboxValue, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}): boolean | Promise<boolean> {
   if (typeof value !== "object" || value === null || !guestProxyStates.has(value))
     return Object.isExtensible(objectProperties(value));
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value, "isExtensible", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxIsExtensible(target, budget, context, progress.child ??= {phase:"init"});
     if(progress.phase==="init") {

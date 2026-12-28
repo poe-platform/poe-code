@@ -1,4 +1,4 @@
-import {reflectionPaths} from "../interp/reflection-frame.js";
+import {budgetCheckpointOperations, reflectionPaths} from "../interp/reflection-frame.js";
 import {builtinSources} from "../parse/function-source.js";
 import {iteratorHelperPaths} from "../interp/iterator-helper-frame.js";
 import {nativeStringPaths} from "../interp/native-string-frame.js";
@@ -473,10 +473,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.proxy !== null) reference(node.proxy, ["guest-proxy"]);
     state(node.state);
   } else if (node.kind === "thenable-state") {
-    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued", "call", "order", "importGroup", "resolutionTarget"]);
+    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued", "call", "order", "importGroup", "resolutionTarget", "resolution"]);
     if (node.resolutionTarget !== undefined) reference(node.resolutionTarget, ["pending-promise", "guest-promise", "promise-reaction"]);
     if (node.call !== undefined) {
-      if (node.queued!==undefined || node.completed!==false) throw new TypeError("Invalid active thenable invocation.");
+      if (node.queued!==undefined) throw new TypeError("Invalid active thenable invocation.");
       integer(node.order);
       if (node.importGroup!==undefined) reference(node.importGroup,["object","guest-object"]);
       const call=record(node.call);
@@ -503,7 +503,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.completed === false && (owner.kind !== "pending-promise" || owner.thenable === undefined ||
           reference(owner.thenable, ["thenable-state"]) !== node)) throw new TypeError("Invalid thenable owner linkage.");
     }
-    if (typeof node.completed !== "boolean" || (node.call === undefined ? node.completed !== Object.hasOwn(node, "settlement") : node.completed !== false))
+    if (node.resolution !== undefined) {
+      const frame = reference(node.resolution, ["reflection-frame"]);
+      const progress = record(reference(frame.state, ["object"]).entries);
+      const resolver = reference(progress.thenable, ["thenable-resolver"]);
+      if (node.completed !== false || node.settlement === undefined || frame.operation !== "Promise.fulfill" ||
+          reference(resolver.continuation) !== node || resolver.action !== "fulfilled")
+        throw new TypeError("Invalid thenable resolution frame.");
+    }
+    if (typeof node.completed !== "boolean" || (node.resolution === undefined && node.completed !== Object.hasOwn(node, "settlement")))
       throw new TypeError("Invalid thenable settlement phase.");
     if (node.settlement !== undefined) {
       const settlement = record(node.settlement);
@@ -616,8 +624,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.action !== "fulfilled" && node.action !== "rejected") throw new TypeError("Invalid adoption resolver action.");
   } else if (node.kind === "promise-resolver") {
     fields(node, ["kind", "promise", "state"], ["action"]);
-    const target = reference(node.promise, ["guest-promise", "pending-promise"]);
-    if ((target.kind === "pending-promise" || Object.hasOwn(node, "action")) && node.action !== "fulfilled" && node.action !== "rejected")
+    const target = reference(node.promise, ["guest-promise", "pending-promise", "promise-reaction"]);
+    if ((target.kind !== "guest-promise" || Object.hasOwn(node, "action")) && node.action !== "fulfilled" && node.action !== "rejected")
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
@@ -705,7 +713,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.settlement !== undefined) {
         const settlement = record(node.settlement);
         fields(settlement, ["status", "value"]);
-        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.capability === undefined || node.call === undefined || node.iterator !== undefined)
+        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.call === undefined)
           throw new TypeError("Invalid promise reaction settlement.");
       }
       if (node.call !== undefined) {
@@ -775,7 +783,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid aggregate settlement callback owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.fulfill") {
           const progress = record(reference(frame.state, ["object"]).entries);
-          if (callee.kind !== "promise-resolver" || callee.action !== "fulfilled" || reference(callee.promise) !== reference(progress.promise))
+          if (callee.action !== "fulfilled" || (callee.kind === "thenable-resolver"
+            ? reference(progress.thenable) !== callee
+            : callee.kind !== "promise-resolver" || reference(callee.promise) !== reference(progress.promise)))
             throw new TypeError("Invalid promise resolution callback owner.");
         } else {
           const path = frame.kind === "reflection-frame" ? reflectionPaths[frame.operation as keyof typeof reflectionPaths]
@@ -786,7 +796,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid native promise callback owner.");
         }
         const source = reference(node.source, ["guest-promise"]);
-        if (node.iterator !== undefined) {
+        if (node.iterator !== undefined && node.settlement === undefined) {
           const iterator = record(node.iterator);
           if (source.status !== "rejected" || iterator.close === undefined)
             throw new TypeError("Invalid promise iterator cleanup invocation.");
@@ -794,9 +804,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise iterator cleanup arguments.");
         } else if (node.settlement !== undefined) {
           const settlement = record(node.settlement);
-          const capability = record(node.capability);
-          if (call.getter !== undefined || call.tail !== true && (!absent(call.thisValue) || args.length !== 1 ||
-              reference(call.callee) !== reference(capability[settlement.status === "fulfilled" ? "resolve" : "reject"])))
+          const resolver = node.capability === undefined ? reference(call.callee, ["promise-resolver"]) : undefined;
+          const expected = node.capability === undefined ? resolver
+            : reference(record(node.capability)[settlement.status === "fulfilled" ? "resolve" : "reject"]);
+          if (resolver !== undefined && (reference(resolver.promise) !== node || resolver.action !== settlement.status) ||
+              call.getter !== undefined || call.tail !== true && (!absent(call.thisValue) || args.length !== 1 || reference(call.callee) !== expected))
             throw new TypeError("Invalid promise reaction settlement invocation.");
           if (call.tail !== true && !Object.is(args[0], settlement.value)) {
             const actual = record(args[0]);
@@ -1706,7 +1718,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.closeMethod !== undefined) callable(progress.closeMethod);
       if (progress.acquisition !== undefined) {
         const acquisition = record(reference(progress.acquisition, ["object"]).entries);
-        fields(acquisition, [], ["phase", "factory", "iteratorObject"]);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.lookup !== undefined) {
+          const lookup = record(reference(acquisition.lookup, ["object"]).entries);
+          fields(lookup, ["value", "depth"]);
+          if (integer(lookup.depth) < 1) throw new TypeError("Invalid iterator lookup depth.");
+          reference(lookup.value, objectKinds);
+        }
         if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
             acquisition.phase === "method" && acquisition.factory !== undefined)
           throw new TypeError("Invalid aggregate iterator acquisition.");
@@ -1855,25 +1873,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.operation === "Promise.fulfill") {
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["promise", "value"]);
-      const owner = reference(progress.promise, ["pending-promise"]);
-      if (owner.resolution === undefined || reference(owner.resolution) !== node || record(node.call).getter !== true)
+      fields(progress, [progress.thenable === undefined ? "promise" : "thenable", "value"]);
+      const resolver = progress.thenable === undefined ? undefined : reference(progress.thenable, ["thenable-resolver"]);
+      const owner = resolver === undefined ? reference(progress.promise, ["pending-promise", "promise-reaction"])
+        : reference(resolver.continuation, ["thenable-state"]);
+      const active = owner.kind === "promise-reaction" ? record(owner.call).frame : owner.resolution;
+      if (active === undefined || reference(active) !== node || node.call !== undefined && record(node.call).getter !== true)
         throw new TypeError("Invalid promise resolution frame.");
     }
     if (node.operation === "Promise.resolve") {
       const progress = record(reference(node.state, ["object"]).entries);
-      const call = record(node.call);
+      const call = node.call === undefined ? undefined : record(node.call);
       if (Object.keys(progress).length === 0) {
-        if (call.getter !== true) throw new TypeError("Invalid Promise.resolve constructor lookup.");
+        if (call !== undefined && call.getter !== true) throw new TypeError("Invalid Promise.resolve constructor lookup.");
       } else if (progress.executor !== undefined) {
         fields(progress, ["executor"]);
         reference(progress.executor, ["capability-executor"]);
-        if (call.construct !== true) throw new TypeError("Invalid Promise.resolve capability construction.");
+        if (call?.construct !== true) throw new TypeError("Invalid Promise.resolve capability construction.");
       } else {
         fields(progress, ["promise", "resolve", "reject"]);
         reference(progress.promise, objectKinds);
         callable(progress.resolve); callable(progress.reject);
-        if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid Promise.resolve resolution.");
+        if (call !== undefined && (call.getter !== undefined || call.construct !== undefined)) throw new TypeError("Invalid Promise.resolve resolution.");
       }
     }
     if (node.operation === "Map.create" || node.operation === "Set.create") {
@@ -1881,7 +1902,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const map = node.operation === "Map.create";
       reference(progress.collection, [map ? "map" : "set"]);
       const phases: Record<string, string[]> = {
-        prototype: [], adder: [], acquire: ["acquisition"], next: ["iterator"],
+        prototype: [], install: ["prototype"], adder: [], acquire: ["acquisition"], next: ["iterator"], charge: ["iterator", "entry"],
         done: ["iterator", "result"], value: ["iterator", "result"], key: ["iterator", "entry"],
         "entry-value": ["iterator", "entry", "key"], append: ["iterator", "entry", ...(map ? ["key", "value"] : [])],
         "close-method": ["iterator", "failure"], close: ["iterator", "failure", "closeMethod"]
@@ -1894,7 +1915,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.closeMethod !== undefined) callable(progress.closeMethod);
       if (progress.acquisition !== undefined) {
         const acquisition = record(reference(progress.acquisition, ["object"]).entries);
-        fields(acquisition, [], ["phase", "factory", "iteratorObject"]);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.lookup !== undefined) {
+          const lookup = record(reference(acquisition.lookup, ["object"]).entries);
+          fields(lookup, ["value", "depth"]);
+          if (integer(lookup.depth) < 1) throw new TypeError("Invalid iterator lookup depth.");
+          reference(lookup.value, objectKinds);
+        }
         if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
             acquisition.phase === "method" && acquisition.factory !== undefined)
           throw new TypeError("Invalid collection iterator acquisition.");
@@ -1914,11 +1941,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "guest-arguments", "map", "set", "typed-array", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid collection iterator snapshot.");
       }
-      const child = record(node.call);
-      if (child.construct !== undefined || phase !== "acquire" &&
-          (child.getter === true) !== ["prototype", "adder", "done", "value", "key", "entry-value", "close-method"].includes(phase))
+      const child = node.call === undefined ? undefined : record(node.call);
+      if (child !== undefined && (child.construct !== undefined || phase !== "acquire" &&
+          (child.getter === true) !== ["prototype", "adder", "done", "value", "key", "entry-value", "close-method"].includes(phase)))
         throw new TypeError("Invalid collection constructor child call.");
-      if (child.tail !== true && (phase === "append" || phase === "close")) {
+      if (child !== undefined && child.tail !== true && (phase === "append" || phase === "close")) {
         const target = phase === "append" ? progress.adder : progress.closeMethod;
         const receiver = phase === "append" ? progress.collection : record(reference(progress.iterator, ["object"]).entries).value;
         if (target === undefined || reference(child.callee) !== reference(target) || reference(child.thisValue) !== reference(receiver))
@@ -1945,15 +1972,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["receiver", "phase", "selected"]);
-      if (progress.phase !== "prototype" || !absent(progress.selected) || progress.receiver === null)
+      if ((progress.phase !== "prototype" && (progress.phase !== "install" || node.call !== undefined)) ||
+          (progress.phase === "prototype" && !absent(progress.selected)) || progress.receiver === null)
         throw new TypeError("Invalid class construction prefix state.");
       reference(progress.receiver, ["object", "guest-object"]);
+      if (progress.phase === "install" && progress.selected !== null) reference(progress.selected, objectKinds);
     }
     if(node.conversion!==undefined) {
       const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback"]);
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
         (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid reflection key conversion.");
     }
+    if (node.call === undefined && node.operation === "StringIterator.next") {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
+    } else if (node.call === undefined && node.operation === "Promise.catch") {
+      if (!absent(node.state) || node.phase === "key" && !absent(node.key)) throw new TypeError("Invalid promise catch lookup continuation.");
+      if (node.phase === "read") callable(node.key);
+    } else if (node.call === undefined && node.operation === "Reflect.defineProperty" && absent(node.state)) {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid field definition continuation.");
+    } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has")) {
+      if (node.phase !== "read") throw new TypeError("Invalid member operation continuation.");
+    } else if (node.call === undefined && (node.operation === "Promise.resolve" || budgetCheckpointOperations.has(String(node.operation)) && (!aggregateFactory || record(reference(node.state, ["object"]).entries).phase !== "capability"))) {
+      if (absent(node.state)) throw new TypeError("Missing native operation continuation.");
+    } else {
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
     sourceReference(call.sourceReference);
@@ -1969,11 +2010,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.newTarget!==undefined) callable(call.newTarget);
     if(call.construction!==undefined) reference(call.construction,["construction-environment"]);
     if(call.proxyTarget!==undefined) reference(call.proxyTarget,objectKinds);
+    }
   } else if (node.kind === "promise-then-frame") {
     fields(node,["kind","phase","receiver","constructor","executor"],["call"]);
     if (!["constructor","species","capability"].includes(String(node.phase))) throw new TypeError("Invalid Promise.then phase.");
     reference(node.receiver,["pending-promise","promise-reaction","guest-promise"]);
     if (!absent(node.executor)) reference(node.executor,["capability-executor"]);
+    if (node.call === undefined) {
+      if (node.phase === "capability" || !absent(node.executor)) throw new TypeError("Invalid Promise.then preparation.");
+      if (node.phase === "species") reference(node.constructor, objectKinds);
+      else if (!absent(node.constructor)) throw new TypeError("Unexpected Promise.then constructor.");
+    } else {
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
     sourceReference(call.sourceReference);
@@ -1989,11 +2036,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.newTarget!==undefined) callable(call.newTarget);
     if(call.construction!==undefined) reference(call.construction,["construction-environment"]);
     if(call.proxyTarget!==undefined) reference(call.proxyTarget,objectKinds);
+    }
   } else if (node.kind === "native-string-frame") {
-    fields(node, ["kind", "method", "phase", "receiver", "value", "text", "separator", "index", "length"], ["call", "conversion"]);
+    fields(node, ["kind", "method", "phase", "receiver", "value", "text", "separator", "index", "length"], ["call", "conversion", "property"]);
     const phases: Record<string, string[]> = {
       "object-to-string": ["tag"], "array-to-string": ["method", "invoke"],
-      "array-join": ["length", "length-number", "separator", "read", "value"],
+      "array-join": ["length", "length-number", "separator", "step", "read", "value"],
       "date-to-primitive": ["conversion"], "regexp-flags": ["flags"], "regexp-to-string": ["source", "source-string", "flags", "flags-string"]
     };
     if (!Object.hasOwn(nativeStringPaths, String(node.method)) || !phases[String(node.method)]?.includes(String(node.phase)) ||
@@ -2007,6 +2055,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           (conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value"))
         throw new TypeError("Invalid native primitive conversion progress.");
     }
+    if (node.property !== undefined) {
+      if (node.method !== "array-join" || !["length", "read"].includes(String(node.phase))) throw new TypeError("Invalid array join property lookup.");
+      reference(node.property, ["object", "guest-object"]);
+    }
+    if (node.call !== undefined || node.method !== "array-join") {
     const call = record(node.call);
     fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
     sourceReference(call.sourceReference);
@@ -2023,6 +2076,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (call.proxyTarget !== undefined) {
       if (call.getter !== true) throw new TypeError("Invalid native conversion Proxy getter.");
       reference(call.proxyTarget, objectKinds);
+    }
     }
   } else if (node.kind === "iterator-consumer") {
     fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion"]);
@@ -2088,14 +2142,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     sourceReference(node.sourceReference);
     if (node.returnResolution !== undefined) {
       const resolution = record(node.returnResolution);
-      fields(resolution, ["resolve", "frame"]);
-      const resolver = reference(resolution.resolve, ["promise-resolver"]);
-      const frame = reference(resolution.frame, ["reflection-frame"]);
-      const progress = record(reference(frame.state, ["object"]).entries);
-      if (node.asyncFunction !== true || node.executionRoot !== undefined || node.state !== "suspended" ||
-          (node.checkpoint !== true && node.syncFrame === undefined) ||
-          resolver.action === "rejected" || frame.operation !== "Promise.fulfill" || reference(resolver.promise) !== reference(progress.promise))
-        throw new TypeError("Invalid async return resolution.");
+      if (Object.hasOwn(resolution, "value")) {
+        fields(resolution, ["value"], ["lookup"]);
+        if (resolution.lookup !== undefined) {
+          const lookup = record(reference(resolution.lookup, ["object"]).entries);
+          fields(lookup, ["value", "depth"]);
+          if (integer(lookup.depth) < 1) throw new TypeError("Invalid async return lookup depth.");
+          reference(lookup.value, objectKinds);
+        }
+        if (node.asyncFunction !== true || node.executionRoot !== undefined || node.state !== "suspended" || (node.checkpoint !== true && node.syncFrame === undefined))
+          throw new TypeError("Invalid async return inspection.");
+      } else {
+        fields(resolution, ["resolve", "frame"]);
+        const resolver = reference(resolution.resolve, ["promise-resolver"]);
+        const frame = reference(resolution.frame, ["reflection-frame"]);
+        const progress = record(reference(frame.state, ["object"]).entries);
+        if (node.asyncFunction !== true || node.executionRoot !== undefined || node.state !== "suspended" ||
+            (node.checkpoint !== true && node.syncFrame === undefined) ||
+            resolver.action === "rejected" || frame.operation !== "Promise.fulfill" || reference(resolver.promise) !== reference(progress.promise))
+          throw new TypeError("Invalid async return resolution.");
+      }
     }
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
@@ -2350,28 +2416,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
         } else if (expression.kind === "iterator-acquire") {
-          fields(expression, ["kind", "value", "async", "factory", "call"], ["fromSync", "phase", "iteratorObject"]);
+          fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup"]);
+          if (expression.lookup !== undefined) {
+            const lookup = record(expression.lookup);
+            fields(lookup, ["value", "depth"]);
+            if (integer(lookup.depth) < 1 || expression.call !== undefined) throw new TypeError("Invalid iterator lookup progress.");
+            reference(lookup.value, objectKinds);
+          }
           if (typeof expression.async !== "boolean" || (expression.fromSync !== undefined && (expression.fromSync !== true || expression.async !== true)) || node.yieldNodeId !== Number(id))
             throw new TypeError("Invalid iterator acquisition protocol.");
           if (expression.phase !== undefined && expression.phase !== "method" && expression.phase !== "next") throw new TypeError("Invalid iterator acquisition property.");
           if (expression.phase === "method") {
             if (!absent(expression.factory)) throw new TypeError("Invalid pending iterator method.");
-          } else callable(expression.factory);
+          } else if (expression.phase === "next" || expression.call !== undefined || !absent(expression.factory)) callable(expression.factory);
           if (expression.phase === "next") reference(expression.iteratorObject, objectKinds);
           else if (expression.iteratorObject !== undefined) throw new TypeError("Unexpected acquired iterator.");
-          const call = record(expression.call);
-          fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail"]);
-          sourceReference(call.sourceReference);
-          if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
-          callable(call.callee);
-          if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
-          if (call.consumer !== undefined) {
-            reference(call.consumer, ["iterator-consumer"]);
-            if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+          if (expression.call === undefined) {
+            if (node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+              throw new TypeError("Missing iterator acquisition checkpoint.");
           } else {
-            const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-            if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
-              throw new TypeError("Invalid iterator factory frame.");
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail"]);
+            sourceReference(call.sourceReference);
+            if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
+            callable(call.callee);
+            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
+            if (call.consumer !== undefined) {
+              reference(call.consumer, ["iterator-consumer"]);
+              if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+            } else {
+              const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                throw new TypeError("Invalid iterator factory frame.");
+            }
           }
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate" || expression.kind === "spread") {
           if (expression.call !== undefined && record(expression.call).proxyTarget !== undefined) {
@@ -2697,7 +2774,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           if (typeof expression.prefix !== "string") throw new TypeError("Invalid template prefix.");
         } else if (expression.kind === "object") {
-          fields(expression, ["kind", "value", "index"], ["key"]);
+          fields(expression, ["kind", "value", "index"], ["key", "current"]);
+          if (Object.hasOwn(expression, "current")) reference(expression.current, ["guest-function"]);
           integer(expression.index);
           reference(expression.value, ["object", "guest-object"]);
         } else if (expression.kind === "array") {
@@ -2968,7 +3046,7 @@ export function validateGuestHeapGraphs(
         }
       }
     }
-    if (node.returnResolution !== undefined) {
+    if (node.returnResolution !== undefined && !Object.hasOwn(record(node.returnResolution), "value")) {
       const child = String(record(record(node.returnResolution).frame).id);
       if (callParents.has(child)) throw new TypeError("Shared async return resolution.");
       callParents.set(child, id);

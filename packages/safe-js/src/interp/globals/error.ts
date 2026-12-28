@@ -2,7 +2,7 @@ import type { Budget } from "../budget.js";
 import { types } from "#safe-js-platform";
 import { sandboxErrorTypes } from "../../error/shape.js";
 import { errorPrototypes } from "../error-prototypes.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxHasProperty } from "../guest-proxy-has.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
@@ -152,7 +152,7 @@ async function createNativeError(name: ErrorName, args: readonly SandboxValue[],
     const options = name === "SuppressedError" ? undefined : name === "AggregateError" ? args[2] : args[1];
     const text = message === undefined ? undefined : await sandboxString(message, budget, context);
     error = createSubsetErrorValue(name, text, context?.stack ?? [], budget);
-    setSandboxPrototype(error, prototype, budget);
+    storePrototype(error, prototype);
     if (options !== null && typeof options === "object" && await sandboxHasProperty(options, "cause", budget, context)) {
       const cause = await readErrorProperty(options, "cause", budget, context);
       Object.defineProperty(error, "cause", { value: cause, writable: true, configurable: true });

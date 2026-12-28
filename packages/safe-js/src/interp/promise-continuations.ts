@@ -7,6 +7,7 @@ export type ThenableContinuation = {
   settlement: {state: "fulfilled" | "rejected"; value: SandboxValue} | undefined;
   completed: boolean;
   invocationPending: boolean;
+  resolution?: import("./reflection-frame.js").ReflectionFrame;
   invocation?: {phase:"running"|"checkpoint";call:import("./iterator-consumer-state.js").SavedCall;order:number;importGroup?:SandboxObject};
   queued?: {then: SandboxClosure; order: number; importGroup?: SandboxObject};
 };

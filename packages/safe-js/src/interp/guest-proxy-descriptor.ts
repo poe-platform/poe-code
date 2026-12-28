@@ -12,7 +12,7 @@ export function sandboxGetOwnPropertyDescriptor(
 ): PropertyDescriptor | undefined | Promise<PropertyDescriptor | undefined> {
   const properties = objectProperties(value);
   if (!guestProxyStates.has(value as object)) return Object.getOwnPropertyDescriptor(properties, key);
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value as object, "getOwnPropertyDescriptor", budget, context, async ({ target, handler, trap }) => {
     if(trap===undefined)return sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
     const release=retainValues(budget,()=>[progress]);

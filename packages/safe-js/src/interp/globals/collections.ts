@@ -116,7 +116,7 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
   };
   const fail = (error: unknown): SandboxMap | SandboxSet | Promise<SandboxMap | SandboxSet> => {
     if (isCapturedException(error) && (isFatalSandboxError(error.reason) || error.reason instanceof HostCallResumabilityError)) error = error.reason;
-    if (progress.phase === "throw") throw error;
+    if (progress.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
     if (progress.phase === "close-method" || progress.phase === "close") {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
       progress.phase = "throw";

@@ -826,10 +826,12 @@ export function getSandboxPropertyDescriptor(
   key: PropertyKey,
   budget?: Budget,
   onProxy?: (proxy: object) => void,
-  onIntegerIndexed?: (target: object) => void
+  onIntegerIndexed?: (target: object) => void,
+  progress?: {value?: SandboxValue; depth?: number}
 ): PropertyDescriptor | undefined {
-  let current = value;
-  let depth = 0;
+  let current = progress !== undefined && Object.hasOwn(progress, "value") ? progress.value : value;
+  let depth = progress?.depth ?? 0;
+  assertSandboxDataDepth(depth);
   while (
     typeof current === "object" &&
     current !== null &&
@@ -862,8 +864,10 @@ export function getSandboxPropertyDescriptor(
     if (descriptor !== undefined) return descriptor;
     current = getSandboxPrototype(current, budget) as SandboxValue;
     if (current !== null) {
+      depth++;
+      if (progress !== undefined) {progress.value = current; progress.depth = depth;}
       budget?.visitNode();
-      assertSandboxDataDepth(++depth);
+      assertSandboxDataDepth(depth);
     }
   }
   return undefined;

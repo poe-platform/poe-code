@@ -1,6 +1,6 @@
 import {boundFunctionStates} from "./bound-function-state.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
-import {createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
+import {budgetCheckpointOperations, createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
@@ -746,6 +746,19 @@ export async function interpret(
 
 export { Scope } from "./scope.js";
 
+export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResult, "nodeId" | "span">, context: EvaluationContext): Promise<void> {
+  if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined &&
+      (context.generatorResume === undefined || context.generatorResume.completed) &&
+      isFatalSandboxError(error) && error.budget === "steps") {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    SandboxJobQueue.requestFailureCheckpoint();
+    emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
+    await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+  }
+  throw error;
+}
+
 export async function evaluateNode(
   node: ParseResult,
   context: EvaluationContext,
@@ -759,12 +772,13 @@ export async function evaluateNode(
       resumedExpression !== undefined && "scope" in resumedExpression ? resumedExpression.scope as Scope : context.scope);
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
+    resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
-      (node === checkpointRoot || context.activeExpressionRoot === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
+      (resumingCheckpoint || node === checkpointRoot || context.activeExpressionRoot === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions);
@@ -793,8 +807,11 @@ export async function evaluateNode(
   const replayWait = promiseReplayContext.getStore()?.beforeNode(node.nodeId);
   if (replayWait !== undefined) await suspendJob(replayWait);
   assertPromiseExecutionAllowed();
-  context.budget.visitNode();
-  context.stats.nodeVisits += 1;
+  if (context.generatorResume === undefined || context.generatorResume.completed) {
+    try { context.budget.visitNode(); }
+    catch (error) { await suspendBudgetFailure(error, node, context); }
+    context.stats.nodeVisits += 1;
+  }
 
   if (node.nodeId !== undefined && context.resumeTarget?.nodeId === node.nodeId) {
     context.resumeTarget.nodeId = undefined;
@@ -1054,7 +1071,7 @@ async function evaluateObjectExpression(
     const prototype = getSandboxPrototype(object, context.budget);
     if (prototype !== null) setSandboxPrototype(object, prototype, context.budget);
   }
-  const state: { kind: "object"; value: SandboxObject; index: number; key?: PropertyKey } = {
+  const state: { kind: "object"; value: SandboxObject; index: number; key?: PropertyKey; current?: SandboxValue } = {
     kind: "object", value: object, index: restored?.kind === "object" ? restored.index : 0
   };
   if (restored?.kind === "object" && Object.hasOwn(restored, "key")) {
@@ -1062,15 +1079,16 @@ async function evaluateObjectExpression(
       throw new TypeError("Invalid object expression key.");
     state.key = restored.key;
   }
+  if (restored?.kind === "object" && Object.hasOwn(restored, "current")) state.current = restored.current;
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
-  const release = retainValues(context.budget, () => [object]);
+  const release = retainValues(context.budget, () => [object, state.current]);
   try {
     const startIndex = state.index;
     for (let index = startIndex; index < node.properties.length; index++) {
       state.index = index;
-      if (index !== startIndex) delete state.key;
+      if (index !== startIndex) { delete state.key; delete state.current; }
       const property = node.properties[index];
       if (property.type === "SpreadElement") {
         const spreadEntries = await evaluateObjectSpread(property, context);
@@ -1094,7 +1112,8 @@ async function evaluateObjectExpression(
       const releaseKey = retainValues(context.budget, () => [key.value]);
       let value: EvaluationResult;
       try {
-        value = await evaluateNode(property.value, {
+        value = Object.hasOwn(state, "current") ? {kind: "normal", hasValue: true, value: state.current}
+          : await evaluateNode(property.value, {
           ...context,
           inferredName: isObjectPrototypeSetterProperty(property, key.value)
             ? undefined : propertyFunctionName(key.value),
@@ -1111,14 +1130,25 @@ async function evaluateObjectExpression(
 
       if (property.kind !== undefined) {
         if (!isSandboxClosure(value.value)) throw new TypeError("An accessor must be callable.");
+        state.current = value.value;
         Object.defineProperty(materializeFunctionProperties(value.value), "name", {
           value: `${property.kind} ${propertyFunctionName(key.value)}`
         });
-        await defineDataProperty(object, key.value, {
-          [property.kind]: accessorAdapter(value.value, property.kind),
-          configurable: true,
-          enumerable: true
-        }, context.budget, createCoercionContext(context));
+        try {
+          if (context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+              context.generatorResume.yieldNodeId === property.value.nodeId && context.generatorYield !== undefined) {
+            context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+              context.generatorExpressionStates, context.statementCompletions);
+            const completion = await context.generatorYield(undefined, property.value.nodeId, executionCheckpoint);
+            context.generatorResume.completed = true;
+            if (completion.type === "throw") throw completion.value;
+          }
+          await defineDataProperty(object, key.value, {
+            [property.kind]: accessorAdapter(value.value, property.kind),
+            configurable: true,
+            enumerable: true
+          }, context.budget, createCoercionContext(context));
+        } catch (error) { await suspendBudgetFailure(error, property.value, context); }
         continue;
       }
 
@@ -1319,6 +1349,15 @@ async function evaluateBinaryExpression(
     }
 
     rightValue = right.value;
+    const resumedFrame = state.frame as unknown as ReflectionFrame | undefined;
+    if (resumedFrame !== undefined && resumedFrame.call === undefined && context.generatorResume?.checkpoint &&
+        !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     if (node.operator === "in") {
       if (typeof right.value !== "object" || right.value === null) {
         throw new TypeError("Right-hand side of 'in' must be an object.");
@@ -1349,6 +1388,9 @@ async function evaluateBinaryExpression(
       hasValue: true,
       value
     };
+  } catch (error) {
+    if (state.frame !== undefined) await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally {
     release();
   }
@@ -1514,9 +1556,7 @@ async function evaluateMemberAssignmentExpression(
         ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
       current = member.privateName !== undefined
         ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
-        : await getPropertyValue(member.object, property!, read.context,
-          member.superReceiver === undefined ? member.object : member.superReceiver.value,
-          read.callContext, read.frame.property as PropertyOperationState);
+        : await read.get(property!, member.superReceiver === undefined ? member.object : member.superReceiver.value);
     }
 
     if (node.operator === "&&=" && !isTruthy(current)) {
@@ -1567,6 +1607,14 @@ async function evaluateMemberAssignmentExpression(
       }
       const value = state.value;
       const frame = state.frame as unknown as ReflectionFrame;
+      if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
       const callContext = {...createCoercionContext(context), reflectionFrame: frame,
         ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
           ? createNativeCallContext(node, frame, context, context.callStack) : {})};
@@ -1589,6 +1637,9 @@ async function evaluateMemberAssignmentExpression(
         hasValue: true,
         value
       };
+    } catch (error) {
+      if (state.frame !== undefined) await suspendBudgetFailure(error, node, context);
+      throw error;
     } finally {
       release();
     }
@@ -1747,10 +1798,22 @@ async function evaluateBinding(node: Identifier, context: EvaluationContext, ope
     if (context === outerContext && continuable) context = {...context,
       generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
     const frame = (state.frame ??= createReflectionFrame(operation) as unknown as SandboxValue) as unknown as ReflectionFrame;
+    frame.key = node.name;
+    frame.phase = "read";
     return {...createCoercionContext(context), reflectionFrame: frame,
       ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
   }
   try {
+    const frame = state.frame as unknown as ReflectionFrame | undefined;
+    if (frame !== undefined && frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      services(frame.operation as "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty");
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     let reference: BindingReference;
     if (state.phase === "resolve") {
       const resolved = state.scope.resolveBinding(node.name, operations, state.globalEnvironment, state);
@@ -1785,6 +1848,9 @@ async function evaluateBinding(node: Identifier, context: EvaluationContext, ope
       state.phase = "get";
     }
     return {reference, value: await operations.get(reference.object, node.name)};
+  } catch (error) {
+    if (state.frame !== undefined) await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally { release?.(); }
 }
 
@@ -2873,8 +2939,12 @@ async function evaluateForStatement(
     ? restored.activeScope
     : loopBindingNames.length === 0 ? loopScope : loopScope.iterationChild(loopBindingNames);
   while (true) {
-    context.budget.visitNode();
-    context.stats.nodeVisits += 1;
+    if (context.generatorResume === undefined || context.generatorResume.completed) {
+      try { context.budget.visitNode(); }
+      catch (error) { await suspendBudgetFailure(error, node.test ?? node.body,
+        phaseContext(node.test === undefined ? "body" : "test", activeScope)); }
+      context.stats.nodeVisits += 1;
+    }
 
     if (node.test !== undefined && resumePhase !== "body" && resumePhase !== "update") {
       const test = await evaluateNode(node.test, phaseContext("test", activeScope));
@@ -3514,10 +3584,23 @@ async function evaluateUnaryExpression(
     node.operator === "typeof" &&
     node.argument.type === "Identifier"
   ) {
+    const saved = node.argument.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.argument.nodeId);
+    if (!(saved?.kind === "binding" && saved.frame !== undefined) &&
+        context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.argument.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.argument.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    if (context.generatorResume === undefined || context.generatorResume.completed) {
+      try { context.budget.visitNode(); }
+      catch (error) { await suspendBudgetFailure(error, node.argument, context); }
+      context.stats.nodeVisits += 1;
+    }
     const {reference, value} = await evaluateBinding(node.argument, context, "get");
     if (reference.kind === "unresolvable") return {kind: "normal", hasValue: true, value: "undefined"};
-    context.budget.visitNode();
-    context.stats.nodeVisits += 1;
     reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent);
     return {
       kind: "normal",
@@ -3679,8 +3762,7 @@ async function evaluateMemberUpdateExpression(
     const read = createMemberOperationContinuation(node.argument as MemberExpression, member, context);
     const property = member.privateName === undefined ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
     const current = member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
-      : await getPropertyValue(member.object, property!, read.context, member.superReceiver === undefined ? member.object : member.superReceiver.value,
-        read.callContext, read.frame.property as PropertyOperationState);
+      : await read.get(property!, member.superReceiver === undefined ? member.object : member.superReceiver.value);
     return finishUpdateExpression(node, {kind: "update", current, referenceKind: "member", object: member.object,
       ...(member.privateName === undefined ? {property} : {privateName: member.privateName.description}),
       ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value})}, context);
@@ -3746,8 +3828,7 @@ async function evaluateMemberExpression(
     const read = createMemberOperationContinuation(node, member, context);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
     const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,read.context, read.callContext)
-      : await getPropertyValue(member.object,await reflectionKey(member.property,context.budget,read.callContext),read.context,
-        receiver, read.callContext, read.frame.property as PropertyOperationState);
+      : await read.get(await reflectionKey(member.property,context.budget,read.callContext), receiver);
     return {kind:"normal",hasValue:true,value};
   });
 }
@@ -3770,7 +3851,18 @@ function createMemberOperationContinuation(
   };
   const callContext = {...createCoercionContext(context),
     ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {}), reflectionFrame: frame};
-  return {context, frame, callContext};
+  return {context, frame, callContext, get: async (property: PropertyKey, receiver: SandboxValue = member.object): Promise<SandboxValue> => {
+    if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    try {return await getPropertyValue(member.object, property, context, receiver, callContext, frame.property as PropertyOperationState);}
+    catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
+  }};
 }
 
 async function readPrivateValue(receiver: SandboxValue, name: PrivateName, context: EvaluationContext, callContext = createCoercionContext(context)): Promise<SandboxValue> {
@@ -3810,7 +3902,9 @@ function getPropertyValue(
     return prototype === null ? undefined : getPropertyValue(prototype as SandboxValue, property, context, receiver,callContext,progress);
   }
   let proxyBoundary: object | undefined;
-  const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; });
+  const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; }, undefined,
+    progress === undefined ? undefined : progress.lookup ??= {});
+  if (progress !== undefined) delete progress.lookup;
   if (proxyBoundary !== undefined)
     return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, services,undefined,progress);
   if (descriptor !== undefined) {
@@ -3979,8 +4073,19 @@ async function evaluateCallExpression(
   }
   if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
   if (node.callee.type === "MemberExpression") {
-    context.budget.visitNode();
-    context.stats.nodeVisits += 1;
+    const memberState = node.callee.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.callee.nodeId);
+    if (!(memberState?.kind === "member" && memberState.frame !== undefined) && context.generatorResume?.checkpoint && !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.callee.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.callee.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    if (context.generatorResume === undefined || context.generatorResume.completed) {
+      try { context.budget.visitNode(); }
+      catch (error) { await suspendBudgetFailure(error, node.callee, context); }
+      context.stats.nodeVisits += 1;
+    }
     return evaluateMemberCallExpression(node, context);
   }
 
@@ -4311,7 +4416,7 @@ async function evaluateMemberCallExpression(
 
     if (context.tailCalls?.has(node)) {
       const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), context, receiver);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, receiver), context, receiver);
     }
 
     if (context.generatorYield !== undefined && node.arguments.some(argument => (argument.type === "SpreadElement" && context.checkpointRoot !== undefined) || containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
@@ -4319,26 +4424,26 @@ async function evaluateMemberCallExpression(
           typeof member.property !== "symbol" && isArrayMethodName(member.property) && isDefaultArrayMethod(member.object, member.property, context.budget))
         return evaluateArrayMethodCall(node, member.object, member.property, context);
       const receiver = member.superReceiver?.value ?? member.object;
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), context, receiver);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, receiver), context, receiver);
     }
 
     if (member.superReceiver !== undefined)
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.superReceiver.value, read.callContext, read.frame.property as PropertyOperationState), context, member.superReceiver.value);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.superReceiver.value), context, member.superReceiver.value);
 
     if (typeof member.property === "symbol")
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if ((isSandboxMap(member.object) || isSandboxSet(member.object)) && getSandboxPrototype(member.object, context.budget) !== null)
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if (Array.isArray(member.object) && hasExplicitSandboxPrototype(member.object))
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if (Array.isArray(member.object) && isArrayMethodName(member.property) && !isDefaultArrayMethod(member.object, member.property, context.budget))
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if (typeof member.object === "string" && Object.hasOwn(reflectionPaths, `String.${member.property}`))
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if ((typeof member.object === "string" || typeof member.object === "number" || typeof member.object === "bigint" || typeof member.object === "boolean" || typeof member.object === "symbol") &&
         getBoxedPrototype(member.object, context.budget) !== undefined) {
@@ -4348,7 +4453,7 @@ async function evaluateMemberCallExpression(
         if (typeof member.object === "number" && isNumberMethodName(member.property))
           return evaluateNumberMethodCall(node, member.object, member.property, context);
       }
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
     }
 
     if (typeof member.object === "string" && isStringMethodName(member.property)) {
@@ -4397,7 +4502,7 @@ async function evaluateMemberCallExpression(
 
     if (Array.isArray(member.object) && !Object.hasOwn(member.object, member.property)) {
       if (getSandboxPropertyDescriptor(member.object, member.property, context.budget) !== undefined)
-        return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+        return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
       return evaluatePrimitiveMemberCall(
         node,
         "Array",
@@ -4418,12 +4523,12 @@ async function evaluateMemberCallExpression(
     }
 
     if (isSandboxDate(member.object)) {
-      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState), context, member.object);
+      return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
     }
     if (isNumericTypedArray(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
+        await read.get(member.property, member.object),
         context,
         member.object
       );
@@ -4440,14 +4545,14 @@ async function evaluateMemberCallExpression(
     }
 
     if (isSandboxGenerator(member.object) || isSandboxClosure(member.object)) {
-      const memberValue = await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState);
+      const memberValue = await read.get(member.property, member.object);
       return evaluateResolvedCallExpression(node, memberValue, context, member.object);
     }
 
     if (isSandboxPromise(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
+        await read.get(member.property, member.object),
         context,
         member.object
       );
@@ -4456,7 +4561,7 @@ async function evaluateMemberCallExpression(
     if (isSandboxRegex(member.object)) {
       return evaluateResolvedCallExpression(
         node,
-        await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
+        await read.get(member.property, member.object),
         context,
         member.object
       );
@@ -4468,7 +4573,7 @@ async function evaluateMemberCallExpression(
 
     return evaluateResolvedCallExpression(
       node,
-      await getPropertyValue(member.object, member.property, read.context, member.object, read.callContext, read.frame.property as PropertyOperationState),
+      await read.get(member.property, member.object),
       context,
       member.object
     );
@@ -4555,6 +4660,15 @@ async function evaluateArrayMethodCall(
   const operation = `Array.${methodName}`;
   const frame = Object.hasOwn(reflectionPaths, operation)
     ? (state.frame ??= createReflectionFrame(operation as ReflectionOperation) as unknown as SandboxValue) as unknown as ReflectionFrame : undefined;
+  const nativeBudgetFrame = frame !== undefined && budgetCheckpointOperations.has(frame.operation);
+  if (nativeBudgetFrame && frame.call === undefined && context.generatorResume?.checkpoint &&
+      !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+    context.generatorResume.completed = true;
+    if (completion.type === "throw") throw completion.value;
+  }
   const callContext = {...createCoercionContext(context), ...(frame === undefined ? {} : {reflectionFrame: frame}),
     ...(frame !== undefined && context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
       ? createNativeCallContext(node, frame, context, context.callStack) : {})};
@@ -4573,6 +4687,7 @@ async function evaluateArrayMethodCall(
       )
     };
   } catch (error) {
+    if (nativeBudgetFrame) await suspendBudgetFailure(error, node, context);
     if (isFatalSandboxError(error)) {
       throw error;
     }
@@ -5087,7 +5202,7 @@ export function setSandboxProperty(
   throwOnFailure = true,
   progress?: PropertyOperationState
 ): void | Promise<void> {
-  if (progress !== undefined && (progress.phase !== "init" || progress.proxy !== undefined))
+  if (progress !== undefined && !isGuestHostObject(target))
     return sandboxSetProperty(typeof target === "object" ? target : createSandboxBox(target), property, value, target, budget, context, progress).then(success => {
       if (!success && throwOnFailure) throw new TypeError("Object refused property assignment.");
     });
@@ -5470,7 +5585,19 @@ async function invokeSandboxClosure(
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
             errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
-        let result = proxy ? constructing
+        const nativeBudgetFrame = nativeMethod === "array-join" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
+        if (nativeBudgetFrame && frame !== undefined && (nativeFrame as unknown as ReflectionFrame).call === undefined &&
+            context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+            context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+            context.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, callNode.nodeId, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
+        }
+        let result: ReturnType<typeof invokeRawClosure>;
+        try {
+        result = proxy ? constructing
           ? constructGuestProxy(callee, args, context.budget, proxyContext, newTarget ?? callee, (nativeFrame as unknown as ReflectionFrame | undefined)?.property as PropertyOperationState | undefined)
           : prepareGuestProxyCall(callee, args, context.budget, proxyContext, thisValue, (nativeFrame as unknown as ReflectionFrame | undefined)?.property as PropertyOperationState | undefined)
           : frame === undefined || nativeFrame !== undefined ? invokeRawClosure(callee, args,
@@ -5508,6 +5635,13 @@ async function invokeSandboxClosure(
           releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
 
         if (result instanceof Promise) result = await result;
+        } catch (error) {
+            if (nativeBudgetFrame && nativeFrame !== undefined && callNode !== undefined &&
+                (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
+                (reflectionMethod !== "Class.construct" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
+              await suspendBudgetFailure(error, callNode, context);
+            throw error;
+        }
         if (result instanceof TailCallHandoff) return result;
         if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
           await result.synchronousPrefix;
@@ -5574,7 +5708,7 @@ export function createNativeCallContext(
     getProperty: async (target, key, sourceReference, progress) => {
       if (progress !== undefined) {
         const lookup = sourceReference === undefined || sourceReference === context.sourceReference ? context : {...context, sourceReference};
-        const services = lookup === context ? native : createNativeCallContext(node, state, lookup, stack, property);
+        const services = createNativeCallContext(node, state, lookup, stack, property ?? progress);
         return sandboxGetProperty(target !== null && target !== undefined && typeof target !== "object" ? createSandboxBox(target) : target,
           key, target, context.budget, {...createCoercionContext(lookup), ...services}, undefined, progress);
       }
@@ -5791,7 +5925,7 @@ async function acquireIterator(
       if (!isSandboxClosure(state.call.callee) || !Array.isArray(state.call.args)) throw new TypeError("Invalid iterator getter call.");
       return callContext.invokeClosure!(state.call.callee, state.call.args, state.call.thisValue);
     }
-    return readIteratorProperty(target, key, context.budget, base, callContext.invokeClosure!);
+    return readIteratorProperty(target, key, context.budget, base, callContext.invokeClosure!, undefined, state);
   };
   callContext.invokeClosure = async (callee, args, receiver) => {
     const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver} : {...state.call};
@@ -5803,8 +5937,18 @@ async function acquireIterator(
         false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
     } finally {delete state.call;}
   };
-  const release = retainValues(context.budget, () => [state.value, state.factory, state.iteratorObject]);
-  try {return await acquireSandboxIterator(state.value, context.budget, callContext, asyncProtocol, context.signal, state);}
+  const release = retainValues(context.budget, () => [state.value, state.factory, state.iteratorObject, state.lookup?.value]);
+  try {
+    if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        invocation.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    return await acquireSandboxIterator(state.value, context.budget, callContext, asyncProtocol, context.signal, state);
+  } catch (error) {await suspendBudgetFailure(error, node, invocation);throw error;}
   finally {
     // Iterators retain this context for later protocol and Promise operations.
     callContext.invokeClosure = base.invokeClosure;

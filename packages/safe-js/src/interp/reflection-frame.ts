@@ -18,6 +18,7 @@ export const reflectionPaths = {
   "Promise.any": ["Promise", "any"],
   "Promise.race": ["Promise", "race"],
   "Promise.resolve": ["Promise", "resolve"],
+  "Promise.catch": ["Promise", "prototype", "catch"],
   "RegExp.create": ["RegExp"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
@@ -53,6 +54,7 @@ export const reflectionPaths = {
   "Array.with": ["Array", "prototype", "with"],
   "Array.fill": ["Array", "prototype", "fill"],
   "ArrayIterator.next": ["%ArrayIteratorPrototype%", "next"],
+  "StringIterator.next": ["%StringIteratorPrototype%", "next"],
   "Array.copyWithin": ["Array", "prototype", "copyWithin"],
   "Array.push": ["Array", "prototype", "push"],
   "Array.pop": ["Array", "prototype", "pop"],
@@ -90,6 +92,16 @@ export const reflectionPaths = {
   "Reflect.defineProperty":["Reflect","defineProperty"],"Reflect.set":["Reflect","set"]
 } as const;
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key";
+// These operations retain their own progress when a step limit interrupts native work.
+export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch",
+  "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
+  "Reflect.get", "Reflect.has", "Reflect.set",
+  "Promise.all", "Promise.allSettled", "Promise.race", "Promise.any",
+  "Array.fill", "Array.copyWithin", "Array.push", "Array.map", "Array.filter", "Array.find",
+  "Array.findIndex", "Array.findLast", "Array.findLastIndex", "Array.some", "Array.every",
+  "Array.reduce", "Array.reduceRight", "Array.forEach", "Array.flatMap"
+]);
 export type ReflectionFrame<T=SandboxValue>={
   operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
   conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;

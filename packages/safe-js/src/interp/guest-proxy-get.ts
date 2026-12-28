@@ -20,10 +20,11 @@ export function sandboxGetProperty(
   if (progress.phase === "accessor")
     return invokeBuiltinClosure(progress.result as import("./values.js").SandboxClosure, [], budget, context, receiver);
   if (!isGuestHostObject(value) && !guestProxyStates.has(value as object)) objectProperties(value);
-  let current = value as object, depth = 0;
+  let current = (progress.lookup?.value ?? value) as object, depth = progress.lookup?.depth ?? 0;
+  assertSandboxDataDepth(depth);
   for (;;) {
     if (progress.proxy !== undefined || guestProxyStates.has(current)) {
-      budget.visitNode();
+      if (progress.proxy === undefined) budget.visitNode();
       let result: SandboxValue;
       const release = retainValues(budget, () => [receiver, result]);
       return withGuestProxyTrap(current, "get", budget, context, async ({ target, handler, trap }) => {
@@ -42,9 +43,10 @@ export function sandboxGetProperty(
       if (own !== noHostObjectMember) return own;
       const prototype = getSandboxPrototype(current, budget);
       if (prototype === null) return undefined;
-      budget.visitNode();
-      assertSandboxDataDepth(++depth);
       current = prototype;
+      progress.lookup = {value: current as SandboxValue, depth: ++depth};
+      budget.visitNode();
+      assertSandboxDataDepth(depth);
       continue;
     }
     const descriptor = Object.getOwnPropertyDescriptor(objectProperties(current as SandboxValue), key);
@@ -59,9 +61,10 @@ export function sandboxGetProperty(
     if (isNumericTypedArray(current) && typeof key !== "symbol" && isTypedArrayIndex(String(key))) return undefined;
     const prototype = getSandboxPrototype(current, budget);
     if (prototype === null) return undefined;
-    budget.visitNode();
-    assertSandboxDataDepth(++depth);
     current = prototype;
+    progress.lookup = {value: current as SandboxValue, depth: ++depth};
+    budget.visitNode();
+    assertSandboxDataDepth(depth);
   }
 }
 

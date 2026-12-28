@@ -24,10 +24,11 @@ export async function sandboxSetProperty(
     ...descriptor === undefined ? [] : retainedAccessorClosures(descriptor)]);
   try {
     if (progress.phase === "init" || progress.proxy !== undefined) {
-      let depth = 0;
-      for (let current = target; current !== null; current = getSandboxPrototype(current as object, budget) as SandboxValue) {
-        budget.visitNode();
-        assertSandboxDataDepth(depth++);
+      let depth = progress.lookup?.depth ?? 0;
+      for (let current = progress.lookup === undefined ? target : progress.lookup.value!; current !== null;) {
+        if (progress.lookup === undefined) budget.visitNode();
+        assertSandboxDataDepth(depth);
+        progress.lookup = {value: current, depth};
         if (progress.proxy !== undefined || guestProxyStates.has(current as object)) {
           return await withGuestProxyTrap(current as object, "set", budget, context, async ({ target: proxyTarget, handler, trap }) => {
             if (trap === undefined) return sandboxSetProperty(proxyTarget, key, value, receiver, budget, context, progress.child ??= {phase:"init"});
@@ -64,6 +65,9 @@ export async function sandboxSetProperty(
         }
         descriptor = Object.getOwnPropertyDescriptor(objectProperties(current), key);
         if (descriptor !== undefined) break;
+        current = getSandboxPrototype(current as object, budget) as SandboxValue;
+        progress.lookup = {value: current, depth: ++depth};
+        if (current !== null) budget.visitNode();
       }
       if (descriptor !== undefined && !("value" in descriptor)) {
         const setter = accessorClosure(descriptor.set, budget);

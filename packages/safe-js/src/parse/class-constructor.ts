@@ -9,15 +9,15 @@ export function classConstructorNode(node: ClassNode): FunctionExpression {
   if (explicit?.type === "MethodDefinition") return explicit.value;
   let constructor = implicitConstructors.get(node);
   if (constructor === undefined) {
-    // Reuse the class/body identities without renumbering the source AST.
+    // Reuse distinct class/heritage/body identities without renumbering the source AST.
     // The implicit super call forwards the argument list without iteration.
     const call: CallExpression = {type: "CallExpression", nodeId: node.body.nodeId, span: node.span,
       callee: {type: "Super", span: node.span}, arguments: [], optional: false};
     implicitConstructorCalls.add(call);
     constructor = {type: "FunctionExpression", nodeId: node.nodeId, span: node.span,
       async: false, generator: false, method: true, params: [],
-      body: {type: "BlockStatement", span: node.span,
-        body: node.superClass === undefined ? [] : [{type: "ExpressionStatement", span: node.span, expression: call}]}};
+      body: {type: "BlockStatement", nodeId: node.nodeId, span: node.span,
+        body: node.superClass === undefined ? [] : [{type: "ExpressionStatement", nodeId: node.superClass.nodeId, span: node.span, expression: call}]}};
     implicitConstructors.set(node, constructor);
     const source = dynamicNodeSources.get(node);
     if (source !== undefined) dynamicNodeSources.set(constructor, source);

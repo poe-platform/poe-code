@@ -118,7 +118,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "running" | "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number; current?: T; preparation?: T; frame?: T}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; cleanup?: T; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
-  | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
+  | {kind: "thenable-state"; resolution?: T; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean; fields?: {index: number; scope: T} }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
@@ -185,7 +185,7 @@ export type GuestHeapNode<T> =
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
-      returnResolution?: {resolve:T;frame:T};
+      returnResolution?: {value:T;lookup?:T} | {resolve:T;frame:T};
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T; initialize?: true}};
       checkpoint?: true;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
@@ -423,9 +423,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       state: captureObjectState(value, encode)!};
   const thenable = thenableStates.get(value);
   if (thenable !== undefined) {
-    if (thenable.invocation?.phase !== "checkpoint" && ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined)))
+    if (thenable.resolution === undefined && thenable.invocation?.phase !== "checkpoint" && ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined)))
       throw new SnapshotNotReadyError("Cannot serialize an active thenable invocation or settlement.");
-    return {kind: "thenable-state", ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
+    return {kind: "thenable-state", ...(thenable.resolution === undefined ? {} : {resolution: encode(thenable.resolution)}), ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
       ...(thenable.invocation.importGroup === undefined ? {}:{importGroup:encode(thenable.invocation.importGroup)})}), ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
       ...(thenable.queued.importGroup === undefined ? {} : {importGroup: encode(thenable.queued.importGroup)})}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
       ...(thenable.resolutionTarget === undefined ? {} : {resolutionTarget: encode(thenable.resolutionTarget)}),
@@ -748,7 +748,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(origin.resultPrototype === undefined ? {} : {resultPrototype: encode(origin.resultPrototype)}),
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
-      ...(origin.returnResolution === undefined ? {} : {returnResolution: {
+      ...(origin.returnResolution === undefined ? {} : {returnResolution: "value" in origin.returnResolution ? {value: encode(origin.returnResolution.value),
+        ...(origin.returnResolution.lookup === undefined ? {} : {lookup: encode(origin.returnResolution.lookup)})} : {
         resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.initialize ? {initialize: true as const} : {}), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
@@ -799,6 +800,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
             : expression.kind === "iterator-acquire" ? {kind: expression.kind, value: encode(expression.value), async: expression.async,
               factory: encode(expression.factory), ...(expression.fromSync ? {fromSync: true as const} : {}),
+              ...(expression.lookup === undefined ? {} : {lookup: {...expression.lookup, value: encode(expression.lookup.value)}}),
               ...(expression.phase === undefined ? {} : {phase: expression.phase}),
               ...(expression.iteratorObject === undefined ? {} : {iteratorObject: encode(expression.iteratorObject)}),
               ...(expression.call === undefined ? {} : {call: {
@@ -888,6 +890,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: encode(expression.superReceiver) } : {}) }
             : expression.kind === "template" ? { ...expression }
             : expression.kind === "object" ? { kind: "object", value: encode(expression.value), index: expression.index,
+              ...(Object.hasOwn(expression, "current") ? { current: encode(expression.current) } : {}),
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}) }
             : expression.kind === "array" ? { kind: "array", values: encode(expression.values), index: expression.index }
             : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }

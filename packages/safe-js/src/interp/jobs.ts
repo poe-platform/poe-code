@@ -70,6 +70,8 @@ export class SandboxJobQueue {
   private finished = false;
   private interruption?: { reason: unknown };
   private detachSignal?: () => void;
+  private failureCheckpointRequested = false;
+  onFailureCheckpoint?: () => void;
 
   get executionState(): ExecutionControl["executionState"] {
     return this.finished
@@ -152,12 +154,22 @@ export class SandboxJobQueue {
   }
 
   static get pauseRequested(): boolean {
-    return activeJob?.getStore()?.queue.pauseRequest !== undefined;
+    const queue = activeJob?.getStore()?.queue;
+    return queue?.pauseRequest !== undefined || queue?.failureCheckpointRequested === true;
+  }
+
+  static requestFailureCheckpoint(): void {
+    const queue = activeJob?.getStore()?.queue;
+    if (queue?.onFailureCheckpoint !== undefined) queue.failureCheckpointRequested = true;
   }
 
   static checkpoint(canPause = true): Promise<void> | undefined {
     const queue = activeJob?.getStore()?.queue;
     if (queue === undefined || !queue.controlled) return;
+    if (canPause && queue.failureCheckpointRequested) {
+      queue.failureCheckpointRequested = false;
+      queue.onFailureCheckpoint?.();
+    }
     if (canPause && queue.pauseRequest !== undefined) {
       queue.pauseRequest.acknowledged = true;
       queue.pauseRequest.acknowledge();

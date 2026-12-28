@@ -18,6 +18,8 @@ import { collectionIteratorState, isSandboxCollectionIterator } from "../collect
 import { isSandboxRegExpIterator } from "../regexp-iterator.js";
 import {
   createIntrinsicObject,
+  createOrdinaryObject,
+  storePrototype,
   getBoxedPrototype,
   getSandboxPropertyDescriptor,
   hasExplicitSandboxPrototype,
@@ -58,9 +60,7 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (value === null || value === undefined) {
       budget.chargeDataUsage(1);
-      const object = Object.create(null) as SandboxObject;
-      setSandboxPrototype(object, prototype, budget);
-      return object;
+      return createOrdinaryObject(prototype);
     }
     if (typeof value !== "object") {
       const box = createSandboxBox(value);
@@ -78,14 +78,13 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
     length: 1,
     call: construct,
     construct: (args, context) => {
-      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (context?.newTarget === undefined || context.newTarget === constructor)
         return construct(args, context);
       const value = construct([], context) as SandboxObject;
       const candidate = context.getProperty!(context.newTarget, "prototype");
       const finish = (selected: SandboxValue) => {
-        setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected
-          : getFunctionRealmPrototype(context.newTarget, "Object", prototype), budget);
+        storePrototype(value, typeof selected === "object" && selected !== null ? selected
+          : getFunctionRealmPrototype(context.newTarget, "Object", prototype));
         return value;
       };
       return candidate instanceof Promise ? candidate.then(finish) : finish(candidate);

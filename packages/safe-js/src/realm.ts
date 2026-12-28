@@ -1337,7 +1337,10 @@ class RealmState {
     }) || this.guestReferences.size > 0 || this.hostObjects.size > 0)
       throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
     const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
-      if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+      if (isSandboxClosure(promise)) {
+        const continuation = thenableResolvers.get(promise)?.continuation;
+        return continuation?.queued !== undefined || continuation?.invocation?.phase === "checkpoint";
+      }
       const continuation = promiseContinuations.get(promise);
       return continuation?.kind === "reaction" && continuation.phase === "waiting";
     });

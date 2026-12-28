@@ -43,6 +43,7 @@ import {
   getSandboxDataProperty,
   getSandboxPropertyDescriptor,
   getBoxedPrototype,
+  createOrdinaryObject,
   getSandboxPrototype,
   installArrayPrototype,
   markDescriptorObject,
@@ -297,8 +298,7 @@ export function createObjectArrayGlobals(options: {
           call: async ([prototype, descriptors], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (prototype !== null) objectProperties(prototype);
-            const value = createIntrinsicObject();
-            setSandboxPrototype(value, prototype as object | null, budget);
+            const value = createOrdinaryObject(prototype as object | null, createIntrinsicObject());
             if (descriptors !== undefined) {
               await definePropertiesFromObject(value, descriptors, budget, context);
             }
@@ -622,13 +622,10 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
   for (const method of ["keys", "values", "entries"] as const) {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name: method, length: 0,
       call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || receiver === undefined) throw new TypeError("Array iterator method requires a receiver.");
         const source = typeof receiver === "object" ? receiver : createSandboxBox(receiver);
-        const iterator = restoreSandboxArrayIterator({ source, index: 0, method });
-        setSandboxPrototype(iterator, iteratorPrototype, budget);
-        return iterator;
+        return restoreSandboxArrayIterator({source, index: 0, method}, createOrdinaryObject(iteratorPrototype));
       }
     });
     Object.defineProperty(prototype, method, { value: closure, writable: true, configurable: true });
@@ -1002,7 +999,7 @@ export function defineDataProperty(
   throwOnFailure = true,
   progress: PropertyOperationState = {phase:"init"}
 ): undefined | boolean | Promise<undefined | boolean> {
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   if (typeof target === "object" && target !== null && guestProxyStates.has(target)) {
     return defineGuestProxyProperty(target, key, descriptor, budget, context, progress).then(success => {
       if (!success && throwOnFailure) throw new TypeError("Proxy refused defineProperty.");

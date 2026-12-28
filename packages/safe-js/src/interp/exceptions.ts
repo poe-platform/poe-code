@@ -31,7 +31,7 @@ import { withFatalPromiseCleanup } from "./promise-tracker.js";
 import type { Scope } from "./scope.js";
 import type { InterpreterError } from "./interpreter.js";
 import { deepCopyToSandbox, type SandboxObject, type SandboxValue } from "./values.js";
-import { getSandboxDataProperty, setSandboxPrototype } from "./object-model.js";
+import {storePrototype, getSandboxDataProperty } from "./object-model.js";
 import { errorPrototypes } from "./error-prototypes.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { containsResumeTarget } from "./resume-target.js";
@@ -408,7 +408,7 @@ export function createSubsetErrorValue(
       if (message !== undefined) Object.defineProperty(error, "message", { value: errorMessage, writable: true, configurable: true });
       if (!errorPrototypes.get(budget.realm)!.has(errorName as SandboxErrorName))
         Object.defineProperty(error, "name", { value: errorName, writable: true, configurable: true });
-      setSandboxPrototype(error, prototype, budget);
+      storePrototype(error, prototype);
     }
 
     sandboxErrorTypes.set(error, toSandboxErrorName(errorName));

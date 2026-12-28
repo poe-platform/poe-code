@@ -13,8 +13,9 @@ export const nativeStringPaths = {
 export type NativeStringMethod = keyof typeof nativeStringPaths;
 export type NativeStringFrame<T = SandboxValue> = {
   method: NativeStringMethod;
-  phase: "init" | "tag" | "method" | "invoke" | "length" | "length-number" | "separator" | "read" | "value" | "source" | "source-string" | "flags" | "flags-string" | "conversion";
+  phase: "init" | "tag" | "method" | "invoke" | "length" | "length-number" | "separator" | "step" | "read" | "value" | "source" | "source-string" | "flags" | "flags-string" | "conversion";
   receiver: T; value: T; text: string; separator: string; index: number; length: number;
+  property?: T;
   conversion?: PrimitiveConversionState<T>;
   call?: IteratorConsumerState<T>["call"];
 };
@@ -26,8 +27,9 @@ export function createNativeStringFrame(method: NativeStringMethod, receiver: Sa
   return frame;
 }
 export function mapNativeStringFrame<T, U>(frame: NativeStringFrame<T>, map: (value: T, field?: "construction") => U): NativeStringFrame<U> {
-  const {call, conversion, ...data} = frame;
+  const {call, conversion, property, ...data} = frame;
   return {...data, receiver: map(frame.receiver), value: map(frame.value),
+    ...(property === undefined ? {} : {property: map(property)}),
     ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
     ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

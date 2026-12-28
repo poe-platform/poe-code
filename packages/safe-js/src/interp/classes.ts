@@ -1,3 +1,4 @@
+import {executionCheckpoint} from "./generator.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
 import {TailCallHandoff} from "./tail-call.js";
 import type { ClassElement, ClassNode } from "../parse.js";
@@ -9,9 +10,9 @@ import { accessorAdapter } from "./accessors.js";
 import { createInterpretedClosure, executeClosure, type AsyncEvaluationContext, type AsyncEvaluationResult, type EvaluateAsyncNode } from "./async.js";
 import { createReflectionFrame, reflectionKey, type ReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
-import { deferFunctionProperties, getSandboxPrototype, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
+import { deferFunctionProperties, getSandboxPrototype, materializeFunctionProperties, storePrototype } from "./object-model.js";
 import { defineDataProperty } from "./globals/object-array.js";
-import { createCoercionContext, createNativeCallContext } from "./interpreter.js";
+import { createCoercionContext, createNativeCallContext, suspendBudgetFailure } from "./interpreter.js";
 import { captureScopeDataRoots, visitScopeDataRoots, type Scope } from "./scope.js";
 import { appendScopeDataRoot } from "./scope-data-roots.js";
 import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
@@ -83,7 +84,20 @@ export async function evaluateClass(
     // values and lexical environment before assembling the inaccessible class.
     for (; progress.phase !== "static" && progress.index < node.body.body.length; progress.index++) {
       const element = node.body.body[progress.index]!;
-      context.budget.visitNode();
+      if (progress.phase === "keys" && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(classContext.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+        if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
+      }
+      if (progress.phase === "keys" && !(context.generatorResume !== undefined &&
+          context.generatorResume.completed !== true && context.generatorResume.yieldNodeId !== node.nodeId)) {
+        try {context.budget.visitNode();}
+        catch (error) {await suspendBudgetFailure(error, node, classContext);}
+      }
       if (element.type === "StaticBlock" || !element.computed) continue;
       if (progress.phase !== "key") {
         const result = await evaluateNode(element.key, classContext);
@@ -108,8 +122,8 @@ export async function evaluateClass(
     const prototype = properties.prototype as SandboxObject;
     if (progress.phase !== "static") {
       Object.defineProperty(properties, "prototype", { writable: false });
-      if (derived) setSandboxPrototype(prototype, prototypeParent as object | null, context.budget);
-      if (isSandboxClosure(parent)) setSandboxPrototype(constructor, parent, context.budget);
+      if (derived) storePrototype(prototype, prototypeParent as object | null);
+      if (isSandboxClosure(parent)) storePrototype(constructor, parent);
     }
 
     let keyIndex = 0;
@@ -245,7 +259,7 @@ export function createClassConstructor(
             progress.phase = "install";
           }
           if (progress.phase === "install") {
-            if (progress.selected !== null) setSandboxPrototype(state.thisValue, progress.selected as object, invocationContext.budget);
+            if (progress.selected !== null) storePrototype(state.thisValue, progress.selected as object);
             progress.phase = "body";
           }
         }
@@ -369,8 +383,18 @@ async function initializeElement(
         generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [element.nodeId, progress]])};
       const callContext = {...createCoercionContext(fieldContext), ...(fieldContext.checkpointRoot === undefined ? {} :
         createNativeCallContext(definition.element, frame, fieldContext, fieldContext.callStack))};
-      await defineDataProperty(receiver, definition.key, {value, configurable: true, writable: true, enumerable: true}, context.budget, callContext, true,
-        frame.property as import("./property-operation-state.js").PropertyOperationState);
+      try {
+        if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+            context.generatorResume.yieldNodeId === element.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(scope, context.generatorBlockScopes, context.finallyCompletions,
+            fieldContext.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, element.nodeId, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
+        }
+        await defineDataProperty(receiver, definition.key, {value, configurable: true, writable: true, enumerable: true}, context.budget, callContext, true,
+          frame.property as import("./property-operation-state.js").PropertyOperationState);
+      } catch (error) {await suspendBudgetFailure(error, element, fieldContext);}
     }
   }
 }

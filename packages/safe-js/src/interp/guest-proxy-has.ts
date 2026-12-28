@@ -16,10 +16,11 @@ export function sandboxHasProperty(
   value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}
 ): boolean | Promise<boolean> {
   if (!isGuestHostObject(value)) objectProperties(value);
-  let current = value as object, depth = 0;
+  let current = (progress.lookup?.value ?? value) as object, depth = progress.lookup?.depth ?? 0;
+  assertSandboxDataDepth(depth);
   for (;;) {
     if (progress.proxy !== undefined || guestProxyStates.has(current)) {
-      budget.visitNode();
+      if (progress.proxy === undefined) budget.visitNode();
       return withGuestProxyTrap(current, "has", budget, context, async ({ target, handler, trap }) => {
         if (trap === undefined) return sandboxHasProperty(target, key, budget, context, progress.child ??= {phase:"init"});
         if(progress.phase==="init") {
@@ -46,8 +47,9 @@ export function sandboxHasProperty(
     if (isNumericTypedArray(current) && typeof key !== "symbol" && isTypedArrayIndex(String(key))) return false;
     const prototype = getSandboxPrototype(current, budget);
     if (prototype === null) return false;
-    budget.visitNode();
-    assertSandboxDataDepth(++depth);
     current = prototype;
+    progress.lookup = {value: current as SandboxValue, depth: ++depth};
+    budget.visitNode();
+    assertSandboxDataDepth(depth);
   }
 }

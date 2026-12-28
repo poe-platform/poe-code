@@ -32,7 +32,7 @@ export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   statementCompletions?: AsyncEvaluationContext["statementCompletions"];
   finallyCompletions?: AsyncEvaluationContext["finallyCompletions"];
   expressionStates?: AsyncEvaluationContext["generatorExpressionStates"];
-  returnResolution?: {resolve: SandboxClosure; frame: import("./reflection-frame.js").ReflectionFrame};
+  returnResolution?: {value: SandboxValue; lookup?: {value?: SandboxValue; depth?: number}} | {resolve: SandboxClosure; frame: import("./reflection-frame.js").ReflectionFrame};
 };
 const generatorOrigins = new WeakMap<object, GeneratorOrigin>();
 export const generatorExecutionContexts = new WeakMap<SandboxGenerator, AsyncEvaluationContext>();

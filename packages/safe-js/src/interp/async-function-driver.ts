@@ -174,6 +174,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       record = false;
     }
     const returnPrepared = result.done && origin?.returnResolution !== undefined;
+    const returnValuePrepared = returnPrepared && "value" in origin!.returnResolution!;
     if (returnPrepared) {
       delete origin!.returnResolution;
       if (isSandboxPromise(result.value)) {
@@ -183,7 +184,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     }
     if (result.done) {
       generator.state = "done";
-      if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {
+      if (returnValuePrepared || getGeneratorOrigin(generator)?.executionRoot !== undefined) {
         driver.phase = "done";
         promiseResolvingFunctions.get(driver.capability.resolve)!.settled = true;
         pendingPromiseFulfillers.get(driver.capability.promise)!(result.value as SandboxValue);

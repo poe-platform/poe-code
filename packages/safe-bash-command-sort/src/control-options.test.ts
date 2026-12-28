@@ -72,6 +72,38 @@ for (const [args, stdin, stdout, diagnostics] of [
   assert.equal(result.stderr, "sort: text ordering performed using simple byte comparison\n" + diagnostics);
 });
 
+for (const [args, prefix, tieBreaker] of [
+  [["-M"], "", true],
+  [["--sort=month"], "", true],
+  [["-sM"], "", false],
+  [["-uM"], "", false],
+  [["-rM"], "", true],
+  [["-k2,2M"], "row ", true],
+] as const) for (const delimiter of ["\n", "\0"]) {
+  test(`month debug recognizes only valid prefixes: ${args.join(" ")} ${JSON.stringify(delimiter)}`, async () => {
+    const options = [...args, ...(delimiter === "\0" ? ["-z"] : [])];
+    for (const [key, annotation] of [
+      ...["jan", "FEBruary", "Mar", "APR", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        .map(key => [key, "___"]),
+      ...["xyz", "J", "Ja", "Jaxx", "123", ""].map(key => [key, "^ no match for key"]),
+      ["  bad", "  ^ no match for key"],
+      ["\tzzz", " ^ no match for key"],
+      ["  jAnuary", "  ___"],
+      ["\tFeB", " ___"],
+    ]) {
+      const record = prefix + key;
+      const result = await run(["--debug", ...options], record + delimiter);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, record.replaceAll("\t", ">") + "\n"
+        + " ".repeat(prefix.length) + annotation + "\n"
+        + (tieBreaker ? (record.length ? "_".repeat(record.length) : "^ no match for key") + "\n" : ""), JSON.stringify(record));
+      const ordinary = await run(options, record + delimiter);
+      assert.equal(ordinary.exitCode, 0, ordinary.stderr);
+      assert.equal(ordinary.stdout, record + delimiter);
+    }
+  });
+}
+
 for (const option of ["-c", "-C", "-o/output"]) test(`debug rejects ${option} before changing output`, async () => {
   const result = await run(["--debug", option], "b\na\n", { output: "keep" });
   assert.equal(result.exitCode, 2);

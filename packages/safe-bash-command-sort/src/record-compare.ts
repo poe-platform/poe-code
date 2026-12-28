@@ -385,7 +385,7 @@ export async function* annotateRecord(
         } else if (flags.has("h") && "kKMGTPEZYRQ".includes(String.fromCharCode(await view.at(end) ?? 0))) end++;
       }
       view = view.slice(0, end);
-    } else if (flags.has("M")) view = view.slice(0, view.length >= 3 ? 3 : 0);
+    } else if (flags.has("M")) view = view.slice(0, await month(view) ? 3 : 0);
     spans.push(view);
   }
   if (!globalFlags.has("s") && !globalFlags.has("u") && (keys.length || ["b", "d", "f", "g", "h", "i", "M", "n", "R", "V"].some(flag => globalFlags.has(flag)))) spans.push(line);

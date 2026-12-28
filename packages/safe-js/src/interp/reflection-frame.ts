@@ -6,6 +6,10 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.DateTimeFormat.format": ["%DateTimeFormatFormat%"],
+  "Intl.DateTimeFormat.formatToParts": ["Intl", "DateTimeFormat", "prototype", "formatToParts"],
+  "Intl.DateTimeFormat.formatRange": ["Intl", "DateTimeFormat", "prototype", "formatRange"],
+  "Intl.DateTimeFormat.formatRangeToParts": ["Intl", "DateTimeFormat", "prototype", "formatRangeToParts"],
   "Intl.DateTimeFormat.create": ["Intl", "DateTimeFormat"],
   "Intl.getCanonicalLocales": ["Intl", "getCanonicalLocales"],
   "Date.create": ["Date"],
@@ -190,6 +194,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString",
+  "Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts",
   "Intl.DateTimeFormat.create", "Intl.getCanonicalLocales", "Date.create", "Date.toJSON", "Date.now", "Date.parse", "Date.UTC", "Object.create", "Object.defineProperties", "Object.fromEntries",
   "Date.setTime",
   "Date.setDate",

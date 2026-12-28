@@ -2336,6 +2336,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (["Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DateTimeFormat input frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["index", "values"]);
+      const values = array(reference(progress.values, ["array"]).items);
+      if (index !== values.length || index >= (String(node.operation).includes("Range") ? 2 : 1)) throw new TypeError("Invalid DateTimeFormat input position.");
+      for (const value of values) {
+        if (typeof value === "number" || typeof value === "object" && value !== null && record(value).kind === "number") continue;
+        reference(value, ["guest-temporal-instant", "guest-temporal-plain-time", "guest-temporal-plain-date-time", "guest-temporal-plain-date",
+          "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"]);
+      }
+    }
     const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
     if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || dateTimeConstructor) && record(reference(node.state, ["object"]).entries).phase === "locales") {

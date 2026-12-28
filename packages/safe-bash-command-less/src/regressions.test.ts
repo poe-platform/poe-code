@@ -120,6 +120,28 @@ test('less diagnoses invalid regular expressions', async () => {
   assert.match(run.diagnostic(), /expression|bracket/);
 });
 
+for (const locale of ["C", "C.UTF-8"]) {
+  test(`less plugin's more export rejects repeated BRE stars in ${locale}`, async t => {
+    const run = fixture(["+/a**"], "skip\nabc\ntail\n");
+    t.after(() => run.context.fs.destroy());
+    run.context.stdout.write = async () => { assert.fail("invalid search must not write stdin"); };
+    assert.equal((await createMoreCommand().execute({ ...run.context, command: "more", env: { LC_ALL: locale } })).exitCode, 1);
+    assert.match(run.diagnostic(), /^more: .+\n$/);
+  });
+  for (const pattern of ["a**", "a***", "a+*", "a{1,2}*"]) {
+    test(`less retains repeated ERE quantifiers ${pattern} in ${locale}`, async t => {
+      const run = fixture([`+/^${pattern}$`], "skip\naaa\ntail\n");
+      t.after(() => run.context.fs.destroy());
+      let output = "";
+      const context = { ...run.context, env: { LC_ALL: locale },
+        stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } } };
+      assert.equal((await createLessCommand().execute(context)).exitCode, 0);
+      assert.equal(output, "aaa\ntail\n");
+      assert.equal(run.diagnostic(), "");
+    });
+  }
+}
+
 for (const factory of [createLessCommand, createMoreCommand]) {
   for (const flags of [[], ['-N']]) {
     for (const operands of [['one', 'two'], ['one', '-'], ['-', 'one']]) {

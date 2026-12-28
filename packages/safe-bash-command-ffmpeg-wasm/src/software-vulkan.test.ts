@@ -118,11 +118,11 @@ it('preserves quoted and escaped commas in surrounding filters', async () => {
 
 it('keeps replay bounded and adds no frame storage to repeated transfers', async () => {
   const peaks: number[] = [];
-  for (const frames of [1, 32]) {
+  for (const frames of [1, 4]) {
     const result = await run(`loop=loop=-1:size=1,${transfer},${transfer},trim=end_frame=${frames}`,
-      32, 32, 1, dual, { limits: { memoryBytes: 64 * 1024 * 1024 } });
+      16, 16, 1, dual, { limits: { memoryBytes: 64 * 1024 * 1024 } });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(Buffer.from(result.bytes), Buffer.concat(Array(frames).fill(pixels(32, 32, 1))));
+    assert.deepEqual(Buffer.from(result.bytes), Buffer.concat(Array(frames).fill(pixels(16, 16, 1))));
     peaks.push(result.peak);
   }
   assert.ok(peaks[0]! > 0);

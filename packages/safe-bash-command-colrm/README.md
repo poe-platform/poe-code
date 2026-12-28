@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Columns start at one and include both endpoints. Decimal operands accept an optional `+` and values through `18446744073709551615`; operands after the first two are ignored. An omitted or zero end removes the remainder; no operands or a zero start passes bytes through unchanged. Tabs use eight-column stops and wide characters occupy two columns. Filtering stops at malformed UTF-8 with a nonzero status, preserving output from preceding valid characters; pass-through preserves arbitrary bytes.
 
+With `POSIXLY_CORRECT` set (even to an empty value), option scanning stops at the first operand. Thus `colrm 2 3 --help` filters its input and ignores the third operand. Without it, options are recognized after operands too. Help and version options before the first operand exit immediately in either mode.
+
 Display widths use the shared, fixed gnulib Unicode 17 table from GNU coreutils 9.10, independent of `LC_ALL`, `LC_CTYPE`, and `LANG`. This portable profile does not emulate the host libc’s locale-dependent `wcwidth`: for example, U+00AD SOFT HYPHEN has zero width here, so `colrm 2 2` turns `a\u00adz\n` into `a\u00ad\n`, while a libc that assigns it one column produces `az\n`.
 
 Input, output, argument, chunk, and work quotas default to unlimited; supply finite `limits` for bounded workloads. Output buffers remain bounded.

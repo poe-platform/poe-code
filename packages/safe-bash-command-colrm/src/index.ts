@@ -28,7 +28,7 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
     let parsed;
     try {
       parsed = parseOptions(session.context.args, "hV", { help: "h", version: "V" },
-        false, undefined, undefined, flag => { throw flag; });
+        session.context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, flag => { throw flag; });
     } catch (flag) {
       if (flag !== "h" && flag !== "V") throw flag;
       await session.output(encoder.encode(flag === "h"

@@ -1,18 +1,19 @@
 use crate::commands::plumbing::{read_blob, read_commit};
 use crate::commands::worktree::{collect_tree_map, list_files, reset_index};
 use crate::utils::join;
+use crate::cli_pathspec::Pathspec;
 use crate::{GitError, GitIndexManager, MemoryFs};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Snapshot = BTreeMap<String, (String, Vec<u8>)>;
 
-fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[String]) -> Result<Snapshot, GitError> {
+fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[Pathspec]) -> Result<Snapshot, GitError> {
     if source == ":index" {
         return GitIndexManager::acquire(fs, gitdir, |index| {
             index
                 .entries()
                 .into_iter()
-                .filter(|e| crate::cli_history::matches_path(&e.path, paths))
+                .filter(|e| Pathspec::matches_paths(&e.path, paths))
                 .map(|e| {
                     Ok((
                         e.path,
@@ -28,7 +29,7 @@ fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[Stri
     if source == ":worktree" {
         return list_files(fs, gitdir, None)?
             .into_iter()
-            .filter(|p| crate::cli_history::matches_path(p, paths))
+            .filter(|p| Pathspec::matches_paths(p, paths))
             .filter_map(|p| {
                 let full = join(&[root, &p]);
                 let stat = fs.lstat(&full).ok()?;
@@ -48,7 +49,7 @@ fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[Stri
     let mut tree = BTreeMap::new();
     collect_tree_map(fs, gitdir, &oid, "", &mut tree)?;
     tree.into_iter()
-        .filter(|(p, _)| crate::cli_history::matches_path(p, paths))
+        .filter(|(p, _)| Pathspec::matches_paths(p, paths))
         .map(|(p, e)| Ok((p, (e.mode, read_blob(fs, gitdir, &e.oid, None)?.blob))))
         .collect()
 }
@@ -127,8 +128,9 @@ pub fn diff(
     options: &DiffOptions,
 ) -> Result<(String, bool), GitError> {
     let (before, after) = if options.reverse { (after, before) } else { (before, after) };
-    let old = snapshot(fs, root, gitdir, before, paths)?;
-    let new = snapshot(fs, root, gitdir, after, paths)?;
+    let paths = paths.iter().map(|p| Pathspec::new(p)).collect::<Result<Vec<_>, _>>()?;
+    let old = snapshot(fs, root, gitdir, before, &paths)?;
+    let new = snapshot(fs, root, gitdir, after, &paths)?;
     let names: BTreeSet<_> = old.keys().chain(new.keys()).collect();
     let quote_high_bytes = crate::commands::plumbing::get_config(fs, gitdir, "core.quotePath")
         .and_then(|value| value.as_bool())
@@ -137,9 +139,6 @@ pub fn diff(
     let mut changed = false;
     let mut stats = Vec::new();
     for p in names {
-        if !crate::cli_history::matches_path(p, paths) {
-            continue;
-        }
         if old.get(p) == new.get(p) {
             continue;
         }

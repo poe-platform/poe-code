@@ -1555,7 +1555,7 @@ pub fn execute_git_cli_with_input(
                             }
                             continue;
                         }
-                        let path = repository_path(&repo_root, &effective_cwd, arg);
+                        let path = crate::cli_pathspec::repository_path(&repo_root, &effective_cwd, arg);
                         if paths.is_empty() && crate::cli_history::resolve(fs, &gitdir, arg).is_ok()
                         {
                             revisions.push(arg.to_string());
@@ -1586,7 +1586,7 @@ pub fn execute_git_cli_with_input(
                         paths.extend(
                             sub_args[i + 1..]
                                 .iter()
-                                .map(|p| repository_path(&repo_root, &effective_cwd, p)),
+                                .map(|p| crate::cli_pathspec::repository_path(&repo_root, &effective_cwd, p)),
                         );
                     }
                     let revision = revisions.first().map(String::as_str);

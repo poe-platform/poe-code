@@ -14,6 +14,7 @@ mod cli_init;
 mod cli_maintenance;
 mod cli_help;
 mod cli_files;
+mod cli_pathspec;
 mod cli_history;
 mod cli_patch;
 mod cli_binary_patch;

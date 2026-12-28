@@ -1,5 +1,16 @@
 # Recorded coefficient references
 
+`small-axes.json` records libjpeg-turbo 2.1.5 (build 20240408) `jpegtran`
+90°/180° rotations and horizontal flips with `-trim`, under both copy policies.
+The 1×1, 8×17, 17×8 and 16×16 4:2:0 inputs use baseline or progressive coding
+(progressive inputs have one-block restart intervals) and a deterministic RGB
+pattern. Each includes a COM marker.
+The `perfect` flags record whether native `-perfect` accepts that transform.
+Native djpeg decoded every reference. Tests compare every visible coefficient,
+quantization entry, sampling factor, metadata segment and decoded pixel without
+running native tools. An axis smaller than one MCU is retained without mirroring;
+the other axis is still transformed and trimmed when it contains complete MCUs.
+
 `sequential-scans.json` records libjpeg-turbo 2.1.5 (build 20240408)
 `jpegtran -copy all -rotate 90 -optimize` results for the reported 32×32
 baseline 4:2:0 separate-component input and its interleaved neighbor (`-perfect`),

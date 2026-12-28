@@ -10,6 +10,7 @@ import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createJpegtranCommand, type JpegtranCommandsOptions } from "./index.js";
 import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
+import smallAxes from "./fixtures/small-axes.json" with { type: "json" };
 import sequentialScans from "./fixtures/sequential-scans.json" with { type: "json" };
 import colors from "./fixtures/color-interpretation.json" with { type: "json" };
 
@@ -29,6 +30,26 @@ async function run(args: string[], options: JpegtranCommandsOptions = {}, input:
   return { ...result, stderr, stdout, output: await readFuseFile(fs, "/output.jpg") };
 }
 const args = ["-copy", "all", "-rotate", "90", "-trim", "-outfile", "/output.jpg", "/input.jpg"];
+for (const entry of smallAxes) for (const transform of ["90", "180", "horizontal"] as const) {
+  for (const copy of ["all", "none"] as const) for (const perfect of [false, true]) {
+    test(`small axes: ${entry.name} ${transform} ${copy} ${perfect ? "perfect" : "trim"}`, async () => {
+      const expected = entry.outputs[transform];
+      const result = await run(["-copy", copy, transform === "horizontal" ? "-flip" : "-rotate", transform, perfect ? "-perfect" : "-trim", "-outfile", "/output.jpg", "/input.jpg"], {}, Buffer.from(entry.input, "base64"));
+      assert.equal(result.stdout, "");
+      if (perfect && !expected.perfect) {
+        assert.equal(result.exitCode, 1);
+        assert.match(result.stderr, /Transformation is not perfect/);
+        assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+        return;
+      }
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      const reference = new Uint8Array(Buffer.from(expected[copy], "base64"));
+      assert.deepEqual(metadata(result.output).map(bytes => Buffer.from(bytes).toString("base64")).sort(), metadata(reference).map(bytes => Buffer.from(bytes).toString("base64")).sort());
+      assert.deepEqual(await sharp(result.output).raw().toBuffer({ resolveWithObject: true }), await sharp(reference).raw().toBuffer({ resolveWithObject: true }));
+    });
+  }
+}
 test("copy modes preserve decoded colors across transforms and color spaces", async () => {
   for (const entry of colors) for (const transform of ["90", "180", "horizontal"] as const) {
     for (const copy of ["none", "all"]) {

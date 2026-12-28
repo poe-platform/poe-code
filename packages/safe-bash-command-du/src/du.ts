@@ -219,6 +219,9 @@ class Walker {
             const observation = scanned?.children[index];
             const child = await this.walk(childPath, concatBytes([display, suffix, entry.name]), depth + 1,
               observation?.fallback ? undefined : observation?.attr ?? stats[index], observation?.fallback ? undefined : observation);
+            // Retire only our completed slots, preserving provider records and future observations.
+            delete entries[index];
+            delete stats[index];
             amount = await this.add(amount, child);
             if (this.args.separate && !child.directory) own = await this.add(own, child);
           }

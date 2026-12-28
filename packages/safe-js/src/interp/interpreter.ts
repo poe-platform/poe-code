@@ -4047,9 +4047,9 @@ function getPropertyValue(
   if (typeof target === "boolean") return undefined;
   if (isNumericTypedArray(target)) return getTypedArrayMember(target, property, context.budget);
   if (isSandboxDate(target)) return undefined;
-  if (isSandboxMap(target)) return getSandboxPrototype(target, context.budget) === null
+  if (isSandboxMap(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
     ? getMapMember(target, property, createMapMethodOptions(context)) : undefined;
-  if (isSandboxSet(target)) return getSandboxPrototype(target, context.budget) === null
+  if (isSandboxSet(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
     ? getSetMember(target, property, createSetMethodOptions(context)) : undefined;
   if (isSandboxCollectionIterator(target))
     return hasExplicitSandboxPrototype(target) ? undefined : getCollectionIteratorMember(target, property, context.budget);
@@ -4612,7 +4612,8 @@ async function evaluateMemberCallExpression(
     if (typeof member.property === "symbol")
       return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
-    if ((isSandboxMap(member.object) || isSandboxSet(member.object)) && getSandboxPrototype(member.object, context.budget) !== null)
+    if ((isSandboxMap(member.object) || isSandboxSet(member.object)) &&
+      (hasExplicitSandboxPrototype(member.object) || getSandboxPrototype(member.object, context.budget) !== null))
       return evaluateResolvedCallExpression(node, await read.get(member.property, member.object), context, member.object);
 
     if (Array.isArray(member.object) && hasExplicitSandboxPrototype(member.object))

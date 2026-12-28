@@ -11,6 +11,15 @@ export interface ArrayVariable {
 }
 export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'seconds'; value: string; unassigned?: true; integer?: false } | { kind: 'srandom'; value?: Value; unassigned?: true; integer?: false } | { kind: 'epoch-seconds'; value?: string; unassigned?: true } | { kind: 'epoch-realtime'; value?: string; unassigned?: true } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
+
+/** Object keys retain byte names in a namespace shell source cannot spell. */
+export function variableKey(name: Value): string {
+  return typeof name === 'string' ? name : '\0' + JSON.stringify(name);
+}
+
+export function variableSpelling(key: string): Value {
+  return key.startsWith('\0') ? JSON.parse(key.slice(1)) as Value : key;
+}
 export interface VariableState {
   random: { seed: number; last: number };
   seconds: { origin: number; initial: string };
@@ -92,8 +101,8 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
       if (visited.has(name)) return undefined;
       visited.add(name);
       const target = Object.hasOwn(variables, name) ? variables[name] : undefined;
-      if (typeof target !== 'string') return undefined;
-      name = target;
+      if (typeof target !== 'string' && !Array.isArray(target)) return undefined;
+      name = variableKey(target);
     }
   }
   if (!Object.hasOwn(variables, name)) return undefined;

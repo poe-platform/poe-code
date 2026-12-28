@@ -190,7 +190,7 @@ export async function outputLimitFailure(error: unknown, operation: OutputOperat
 export function argumentText(context: CommandContext, maxBytes: number, checkBudget = context.checkBudget): string[] {
   checkBudget?.();
   const carrier = getCommandArguments(context);
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let bytes = 0;
   return carrier.args.map((_arg, index) => {
     checkBudget?.();

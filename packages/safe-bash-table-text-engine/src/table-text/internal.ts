@@ -304,7 +304,9 @@ export class RecordReader {
         if (end >= 0) {
           if (!parts) return this.budget.retainBytes(fragment);
           if (fragment.length) parts.push(this.budget.retainBytes(fragment));
-          return this.budget.copy(parts, size);
+          return parts.length === 1 && parts[0]!.byteLength === parts[0]!.buffer.byteLength
+            ? this.budget.retainBytes(parts[0]!)
+            : this.budget.copy(parts, size);
         }
         if (fragment.length) (parts ??= []).push(this.budget.retainBytes(fragment));
       }

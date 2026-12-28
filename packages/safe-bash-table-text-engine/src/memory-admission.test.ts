@@ -205,3 +205,49 @@ test("streaming releases rows without accumulating the full input", async () => 
   assert.equal(run.memoryBudget.live, 0);
   assert.equal(run.memoryBudget.peak, 16388);
 });
+
+for (const separator of [10, 0]) {
+  test(`a separate terminator preserves owned payload without a second allocation (${separator})`, async () => {
+    const payload = new Uint8Array(20000).fill(97);
+    const run = fixture([], 16384 + payload.length + 1);
+    const result = await command("paste", settings({}), async (context, budget) => {
+      const inputs = new Inputs(context, budget, separator);
+      try {
+        const row = (await (await inputs.open("-")).next())!;
+        await budget.output([row, Uint8Array.of(separator)]);
+        budget.releaseBytes(row);
+        return { exitCode: 0 };
+      } finally { await inputs.close(); }
+    }).execute({ ...run.context, stdin: { async *[Symbol.asyncIterator]() {
+      yield payload;
+      payload.fill(98);
+      yield Uint8Array.of(separator);
+    } } });
+    assert.equal(result.exitCode, 0);
+    assert.equal(run.output.length, payload.length + 1);
+    assert.ok(run.output.slice(0, -1).every(byte => byte === 97));
+    assert.equal(run.output.at(-1), separator);
+    assert.deepEqual(run.memoryBudget.requests, [16384, 20000, 1]);
+    assert.equal(run.memoryBudget.live, 0);
+  });
+}
+
+test("a partial backing fragment still receives its own record allocation", async () => {
+  const run = fixture([Uint8Array.of(120, 10, 97, 98), Uint8Array.of(10)]);
+  const result = await command("paste", settings({}), async (context, budget) => {
+    const inputs = new Inputs(context, budget, 10);
+    try {
+      const reader = await inputs.open("-");
+      const first = (await reader.next())!;
+      budget.releaseBytes(first);
+      const second = (await reader.next())!;
+      assert.deepEqual([...second], [97, 98]);
+      assert.equal(second.buffer.byteLength, 2);
+      budget.releaseBytes(second);
+      return { exitCode: 0 };
+    } finally { await inputs.close(); }
+  }).execute(run.context);
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(run.memoryBudget.requests, [16384, 4, 1, 2]);
+  assert.equal(run.memoryBudget.live, 0);
+});

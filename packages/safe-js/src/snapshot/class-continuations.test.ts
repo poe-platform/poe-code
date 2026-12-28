@@ -173,7 +173,7 @@ it.each(["heritage", "keys"])("rejects forged class scopes in %s", async phase =
   for (const snapshot of [low,JSON.parse(await dump(execution))]) {
     for (const corruption of ["binding", "initialized", "privateNames", "parent", "withObject", "globalEnvironment"]) {
       const wire = JSON.parse(JSON.stringify(snapshot));
-      const progress = (Object.values(wire.heap) as Array<{expressionStates?:Record<string,{kind:string;scope:{id:number}}> }>)
+      const progress = (Object.values(wire.heap) as Array<{expressionStates?:Record<string,{kind:string;scope:{id:number};privateScope?:{id:number}}> }>)
         .flatMap(node => Object.values(node.expressionStates ?? {})).find(state => state.kind === "class");
       assert(progress);
       const scope = wire.heap[progress.scope.id];
@@ -186,7 +186,7 @@ it.each(["heritage", "keys"])("rejects forged class scopes in %s", async phase =
         wire.heap[id]={kind:"object",entries:{}};
         scope.withObject={kind:"ref",id};
       }
-      else if (phase === "keys") delete scope.privateNames;
+      else if (phase === "keys") delete wire.heap[(progress.privateScope ?? progress.scope).id].privateNames;
       else {
         const id = Math.max(...Object.keys(wire.heap).map(Number)) + 1;
         wire.heap[id]={kind:"object",entries:{description:"extra"}};

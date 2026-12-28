@@ -13,7 +13,7 @@ export function sandboxDeleteProperty(
 ): boolean | Promise<boolean> {
   const properties = objectProperties(value, true);
   if (!guestProxyStates.has(value as object)) return Reflect.deleteProperty(properties, key);
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value as object, "deleteProperty", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxDeleteProperty(target, key, budget, context, progress.child ??= {phase:"init"});
     if (progress.phase === "init") {

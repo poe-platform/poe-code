@@ -108,8 +108,20 @@ export async function evaluateClass(
         progress.phase = "key";
       }
       const frame = progress.frame as ReflectionFrame;
-      const key = await reflectionKey(frame.state, context.budget, {...callContext,
-        ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame});
+      let key: string | symbol;
+      if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(classContext.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+        if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
+      }
+      try {
+        key = await reflectionKey(frame.state, context.budget, {...callContext,
+          ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame});
+      } catch (error) {await suspendBudgetFailure(error, node, classContext);throw error;}
       if (element.static && key === "prototype") throw new TypeError("Invalid static class property prototype.");
       progress.keys.push(key);
       delete progress.frame;

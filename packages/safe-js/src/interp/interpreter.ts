@@ -1258,9 +1258,9 @@ async function evaluateTaggedTemplateExpression(
     if (member.kind === "nullish") throw new TypeError("Tagged template tag must be a function.");
     const read = createMemberOperationContinuation(tagNode, member, context);
     if (member.privateName !== undefined) return invokeTag(await readPrivateValue(member.object, member.privateName, read.context, read.callContext), member.object);
-    const key = await reflectionKey(member.property, context.budget, read.callContext);
+    const key = await read.key(member.property);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
-    return invokeTag(await getPropertyValue(member.object, key, read.context, receiver, read.callContext, read.frame.property as PropertyOperationState), receiver);
+    return invokeTag(await read.get(key, receiver), receiver);
   });
   const tag = await evaluateNode(node.tag, context);
   return tag.kind === "normal" ? invokeTag(tag.value, undefined) : tag;
@@ -1555,7 +1555,7 @@ async function evaluateMemberAssignmentExpression(
       }
       const read = createMemberOperationContinuation(node.left as MemberExpression, member, context);
       property = member.privateName === undefined
-        ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
+        ? await read.key(member.property) : undefined;
       current = member.privateName !== undefined
         ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
         : await read.get(property!, member.superReceiver === undefined ? member.object : member.superReceiver.value);
@@ -3706,10 +3706,13 @@ async function evaluateDeleteExpression(
     }
 
     const operation = createMemberOperationContinuation(memberNode, member, context, "Reflect.deleteProperty");
-    const property = await reflectionKey(member.property, context.budget, operation.callContext);
-    const deleted = typeof member.object === "object" && guestProxyStates.has(member.object)
-      ? await sandboxDeleteProperty(member.object, property, context.budget, operation.callContext, operation.frame.property as PropertyOperationState)
-      : deleteSandboxProperty(member.object, property, context.strict !== false);
+    const property = await operation.key(member.property);
+    let deleted: boolean;
+    try {
+      deleted = typeof member.object === "object" && guestProxyStates.has(member.object)
+        ? await sandboxDeleteProperty(member.object, property, context.budget, operation.callContext, operation.frame.property as PropertyOperationState)
+        : deleteSandboxProperty(member.object, property, context.strict !== false);
+    } catch (error) { await suspendBudgetFailure(error, memberNode, operation.context); throw error; }
     if (!deleted && context.strict !== false) throw new TypeError("Cannot delete property.");
 
     return {
@@ -3780,7 +3783,7 @@ async function evaluateMemberUpdateExpression(
       throw new TypeError("Cannot update properties of null or undefined.");
     }
     const read = createMemberOperationContinuation(node.argument as MemberExpression, member, context);
-    const property = member.privateName === undefined ? await reflectionKey(member.property, context.budget, read.callContext) : undefined;
+    const property = member.privateName === undefined ? await read.key(member.property) : undefined;
     const current = member.privateName !== undefined ? await readPrivateValue(member.object, member.privateName, read.context, read.callContext)
       : await read.get(property!, member.superReceiver === undefined ? member.object : member.superReceiver.value);
     return finishUpdateExpression(node, {kind: "update", current, referenceKind: "member", object: member.object,
@@ -3859,7 +3862,7 @@ async function evaluateMemberExpression(
     const read = createMemberOperationContinuation(node, member, context);
     const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
     const value = member.privateName !== undefined ? await readPrivateValue(member.object,member.privateName,read.context, read.callContext)
-      : await read.get(await reflectionKey(member.property,context.budget,read.callContext), receiver);
+      : await read.get(await read.key(member.property), receiver);
     return {kind:"normal",hasValue:true,value};
   });
 }
@@ -3882,7 +3885,7 @@ function createMemberOperationContinuation(
   };
   const callContext = {...createCoercionContext(context),
     ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {}), reflectionFrame: frame};
-  return {context, frame, callContext, get: async (property: PropertyKey, receiver: SandboxValue = member.object): Promise<SandboxValue> => {
+  const resume = async () => {
     if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
         context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
       context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
@@ -3891,6 +3894,13 @@ function createMemberOperationContinuation(
       context.generatorResume.completed = true;
       if (completion.type === "throw") throw completion.value;
     }
+  };
+  return {context, frame, callContext, key: async (value: SandboxValue): Promise<string | symbol> => {
+    await resume();
+    try {return await reflectionKey(value, context.budget, callContext);}
+    catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
+  }, get: async (property: PropertyKey, receiver: SandboxValue = member.object): Promise<SandboxValue> => {
+    await resume();
     try {return await getPropertyValue(member.object, property, context, receiver, callContext, frame.property as PropertyOperationState);}
     catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
   }};
@@ -4442,7 +4452,7 @@ async function evaluateMemberCallExpression(
       return evaluateResolvedCallExpression(node, await readPrivateValue(reference.object, reference.privateName, read.context, read.callContext), context, reference.object);
     const member = {
       ...reference,
-      property: await reflectionKey(reference.property, context.budget, read.callContext)
+      property: await read.key(reference.property)
     };
 
     if (context.tailCalls?.has(node)) {

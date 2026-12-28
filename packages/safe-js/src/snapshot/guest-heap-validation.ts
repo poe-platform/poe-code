@@ -1627,7 +1627,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if (node.operation === "Class.key" || node.operation === "Class.heritage") {
-      if (node.phase !== "key" || !absent(node.key) || node.call === undefined ||
+      if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
           (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined
             : !absent(node.state) || node.conversion !== undefined))
         throw new TypeError("Invalid active class operation.");
@@ -2039,8 +2039,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase === "read") callable(node.key);
     } else if (node.call === undefined && node.operation === "Reflect.defineProperty" && absent(node.state)) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid field definition continuation.");
-    } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has")) {
-      if (node.phase !== "read") throw new TypeError("Invalid member operation continuation.");
+    } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has" || node.operation === "Reflect.deleteProperty" || node.operation === "Class.key")) {
+      if (node.phase !== "read" && (node.phase !== "key" || node.conversion === undefined || !absent(node.key))) throw new TypeError("Invalid member operation continuation.");
+      if (node.phase === "read" && typeof node.key !== "string") reference(node.key, ["symbol"]);
     } else if (node.call === undefined && (node.operation === "Promise.resolve" || budgetCheckpointOperations.has(String(node.operation)) && (!aggregateFactory || record(reference(node.state, ["object"]).entries).phase !== "capability"))) {
       if (absent(node.state)) throw new TypeError("Missing native operation continuation.");
     } else {

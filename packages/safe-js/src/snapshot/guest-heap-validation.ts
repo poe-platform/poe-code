@@ -2390,6 +2390,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             expression.phase === "has" || resolving && expression.lookupPhase === "has" ? "Reflect.has" : "Reflect.get";
           if (reference(expression.frame, ["reflection-frame"]).operation !== operation)
             throw new TypeError("Invalid binding operation frame.");
+        } else if (expression.kind === "bigint-literal") {
+          fields(expression, ["kind", "index"]);
+          integer(expression.index);
+          if (node.yieldNodeId !== Number(id) || node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+            throw new TypeError("Invalid BigInt literal checkpoint.");
         } else if (expression.kind === "update") {
           fields(expression, ["kind", "current", "referenceKind"], ["value", "conversion", "call", "frame", "referenceScope", "object", "property", "superReceiver", "privateName"]);
           if (!["binding", "object", "member"].includes(String(expression.referenceKind)) ||

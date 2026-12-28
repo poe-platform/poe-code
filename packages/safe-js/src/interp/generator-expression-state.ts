@@ -16,6 +16,7 @@ export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, 
 }
 
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
+  | {kind: "bigint-literal"; index: number}
   | ({kind: "binding"; phase: "resolve" | "has" | "get" | "delete"; frame?: T;
       referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; object?: T; withEnvironment?: boolean} & BindingLookupState<S, T>)
   | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;

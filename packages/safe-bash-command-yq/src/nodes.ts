@@ -164,11 +164,30 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork, 
     return cloned;
   }
   const cloned = node.clone() as Node;
+  await copyTreeMetadata(node, cloned, yaml, work);
+  return cloned;
+}
+
+export async function cloneForExpansion(node: Node, yaml: YamlModule, work: NativeWork): Promise<Node> {
+  if (!yaml.isCollection(node)) return cloneNode(node, yaml, work);
+  await inspectNode(node, yaml, work, true);
+  work.assertOpen();
+  const cloned = Object.create(Object.getPrototypeOf(node), Object.getOwnPropertyDescriptors(node)) as YAMLMap | YAMLSeq;
+  // Expansion replaces Node children recursively. Sequence pairs are not visited
+  // by expansion, so retain the library's deep clone for those items.
+  cloned.items = yaml.isMap(node) ? node.items.map(pair => new yaml.Pair(pair.key, pair.value))
+    : node.items.map(child => yaml.isPair(child) ? child.clone() : child);
+  if (node.range) cloned.range = node.range.slice() as typeof node.range;
+  await copyTreeMetadata(node, cloned, yaml, work);
+  return cloned;
+}
+
+async function copyTreeMetadata(node: Node, cloned: Node, yaml: YamlModule, work: NativeWork): Promise<void> {
   const pending = [{ original: node, cloned }];
   while (pending.length) {
     const current = pending.pop()!;
     { const t = work.tick(); if (t) await t; }
-    copyMetadata(current.original, current.cloned, work);
+    if (current.original !== current.cloned) copyMetadata(current.original, current.cloned, work);
     if (yaml.isMap(current.original) && yaml.isMap(current.cloned)) for (let index = 0; index < current.original.items.length; index++) {
       const original = current.original.items[index]!;
       const copy = current.cloned.items[index]!;
@@ -181,7 +200,6 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork, 
       if (yaml.isNode(original) && yaml.isNode(copy)) pending.push({ original, cloned: copy });
     }
   }
-  return cloned;
 }
 
 export async function replace(candidate: Candidate, incoming: Node, yaml: YamlModule, work: NativeWork, clobber = false): Promise<void> {

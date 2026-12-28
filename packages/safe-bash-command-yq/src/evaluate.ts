@@ -2,7 +2,7 @@ import { xmlDefaults, type XmlPreferences } from "./xml.js";
 import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engine/bytes";
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
-import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
+import { cloneForExpansion, cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { readComment, assignComment, copyDocumentFootComment, detachMapFootComments } from "./comments.js";
@@ -357,7 +357,7 @@ export class Evaluator {
     if (active.has(base.node)) throw new MikeError("cyclic YAML alias");
     active.add(base.node);
     try {
-      const node = await cloneNode(base.node, this.yaml, this.work);
+      const node = await cloneForExpansion(base.node, this.yaml, this.work);
       if ("anchor" in node) delete node.anchor;
       if (this.yaml.isAlias(input.node)) {
         if (input.node.comment !== undefined) node.comment = input.node.comment;

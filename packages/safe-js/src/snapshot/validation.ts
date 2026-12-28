@@ -319,6 +319,7 @@ function validateDumpReferences(
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
+      : role === "heap-node" && record.kind === "guest-generator" && key === "returnResolution" ? "continuation-call"
       : role === "heap-node" && record.kind === "source-module-graph" && key === "records" ? "module-records"
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"

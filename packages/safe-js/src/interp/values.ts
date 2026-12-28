@@ -1828,6 +1828,8 @@ function measureSandboxDataWithSeen(
           visit(getGeneratorSourceReference(value), depth + 1);
           visit(origin?.resultPrototype, depth + 1);
           if (origin !== undefined) {
+            visit(origin.returnResolution?.resolve, depth + 1);
+            visit(origin.returnResolution?.frame, depth + 1);
             visit(origin.syncFrame?.stack, depth + 1);
             visit(origin.syncFrame?.callee, depth + 1);
             visit(origin.syncFrame?.parameters?.args, depth + 1);

@@ -23,7 +23,9 @@ import type {
   LoopIterationSnapshot
 } from "./interpreter.js";
 import { bindPattern } from "./patterns.js";
-import { prepareAwaitedPromise, requiresPromiseResolution, resolveSandboxValue } from "./promise.js";
+import { createPendingPromiseCapability, prepareAwaitedPromise, requiresPromiseResolution, resolveSandboxValue } from "./promise.js";
+import {promiseResolvingFunctions} from "./promise-resolvers.js";
+import {promiseReplayContext} from "./promise-replay.js";
 import {createReflectionFrame, type ReflectionFrame} from "./reflection-frame.js";
 import type {GeneratorExpressionState} from "./generator-expression-state.js";
 import { runAsyncPrefix, suspendJob } from "./jobs.js";
@@ -338,6 +340,9 @@ export function createInterpretedClosure(
               rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint
             }),
             functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
+            generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
+            restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+            finallyCompletions: undefined, statementCompletions: undefined,
             generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
             captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
               origin.suspendedScope = current; origin.blockScopes = blocks;
@@ -358,7 +363,7 @@ export function createInterpretedClosure(
           }
           if (result.kind === "error") throw result.error;
           if (result.kind === "throw") throw result.value;
-          return value;
+          return await prepareAsyncFunctionReturn(value, node.body, {...frameContext, scope}, origin);
           } finally {compilation.dispose(); operation.release();}
         });
         const generator = createSandboxGenerator(channel);
@@ -385,6 +390,25 @@ export function createInterpretedClosure(
   });
   registerClosureOrigin(closure, node, context);
   return closure;
+}
+
+export async function prepareAsyncFunctionReturn(value: SandboxValue, body: ParseResult, context: AsyncEvaluationContext, origin: GeneratorOrigin): Promise<SandboxValue> {
+  const restored = origin.returnResolution;
+  if (restored === undefined && !requiresPromiseResolution(value, context.budget)) return value;
+  const resolution = origin.returnResolution ??= {
+    resolve: promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, createCoercionContext(context))).resolve,
+    frame: createReflectionFrame("Promise.fulfill")
+  };
+  if (restored !== undefined) value = (resolution.frame.state as {value: SandboxValue}).value;
+  const anchor: ReturnStatement = {type: "ReturnStatement", nodeId: body.nodeId, span: body.span};
+  try {
+    await resolution.resolve.call([value], {...createCoercionContext(context), reflectionFrame: resolution.frame,
+      ...createNativeCallContext(anchor, resolution.frame, context, context.callStack)});
+    return promiseResolvingFunctions.get(resolution.resolve)!.promise;
+  } catch (error) {
+    delete origin.returnResolution;
+    throw error;
+  }
 }
 
 export function executeAsyncFunction(

@@ -1987,8 +1987,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
     sourceReference(node.sourceReference);
+    if (node.returnResolution !== undefined) {
+      const resolution = record(node.returnResolution);
+      fields(resolution, ["resolve", "frame"]);
+      const resolver = reference(resolution.resolve, ["promise-resolver"]);
+      const frame = reference(resolution.frame, ["reflection-frame"]);
+      const progress = record(reference(frame.state, ["object"]).entries);
+      if (node.asyncFunction !== true || node.executionRoot !== undefined || node.state !== "suspended" ||
+          (node.checkpoint !== true && node.syncFrame === undefined) ||
+          resolver.action === "rejected" || frame.operation !== "Promise.fulfill" || reference(resolver.promise) !== reference(progress.promise))
+        throw new TypeError("Invalid async return resolution.");
+    }
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
     if (node.resultPrototype !== undefined && node.resultPrototype !== null) reference(node.resultPrototype);
@@ -2796,6 +2807,11 @@ export function validateGuestHeapGraphs(
     }
     if (node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") synchronousFrames.add(id);
     if (node.kind !== "guest-generator") continue;
+    if (node.returnResolution !== undefined) {
+      const child = String(record(record(node.returnResolution).frame).id);
+      if (callParents.has(child)) throw new TypeError("Shared async return resolution.");
+      callParents.set(child, id);
+    }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
       const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;

@@ -105,3 +105,20 @@ test("neato's pinned engine accepts positioned input and value-less defaults", a
   expect(b[0] - a[0]).toBeCloseTo(144, 2);
   expect(b[1] - a[1]).toBeCloseTo(72, 2);
 });
+
+// Recorded Graphviz 2.43.0 and 16.1.3 positions; no reference executable is needed.
+test.each(["-n", "-n2"])("neato's pinned engine preserves the frame for %s -y -Gnotranslate", async (mode) => {
+  const input = 'graph { a [pos="0,72"]; b [pos="144,144"]; a -- b }';
+  for (const invert of [false, true]) {
+    const args = [mode, "-Gnotranslate=true", ...(invert ? ["-y"] : [])];
+    const json = await run([...args, "-Tjson"], undefined, input);
+    expect(json).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    expect(JSON.parse(json.output).objects.map((node: { pos: string }) => node.pos))
+      .toEqual(invert ? ["0,144", "144,72"] : ["0,72", "144,144"]);
+    const plain = await run([...args, "-Tplain"], undefined, input);
+    expect(plain).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    expect(plain.output.split("\n").filter(line => line.startsWith("node "))
+      .map(line => line.split(" ").slice(2, 4)))
+      .toEqual(invert ? [["0", "2"], ["2", "1"]] : [["0", "1"], ["2", "2"]]);
+  }
+});

@@ -20,11 +20,11 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | {kind: "bigint-literal"; index: number}
   | ({kind: "binding"; phase: "resolve" | "has" | "get" | "delete"; frame?: T;
       referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; object?: T; withEnvironment?: boolean} & BindingLookupState<S, T>)
-  | { kind: "update"; current: T; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
+  | { kind: "update"; current: T; value?: T; phase?: "compute"; index?: number; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>; frame?: T;
       referenceKind: "binding" | "object" | "member"; referenceScope?: S; object?: T; property?: T; superReceiver?: T; privateName?: string }
   | { kind: "await"; value: T; frame: T; phase?: "yield" | "return" | "resume-return" }
   | { kind: "field"; value: T; frame: T }
-  | { kind: "unary"; value: T; conversion: PrimitiveConversionState<T>; call?: SavedCall<T> }
+  | { kind: "unary"; value: T; phase?: "compute"; index?: number; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number; frame?: T; classValue?: T; initializerScope?: S; privateScope?: S }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
   | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
@@ -62,6 +62,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
 export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "update"}>,
   map: (value: T, field?: "construction") => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "update"}> {
   return {kind: "update", referenceKind: state.referenceKind, current: map(state.current),
+    ...(state.phase === undefined ? {} : {phase: state.phase, index: state.index}),
     ...(state.referenceScope === undefined ? {} : {referenceScope: scope(state.referenceScope)}),
     ...(state.referenceKind === "binding" ? {} : {object: map(state.object!)}),
     ...(Object.hasOwn(state, "property") ? {property: map(state.property!)} : {}),

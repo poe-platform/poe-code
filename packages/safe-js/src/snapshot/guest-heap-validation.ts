@@ -2366,9 +2366,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind))) {
           if (expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
           if (expression.phase === "compute") {
-            if (!["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) ||
+            if (!["unary", "update", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) ||
                 expression.frame !== undefined || expression.call !== undefined || expression.conversion !== undefined ||
-                record(expression.value).kind !== "bigint" || record(expression.right).kind !== "bigint" ||
+                record(expression.kind === "update" ? expression.current : expression.value).kind !== "bigint" ||
+                !["unary", "update"].includes(String(expression.kind)) && record(expression.right).kind !== "bigint" ||
                 node.checkpoint !== true && node.syncFrame === undefined && record(node.executionRoot ?? {}).checkpoint !== true)
               throw new TypeError("Invalid BigInt operation progress.");
             integer(expression.index);
@@ -2440,7 +2441,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (node.yieldNodeId !== Number(id) || node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
             throw new TypeError("Invalid BigInt literal checkpoint.");
         } else if (expression.kind === "update") {
-          fields(expression, ["kind", "current", "referenceKind"], ["value", "conversion", "call", "frame", "referenceScope", "object", "property", "superReceiver", "privateName"]);
+          fields(expression, ["kind", "current", "referenceKind"], ["value", "phase", "index", "conversion", "call", "frame", "referenceScope", "object", "property", "superReceiver", "privateName"]);
+          if (expression.phase !== undefined && (expression.phase !== "compute" || expression.frame !== undefined) ||
+              expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Invalid update computation phase.");
           if (!["binding", "object", "member"].includes(String(expression.referenceKind)) ||
               Object.hasOwn(expression, "referenceScope") !== (expression.referenceKind === "binding") ||
               Object.hasOwn(expression, "object") !== (expression.referenceKind !== "binding") ||
@@ -2468,7 +2471,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
             throw new TypeError("Invalid await preparation frame.");
         } else if (expression.kind === "unary") {
-          fields(expression, ["kind", "value", "conversion"], ["call"]);
+          fields(expression, ["kind", "value"], ["conversion", "call", "phase", "index"]);
+          if (expression.phase !== undefined && expression.phase !== "compute") throw new TypeError("Invalid unary computation phase.");
         } else if (expression.kind === "binary") {
           fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "index", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");

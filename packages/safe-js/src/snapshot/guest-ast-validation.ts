@@ -217,10 +217,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (node.type === "BigIntLiteral" && (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "bigint-literal")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "bigint-literal", length: (node.value as string).length}]]);
       if (node.type === "SpreadElement") yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "spread"}]]);
-      const acquiring = (iteratorCall || checkpoint) && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
+      const acquiring = (iteratorCall || checkpointBoundary) && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
       if (acquiring) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         {kind: "iterator-acquire", async: node.type === "ForOfStatement" ? node.await === true : node.type === "YieldExpression" && record.async === true}]]);
-      if (node.type === "ArrayPattern" && iteratorCall && !acquiring) {
+      if (node.type === "ArrayPattern" && (iteratorCall || checkpointBoundary && (record.expressionStates as Record<string, {closeProperty?: unknown}>)[String(node.nodeId)]?.closeProperty !== undefined) && !acquiring) {
         const progress = (record.expressionStates as Record<string, {index: number; phase: string; values?: unknown}>)[String(node.nodeId)]!;
         const elements = node.elements as unknown[];
         if (!Number.isInteger(progress.index) || progress.index < 0 || progress.index > elements.length ||
@@ -690,7 +690,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const resultGetter = expression.iteration !== undefined || adaptedRead !== undefined;
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read" : expression.phase !== "await" && expression.phase !== "close" && expression.phase !== "read") || iterator.kind !== "guest" ||
-            (invocation.tail !== true && (invocation.proxyTarget === undefined && receiver.id !== (invocation.thisValue as {id?: number})?.id ||
+            (invocation.tail !== true && (invocation.proxyTarget === undefined && !(expected.kind === "array-pattern" && expression.closeProperty !== undefined && (invocation.property as {id?: number} | undefined)?.id === (expression.closeProperty as {id: number}).id) && receiver.id !== (invocation.thisValue as {id?: number})?.id ||
             (next && !resultGetter && adapted?.cleanup === undefined && iterator.next?.id !== (invocation.callee as {id: number}).id) ||
             (adaptedRead !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) ||
             (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))

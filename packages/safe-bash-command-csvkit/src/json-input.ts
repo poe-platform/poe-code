@@ -9,10 +9,16 @@ export function decodeJson(text: string, runtime: Runtime): JsonInput {
   if (text.startsWith('\uFEFF')) throw new CsvkitDiagnostic('JSONDecodeError: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)');
   let position = 0;
   const error = (message: string, at = position): never => {
-    const prefix = Array.from(text.slice(0, at));
-    const line = prefix.filter(char => char === "\n").length + 1;
-    const last = prefix.lastIndexOf("\n");
-    throw new CsvkitDiagnostic(`JSONDecodeError: ${message}: line ${line} column ${prefix.length - last} (char ${prefix.length})`);
+    const prefix = text.slice(0, at);
+    let line = 1; let column = 1; let characters = 0;
+    for (let offset = 0; offset < prefix.length;) {
+      const code = prefix.codePointAt(offset)!;
+      offset += code > 0xffff ? 2 : 1;
+      characters++;
+      if (code === 10) { line++; column = 1; }
+      else column++;
+    }
+    throw new CsvkitDiagnostic(`JSONDecodeError: ${message}: line ${line} column ${column} (char ${characters})`);
   };
   const white = (): void => {
     while (position < text.length) {

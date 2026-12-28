@@ -54,7 +54,12 @@ export async function jsonConversion(runtime: Runtime, newline: boolean): Promis
     while (end > start && path[end - 1] === "/") end--;
     const name = path.slice(start, end);
     const cell = value === null ? null : typeof value === "string" ? value : typeof value === "boolean" ? value ? "True" : "False" : jsonNumberText(value, runtime);
-    if (cell !== null && Array.from(cell).length > runtime.context.limits.maxFieldCharacters) throw new CsvkitBlocked("JSON output field budget exceeded");
+    if (cell !== null && cell.length > runtime.context.limits.maxFieldCharacters) {
+      let characters = 0;
+      for (let offset = 0; offset < cell.length; offset += cell.codePointAt(offset)! > 0xffff ? 2 : 1) {
+        if (++characters > runtime.context.limits.maxFieldCharacters) throw new CsvkitBlocked("JSON output field budget exceeded");
+      }
+    }
     runtime.retain(64 + name.length * 2 + (cell?.length ?? 0) * 2);
     row.set(name, value);
   };

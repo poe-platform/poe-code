@@ -88,6 +88,79 @@ test("JSON preflight counts escaped and literal surrogate pairs as one codepoint
   }
 });
 
+test("JSON field admission does not retain a character array for the field", async () => {
+  for (const sdk of [false, true]) {
+    const field = "a😀".repeat(4096) + "z";
+    const f = fixture(JSON.stringify([{ value: field }]), ["-f", "json", "-I"], {
+      limits: { ...defaultLimits, maxFieldCharacters: 8193 }
+    });
+    const arrays = vi.spyOn(Array, "from");
+    try {
+      assert.equal(sdk ? await run({ command: "in2csv", settings: { filetype: "json", no_inference: true } }, f.context) : await execute("in2csv", f.context), 0);
+      assert.deepEqual(f.result(), { stdout: `value\n${field}\n`, stderr: "" });
+      assert.equal(arrays.mock.calls.some(([source]) => typeof source === "string" && source.length >= field.length), false);
+    } finally {
+      arrays.mockRestore();
+      await Promise.all(f.cleanups.map(cleanup => cleanup()));
+    }
+  }
+});
+
+test("JSON late-error diagnostics do not retain a character array for the input prefix", async () => {
+  for (const sdk of [false, true]) {
+    const input = '[{"value":"' + "a😀".repeat(4096) + '"}]\r\n?';
+    const f = fixture(input, ["-f", "json"]);
+    const arrays = vi.spyOn(Array, "from");
+    try {
+      assert.equal(sdk ? await run({ command: "in2csv", settings: { filetype: "json" } }, f.context) : await execute("in2csv", f.context), 1);
+      assert.deepEqual(f.result(), { stdout: "", stderr: "JSONDecodeError: Extra data: line 2 column 1 (char 8208)\n" });
+      assert.equal(arrays.mock.calls.some(([source]) => typeof source === "string" && source.length > 8192), false);
+    } finally {
+      arrays.mockRestore();
+      await Promise.all(f.cleanups.map(cleanup => cleanup()));
+    }
+  }
+});
+
+test("JSON output-field admission counts expanded decimal text before publishing", async () => {
+  for (const maxFieldCharacters of [7, 8]) {
+    for (const sdk of [false, true]) {
+      const f = fixture('[{"n":1e-6}]', ["-f", "json", "-I"], {
+        limits: { ...defaultLimits, maxFieldCharacters }
+      });
+      try {
+        assert.equal(sdk ? await run({ command: "in2csv", settings: { filetype: "json", no_inference: true } }, f.context) : await execute("in2csv", f.context), maxFieldCharacters === 7 ? 78 : 0);
+        assert.deepEqual(f.result(), maxFieldCharacters === 7
+          ? { stdout: "", stderr: "csvkit: unsupported or unqualified: JSON output field budget exceeded\n" }
+          : { stdout: "n\n0.000001\n", stderr: "" });
+      } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
+    }
+  }
+});
+
+test("JSON error positions and surrogate failures retain their precedence", async () => {
+  for (const [input, status, stderr] of [
+    ['["😀"]?', 1, "JSONDecodeError: Extra data: line 1 column 6 (char 5)\n"],
+    ['["😀"]\r?', 1, "JSONDecodeError: Extra data: line 1 column 7 (char 6)\n"],
+    ['["😀"]\r\n ?', 1, "JSONDecodeError: Extra data: line 2 column 2 (char 8)\n"],
+    ['["\\ud83d\\ude00"]?', 1, "JSONDecodeError: Extra data: line 1 column 17 (char 16)\n"],
+    ['["😀\\x"]', 1, "JSONDecodeError: Invalid \\escape: line 1 column 4 (char 3)\n"],
+    ['["😀\\u12x4"]', 1, "JSONDecodeError: Invalid \\uXXXX escape: line 1 column 5 (char 4)\n"],
+    ['["😀\n"]', 1, "JSONDecodeError: Invalid control character at: line 1 column 4 (char 3)\n"],
+    ['["\\ud800"]?', 78, "csvkit: unsupported or unqualified: JSON unpaired surrogate output encoding profile\n"],
+    ['["\\udfff"]?', 78, "csvkit: unsupported or unqualified: JSON unpaired surrogate output encoding profile\n"],
+    ['["\\ud800x"]?', 78, "csvkit: unsupported or unqualified: JSON unpaired surrogate output encoding profile\n"],
+  ] as const) {
+    for (const sdk of [false, true]) {
+      const f = fixture(input, ["-f", "json"]);
+      try {
+        assert.equal(sdk ? await run({ command: "in2csv", settings: { filetype: "json" } }, f.context) : await execute("in2csv", f.context), status);
+        assert.deepEqual(f.result(), { stdout: "", stderr });
+      } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
+    }
+  }
+});
+
 test("JSON output awaits each write and cancellation preserves the original reason and closes input", async () => {
   const abort = new AbortController(); const reason = new Error("cancel JSON");
   let closed = 0; const output: string[] = []; let active = false;

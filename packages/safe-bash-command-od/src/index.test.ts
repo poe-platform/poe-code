@@ -1,4 +1,4 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createOdCommand, createOdCommands, odCommands } from "./index.js";
@@ -557,6 +557,38 @@ test("od treats information flags after -- as file operands", async () => {
     });
   }
 });
+
+// Recorded GNU 9.12 behavior: omit a zero final address after a directory read fails.
+for (const operands of [["/dir"], ["/dir", "/dir"], ["/empty", "/dir"], ["/dir", "/empty"]]) {
+  test(`od omits the zero address after directory read failures: ${operands.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    const result = await run(["-tx1", ...operands], fs);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr.match(/EISDIR/g)?.length, operands.filter(path => path === "/dir").length);
+  });
+}
+
+for (const [args, expected, exitCode] of [
+  [["-N0", "/dir"], "0000000\n", 0],
+  [["-An", "/dir"], "", 1],
+  [["/input", "/dir"], "0000000 41\n0000001\n", 1],
+  [["/dir", "/input"], "0000000 41\n0000001\n", 1],
+  [["-j1", "/input", "/dir"], "0000001\n", 1],
+] as const) {
+  test(`od preserves final-address behavior with a directory: ${args.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/input", Uint8Array.of(65));
+    const result = await run(["-tx1", ...args], fs);
+    assert.equal(result.exitCode, exitCode);
+    assert.equal(result.stdout, expected);
+    if (exitCode) assert.match(result.stderr, /EISDIR/);
+    else assert.equal(result.stderr, "");
+  });
+}
 
 // Recorded GNU od behavior: failed opens are not successfully opened empty inputs.
 for (const args of [["/missing"], ["/missing", "/also-missing"], ["-w", "8"], ["--width", "8"], ["-tx1", "+3"]]) {

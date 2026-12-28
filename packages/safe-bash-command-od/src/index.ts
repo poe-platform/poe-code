@@ -222,6 +222,7 @@ class ByteInputBudget {
 
 interface InputRange {
   opened: boolean;
+  readFailed: boolean;
   skip: bigint;
   count: bigint | undefined;
 }
@@ -290,6 +291,7 @@ async function* fileSource(context: CommandContext, path: string, range: InputRa
     }
   } catch (error) {
     failed = true;
+    if (fh !== undefined) range.readFailed = true;
     throw error;
   } finally {
     try {
@@ -807,7 +809,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     }
     const charsPerByte = selected.reduce((width, format) => Math.max(width, (fieldWidth(format) + 1) / format.size), 0);
     const minimumStringLength = validatedOption(parsed, "S", text => numeric(text, true), 3n);
-    const range: InputRange = { skip, count, opened: count === 0n && skip === 0n };
+    const range: InputRange = { skip, count, opened: count === 0n && skip === 0n, readFailed: false };
     let offset = skip;
     let previous: Uint8Array | undefined;
     let suppressed = false;
@@ -894,7 +896,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     } finally {
       await flushOut();
     }
-    if (range.opened && (radix !== "n" || label !== undefined)) await writeOut(`${address()}\n`);
+    if (range.opened && (!range.readFailed || offset !== 0n) && (radix !== "n" || label !== undefined)) await writeOut(`${address()}\n`);
     if (outBuf) await output(context, outBuf);
     return { exitCode };
   });

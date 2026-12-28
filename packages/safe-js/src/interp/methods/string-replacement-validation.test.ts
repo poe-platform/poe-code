@@ -80,7 +80,8 @@ describe("STR-03 independent original-source validation", () => {
     const result = await run(originalWorkflow, {
       modules: {},
       budget: new Budget({
-        maxSteps: 10000,
+        // This semantic fixture uses about 10,050 charged steps, including native property traversal.
+        maxSteps: 12000,
         maxCallDepth: 48,
         stringLength: 32768,
         arrayLength: 4096,

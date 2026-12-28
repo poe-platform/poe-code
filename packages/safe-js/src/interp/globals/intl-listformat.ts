@@ -1,4 +1,8 @@
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, type Budget } from "../budget.js";
+import { HostCallResumabilityError } from "../host-call.js";
+import { isCapturedException } from "../exceptions.js";
+import { invokeBuiltinClosure } from "../builtin-call.js";
+import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -6,10 +10,10 @@ import { readPropertyDescriptor } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxListFormat, formatList, listFormatState, listFormatOptions } from "../intl-listformat.js";
-import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type SandboxIterator } from "../iteration.js";
+import { acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.ListFormat.supportedLocalesOf;
 
@@ -85,40 +89,107 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
     }), writable: true, configurable: true }
   });
   for (const method of ["format", "formatToParts"] as const) {
-    Object.defineProperty(prototype, method, { value: createSandboxClosure({
+    const closure = createSandboxClosure({
       guest: true, sandbox: true, name: method, length: 1,
       call: async ([input], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         listFormatState(receiver);
-        const strings: string[] = [];
+        const frame = context?.reflectionFrame;
+        const initial = {phase: input === undefined ? "finish" : "acquire", strings: [], index: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; strings: string[]; index: number; current?: SandboxValue;
+          iterator?: IteratorSnapshot; acquisition?: IteratorAcquisition; property?: PropertyOperationState;
+          closeMethod?: SandboxClosure;
+        };
+        const caller: SandboxCallContext = {...context, stack: context?.stack ?? [], thisValue: receiver,
+          getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))};
+        const bridge: SandboxCallContext = {...caller,
+          getProperty: async (value, key, source, progress) => {
+            const result = await caller.getProperty!(value, key, source, progress ?? (state.property ??= {phase: "init"}));
+            if (progress === undefined) delete state.property;
+            return result;
+          },
+          invokeClosure: caller.invokeClosure ?? ((callee, args, receiver, construct, newTarget) =>
+            invokeBuiltinClosure(callee, args, budget, caller, receiver, construct, newTarget))
+        };
         let iterator: SandboxIterator | undefined;
-        const release = retainValues(budget, () => [receiver, strings, iterator?.retainedValue]);
-        const checkpoint = createDataCheckpoint(budget, context);
+        const release = retainValues(budget, () => [receiver, input, state, iterator?.retainedValue]);
+        const checkpoint = createDataCheckpoint(budget, bridge);
         try {
-          if (input !== undefined) {
-            iterator = context === undefined ? getSandboxIterator(input, budget)
-              : await acquireSandboxIterator(input, budget, context);
-            if (iterator === undefined) throw new TypeError("ListFormat requires an iterable.");
-            while (true) {
-              budget.visitNode();
-              const result = await iterator.next();
-              if ((await readIteratorResult(iterator, result, "done")).value) break;
-              const value = (await readIteratorResult(iterator, result, "value")).value;
-              if (typeof value !== "string") {
-                await closeIterator(iterator, true);
-                throw new TypeError("ListFormat requires string elements.");
+          if (state.iterator !== undefined) iterator = await restoreSandboxIterator(state.iterator, budget, bridge);
+          for (;;) {
+            switch (state.phase) {
+              case "acquire":
+                iterator = await acquireSandboxIterator(input, budget, bridge, false, undefined, state.acquisition ??= {});
+                if (iterator === undefined) throw new TypeError("ListFormat requires an iterable.");
+                state.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+                delete state.acquisition; state.phase = "step";
+                break;
+              case "step":
+                budget.visitNode(); state.phase = "next";
+                break;
+              case "next": {
+                const result = await iterator!.next();
+                if (typeof result !== "object" || result === null) throw new TypeError("Iterator result must be an object.");
+                state.current = result as unknown as SandboxValue;
+                state.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
+                state.phase = "done";
+                break;
               }
-              budget.visitNode(value.length);
-              budget.allocateArrayLength(strings.length + 1);
-              strings.push(value);
-              checkpoint(strings, value.length + 1);
+              case "done": {
+                const done = (await readIteratorResult(iterator!, state.current as unknown as IteratorResult<SandboxValue>, "done", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+                delete state.property;
+                if (done) {delete state.current; delete state.iterator; state.phase = "finish";}
+                else state.phase = "value";
+                break;
+              }
+              case "value":
+                state.current = (await readIteratorResult(iterator!, state.current as unknown as IteratorResult<SandboxValue>, "value", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+                delete state.property;
+                if (typeof state.current !== "string") {delete state.current; state.phase = "close-method";}
+                else state.phase = "cost";
+                break;
+              case "cost": {
+                const value = state.current as string;
+                while (state.index < value.length) {
+                  const cost = Math.min(value.length - state.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+                  budget.visitNode(cost); state.index += cost;
+                }
+                budget.allocateArrayLength(state.strings.length + 1);
+                state.strings.push(value);
+                delete state.current; state.index = 0; state.phase = "step";
+                checkpoint(state.strings, value.length + 1);
+                break;
+              }
+              case "close-method":
+              case "close":
+                try {
+                  if (state.iterator?.kind === "guest") {
+                    if (state.phase === "close-method") {
+                      const close = await bridge.getProperty!(state.iterator.value, "return");
+                      if (close === null || close === undefined) {state.phase = "throw"; break;}
+                      if (!isSandboxClosure(close)) throw new TypeError("Iterator return must be callable.");
+                      state.closeMethod = close; state.phase = "close";
+                    }
+                    await invokeBuiltinClosure(state.closeMethod!, [], budget, bridge, state.iterator.value);
+                  } else await closeIterator(iterator!, true);
+                } catch (caught) {
+                  const error = isCapturedException(caught) ? caught.reason : caught;
+                  if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+                }
+                delete state.closeMethod; delete state.property; state.phase = "throw";
+                break;
+              case "throw": throw new TypeError("ListFormat requires string elements.");
+              case "finish": return allocateIntrinsicData(formatList(receiver, state.strings, method === "formatToParts"), budget);
+              default: throw new TypeError("Invalid ListFormat iteration phase.");
             }
           }
-          return allocateIntrinsicData(formatList(receiver, strings, method === "formatToParts"), budget);
         } finally { release(); }
       }
-    }), writable: true, configurable: true });
+    });
+    reflectionMethods.set(closure, `Intl.ListFormat.${method}`);
+    Object.defineProperty(prototype, method, { value: closure, writable: true, configurable: true });
   }
   return constructor;
 }

@@ -2849,6 +2849,49 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (parts.length >= 7 || parts.some(value => typeof value !== "number" && record(value).kind !== "number"))
         throw new TypeError("Invalid Date.UTC components.");
     }
+    if (node.operation === "Intl.ListFormat.format" || node.operation === "Intl.ListFormat.formatToParts") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid ListFormat frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      fields(progress, ["phase", "strings", "index"], ["current", "iterator", "acquisition", "property", "closeMethod"]);
+      if (!["acquire", "step", "next", "done", "value", "cost", "close-method", "close"].includes(phase))
+        throw new TypeError("Invalid ListFormat iteration phase.");
+      if (array(reference(progress.strings, ["array"]).items).some(value => typeof value !== "string"))
+        throw new TypeError("Invalid ListFormat strings.");
+      if (["done", "value", "cost"].includes(phase) !== Object.hasOwn(progress, "current"))
+        throw new TypeError("Invalid ListFormat current value.");
+      if (phase === "cost") {
+        if (typeof progress.current !== "string" || index >= progress.current.length) throw new TypeError("Invalid ListFormat character position.");
+      } else if (index !== 0) throw new TypeError("Unexpected ListFormat character position.");
+      if (phase === "done" || phase === "value") reference(progress.current, objectKinds);
+      if (phase === "close") callable(progress.closeMethod);
+      else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected ListFormat close method.");
+      if (["step", "cost"].includes(phase) && node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Unexpected ListFormat child call.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire") throw new TypeError("Unexpected ListFormat iterator acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid ListFormat iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        if (phase === "acquire") throw new TypeError("Unexpected ListFormat iterator.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (!["step", "next"].includes(phase)) callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid ListFormat async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid ListFormat iterator snapshot.");
+      } else if (phase !== "acquire") throw new TypeError("Missing ListFormat iterator.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

@@ -132,9 +132,14 @@ export async function parseDocument(source: string, budget: MdqBudget): Promise<
           for (let ix = 0; ix < b.items.length; ix++) {
             const item = b.items[ix]!, first = item.blocks[0];
             const text = first?.kind === "paragraph" ? first.inline.lines[0]?.text ?? "" : "";
-            const task = text.startsWith("[") && text[2] === "]" && " xX".includes(text[1]!) && text.length > 3 && " \t".includes(text[3]!);
-            if (task && first?.kind === "paragraph") first.inline.lines[0]!.text = text.slice(3).trimStart();
-            items.push(node("item", { ...(b.start === null ? {} : { index: b.start + ix }), ...(task ? { checked: text[1] !== " " } : {}), children: await assemble(item.blocks, depth + 1) }));
+            const task = text.startsWith("[") && text[2] === "]" && " \txX".includes(text[1]!)
+              && (text.length > 3 && " \t".includes(text[3]!)
+                || text.length === 3 && first?.kind === "paragraph" && first.inline.lines.length > 1);
+            if (task && first?.kind === "paragraph") {
+              first.inline.lines[0]!.text = text.slice(3).trimStart();
+              if (!first.inline.lines[0]!.text && first.inline.lines.length > 1) first.inline.lines.shift();
+            }
+            items.push(node("item", { ...(b.start === null ? {} : { index: b.start + ix }), ...(task ? { checked: text[1] === "x" || text[1] === "X" } : {}), children: await assemble(item.blocks, depth + 1) }));
           }
           n = node("list", { children: items }); break;
         }

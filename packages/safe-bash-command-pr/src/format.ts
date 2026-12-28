@@ -143,7 +143,9 @@ export class Formatter {
   }
   private number(column: Column): void {
     this.budget.admitString(this.options.digits);
-    const text = String(this.lineNumber++).padStart(this.options.digits, " ").slice(-this.options.digits);
+    const text = String(this.lineNumber).padStart(this.options.digits, " ").slice(-this.options.digits);
+    // GNU pr increments a signed 32-bit line counter.
+    this.lineNumber = (this.lineNumber + 1) | 0;
     for (const character of text) this.character(character);
     if (this.columns.length > 1 && this.options.numberSeparator === "\t") {
       for (let count = this.numberWidth - this.options.digits; count > 0; count--) this.character(" ");

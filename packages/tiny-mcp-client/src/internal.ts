@@ -4585,7 +4585,7 @@ function parseJsonRpcPayload(parsed: unknown): ParsedJsonRpcMessage {
   const hasId = hasOwn(parsed, "id");
 
   if (hasMethod) {
-    if (typeof parsed.method !== "string") {
+    if (typeof parsed.method !== "string" || hasOwn(parsed, "result") || hasOwn(parsed, "error")) {
       return {
         type: "invalid",
         id,

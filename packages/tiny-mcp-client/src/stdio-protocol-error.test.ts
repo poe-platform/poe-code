@@ -6,6 +6,10 @@ it.each([
   ["invalid JSON", "secret-not-json\n"],
   ["empty batch", "[]\n"],
   ["invalid response", '{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":1,"message":"secret"}}\n'],
+  ["mixed request/result", '{"jsonrpc":"2.0","id":1,"method":"ping","result":{}}\n'],
+  ["mixed request/error", '{"jsonrpc":"2.0","id":1,"method":"ping","error":{"code":1,"message":"bad"}}\n'],
+  ["mixed notification/result", '{"jsonrpc":"2.0","method":"ping","result":null}\n'],
+  ["mixed notification/error", '{"jsonrpc":"2.0","method":"ping","error":null}\n'],
   ["unmatched response", '{"jsonrpc":"2.0","id":999,"result":"secret"}\n'],
   ["invalid UTF-8", Buffer.from([0xc3, 0x28, 10])],
   ["oversized line", "s".repeat(1025)],
@@ -14,11 +18,15 @@ it.each([
   const errors: Error[] = [], writes: string[] = [];
   output.on("data", bytes => writes.push(bytes.toString()));
   const layer = new JsonRpcMessageLayer(input, output, 100, undefined, 128, 1024, error => errors.push(error));
+  const handler = vi.fn(() => ({}));
+  layer.onRequest("ping", handler);
+  layer.onNotification("ping", handler);
   try {
     const pending = layer.sendRequest("tools/call");
     const failed = expect(pending).rejects.toThrow("JSON-RPC peer protocol error");
     input.write(wire);
     await failed;
+    expect(handler).not.toHaveBeenCalled();
     expect(errors).toHaveLength(1);
     expect(errors[0]?.message).toBe("JSON-RPC peer protocol error");
     expect(writes).toHaveLength(1); // The original call, no parse-error reply.
@@ -132,4 +140,28 @@ it("lets the callback close an initialized client on an idle protocol failure", 
     await vi.waitFor(() => expect(onProtocolError).toHaveBeenCalledOnce());
     await expect(clientTransport.closed).resolves.toBeDefined();
   } finally { await client.close(); server.dispose(); clientTransport.dispose(); }
+});
+
+it.each([
+  { id: 1, result: {} },
+  { id: 1, error: { code: 1, message: "bad" } },
+  { result: null },
+  { error: null },
+])("rejects mixed envelopes in default mode without dispatching: %j", async fields => {
+  const input = new PassThrough(), output = new PassThrough();
+  const writes: any[] = [];
+  output.on("data", bytes => writes.push(JSON.parse(bytes.toString())));
+  const handler = vi.fn(() => ({}));
+  const layer = new JsonRpcMessageLayer(input, output, 1000);
+  layer.onRequest("ping", handler);
+  layer.onNotification("ping", handler);
+  try {
+    const pending = layer.sendRequest("tools/call");
+    input.write(JSON.stringify({ jsonrpc: "2.0", method: "ping", ...fields }) + "\n");
+    input.write('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n');
+    await expect(pending).resolves.toEqual({ ok: true });
+    expect(handler).not.toHaveBeenCalled();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({ jsonrpc: "2.0", id: "id" in fields ? fields.id : null, error: { code: -32600 } });
+  } finally { layer.dispose(); input.destroy(); output.destroy(); }
 });

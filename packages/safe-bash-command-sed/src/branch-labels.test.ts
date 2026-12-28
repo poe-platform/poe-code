@@ -40,3 +40,56 @@ for (const [script, exitCode, stdout, stderr] of [
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input")), "a\nb\n");
   });
 }
+
+// Recorded GNU sed 4.9 output with LC_ALL=C.UTF-8.
+for (const separator of [" ", "\t", ";", "\n"]) {
+  for (const script of [
+    `:x${separator}p`,
+    `:x${separator}/a/p`,
+    `b x${separator}p;:x;p`,
+    `s/a/A/;t x${separator}p;:x;p`,
+    `T x${separator}p;:x;p`,
+  ]) {
+    for (const chunkSize of [1, 4096]) test(`sed label boundary ${JSON.stringify(script)}, chunks=${chunkSize}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      const input = new TextEncoder().encode("a\n");
+      const values = createCommandArguments(["-n", script]);
+      let output = "", diagnostic = "";
+      const result = await createSedCommand().execute({
+        command: "sed", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs,
+        signal: new AbortController().signal,
+        stdin: { async *[Symbol.asyncIterator]() {
+          for (let offset = 0; offset < input.length; offset += chunkSize) yield input.subarray(offset, offset + chunkSize);
+        } },
+        stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+        stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
+      });
+      assert.equal(result.exitCode, 0, diagnostic);
+      assert.equal(output, script.startsWith("s/") ? "A\n" : "a\n");
+      assert.equal(diagnostic, "");
+    });
+  }
+}
+
+for (const ending of ["", "\n"]) {
+  for (const chunkSize of [1, 4096]) test(`sed joins backslash-continued lines, ending=${JSON.stringify(ending)}, chunks=${chunkSize}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    const input = new TextEncoder().encode(`one\\\ntwo\\\nthree\nlast${ending}`);
+    const values = createCommandArguments([String.raw`:x /\\$/ { N; s/\\\n//g ; bx }`]);
+    let output = "", diagnostic = "";
+    const result = await createSedCommand().execute({
+      command: "sed", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs,
+      signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() {
+        for (let offset = 0; offset < input.length; offset += chunkSize) yield input.subarray(offset, offset + chunkSize);
+      } },
+      stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+      stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
+    });
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(output, `onetwothree\nlast${ending}`);
+    assert.equal(diagnostic, "");
+  });
+}

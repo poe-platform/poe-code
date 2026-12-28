@@ -225,9 +225,8 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
   const label = (): string => {
     horizontal();
     const start = offset;
-    while (offset < source.length && ![";", "\n", "}"].includes(source[offset]!)) offset++;
-    const text = source.slice(start, offset).trim();
-    return text;
+    while (offset < source.length && ![" ", "\t", ";", "\n", "}"].includes(source[offset]!)) offset++;
+    return source.slice(start, offset);
   };
   const textArgument = (terminator: string): string => {
     horizontal();
@@ -417,6 +416,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       if (instruction.display) budget.check(instruction.display);
     }
     result.push(instruction);
+    if (":btT".includes(kind)) continue;
     horizontal();
     if (offset < source.length && ![";", "\n", "}", "#"].includes(source[offset]!)) throw new ProgramError(`unexpected text after '${kind}' command`);
   }

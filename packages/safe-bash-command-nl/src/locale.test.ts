@@ -18,6 +18,24 @@ async function run(args: string[], input: string, env: Record<string, string>, o
   return { exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr };
 }
 
+// Recorded GNU nl 9.4/9.12 output; no native executable is needed by these tests.
+for (const locale of ["C", "C.UTF-8"]) {
+  for (const pattern of ["a**", "a***", "\\(a\\)**", "a*", "\\(a\\)*"]) {
+    test(`nl accepts repeated BRE stars ${pattern} in ${locale}`, async () => {
+      assert.deepEqual(await run(["-b", `p${pattern}`], "a\naa\nb\n*\na*\n\n", { LC_ALL: locale }), {
+        exitCode: 0, stdout: "1|a\n2|aa\n3|b\n4|*\n5|a*\n6|\n", stderr: "",
+      });
+    });
+  }
+  for (const pattern of ["\\*", "[*]", "*"]) {
+    test(`nl retains literal BRE stars ${pattern} in ${locale}`, async () => {
+      assert.deepEqual(await run(["-b", `p${pattern}`], "a\n*\na*\n", { LC_ALL: locale }), {
+        exitCode: 0, stdout: "  a\n1|*\n2|a*\n", stderr: "",
+      });
+    });
+  }
+}
+
 // GNU nl's locale-aware BRE contract: dot selects one character and alpha
 // includes letters outside ASCII in UTF-8 locales. Output retains input bytes.
 for (const [section, delimiter] of [["b", ""], ["h", "\\:\\:\\:\n"], ["f", "\\:\n"]] as const) {

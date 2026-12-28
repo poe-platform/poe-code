@@ -53,8 +53,18 @@ function fieldType(value: unknown): string {
   if (Array.isArray(value)) return "[]interface {}";
   if (typeof value === "object") return "map[string]interface {}";
   if (typeof value === "boolean") return "bool";
-  if (typeof value === "number") return "int";
+  if (typeof value === "number" || typeof value === "bigint") return "int";
   return typeof value;
+}
+
+// API field trees contain only JSON values and exact signed 64-bit integers.
+function stringifyFields(value: unknown): string {
+  if (typeof value === "bigint") return String(value);
+  if (Array.isArray(value)) return `[${value.map(stringifyFields).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}:${stringifyFields(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 function setNestedField(target: Record<string, unknown>, keyPath: string, value: unknown): void {
@@ -247,7 +257,10 @@ export async function handleApiCommand(
         } else if (rawVal === "true") value = true;
         else if (rawVal === "false") value = false;
         else if (rawVal === "null") value = null;
-        else if (/^[+-]?\d+$/u.test(rawVal)) value = Number.parseInt(rawVal, 10);
+        else if (/^[+-]?\d+$/u.test(rawVal)) {
+          const integer = BigInt(rawVal);
+          if (integer >= -9223372036854775808n && integer <= 9223372036854775807n) value = integer;
+        }
         else value = await fillPlaceholders(rawVal);
       }
       setNestedField(payload, key, value);
@@ -283,6 +296,7 @@ export async function handleApiCommand(
   }
 
   let requestBodyBytes: Uint8Array = new Uint8Array();
+  let graphQlBody: { query?: string; variables?: Record<string, unknown>; operationName?: unknown } | undefined;
   if (inputFlag !== undefined) {
     requestBodyBytes =
       inputFlag === "-"
@@ -294,15 +308,10 @@ export async function handleApiCommand(
     for (const [k, v] of Object.entries(payload)) {
       if (k !== "query" && k !== "operationName") variables[k] = v;
     }
-    requestBodyBytes = encodeUtf8(
-      JSON.stringify({
-        query,
-        variables,
-        ...(payload.operationName ? { operationName: payload.operationName } : {}),
-      })
-    );
+    graphQlBody = { query, variables, ...(payload.operationName ? { operationName: payload.operationName } : {}) };
+    requestBodyBytes = encodeUtf8(stringifyFields(graphQlBody));
   } else if (method !== "GET" && Object.keys(payload).length > 0) {
-    requestBodyBytes = encodeUtf8(JSON.stringify(payload));
+    requestBodyBytes = encodeUtf8(stringifyFields(payload));
   }
 
   const token = http ? undefined : backend.getActiveToken(host, context.env);
@@ -442,9 +451,10 @@ export async function handleApiCommand(
       if (cursors.size > 1) throw new Error("GraphQL pagination requires a single connection cursor");
       const cursor = [...cursors][0];
       if (cursor === undefined) break;
-      const body = JSON.parse(decodeUtf8(requestBodyBytes)) as { variables?: Record<string, unknown> };
-      body.variables = { ...body.variables, endCursor: cursor };
-      requestBodyBytes = encodeUtf8(JSON.stringify(body));
+      // Retain typed fields across pages instead of rounding them via JSON.parse.
+      graphQlBody ??= JSON.parse(decodeUtf8(requestBodyBytes)) as { variables?: Record<string, unknown> };
+      graphQlBody.variables = { ...graphQlBody.variables, endCursor: cursor };
+      requestBodyBytes = encodeUtf8(stringifyFields(graphQlBody));
     } else {
       nextUrl = nextHttpPage(response.headers, nextUrl);
     }

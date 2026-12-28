@@ -2,7 +2,6 @@ import {gridTable} from "./grid-tables.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import {scanMarkdownRawAttribute} from "./commonmark-inlines.js";
 import {retainedHeadingIdentifier} from "./retained-heading-identifier.js";
-import {headingAttributes} from "./heading-attributes.js";
 import {translate} from "./json.js";
 import {nativeDivBlocks} from "./html.js";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
@@ -25,7 +24,7 @@ export async function assembleRetainedCommonMark(
 ): Promise<RtfValue> {
   const source = parser.source, definitions = parser.lookup.bind(parser);
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(source.chunks(range)));
-  const inline = async (range: SourceRange, lines = 1, position?: number, sourceLine = 1) => {
+  const inline = async (range: SourceRange, lines = 1, position?: number, sourceLine = 1, headerAttributes?: (attributes: import("./ast-types.js").Attr) => void) => {
     // Line starts use fixed records on caller storage. Binary lookup also handles
     // nested images, whose closing order is different from their source order.
     let index = 0, count = 0;
@@ -67,7 +66,7 @@ export async function assembleRetainedCommonMark(
         context.bound("depth", depth + 1);
         context.charge("retainedBytes", (active.length + 1) * 8);
         return ast.tag("Note", await assembleRetainedCommonMark(parser, ast, tape, context, extensions, imageTarget, note, [...active, note], depth + 1, citationsState, identifiers, identifierCounts));
-      } : undefined, citationsState
+      } : undefined, citationsState, headerAttributes
     );
   };
   const attrs = () => ast.value(["", [], []]);
@@ -249,16 +248,9 @@ export async function assembleRetainedCommonMark(
         position = (await parser.node(position)).next;
         continue;
       }
-      let heading;
-      if (block.kind === "heading" && extensions.header_attributes && range.end > range.start && await source.unit(range.end - 1) === "}") {
-        let start = range.end;
-        while (start > range.start && await source.unit(start - 1) !== "\n") {context.checkpoint(); start--;}
-        context.bound("text", range.end - start); context.charge("retainedBytes", (range.end - start) * 2);
-        let text = ""; for await (const chunk of source.chunks({start, end: range.end})) text += chunk;
-        heading = headingAttributes(text, context);
-        if (heading) range = {start: range.start, end: start + heading.end};
-      }
-      let inlines = await inline(range, block.lineCount, current);
+      let heading: import("./ast-types.js").Attr | undefined;
+      let inlines = await inline(range, block.lineCount, current, 1,
+        block.kind === "heading" && extensions.header_attributes ? value => {heading = value;} : undefined);
       if (current === taskNode) {
         const content = await ast.array();
         await ast.push(content, await ast.tag("Str", await ast.value(checked ? "☒" : "☐")));
@@ -278,7 +270,7 @@ export async function assembleRetainedCommonMark(
         }
       }
       if (block.kind === "heading") {
-        const attributes = await ast.value(heading?.attributes ?? ["", [], []]);
+        const attributes = await ast.value(heading ?? ["", [], []]);
         let id = await ast.range((await ast.at(attributes, 0))!);
         if (!id.units && (extensions.auto_identifiers || extensions.gfm_auto_identifiers)) {
           const base = await retainedHeadingIdentifier(ast, inlines, context, extensions.gfm_auto_identifiers);

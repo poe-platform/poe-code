@@ -1,6 +1,6 @@
 import {gridTable} from "./grid-tables.js";
 import {markdownTitleBlock} from "./markdown-title-block.js";
-import {headingAttributes, headingIdentifier} from "./heading-attributes.js";
+import {headingIdentifier} from "./heading-attributes.js";
 import {nativeDivBlocks} from "./html.js";
 import { parseDocument } from "yaml";
 import { filterGfmHtml } from "./gfm-syntax.js";
@@ -254,11 +254,9 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
           break;
         }
         case "heading": {
-          const lines = [...block.inline.lines], last = lines.at(-1);
-          const heading = extensions.header_attributes && last ? headingAttributes(last.text, context) : undefined;
-          if (heading && last) lines[lines.length - 1] = {...last, text: last.text.slice(0, heading.end)};
-          const inlines = await parseCommonMarkInlines({...block.inline, lines}, pending.definitions, context, extensions, footnote, citationsState);
-          let attributes: import("./ast-types.js").Attr = heading?.attributes ?? ["", [], []];
+          let attributes: import("./ast-types.js").Attr = ["", [], []];
+          const inlines = await parseCommonMarkInlines(block.inline, pending.definitions, context, extensions, footnote, citationsState,
+            extensions.header_attributes ? value => {attributes = value;} : undefined);
           if (!attributes[0] && (extensions.auto_identifiers || extensions.gfm_auto_identifiers)) {
             const base = headingIdentifier(inlines, context, extensions.gfm_auto_identifiers);
             let id = base;

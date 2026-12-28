@@ -1,4 +1,4 @@
-import {markdownNativeSpan, scanMarkdownRawAttribute} from "./commonmark-inlines.js";
+import {markdownNativeSpan, scanMarkdownRawAttribute, scanMarkdownAttributes} from "./commonmark-inlines.js";
 import {scanMarkdownRawTex} from "./commonmark-inlines.js";
 import {scanMarkdownCitation} from "./commonmark-inlines.js";
 import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";
@@ -18,7 +18,8 @@ export async function parseRetainedCommonMarkInlines(
   counts: {lines: number; definitions: number} = {lines: 1, definitions: 0},
   imageTarget?: (target: RtfValue, offset: number) => Promise<void>,
   footnote?: (label: string) => Promise<RtfValue | undefined>,
-  citationsState = {note: 0}
+  citationsState = {note: 0},
+  headerAttributes?: (attributes: import("./ast-types.js").Attr) => void
 ): Promise<RtfValue> {
   context.checkpoint(0);
   const size = syntax.range.end - syntax.range.start;
@@ -37,6 +38,7 @@ export async function parseRetainedCommonMarkInlines(
   };
   const char = syntax.at.bind(syntax);
   let inlineMathEnd = syntax.range.end, displayMathEnd = syntax.range.end;
+  let heading = false;
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(syntax.source.chunks(range)));
   // Nodes: value, literal flag, first child, previous, next.
   // Literal flag 2 stores source start/end in value/first child until emission.
@@ -128,6 +130,13 @@ export async function parseRetainedCommonMarkInlines(
   }
   for (let i = syntax.range.start; i < syntax.range.end;) {
     await context.cooperate(); const unit = (await char(i))!;
+    if (unit === "{" && headerAttributes) {
+      const suffix = await scanMarkdownAttributes(i, char, context);
+      if (suffix) {
+        const rest = await syntax.source.trim({start: suffix.end, end: syntax.range.end});
+        if (rest.start === rest.end) {headerAttributes(suffix.attributes); heading = true; break;}
+      }
+    }
     const textualCitation = extensions.citations && (unit === "@" || unit === "-" && await char(i + 1) === "@") && (!letter(await char(i - 1)) && !digit(await char(i - 1)) && await char(i - 1) !== "_");
     if ((unit === "[" || textualCitation) && extensions.citations) {
       let end = i + Number(!textualCitation), count = 0;
@@ -194,7 +203,11 @@ export async function parseRetainedCommonMarkInlines(
       if (rawEnd !== undefined) {
         await append(await ast.tag("RawInline", await ast.value([await literal({start: i + 2, end: rawEnd - 1}), code])));
         i = rawEnd;
-      } else await append(await ast.tag("Code", await ast.value([["", [], []], code])));
+      } else {
+        const attributes = extensions.inline_code_attributes ? await scanMarkdownAttributes(i, char, context) : undefined;
+        await append(await ast.tag("Code", await ast.value([attributes?.attributes ?? ["", [], []], code])));
+        if (attributes) i = attributes.end;
+      }
       continue;
     }
     if (unit === "$" && extensions.tex_math_dollars) {
@@ -401,7 +414,7 @@ export async function parseRetainedCommonMarkInlines(
       continue;
     }
     const begin = i++;
-    while (i < syntax.range.end && !"\\`*_~^[]!<& \t\n".includes((await char(i))!) && !(extensions.smart && "'\"-.".includes((await char(i))!)) && !(extensions.tex_math_dollars && await char(i) === "$") && !(extensions.citations && (await char(i) === "@" || await char(i) === "-" && await char(i + 1) === "@"))) {
+    while (i < syntax.range.end && !"\\`*_~^[]!<& \t\n".includes((await char(i))!) && !(headerAttributes && await char(i) === "{") && !(extensions.smart && "'\"-.".includes((await char(i))!)) && !(extensions.tex_math_dollars && await char(i) === "$") && !(extensions.citations && (await char(i) === "@" || await char(i) === "-" && await char(i + 1) === "@"))) {
       if (extensions.autolink_bare_uris && (await syntax.starts(i, "https://") || await syntax.starts(i, "http://") || await syntax.starts(i, "ftp://") || await syntax.starts(i, "www.") ||
         (letter(await char(i)) || digit(await char(i))) && !letter(await char(i - 1)) && !digit(await char(i - 1)) && !".-_+".includes(await char(i - 1) ?? ""))) break;
       await context.cooperate(); i++;
@@ -419,7 +432,15 @@ export async function parseRetainedCommonMarkInlines(
   for (;;) {
     context.bound("depth", depth);
     if (!node) {
-      await flush(); if (!frame) return output;
+      await flush();
+      if (!frame) {
+        if (heading) for (;;) {
+          const last = await ast.edge(output, true);
+          if (!last || !["Space", "SoftBreak", "LineBreak"].includes((await ast.name(last)) ?? "")) break;
+          await ast.remove(output, true);
+        }
+        return output;
+      }
       const fields = await get(frame, 5); frame = fields[0]!; node = fields[1]!; out = {position: fields[2]!}; depth = fields[3]!;
       await push({position: fields[4]!}); continue;
     }

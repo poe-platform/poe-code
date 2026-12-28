@@ -4594,7 +4594,8 @@ async function evaluateMemberCallExpression(
       return evaluateResolvedCallExpression(node, await read.get(member.property, receiver), context, receiver);
     }
 
-    if (context.generatorYield !== undefined && node.arguments.some(argument => (argument.type === "SpreadElement" && context.checkpointRoot !== undefined) || containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
+    if (context.generatorYield !== undefined && (context.checkpointRoot !== undefined ||
+        node.arguments.some(argument => containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument)))) {
       if (member.superReceiver === undefined && Array.isArray(member.object) &&
           typeof member.property !== "symbol" && isArrayMethodName(member.property) && isDefaultArrayMethod(member.object, member.property, context.budget))
         return evaluateArrayMethodCall(node, member.object, member.property, context);
@@ -4831,6 +4832,7 @@ async function evaluateArrayMethodCall(
   if (!args.ok) {
     return args.result;
   }
+  state.index = node.arguments.length;
 
   const operation = `Array.${methodName}`;
   const frame = Object.hasOwn(reflectionPaths, operation)

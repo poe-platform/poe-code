@@ -75,7 +75,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         if (request.sidecar && [request.input, request.output].some(path => path && path !== "-" && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw Object.assign(new Error('Sidecar must differ from input and PDF output'), { exitCode: 1 });
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
-        const image = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
+        const image = await readInput(request.input, maxInputBytes, request.input === '-');
         missingFileExitCode = 3;
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath

@@ -1,7 +1,12 @@
 import type { Cell } from "./display.js";
 import type { ColumnBudget } from "./internal.js";
 
-export async function treeRows(rows: readonly Cell[][], idColumn: number, parentColumn: number, treeColumn: number, visible: boolean, budget: ColumnBudget, remainingCells: number): Promise<Cell[][]> {
+export interface Tree {
+  roots: number[];
+  children: number[][];
+}
+
+export async function buildTree(rows: readonly Cell[][], idColumn: number, parentColumn: number, budget: ColumnBudget): Promise<Tree> {
   // Input admission already bounds rows, fields and cells. Charge the additional
   // ID index, child lists, union forest and traversal stack before allocating them.
   for (let index = 0; index < rows.length; index++) {
@@ -47,11 +52,20 @@ export async function treeRows(rows: readonly Cell[][], idColumn: number, parent
       children[parent]!.push(child);
     }
   }
+  const roots: number[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    { const s = budget.step(); if (s) await s; }
+    if (parents[index] === -1) roots.push(index);
+  }
+  return { roots, children };
+}
+
+export async function treeRows(rows: readonly Cell[][], tree: Tree, treeColumn: number, visible: boolean, budget: ColumnBudget, remainingCells: number): Promise<Cell[][]> {
   const result: Cell[][] = [], branches: string[] = [];
   const stack: { index: number; depth: number; last: boolean }[] = [];
-  for (let index = rows.length - 1; index >= 0; index--) {
+  for (let index = tree.roots.length - 1; index >= 0; index--) {
     { const s = budget.step(); if (s) await s; }
-    if (parents[index] === -1) stack.push({ index, depth: 0, last: true });
+    stack.push({ index: tree.roots[index]!, depth: 0, last: true });
   }
   let addedCells = 0;
   while (stack.length) {
@@ -73,7 +87,7 @@ export async function treeRows(rows: readonly Cell[][], idColumn: number, parent
     }
     if (depth) branches.push(last ? "  " : "| ");
     result.push(row);
-    const descendants = children[index]!;
+    const descendants = tree.children[index]!;
     for (let child = descendants.length - 1; child >= 0; child--) {
       { const s = budget.step(); if (s) await s; }
       stack.push({ index: descendants[child]!, depth: depth + 1, last: child === descendants.length - 1 });

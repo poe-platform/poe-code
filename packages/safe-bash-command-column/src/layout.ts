@@ -1,7 +1,7 @@
 import { cell, widthOf, type Cell } from "./display.js";
 import type { ColumnBudget } from "./internal.js";
 import { usage, type ParsedOptions } from "./options.js";
-import { treeRows } from "./tree.js";
+import { buildTree, treeRows, type Tree } from "./tree.js";
 import { jsonOutput, tableOutput } from "./table.js";
 
 const hide = 1, truncate = 2, wrap = 4, noextreme = 8, right = 16, strictwidth = 32;
@@ -170,15 +170,7 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
   const included = new Set(ordered);
   for (let index = 0; index < count; index++) if (!included.has(index)) ordered.push(index);
   const columns = ordered.filter(index => !(flags[index]! & hide));
-  if (options.json) {
-    await jsonOutput(rows, options.names, options.tableName, budget, columns, options.definitions);
-    return;
-  }
-  if (!columns.length) {
-    if (options.names.length && !options.noHeadings) await budget.text("\n");
-    for (let index = 0; index < rows.length; index++) await budget.text("\n");
-    return;
-  }
+  let tree: Tree | undefined, treeColumn = 0;
   if (options.tree) {
     const indices: number[] = [];
     for (const selector of [options.tree, options.treeId, options.treeParent]) {
@@ -186,8 +178,20 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
       if (resolved.length !== 1) usage("tree options require a single column");
       indices.push(resolved[0]!);
     }
-    const treeColumn = indices[0]!;
-    rows = await treeRows(rows, indices[1]!, indices[2]!, treeColumn, !(flags[treeColumn]! & hide), budget, remainingCells - options.names.length);
+    treeColumn = indices[0]!;
+    tree = await buildTree(rows, indices[1]!, indices[2]!, budget);
+  }
+  if (options.json) {
+    await jsonOutput(rows, options.names, options.tableName, budget, columns, options.definitions, tree);
+    return;
+  }
+  if (!columns.length) {
+    if (options.names.length && !options.noHeadings) await budget.text("\n");
+    for (let index = 0; index < rows.length; index++) await budget.text("\n");
+    return;
+  }
+  if (tree) {
+    rows = await treeRows(rows, tree, treeColumn, !(flags[treeColumn]! & hide), budget, remainingCells - options.names.length);
     const widths = [...naturalWidths];
     for (const row of rows) {
       { const s = budget.step(); if (s) await s; }

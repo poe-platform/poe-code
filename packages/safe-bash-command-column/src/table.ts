@@ -2,6 +2,7 @@ import { utf8ByteLength, bytesFrom } from "safe-bash-byte-engine";
 import type { ColumnDefinition } from "./options.js";
 import type { Cell } from "./display.js";
 import { ColumnBudget } from "./internal.js";
+import type { Tree } from "./tree.js";
 
 export class PackedRows implements Iterable<Cell[]> {
   length = 0;
@@ -101,31 +102,65 @@ async function jsonString(text: string, budget: ColumnBudget): Promise<string> {
   return JSON.stringify(text);
 }
 
-export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = []): Promise<void> {
+export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = [], tree?: Tree): Promise<void> {
   { const w = budget.work(names.length); if (w) await w; }
   const keys: string[] = [];
   for (const index of columns) keys.push(await jsonName(names[index] ?? "", budget));
   await budget.text(`{\n   ${await jsonName(tableName, budget)}: [\n`);
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+  // Tree metadata admission covers this stack. Keep traversal iterative and
+  // emit indentation through the budget rather than retaining depth-sized strings.
+  const stack: { indices: readonly number[] | undefined; position: number; childrenOpen: boolean }[] = [
+    { indices: tree?.roots, position: 0, childrenOpen: false },
+  ];
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!, depth = stack.length - 1;
+    const count = frame.indices?.length ?? rows.length;
+    if (frame.position === count) { stack.pop(); continue; }
     { const s = budget.step(); if (s) await s; }
-    const row = rows[rowIndex]!;
-    await budget.text(rowIndex ? "{\n" : "      {\n");
-    if (!keys.length) await budget.text("\n");
-    for (let index = 0; index < keys.length; index++) {
-      { const s = budget.step(); if (s) await s; }
-      const entry = row[columns[index]!];
-      const text = entry?.text ?? "";
-      const type = definitions[columns[index]!]?.jsonType ?? "string";
-      let value: string;
-      if (type === "number") value = text || "null";
-      else if (type === "boolean") value = !text || "0Nn".includes(text[0]!) ? "false" : "true";
-      else value = text ? await jsonString(text, budget) : "null";
-      // column does not install a custom wrap callback: upstream emits a
-      // single string element for both array types, even array-number.
-      if (type === "array-string" || type === "array-number") value = `[\n             ${value}\n         ]`;
-      await budget.text(`         ${keys[index]}: ${value}${index + 1 < keys.length ? "," : ""}\n`);
+    if (frame.childrenOpen) {
+      if (depth) await budget.padding(depth * 6);
+      await budget.text("         ]\n");
+      frame.childrenOpen = false;
+    } else {
+      const rowIndex = frame.indices?.[frame.position] ?? frame.position;
+      const row = rows[rowIndex]!, children = tree?.children[rowIndex];
+      if (!frame.position && depth) await budget.padding(depth * 6);
+      await budget.text(frame.position ? "{\n" : "      {\n");
+      if (!keys.length) await budget.text("\n");
+      for (let index = 0; index < keys.length; index++) {
+        { const s = budget.step(); if (s) await s; }
+        const entry = row[columns[index]!];
+        const text = entry?.text ?? "";
+        const type = definitions[columns[index]!]?.jsonType ?? "string";
+        let value: string;
+        if (type === "number") value = text || "null";
+        else if (type === "boolean") value = !text || "0Nn".includes(text[0]!) ? "false" : "true";
+        else value = text ? await jsonString(text, budget) : "null";
+        // Without a custom wrap callback both array types contain one string.
+        const array = type === "array-string" || type === "array-number";
+        if (array && depth) {
+          await budget.padding(depth * 6);
+          await budget.text(`         ${keys[index]}: [\n`);
+          await budget.padding(depth * 6);
+          await budget.text(`             ${value}\n`);
+          await budget.padding(depth * 6);
+          await budget.text(`         ]${index + 1 < keys.length || children?.length ? "," : ""}\n`);
+        } else {
+          if (array) value = `[\n             ${value}\n         ]`;
+          if (depth) await budget.padding(depth * 6);
+          await budget.text(`         ${keys[index]}: ${value}${index + 1 < keys.length || children?.length ? "," : ""}\n`);
+        }
+      }
+      if (children?.length) {
+        if (depth) await budget.padding(depth * 6);
+        await budget.text('         "children": [\n');
+        frame.childrenOpen = true;
+        stack.push({ indices: children, position: 0, childrenOpen: false });
+        continue;
+      }
     }
-    await budget.text(`      }${rowIndex + 1 < rows.length ? "," : "\n"}`);
+    if (depth) await budget.padding(depth * 6);
+    await budget.text(`      }${++frame.position < count ? "," : "\n"}`);
   }
   await budget.text(`${rows.length ? "" : "\n"}   ]\n}\n`);
 }

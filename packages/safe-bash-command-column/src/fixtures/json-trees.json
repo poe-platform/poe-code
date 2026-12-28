@@ -1,0 +1,145 @@
+[
+  {
+    "name": "parent before child",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3"
+    ],
+    "input": "1 0 root\n2 1 child\n3 2 leaf\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"name\": \"root\",\n         \"children\": [\n            {\n               \"id\": \"2\",\n               \"parent\": \"1\",\n               \"name\": \"child\",\n               \"children\": [\n                  {\n                     \"id\": \"3\",\n                     \"parent\": \"2\",\n                     \"name\": \"leaf\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "hidden relationship columns",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3",
+      "-H",
+      "1,2"
+    ],
+    "input": "1 0 root\n2 1 child\n3 2 leaf\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"name\": \"root\",\n         \"children\": [\n            {\n               \"name\": \"child\",\n               \"children\": [\n                  {\n                     \"name\": \"leaf\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "reordered columns",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3",
+      "-O",
+      "NAME,ID,PARENT"
+    ],
+    "input": "1 0 root\n2 1 child\n3 2 leaf\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"name\": \"root\",\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"children\": [\n            {\n               \"name\": \"child\",\n               \"id\": \"2\",\n               \"parent\": \"1\",\n               \"children\": [\n                  {\n                     \"name\": \"leaf\",\n                     \"id\": \"3\",\n                     \"parent\": \"2\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "flat JSON",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME"
+    ],
+    "input": "1 0 root\n2 1 child\n3 2 leaf\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"name\": \"root\"\n      },{\n         \"id\": \"2\",\n         \"parent\": \"1\",\n         \"name\": \"child\"\n      },{\n         \"id\": \"3\",\n         \"parent\": \"2\",\n         \"name\": \"leaf\"\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "ASCII tree",
+    "args": [
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3"
+    ],
+    "input": "1 0 root\n2 1 child\n3 2 leaf\n",
+    "stdout": "1  0  root\n2  1  `-child\n3  2    `-leaf\n"
+  },
+  {
+    "name": "child before parent",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3"
+    ],
+    "input": "3 2 leaf\n2 1 child\n1 0 root\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"name\": \"root\",\n         \"children\": [\n            {\n               \"id\": \"2\",\n               \"parent\": \"1\",\n               \"name\": \"child\",\n               \"children\": [\n                  {\n                     \"id\": \"3\",\n                     \"parent\": \"2\",\n                     \"name\": \"leaf\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "child before parent with hidden columns",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3",
+      "-H",
+      "1,2"
+    ],
+    "input": "3 2 leaf\n2 1 child\n1 0 root\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"name\": \"root\",\n         \"children\": [\n            {\n               \"name\": \"child\",\n               \"children\": [\n                  {\n                     \"name\": \"leaf\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "child before parent with reordered columns",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3",
+      "-O",
+      "NAME,ID,PARENT"
+    ],
+    "input": "3 2 leaf\n2 1 child\n1 0 root\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"name\": \"root\",\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"children\": [\n            {\n               \"name\": \"child\",\n               \"id\": \"2\",\n               \"parent\": \"1\",\n               \"children\": [\n                  {\n                     \"name\": \"leaf\",\n                     \"id\": \"3\",\n                     \"parent\": \"2\"\n                  }\n               ]\n            }\n         ]\n      }\n   ]\n}\n"
+  },
+  {
+    "name": "roots and orphans",
+    "args": [
+      "-J",
+      "-N",
+      "ID,PARENT,NAME",
+      "-i",
+      "1",
+      "-p",
+      "2",
+      "-r",
+      "3"
+    ],
+    "input": "1 0 root\n2 9 orphan\n",
+    "stdout": "{\n   \"table\": [\n      {\n         \"id\": \"1\",\n         \"parent\": \"0\",\n         \"name\": \"root\"\n      },{\n         \"id\": \"2\",\n         \"parent\": \"9\",\n         \"name\": \"orphan\"\n      }\n   ]\n}\n"
+  }
+]

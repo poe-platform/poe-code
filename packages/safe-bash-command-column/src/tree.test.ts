@@ -117,7 +117,7 @@ test("deep hidden trees complete with linear retained metadata", async () => {
 });
 
 test("tree indexing yields to cancellation before emitting output", async () => {
-  const { treeRows } = await import("./tree.js");
+  const { buildTree } = await import("./tree.js");
   const { ColumnBudget } = await import("./internal.js");
   const { settings } = await import("./options.js");
   const controller = new AbortController(), reason = new Error("index cancelled");
@@ -125,7 +125,7 @@ test("tree indexing yields to cancellation before emitting output", async () => 
     { text: String(index + 1), width: 4 }, { text: String(index), width: 4 }, { text: "x", width: 1 },
   ]);
   const budget = new ColumnBudget({ args: [], signal: controller.signal } as unknown as CommandContext, settings({}));
-  const pending = treeRows(rows, 0, 1, 2, true, budget, 0);
+  const pending = buildTree(rows, 0, 1, budget);
   const rejection = assert.rejects(pending, error => error === reason);
   setImmediate(() => controller.abort(reason));
   await rejection;

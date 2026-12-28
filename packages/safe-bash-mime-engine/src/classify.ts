@@ -384,6 +384,10 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (brand === "M4V ") yield result("ISO Media, MP4 video", "video/x-m4v");
       if (["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"].includes(brand)) yield result("ISO Media, MP4 video", "video/mp4");
     }
+    if (matches(bytes, [73, 73, 43, 0]) || matches(bytes, [77, 77, 0, 43])) {
+      // BigTIFF uses 64-bit offsets and 20-byte IFD entries; only recognize its signature.
+      yield result(`Big TIFF image data, ${bytes[0] === 73 ? "little" : "big"}-endian`, "image/tiff");
+    }
     if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) {
       const little = bytes[0] === 73;
       let description = `TIFF image data, ${little ? "little" : "big"}-endian`;

@@ -67,7 +67,8 @@ export function sniffMimeType(path: string, bytes: Uint8Array): string {
     return bytes.length >= 30 ? classify(bytes, true).mime : "application/zip";
   }
   if (matches([0x1f, 0x8b])) return "application/gzip";
-  if (matches([0x49, 0x49, 42, 0]) || matches([0x4d, 0x4d, 0, 42])) return "image/tiff";
+  if (matches([0x49, 0x49, 42, 0]) || matches([0x4d, 0x4d, 0, 42]) ||
+      matches([0x49, 0x49, 43, 0]) || matches([0x4d, 0x4d, 0, 43])) return "image/tiff";
   if (ascii(0, "BM")) return "image/bmp";
   const classified = classify(bytes, true).mime;
   if (!["application/octet-stream", "text/plain", "inode/x-empty"].includes(classified)) return classified;

@@ -1,4 +1,4 @@
-import {reflectionMethods} from "../reflection-frame.js";
+import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -18,19 +18,33 @@ const supportedLocalesOf = Intl.DateTimeFormat.supportedLocalesOf;
 
 export function createDateTimeFormatConstructor(realmBudget: Budget, now: SandboxClosure): SandboxClosure {
   const prototype = createIntrinsicObject();
+  const format = async (method: "format" | "formatToParts" | "formatRange" | "formatRangeToParts", args: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+    dateTimeFormatState(context?.thisValue);
+    const range = method === "formatRange" || method === "formatRangeToParts";
+    if (range && (args[0] === undefined || args[1] === undefined)) throw new TypeError("DateTimeFormat range requires both values.");
+    const frame = context?.reflectionFrame;
+    const state = (frame === undefined ? {index: 0, values: []} : frame.state ??= {index: 0, values: []}) as {
+      index: number; values: SandboxValue[];
+    };
+    const release = retainValues(budget, () => [context?.thisValue, state]);
+    try {
+      while (state.index < (range ? 2 : 1)) {
+        const input = args[state.index];
+        state.values.push(input === undefined ? await now.call([], context) as number : isTemporalDateTimeInput(input) ? input
+          : await sandboxNumber(input, budget, context, false,
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+        if (frame !== undefined) delete frame.conversion;
+        state.index++;
+      }
+      return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, method, state.values), budget);
+    } finally { release(); }
+  };
   const formatTarget = createSandboxClosure({
     guest: true, sandbox: true, name: "", length: 1,
-    call: async ([input], context) => {
-      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      dateTimeFormatState(context?.thisValue);
-      let value: SandboxValue = 0;
-      const release = retainValues(budget, () => [context?.thisValue, value]);
-      try {
-        value = input === undefined ? await now.call([], context) as number : isTemporalDateTimeInput(input) ? input : await sandboxNumber(input, budget, context);
-        return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, "format", [value]), budget);
-      } finally { release(); }
-    }
+    call: (args, context) => format("format", args, context)
   });
+  reflectionMethods.set(formatTarget, "Intl.DateTimeFormat.format");
   registerBuiltinIdentities(realmBudget, { "%DateTimeFormatFormat%": formatTarget });
   registerIntrinsicFunction(realmBudget, formatTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
@@ -118,22 +132,12 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
     }), "get"), configurable: true }
   });
   for (const method of ["formatToParts", "formatRange", "formatRangeToParts"] as const) {
-    const range = method !== "formatToParts";
-    Object.defineProperty(prototype, method, { value: createSandboxClosure({
-      guest: true, sandbox: true, name: method, length: range ? 2 : 1,
-      call: async ([first, second], context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        dateTimeFormatState(context?.thisValue);
-        if (range && (first === undefined || second === undefined)) throw new TypeError("DateTimeFormat range requires both values.");
-        const values: SandboxValue[] = [];
-        const release = retainValues(budget, () => [context?.thisValue, values]);
-        try {
-          values.push(!range && first === undefined ? await now.call([], context) as number : isTemporalDateTimeInput(first) ? first : await sandboxNumber(first, budget, context));
-          if (range) values.push(isTemporalDateTimeInput(second) ? second : await sandboxNumber(second, budget, context));
-          return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, method, values), budget);
-        } finally { release(); }
-      }
-    }), writable: true, configurable: true });
+    const closure = createSandboxClosure({
+      guest: true, sandbox: true, name: method, length: method === "formatToParts" ? 1 : 2,
+      call: (args, context) => format(method, args, context)
+    });
+    reflectionMethods.set(closure, `Intl.DateTimeFormat.${method}` as ReflectionOperation);
+    Object.defineProperty(prototype, method, {value: closure, writable: true, configurable: true});
   }
   return constructor;
 }

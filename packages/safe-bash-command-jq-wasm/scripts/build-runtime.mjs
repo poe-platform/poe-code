@@ -22,6 +22,7 @@ run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/input-buffer.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cancellation-poll.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/timezone-name.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/localtime-instant.patch')]);
 run('./configure', ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-docs', '--with-oniguruma=builtin', '--disable-maintainer-mode'], directory);
 // Emscripten's linkable pthread stubs satisfy configure, but this build cannot

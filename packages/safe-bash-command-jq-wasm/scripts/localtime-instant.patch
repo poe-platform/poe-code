@@ -1,0 +1,36 @@
+--- a/src/builtin.c
++++ b/src/builtin.c
+@@ -1879,20 +1879,24 @@
+ 
+ #ifdef HAVE_STRFTIME
+ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
+-  if (jv_get_kind(a) == JV_KIND_NUMBER) {
+-    a = f_localtime(jq, a);
+-    if (!jv_is_valid(a)) {
+-      jv_free(b);
+-      return a;
+-    }
+-  } else if (jv_get_kind(a) != JV_KIND_ARRAY) {
++  if (jv_get_kind(a) != JV_KIND_NUMBER && jv_get_kind(a) != JV_KIND_ARRAY)
+     return ret_error2(a, b, jv_string("strflocaltime/1 requires parsed datetime inputs"));
+-  }
+   if (jv_get_kind(b) != JV_KIND_STRING)
+     return ret_error2(a, b, jv_string("strflocaltime/1 requires a string format"));
+   struct tm tm;
+-  if (!jv2tm(a, &tm, 1))
++  if (jv_get_kind(a) == JV_KIND_NUMBER) {
++    // Keep the known instant and its offset instead of reconstructing an
++    // ambiguous local time from jq's eight-element calendar array.
++    time_t secs = jv_number_value(a);
++    jv_free(a);
++    memset(&tm, 0, sizeof(tm));
++    if (localtime_r(&secs, &tm) == NULL)
++      return ret_error(b, jv_string("error converting number of seconds since epoch to datetime"));
++    // Match the fixed UTC spelling used for calendar-array inputs.
++    if (timezone == 0 && !daylight) tm.tm_zone = "UTC";
++  } else if (!jv2tm(a, &tm, 1)) {
+     return ret_error(b, jv_string("strflocaltime/1 requires parsed datetime inputs"));
++  }
+   const char *fmt = jv_string_value(b);
+   int fmt_not_empty = *fmt != '\0';
+   size_t max_size = strlen(fmt) + 100;

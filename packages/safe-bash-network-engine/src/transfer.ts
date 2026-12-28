@@ -705,7 +705,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         if (resumeOffset) append = true;
       }
       if (resumeOffset && response.status === 416) {
-        if (header(response.headers, "content-range") === `bytes */${resumeOffset}`) return 0;
+        if (header(response.headers, "content-range") === `bytes */${resumeOffset}`) break attempts;
       }
       if (resumeOffset && args.continueAt !== undefined && !append) throw new CurlError(33, "Server does not support resuming this transfer");
       if (response.status >= 400 && (args.fail || args.failWithBody)) failure = new CurlError(22, `HTTP response status ${response.status}`);

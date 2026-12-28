@@ -7,7 +7,7 @@ import type { CurlArguments } from "./args.js";
 import { createTransferCommand } from "./transfer.js";
 import type { NetworkCommandsOptions } from "./types.js";
 
-async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions = {}, fs = createMemoryFuseFileSystem()) {
+async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions = {}, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal) {
   let stdout = "", stderr = "", requests = 0, disposed = 0;
   const command = createTransferCommand({ authorize: () => true, transport: async () => {
     requests++;
@@ -26,7 +26,7 @@ async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions
   });
   const result = await command.execute({
     command: "curl", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(""),
-    signal: new AbortController().signal,
+    signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -76,6 +76,43 @@ test("onerror writes failure information and skips success tails", async () => {
   assert.equal(failure.stdout, "");
   assert.equal(failure.stderr, "7:Network access denied by host policy");
   assert.equal(failure.requests, 0);
+});
+
+// Recorded curl 8.10.1: -sS -C - -o out -w FORMAT with out=ABCDEF
+// and HTTP 416, Content-Range: bytes */6. The completed resume succeeds.
+for (const [writeOut, stdout, stderr] of [
+  ["%{http_code}|%{size_download}\\n", "416|0\n", ""],
+  ["done\\n", "done\n", ""],
+  ["%{stderr}done\\n", "", "done\n"],
+  ["%header{content-range}\\n", "bytes */6\n", ""],
+  ["%{onerror}unexpected\\n", "", ""],
+] as const) test(`completed resume finalizes write-out ${writeOut}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", new TextEncoder().encode("ABCDEF"));
+  let disposed = 0;
+  const result = await run({ continueAt: "auto", output: "/out", writeOut }, { transport: async request => {
+    assert.ok(request.headers.some(([name, value]) => name.toLowerCase() === "range" && value === "bytes=6-"));
+    return { status: 416, statusText: "Range Not Satisfiable", headers: [["Content-Range", "bytes */6"]],
+      body: { async *[Symbol.asyncIterator]() { assert.fail("completed resume must not read the response body"); yield new Uint8Array(); } },
+      async dispose() { disposed++; } };
+  } }, fs);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, stdout);
+  assert.equal(result.stderr, stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "ABCDEF");
+  assert.equal(disposed, 1);
+});
+
+test("completed resume preserves caller cancellation during response cleanup", async () => {
+  const controller = new AbortController();
+  const reason = new Error("caller canceled");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", new TextEncoder().encode("ABCDEF"));
+  await assert.rejects(run({ continueAt: "auto", output: "/out", writeOut: "done\\n" }, {
+    transport: async () => ({ status: 416, statusText: "Range Not Satisfiable", headers: [["Content-Range", "bytes */6"]],
+      body: toByteSource(""), async dispose() { controller.abort(reason); } }),
+  }, fs, controller.signal), error => error === reason);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "ABCDEF");
 });
 
 test("write-out expansion shares one byte limit across stdout and stderr", async () => {

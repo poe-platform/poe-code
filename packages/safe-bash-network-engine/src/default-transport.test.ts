@@ -10,6 +10,61 @@ import type { NetworkCommandsOptions } from "./types.js";
 
 const bun = "bun" in process.versions;
 
+test("completed resume write-out matches recorded curl on default and Fetch transports", async () => {
+  const ranges: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    ranges.push(request.headers.range);
+    if (request.url === "/complete") response.writeHead(416, { "Content-Range": "bytes */6", "Content-Length": "0" }).end();
+    else if (request.url === "/partial") response.writeHead(206, { "Content-Range": "bytes 3-5/6" }).end("DEF");
+    else response.end("ABCDEF");
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    // Recorded curl 8.10.1: -sS [-C -] -o out -w FORMAT URL.
+    for (const transport of [undefined, createFetchTransport()]) {
+      for (const [path, original, writeOut, stdout, stderr] of [
+        ["/complete", "ABCDEF", "%{http_code}|%{size_download}\\n", "416|0\n", ""],
+        ["/complete", "ABCDEF", "done\\n", "done\n", ""],
+        ["/complete", "ABCDEF", "%{stderr}done\\n", "", "done\n"],
+        ["/complete", "ABCDEF", "%header{content-range}\\n", "bytes */6\n", ""],
+        ["/complete", "ABCDEF", "%{onerror}unexpected\\n", "", ""],
+        ["/partial", "ABC", "%{http_code}|%{size_download}\\n", "206|3\n", ""],
+        ["/ordinary", "", "%{http_code}|%{size_download}\\n", "200|6\n", ""],
+      ] as const) {
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", new TextEncoder().encode(original));
+        let actualStdout = "", actualStderr = "";
+        const args: CurlArguments = { urls: [origin + path], data: [], headers: [], include: false, head: false, get: false,
+          location: false, remoteName: false, fail: false, failWithBody: false, silent: true, showError: true,
+          verbose: false, globoff: true, help: false, version: false, retries: 0, retryDelayMs: 0,
+          maxTimeMs: Infinity, maxRedirects: Infinity, maxFileSize: Infinity,
+          ...(original ? { continueAt: "auto" as const } : {}), writeOut, outputs: [{ output: "/out", remoteName: false }] };
+        const result = await createTransferCommand({ authorize: request => new URL(request.url).origin === origin,
+          ...(transport ? { transport } : {}) }, {
+          name: "curl", help: "", version: "", parse: () => args, status: code => code,
+        }).execute({ command: "curl", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+          stdout: { async write(bytes) { actualStdout += new TextDecoder().decode(bytes); } },
+          stderr: { async write(bytes) { actualStderr += new TextDecoder().decode(bytes); } },
+        });
+        assert.equal(result.exitCode, 0, actualStderr);
+        assert.equal(actualStdout, stdout, path + " " + writeOut);
+        assert.equal(actualStderr, stderr, path + " " + writeOut);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "ABCDEF");
+        assert.equal(ranges.pop(), original ? `bytes=${original.length}-` : undefined);
+        assert.equal(ranges.length, 0);
+      }
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    });
+  }
+});
+
 test("default transport preserves GET bodies on Bun and Fetch capability checks elsewhere", async () => {
   const requests: { method: string; body: string; contentType: string | undefined }[] = [];
   const server = createServer((request, response) => {

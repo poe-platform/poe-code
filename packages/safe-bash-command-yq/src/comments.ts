@@ -212,9 +212,9 @@ export async function assignComment(candidate: Candidate, name: string, text: st
 // original node identities and the independent head/line/foot attributes.
 export async function formatCommentEdits(doc: import("yaml").Document<Node>, yaml: YamlModule, work: NativeWork): Promise<void> {
   const comment = (text: string) => text.split("\n").map(line => line.startsWith("#") ? line.slice(1) : line ? ` ${line}` : "").join("\n");
-  const pending: { node: Node; next?: Node | undefined; value?: boolean; container?: Node; followingValue?: Node | undefined }[] = [{ node: doc.contents! }];
+  const pending: { node: Node; next?: Node | undefined; value?: boolean; container?: Node; followingValue?: Node | undefined; keyLineTarget?: Node | null }[] = [{ node: doc.contents! }];
   while (pending.length) {
-    const { node, next, value, container, followingValue } = pending.pop()!;
+    const { node, next, value, container, followingValue, keyLineTarget } = pending.pop()!;
     const tick = work.tick(); if (tick) await tick;
     const edits = work.commentEdits.get(node);
     const block = yaml.isCollection(node) && !node.flow;
@@ -222,9 +222,12 @@ export async function formatCommentEdits(doc: import("yaml").Document<Node>, yam
       if (edits.head_comment !== undefined && (!value || block)) node.commentBefore = comment(edits.head_comment) || null;
       let remainingLine = "";
       if (edits.line_comment !== undefined) {
-        const target = block ? followingValue : node;
+        const target = keyLineTarget !== undefined ? keyLineTarget : block ? followingValue : node;
         const lines = comment(edits.line_comment).split("\n");
-        if (target) target.comment = lines.shift() || null;
+        const first = lines.shift();
+        // Assignment already cleared the original comment. An empty edit must
+        // not erase a key comment deferred to this value during rendering.
+        if (target && first) target.comment = first;
         remainingLine = lines.join("\n");
       }
       let tail = edits.foot_comment ? comment(edits.foot_comment) : "";
@@ -232,20 +235,30 @@ export async function formatCommentEdits(doc: import("yaml").Document<Node>, yam
       if (value && !block && edits.head_comment) tail += (tail ? "\n" : "") + comment(edits.head_comment);
       if (remainingLine) tail = `\n${remainingLine}` + (tail ? `\n${tail}` : "");
       if (tail) {
-        if (next && !block) next.commentBefore = tail + (next.commentBefore ? `\n${next.commentBefore}` : "");
-        else {
+        if (next && !block) {
+          next.commentBefore = tail + (next.commentBefore ? `\n${next.commentBefore}` : "");
+          if (keyLineTarget !== undefined && remainingLine) next.spaceBefore = true;
+        } else {
           const owner = container ?? node;
           owner.comment = (owner.comment ? `${owner.comment}\n` : "") + tail;
         }
       }
     }
     if (yaml.isMap(node)) {
+      let keyLineTarget: Node | null = null;
       for (let index = node.items.length - 1; index >= 0; index--) {
         const pair = node.items[index]!;
         const following = node.items[index + 1];
         const next = yaml.isNode(following?.key) ? following.key : undefined;
         if (yaml.isNode(pair.value)) pending.push({ node: pair.value, next, value: true, container: node, followingValue: yaml.isNode(following?.value) ? following.value : undefined });
-        if (yaml.isNode(pair.key)) pending.push({ node: pair.key, next, container: node });
+        // Native key comments wait for a scalar without its own line comment,
+        // or a block collection header. Flow collections leave them pending.
+        if (yaml.isCollection(pair.value)) {
+          if (!pair.value.flow) keyLineTarget = yaml.isNode(pair.key) ? pair.key : null;
+        } else if (yaml.isNode(pair.value) && !pair.value.comment && !work.commentEdits.get(pair.value)?.line_comment) {
+          keyLineTarget = pair.value;
+        }
+        if (yaml.isNode(pair.key)) pending.push({ node: pair.key, next, container: node, keyLineTarget });
       }
     } else if (yaml.isSeq(node)) {
       for (let index = node.items.length - 1; index >= 0; index--) {

@@ -2860,9 +2860,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (Object.hasOwn(expression, "key") && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
         } else if (expression.kind === "member") {
           fields(expression, ["kind", "object"], ["superReceiver", "frame", "property"]);
-          if ((expression.frame !== undefined) !== Object.hasOwn(expression,"property")) throw new TypeError("Invalid member read progress.");
-          if (expression.frame !== undefined && !["Reflect.get", "Reflect.deleteProperty"].includes(String(reference(expression.frame,["reflection-frame"]).operation)))
-            throw new TypeError("Invalid member read frame.");
+          if ((expression.frame !== undefined) !== Object.hasOwn(expression,"property")) throw new TypeError("Invalid member operation progress.");
+          if (expression.frame !== undefined && !["Reflect.get", "Reflect.deleteProperty", "Reflect.set"].includes(String(reference(expression.frame,["reflection-frame"]).operation)))
+            throw new TypeError("Invalid member operation frame.");
         } else if (expression.kind === "template") {
           fields(expression, ["kind", "prefix", "index"]);
           integer(expression.index);

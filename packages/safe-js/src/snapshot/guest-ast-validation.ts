@@ -112,7 +112,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const classEnclosingScope = parameters?.initialize || fieldCalls.length > 0 ? construction!.fields!.scope : record.scope;
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = {kind: "field"} | {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
+  type ExpressionPosition = {kind: "field"} | {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" | "Reflect.set" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
     | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
@@ -129,7 +129,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean; accessor?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
-  const pending: Array<{ value: unknown; deleteMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
+  const pending: Array<{ value: unknown; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
@@ -263,7 +263,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (importBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind:"dynamic-import"}]]);
       if (binaryBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "binary", operation: node.operator === "in" ? "Reflect.has" : "instanceof"}]]);
-      if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
+      if (memberBoundary) yieldExpressions = new Map([...frame.expressions,[node.nodeId as number,{kind:"member",superReceiver:(node.object as Record<string,unknown>).type === "Super", operation:frame.writeMember ? "Reflect.set" : frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", member: (node.callee as Record<string, unknown>).type === "MemberExpression", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
@@ -349,7 +349,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const id = node.nodeId;
         value.forEach((property: Record<string, unknown>, index) => {
           for (const part of property.type === "RestElement" ? ["argument"] : ["key", "value"]) {
-            pending.push({ value: property[part], blocks, finalizers: frame.finalizers,
+            pending.push({ value: property[part], writeMember: part !== "key", blocks, finalizers: frame.finalizers,
               expressions: new Map([...frame.expressions, [id, { kind: "object-pattern", index, key: part === "key",
                 ...(part === "key" ? {} : assignmentReference(property[part])) }]]) });
           }
@@ -380,19 +380,22 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           const position: ExpressionPosition = kind === "array-pattern"
             ? {kind, index, ...assignmentReference(element)}
             : {kind, index, member: kind === "call" && (node.callee as Record<string, unknown>)?.type === "MemberExpression"};
-          pending.push({value: element, blocks, finalizers: frame.finalizers,
+          pending.push({value: element, writeMember: kind === "array-pattern", blocks, finalizers: frame.finalizers,
             expressions: new Map([...frame.expressions, [node.nodeId as number, position]])});
         });
         continue;
       }
-      pending.push({ value, deleteMember: node.type === "UnaryExpression" && node.operator === "delete" && key === "argument", blocks: ((node.type === "CatchClause" && key === "param") ||
+      pending.push({ value, writeMember: ((node.type === "ForInStatement" || node.type === "ForOfStatement") && key === "left") ||
+        (frame.writeMember && ((node.type === "AssignmentPattern" && key === "left") || (node.type === "RestElement" && key === "argument"))), deleteMember: node.type === "UnaryExpression" && node.operator === "delete" && key === "argument", blocks: ((node.type === "CatchClause" && key === "param") ||
         (node.type === "WithStatement" && key === "body")) && typeof node.nodeId === "number"
         ? new Set([...blocks, node.nodeId]) : blocks,
         expressions: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
           ? new Map([...frame.expressions, [node.nodeId, { kind: "pattern-source" }]])
           : ((node.type === "VariableDeclarator" && key === "id" && node.init !== undefined) ||
           ((node.type === "AssignmentExpression" || node.type === "AssignmentPattern") && key === "left")) && typeof node.nodeId === "number" &&
-          ["ArrayPattern", "ObjectPattern"].includes(String((value as Record<string, unknown>)?.type))
+          (["ArrayPattern", "ObjectPattern"].includes(String((value as Record<string, unknown>)?.type)) ||
+           node.type === "AssignmentPattern" && (value as Record<string, unknown>)?.type === "MemberExpression" &&
+           (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String((value as Record<string, unknown>).nodeId)]?.frame !== undefined)
           ? new Map([...frame.expressions, [node.nodeId, { kind: "pattern-source" }]])
           : node.type === "ForOfStatement" && ["left", "body"].includes(key) && typeof node.nodeId === "number"
           ? new Map([...frame.expressions, [node.nodeId, { kind: "for-of", phase: key, async: node.await === true }]])
@@ -414,7 +417,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
                 ? String(((node.left as Record<string, unknown>).property as Record<string, unknown>).name) : undefined,
               superReceiver: ((node.left as Record<string, unknown>).object as Record<string, unknown>).type === "Super" }]])
           : node.type === "MemberExpression" && node.computed === true && key === "property" && typeof node.nodeId === "number"
-            ? new Map([...frame.expressions, [node.nodeId, { kind: "member", superReceiver: (node.object as Record<string, unknown>).type === "Super", operation: frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get" }]])
+            ? new Map([...frame.expressions, [node.nodeId, { kind: "member", superReceiver: (node.object as Record<string, unknown>).type === "Super", operation: frame.writeMember ? "Reflect.set" : frame.deleteMember ? "Reflect.deleteProperty" : "Reflect.get" }]])
             : frame.expressions,
         finalizers: node.type === "TryStatement" && key === "finalizer" && typeof node.nodeId === "number"
           ? new Set([...frame.finalizers, node.nodeId]) : frame.finalizers });

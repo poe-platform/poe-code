@@ -7,6 +7,8 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
   "Intl.ListFormat.create": ["Intl", "ListFormat"],
+  "BigInt.asIntN": ["BigInt", "asIntN"],
+  "BigInt.asUintN": ["BigInt", "asUintN"],
   "Intl.PluralRules.select": ["Intl", "PluralRules", "prototype", "select"],
   "Intl.PluralRules.selectRange": ["Intl", "PluralRules", "prototype", "selectRange"],
   "Intl.PluralRules.create": ["Intl", "PluralRules"],
@@ -324,6 +326,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create",
   "Promise.create", "Proxy.construct", "Proxy.apply",
   "String.create", "Number.create", "Boolean.create", "BigInt.create",
+  "BigInt.asIntN", "BigInt.asUintN",
   "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",

@@ -24,6 +24,7 @@ import { getIntrinsicIdentity, listIntrinsicIdentities, resolveIntrinsicIdentity
 import { releaseObjectPrototype } from "../interp/object-model.js";
 import { isSandboxClosure } from "../interp/values.js";
 import { validateStringIteratorState } from "../interp/string-iterator.js";
+import { validateBigIntData } from "./bigint.js";
 import { createSandboxTemporalInstant } from "../interp/temporal-instant.js";
 import { createSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../interp/temporal-zoned-date-time.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames, type TemporalDurationFields } from "../interp/temporal-duration.js";
@@ -3167,6 +3168,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (node.call !== undefined || node.conversion !== undefined ||
           !(typeof progress.radix === "number" || record(progress.radix).kind === "number"))
         throw new TypeError("Invalid BigInt formatting progress.");
+    }
+    if (node.operation === "BigInt.asIntN" || node.operation === "BigInt.asUintN") {
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      fields(progress, ["phase", "index", ...(phase === "bits" ? [] : ["width"]), ...(["cost", "truncate"].includes(phase) ? ["value"] : [])]);
+      if (node.phase !== "key" || !absent(node.key) || !["bits", "value", "cost", "truncate"].includes(phase))
+        throw new TypeError("Invalid BigInt width phase.");
+      if (phase !== "bits" && integer(progress.width) > Number.MAX_SAFE_INTEGER) throw new TypeError("Invalid BigInt width.");
+      if (phase === "bits" || phase === "value") {
+        if (index !== 0 || node.conversion === undefined) throw new TypeError("Invalid BigInt width conversion.");
+      } else {
+        if (node.call !== undefined || node.conversion !== undefined) throw new TypeError("Unexpected BigInt width conversion.");
+        if (phase === "cost") {
+          if (!(typeof progress.value === "string" || typeof progress.value === "boolean") || index >= (typeof progress.value === "string" ? progress.value.length : 256))
+            throw new TypeError("Invalid BigInt width input cost.");
+        } else {
+          const value = record(progress.value);
+          fields(value, ["kind", "value"]);
+          validateBigIntData(value.value);
+          if (value.kind !== "bigint" || index >= BigInt(value.value).toString(16).length)
+            throw new TypeError("Invalid BigInt truncation cost.");
+        }
+      }
     }
     if (node.operation === "BigInt.create") {
       const progress = record(reference(node.state, ["object"]).entries);

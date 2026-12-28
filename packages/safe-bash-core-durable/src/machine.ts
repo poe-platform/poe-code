@@ -3179,7 +3179,7 @@ export class DurableExecution {
             }
             const globalReference = !frame.visible && frame.global && isArrayVariable(current) && current.kind === 'indexed' && state.namerefs.includes(name) && readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task) === name;
             if (equals !== -1 && globalReference && !frame.integer) await this.#resolveNameref(name, state.variables, false, true);
-            if (!frame.retaining && (frame.visible || equals !== -1 && frame.global && !globalReference && isArrayVariable(current) && current.kind === 'indexed' &&
+            if (!frame.retaining && (frame.visible || equals !== -1 && frame.global && !globalReference && isArrayVariable(current) && (current.kind === 'indexed' || frame.binding?.reference != null) &&
               state.frames.some(entry => 'locals' in entry && Object.hasOwn(entry.locals, selectedName)))) {
               if (!frame.visible) {
                 const target = await this.#resolveNameref(name, state.variables, false, false, true);
@@ -3187,19 +3187,27 @@ export class DurableExecution {
                 else {
                   const local = state.namerefs.includes(target) ? state.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, target) && !entry.locals[target]!.nameref) : -1;
                   const selected = local < 0 ? state.variables : this.#globalVariables();
-                  frame.visible = { name: target, base: append ? readVariable(selected, target, amount => this.#patternWork(amount), [], this.#task) ?? '' : null, ...(local < 0 ? {} : { local }) };
-                  return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: target, key: '0', value: sliceValue(argument, equals + 1) };
+                  const key = frame.binding?.key ?? '0', current = selected[target];
+                  frame.visible = { name: target, base: append ? isArrayVariable(current) ? readElement(current, key, amount => this.#patternWork(amount)) ?? '' : key === '0' ? readVariable(selected, target, amount => this.#patternWork(amount), [], this.#task) ?? '' : '' : null, ...(local < 0 ? {} : { local }) };
+                  return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: target, key, value: sliceValue(argument, equals + 1) };
                 }
               }
               if (frame.visible) {
                 const target = frame.visible.name;
-                const value = this.#integerValue(frame, target, sliceValue(argument, equals + 1), frame.visible.base ?? undefined);
-                if (value === null) continue;
-                const visible = frame.visible.local === undefined ? state.variables[target] : this.#globalVariables()[target];
-                if (isArrayVariable(visible) && visible.kind === 'associative') this.#writeVariable(state.variables, target, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
-                this.#writeElement(state.variables, target, '0', value, 'indexed', amount => this.#patternWork(amount));
-                if (frame.visible.local !== undefined && target === name) variables[name] = this.#globalVariables()[name]!;
+                if (frame.binding?.key != null && this.#readonlyAttribute(target, frame.visible.local !== undefined)) await this.#diagnostic(`${target}: readonly variable\n`);
+                else {
+                  const value = this.#integerValue(frame, target, sliceValue(argument, equals + 1), frame.visible.base ?? undefined);
+                  if (value === null) continue;
+                  const visible = frame.visible.local === undefined ? state.variables[target] : this.#globalVariables()[target];
+                  if (frame.binding?.key == null && isArrayVariable(visible) && visible.kind === 'associative') this.#writeVariable(state.variables, target, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
+                  this.#writeElement(state.variables, target, frame.binding?.key ?? '0', value, frame.binding?.arrayKind ?? 'indexed', amount => this.#patternWork(amount));
+                  if (frame.visible.local !== undefined && target === name) variables[name] = this.#globalVariables()[name]!;
+                }
               }
+            }
+            else if (equals !== -1 && !frame.retaining && frame.readonlySet && !frame.readonlyUnset && frame.binding && frame.binding.reference !== null) {
+              this.#setReadonly(name, true, frame.global);
+              await this.#diagnostic(`${name}: readonly variable\n`);
             }
             else if (equals !== -1 && !frame.retaining) {
               const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append && !(builtin === 'readonly' && temporary) ? frame.binding?.key !== undefined && frame.binding.key !== null
@@ -8244,7 +8252,7 @@ export class DurableExecution {
     const temporary = active?.kind === 'word' && active.prefix && parent?.kind === 'simple' && parent.args.length > 0;
     const declaration = active?.kind === 'declaration' && !active.local && !active.global && variables === active.assignments ? active : undefined;
     const selectedCase = declaration ? declaration.caseSet & ~declaration.caseUnset & ~(declaration.caseSet & 1 ? 6 : 0) & ~(declaration.caseSet & 2 ? 5 : 0) & ~(declaration.caseSet & 4 ? 3 : 0) : 0;
-    const attribute = temporary ? null : declaration ? selectedCase === 1 ? 'l' : selectedCase === 2 ? 'u' : selectedCase === 4 ? 'c' : null : this.#caseAttribute(name, local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && (active.scope === 'global' || parent && 'compound' in parent && parent.compound !== undefined && (parent.kind === 'export' || parent.kind === 'declaration' && (parent.global || parent.args[0] === 'readonly') || parent.binding?.local !== undefined)));
+    const attribute = temporary ? null : declaration ? selectedCase === 1 ? 'l' : selectedCase === 2 ? 'u' : selectedCase === 4 ? 'c' : null : this.#caseAttribute(name, active?.kind === 'declaration' && active.visible ? local !== undefined : local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && (active.scope === 'global' || parent && 'compound' in parent && parent.compound !== undefined && (parent.kind === 'export' || parent.kind === 'declaration' && (parent.global || parent.args[0] === 'readonly') || parent.binding?.local !== undefined)));
     if (attribute) {
       const locale = readVariable(this.#task.variables, 'LC_ALL', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LC_CTYPE', work, this.#task.namerefs, this.#task) || readVariable(this.#task.variables, 'LANG', work, this.#task.namerefs, this.#task);
       if (attribute.includes('c')) value = transformParameter(value, '@L', locale !== 'C' && locale !== 'POSIX', work);

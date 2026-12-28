@@ -362,6 +362,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (target.kind === "intrinsic" && intrinsicCatalogue().get(String(target.id))?.callable !== true)
       throw new TypeError("Guest accessor reference is not callable.");
   };
+  const disposableResources = (value: unknown, async: boolean) => {
+    const inline = Array.isArray(value);
+    const resources = inline ? value : array(reference(value, ["array"]).items);
+    if (resources.length > maxArrayLength) throw new TypeError("Too many disposable resources.");
+    for (const raw of resources) {
+      const resource = inline ? record(raw) : record(reference(raw, ["object"]).entries);
+      fields(resource, ["method", "receiver", "args", ...(async ? ["syncFallback"] : [])], async ? ["synchronous"] : []);
+      const args = array(inline || Array.isArray(resource.args) ? resource.args : reference(resource.args, ["array"]).items);
+      if (args.length > 1 || (async && typeof resource.syncFallback !== "boolean")) throw new TypeError("Invalid disposer arguments.");
+      if (resource.synchronous !== undefined && (resource.synchronous !== true || resource.syncFallback || absent(resource.method)))
+        throw new TypeError("Invalid synchronous resource.");
+      if (absent(resource.method)) {
+        if (!async) throw new TypeError("Missing disposer.");
+        if (!absent(resource.receiver) || args.length !== 0 || resource.syncFallback) throw new TypeError("Invalid nullish resource.");
+      } else callable(resource.method);
+    }
+  };
   if ((node.kind === "pending-promise" || node.kind === "guest-promise") && Object.hasOwn(node, "generatorOwner")) {
     const owner = reference(node.generatorOwner, ["async-generator-driver"]);
     if (!array(owner.requests).some(value => reference(record(record(value).capability).promise) === node))
@@ -1270,32 +1287,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     state(node.state);
   } else if (node.kind === "disposable-stack") {
     fields(node, ["kind", "disposed", "resources", "state"]);
-    const resources = array(node.resources);
-    if (typeof node.disposed !== "boolean" || resources.length > maxArrayLength)
-      throw new TypeError("Invalid disposable stack state.");
-    for (const rawResource of resources) {
-      const resource = record(rawResource);
-      fields(resource, ["method", "receiver", "args"]);
-      if (absent(resource.method)) throw new TypeError("Missing disposer.");
-      callable(resource.method);
-      if (array(resource.args).length > 1) throw new TypeError("Invalid disposer arguments.");
-    }
+    if (typeof node.disposed !== "boolean") throw new TypeError("Invalid disposable stack state.");
+    disposableResources(node.resources, false);
     state(node.state);
   } else if (node.kind === "async-disposable-stack" || node.kind === "async-cleanup") {
     fields(node, node.kind === "async-disposable-stack" ? ["kind", "disposed", "resources", "state"] :
       ["kind", "resources", "capability", "phase", "failed", "failure", "needsAwait", "hasAwaited", "generation"]);
-    const resources = array(node.resources);
-    if (resources.length > maxArrayLength) throw new TypeError("Too many async resources.");
-    for (const rawResource of resources) {
-      const resource = record(rawResource);
-      fields(resource, ["method", "receiver", "args", "syncFallback"], ["synchronous"]);
-      if (resource.synchronous !== undefined && (resource.synchronous !== true || resource.syncFallback || absent(resource.method))) throw new TypeError("Invalid synchronous resource.");
-      const args = array(resource.args);
-      if (typeof resource.syncFallback !== "boolean" || args.length > 1) throw new TypeError("Invalid async resource.");
-      if (absent(resource.method)) {
-        if (!absent(resource.receiver) || args.length !== 0 || resource.syncFallback) throw new TypeError("Invalid nullish resource.");
-      } else callable(resource.method);
-    }
+    disposableResources(node.resources, true);
     if (node.kind === "async-disposable-stack") {
       if (typeof node.disposed !== "boolean") throw new TypeError("Invalid async stack state.");
       state(node.state);
@@ -1578,6 +1576,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if (node.operation === "DisposableStack.use" || node.operation === "AsyncDisposableStack.use") {
+      const async = node.operation === "AsyncDisposableStack.use";
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["resources", ...(async ? ["phase"] : [])]);
+      if (async && progress.phase !== "async" && progress.phase !== "sync") throw new TypeError("Invalid stack acquisition phase.");
+      reference(progress.resources, ["array"]);
+      disposableResources(progress.resources, async);
+    }
     const aggregateFactory = ["Promise.all", "Promise.allSettled", "Promise.race", "Promise.any"].includes(String(node.operation));
     if (!aggregateFactory && node.aggregate !== undefined) throw new TypeError("Unexpected aggregate factory owner.");
     if (aggregateFactory) {

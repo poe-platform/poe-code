@@ -96,7 +96,7 @@ import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.
 import { restoreSandboxArrayIterator } from "../interp/array-iterator.js";
 import { restoreSandboxStringIterator } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
-import { disposableStackStates } from "../interp/disposable-stack.js";
+import { disposableStackStates, type DisposableResource } from "../interp/disposable-stack.js";
 import { asyncDisposableStackStates, asyncCleanupStates, createAsyncCleanupHandler, type AsyncCleanupState, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
@@ -115,8 +115,9 @@ import { isSandboxPromise, isSandboxGenerator, getPromiseProperties } from "../i
 import type { PrivateElementData } from "./guest-heap.js";
 import type { AsyncResourceData } from "./guest-heap.js";
 
-function restoreAsyncResources(resources: AsyncResourceData<SerializedSnapshotValue>[], state: RestoreState): AsyncDisposableResource[] {
-  return resources.map(resource => {
+function restoreAsyncResources(resources: SerializedSnapshotValue | AsyncResourceData<SerializedSnapshotValue>[], state: RestoreState): AsyncDisposableResource[] {
+  if (!Array.isArray(resources)) return deserializeValue(resources, state) as AsyncDisposableResource[];
+  return (resources as AsyncResourceData<SerializedSnapshotValue>[]).map(resource => {
     const method = deserializeValue(resource.method, state);
     if (method !== undefined && !isSandboxClosure(method)) throw new TypeError("Invalid async disposer.");
     return {method, receiver: deserializeValue(resource.receiver, state) as SandboxValue,
@@ -2162,7 +2163,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       iteratorWrapperStates.set(value as object,{iterator:iterator as SandboxValue,next:deserializeValue(serialized.next,state) as SandboxValue});
     }
     if (serialized.kind === "disposable-stack") {
-      const resources = serialized.resources.map(resource => {
+      const resources = !Array.isArray(serialized.resources) ? deserializeValue(serialized.resources, state) as DisposableResource[]
+        : (serialized.resources as Array<{method: SerializedSnapshotValue; receiver: SerializedSnapshotValue; args: SerializedSnapshotValue[]}>).map(resource => {
         const method = deserializeValue(resource.method, state);
         if (!isSandboxClosure(method)) throw new TypeError("Invalid disposer.");
         return {method, receiver: deserializeValue(resource.receiver, state) as SandboxValue,

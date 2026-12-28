@@ -3832,12 +3832,13 @@ export function validateGuestHeapGraphs(
   heap: Record<string, unknown>,
   functionConstructibility: ReadonlyMap<string, boolean> = new Map()
 ): void {
+  const entries = Object.entries(heap);
   for (const [kind, edge, message] of [
     ["scope-frame", "parent", "Cyclic guest scope parent graph."],
     ["promise-reaction", "source", "Cyclic promise reaction source graph."]
   ] as const) {
     const finished = new Set<string>();
-    for (const [id, raw] of Object.entries(heap)) {
+    for (const [id, raw] of entries) {
       if (record(raw).kind !== kind || finished.has(id)) continue;
       const path = new Set<string>();
       let current: string | undefined = id;
@@ -3853,14 +3854,14 @@ export function validateGuestHeapGraphs(
     }
   }
   const aggregateFactories = new Set<string>();
-  for (const raw of Object.values(heap)) {
+  for (const [, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "reflection-frame" || node.aggregate === undefined) continue;
     const owner = String(record(node.aggregate).id);
     if (aggregateFactories.has(owner)) throw new TypeError("Shared aggregate factory state.");
     aggregateFactories.add(owner);
   }
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind === "promise-aggregate" && node.iteration === "active" && !aggregateFactories.has(id))
       throw new TypeError("Missing active aggregate factory.");
@@ -3868,7 +3869,7 @@ export function validateGuestHeapGraphs(
   const synchronousFrames = new Set<string>();
   const callParents = new Map<string, string>();
   const cleanupOwners = new Map<string, string>();
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "disposable-stack" || node.cleanup === undefined) continue;
     const frame = String(record(node.cleanup).id);
@@ -3883,7 +3884,7 @@ export function validateGuestHeapGraphs(
       throw new TypeError("Invalid synchronous cleanup receiver.");
     cleanupOwners.delete(child);
   };
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if ((node.kind === "promise-reaction" || node.kind === "thenable-state") && node.call !== undefined) {
       const call = record(node.call);
@@ -3931,7 +3932,7 @@ export function validateGuestHeapGraphs(
       cleanupInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
     }
   }
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "async-generator-driver" || node.frame === undefined) continue;
     const child = String(record(node.frame).id);
@@ -3954,7 +3955,7 @@ export function validateGuestHeapGraphs(
   }
   // Resolve both target kinds together, caching each suffix exactly once.
   const classParents = new Set<string>();
-  for (const raw of Object.values(heap)) {
+  for (const [, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "guest-generator") continue;
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
@@ -3963,7 +3964,7 @@ export function validateGuestHeapGraphs(
     }
   }
   const finished = new Map<string, { callable: boolean; constructible?: boolean }>();
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const root = record(raw);
     if ((root.kind !== "guest-proxy" && root.kind !== "bound-function" && !classParents.has(id)) || finished.has(id)) continue;
     const path = new Map<string, Record<string, unknown>>();

@@ -221,6 +221,10 @@ export async function createMedia(options) {
         let offset = 0; for (const bytes of chunks) { input.set(bytes, offset); offset += bytes.length; }
         sql.push(new TextDecoder().decode(input));
       }
+      // WAL replay first opens read-only. Upstream's page buffer reopens the
+      // handle for appending without updating its access flags. Bypass that
+      // buffer for the WAL, as useDirectIO already does for the database.
+      if (path !== ':memory:') db.registerFileURL(path + '.wal', path + '.wal', 1, true);
       // Ordinary Arrow TIME64 conversion discards TIMETZ offsets. Preserve the
       // upstream logical types in extension metadata and decode each batch.
       db.open({ path, accessMode: readonly ? 2 : 3, maximumThreads: 1, useDirectIO: true, allowUnsignedExtensions: true, arrowLosslessConversion: true });

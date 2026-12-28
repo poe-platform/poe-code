@@ -11,7 +11,7 @@ const hosts = [
 const methods: Record<number, readonly [string, string]> = {
   0: ["stor", "none (stored)"], 1: ["shrk", "shrunk"], 6: ["impl", "imploded"],
   8: ["def", "deflated"], 9: ["d64", "deflated (enhanced-64k)"],
-  12: ["bzip", "bzipped"], 14: ["lzma", "LZMA"], 99: ["AES", "AES encryption"],
+  12: ["bzp2", "bzipped"], 14: ["lzma", "LZMA"], 99: ["AES", "AES encryption"],
 };
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

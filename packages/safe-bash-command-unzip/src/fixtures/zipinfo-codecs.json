@@ -1,0 +1,38 @@
+{
+  "reference": "Info-ZIP UnZip 6.00 / ZipInfo 3.00, Unix, TZ=UTC",
+  "cases": [
+    {
+      "method": 0,
+      "archive": "UEsDBBQAAAAAAIMYIlhhriSyGAAAABgAAAAKAAAAcmVwb3J0LnR4dGhlbGxvCmhlbGxvCmhlbGxvCmhlbGxvClBLAQIUAxQAAAAAAIMYIlhhriSyGAAAABgAAAAKAAAAAAAAAAEAAACkgQAAAAByZXBvcnQudHh0UEsFBgAAAAABAAEAOAAAAEAAAAAAAA==",
+      "reports": {
+        "": "Archive:  sample.zip\nZip file size: 142 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t- stor 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 24 bytes compressed:  0.0%\n",
+        "s": "Archive:  sample.zip\nZip file size: 142 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t- stor 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 24 bytes compressed:  0.0%\n",
+        "l": "Archive:  sample.zip\nZip file size: 142 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t-       24 stor 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 24 bytes compressed:  0.0%\n",
+        "1": "report.txt\n",
+        "t": "1 file, 24 bytes uncompressed, 24 bytes compressed:  0.0%\n"
+      }
+    },
+    {
+      "method": 8,
+      "archive": "UEsDBBQAAAAIAIMYIlhhriSyCgAAABgAAAAKAAAAcmVwb3J0LnR4dMtIzcnJ58rAIAFQSwECFAMUAAAACACDGCJYYa4ksgoAAAAYAAAACgAAAAAAAAABAAAApIEAAAAAcmVwb3J0LnR4dFBLBQYAAAAAAQABADgAAAAyAAAAAAA=",
+      "reports": {
+        "": "Archive:  sample.zip\nZip file size: 128 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t- defN 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 10 bytes compressed:  58.3%\n",
+        "s": "Archive:  sample.zip\nZip file size: 128 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t- defN 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 10 bytes compressed:  58.3%\n",
+        "l": "Archive:  sample.zip\nZip file size: 128 bytes, number of entries: 1\n-rw-r--r--  2.0 unx       24 t-       10 defN 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 10 bytes compressed:  58.3%\n",
+        "1": "report.txt\n",
+        "t": "1 file, 24 bytes uncompressed, 10 bytes compressed:  58.3%\n"
+      }
+    },
+    {
+      "method": 12,
+      "archive": "UEsDBC4AAAAMAIMYIlhhriSyLQAAABgAAAAKAAAAcmVwb3J0LnR4dEJaaDkxQVkmU1muHcFmAAAFwQAAEAJEoAAwzQBVDJSHEKPF3JFOFCQrh3BZgFBLAQIuAy4AAAAMAIMYIlhhriSyLQAAABgAAAAKAAAAAAAAAAEAAACkgQAAAAByZXBvcnQudHh0UEsFBgAAAAABAAEAOAAAAFUAAAAAAA==",
+      "reports": {
+        "": "Archive:  sample.zip\nZip file size: 163 bytes, number of entries: 1\n-rw-r--r--  4.6 unx       24 t- bzp2 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 45 bytes compressed:  -87.5%\n",
+        "s": "Archive:  sample.zip\nZip file size: 163 bytes, number of entries: 1\n-rw-r--r--  4.6 unx       24 t- bzp2 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 45 bytes compressed:  -87.5%\n",
+        "l": "Archive:  sample.zip\nZip file size: 163 bytes, number of entries: 1\n-rw-r--r--  4.6 unx       24 t-       45 bzp2 24-Jan-02 03:04 report.txt\n1 file, 24 bytes uncompressed, 45 bytes compressed:  -87.5%\n",
+        "1": "report.txt\n",
+        "t": "1 file, 24 bytes uncompressed, 45 bytes compressed:  -87.5%\n"
+      }
+    }
+  ]
+}

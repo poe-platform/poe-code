@@ -5,6 +5,7 @@ import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-
 import type { CommandContext } from "safe-bash-contracts";
 import { createUnzipCommand, type UnzipCommandsOptions } from "./index.js";
 import reference from "./fixtures/zipinfo.json" with { type: "json" };
+import codecs from "./fixtures/zipinfo-codecs.json" with { type: "json" };
 
 async function run(args: string[], options: UnzipCommandsOptions = {}, archive = Buffer.from(reference.archive, "base64")) {
   const fs = createMemoryFuseFileSystem();
@@ -24,6 +25,22 @@ async function run(args: string[], options: UnzipCommandsOptions = {}, archive =
 
 for (const [mode, stdout] of Object.entries(reference.reports)) test(`ZipInfo -Z${mode} matches recorded Info-ZIP output`, async () => {
   assert.deepEqual(await run(["-Z" + mode, "sample.zip"]), { exitCode: 0, stdout, stderr: "" });
+});
+
+for (const fixture of codecs.cases) {
+  for (const [mode, stdout] of Object.entries(fixture.reports)) test(`ZipInfo -Z${mode} method ${fixture.method} matches recorded Info-ZIP output`, async () => {
+    assert.deepEqual(await run(["-Z" + mode, "sample.zip"], {}, Buffer.from(fixture.archive, "base64")), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+test("ZipInfo BZIP2 uses bzp2 in medium reports and keeps the verbose description", async () => {
+  const archive = Buffer.from(codecs.cases.find(fixture => fixture.method === 12)!.archive, "base64");
+  for (const [mode, method] of [["m", / bzp2 /], ["v", /compression method: +bzipped\n/]] as const) {
+    const result = await run(["-Z" + mode, "sample.zip"], {}, archive);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, method);
+  }
 });
 
 test("ZipInfo verbose reports entry metadata without decompressing or extracting", async () => {

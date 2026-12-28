@@ -269,6 +269,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
       const work = new SortWork(context.signal);
       const ranges = await cutRanges(value(parsed, mode)!, mode, work);
       const complement = parsed.flags.has("complement");
+      const retainThrough = byteSelection && !complement ? ranges.at(-1)!.end : Infinity;
       const delimiter = value(parsed, "d") ?? "\t";
       if (delimiter.length !== 0 && delimiter.length !== (delimiter.codePointAt(0)! > 0xffff ? 2 : 1)) throw new UsageError("delimiter must be a single character");
       const recordDelimiter = parsed.flags.has("z") ? 0 : 10;
@@ -411,7 +412,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
               writer.writeByteUncharged(recordDelimiter);
               return work.charge(totalCharge);
             };
-            const processLineBytes = async (lineBytes: Uint8Array) => {
+            const processLineBytes = async (lineBytes: Uint8Array, recordLength = lineBytes.length) => {
               context.signal.throwIfAborted();
               let cursor = 0;
               const selected = (position: number) => {
@@ -453,8 +454,9 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                 let index = 0;
                 let emitted = false;
                 let previousRange = -1;
-                for (let offset = 0; offset < lineBytes.length;) {
-                  const end = Math.min(lineBytes.length, offset + 4096);
+                // Discarded suffix bytes retain their original selection-work charges.
+                for (let offset = 0; offset < recordLength;) {
+                  const end = Math.min(recordLength, offset + 4096);
                   let start = -1;
                   while (offset < end) {
                     let size = 1;
@@ -489,6 +491,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
               if (wd) await wd;
             };
             const pending = new RecordBuffer(bufferLimit);
+            let pendingLength = 0;
             try {
               for await (const chunk of input(context, name)) {
                 let start = 0;
@@ -497,10 +500,10 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                   if (offset < 0) break;
                   if (matchingDelimiters) {
                     await processMatchingField(pending.finish(undefined, chunk, start, offset), true);
-                  } else if (fastSingleByteField && pending.size === 0 && offset - start <= 4096) {
+                  } else if (fastSingleByteField && pendingLength === 0 && offset - start <= 4096) {
                     const p = processFastFieldRange(chunk, start, offset);
                     if (p) await p;
-                  } else if (canFastSliceCut && pending.size === 0 && offset - start <= 4096) {
+                  } else if (canFastSliceCut && pendingLength === 0 && offset - start <= 4096) {
                     const p = processFastSliceRange(chunk, start, offset);
                     if (p === null) {
                       await processLineBytes(chunk.subarray(start, offset));
@@ -508,14 +511,17 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                       await p;
                     }
                   } else {
-                    await processLineBytes(pending.finish(undefined, chunk, start, offset));
+                    const end = Math.min(offset, start + Math.max(0, retainThrough - pending.size));
+                    await processLineBytes(pending.finish(undefined, chunk, start, end), pendingLength + offset - start);
                   }
+                  pendingLength = 0;
                   start = offset + 1;
                 }
-                pending.append(chunk, start);
+                pending.append(chunk, start, Math.min(chunk.length, start + Math.max(0, retainThrough - pending.size)));
+                pendingLength += chunk.length - start;
                 await writer.flush();
               }
-              if (pending.size) {
+              if (pendingLength) {
                 const finalBytes = pending.finish();
                 if (matchingDelimiters) {
                   await processMatchingField(finalBytes, false);
@@ -523,7 +529,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                   const p = processFastFieldRange(finalBytes, 0, finalBytes.length);
                   if (p) await p;
                 } else {
-                  await processLineBytes(finalBytes);
+                  await processLineBytes(finalBytes, pendingLength);
                 }
               }
               if (matchingDelimiters && field > 0 && (!onlyDelimited || emittedField || field > 1)) {

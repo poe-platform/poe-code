@@ -315,7 +315,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
   const completed = new Map<string, { ast: Ast; definitions: Map<string, Ast>; height: number }>();
   const home = context.env.HOME;
   // There is no host executable: system libraries and $ORIGIN use virtual paths.
-  const directories = options.moduleDirectories.length ? options.moduleDirectories
+  const directories = options.moduleDirectories.length ? options.moduleDirectories.map(directory => resolvePath(context.cwd, directory))
     : [...(home ? [joinPath(home, ".jq")] : []), "/usr/lib/jq", "/usr/lib"];
   const read = async (path: string): Promise<string> => {
     const cached = sources.get(path);

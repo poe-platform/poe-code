@@ -103,6 +103,7 @@ test("robots nofollow suppresses requisites while preserving link conversion", a
   const html = await result.read("/example.test/docs/index.html");
   assert.ok(html.includes('href="https://example.test/assets/main.css"'), html);
   assert.ok(html.includes('src="https://example.test/assets/icon.png"'), html);
+  assert.ok(html.includes('srcset="https://example.test/assets/large.png 2x"'), html);
   assert.ok(!html.includes('<base href='), html);
 });
 
@@ -135,6 +136,37 @@ for (const args of [["-p"], ["-r", "-l", "1"], ["-pk"]]) {
   });
 }
 
+for (const width of [1, 7, 65536]) {
+  for (const [srcset, converted] of [
+    ["a.png 1x, b.png 2x", "https://example.test/docs/a.png 1x, https://example.test/docs/b.png 2x"],
+    ["/a.png 300w, /b.png 600w", "https://example.test/a.png 300w, https://example.test/b.png 600w"],
+    [" , a,b.png 1x, b.png 2x, ", " , https://example.test/docs/a,b.png 1x, https://example.test/docs/b.png 2x, "],
+    ["a.png,,\tb.png,", "https://example.test/docs/a.png,,\thttps://example.test/docs/b.png,"],
+    ["a.png calc(1, 2),\nb.png 2x", "https://example.test/docs/a.png calc(1, 2),\nhttps://example.test/docs/b.png 2x"],
+    ["data:image/png;base64,AAAA 1x, a.png 2x", "data:image/png;base64,AAAA 1x, https://example.test/docs/a.png 2x"],
+    ["https://other.test/a.png 1x, b.png 2x", "https://other.test/a.png 1x, https://example.test/docs/b.png 2x"],
+    [" , \t", " , \t"],
+  ]) test(`undownloaded img srcset ${JSON.stringify(srcset)}, width=${width}`, async () => {
+    const html = `<img src="icon.png" srcset="${srcset}"><source srcset="ignored.png 1x">`;
+    let closed = 0;
+    const result = await capture(["-q", "-k"], {}, { transport: async () => {
+      const body = new TextEncoder().encode(html);
+      return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+        body: (async function* () { for (let i = 0; i < body.length; i += width) yield body.subarray(i, i + width); })(),
+        async dispose() { closed++; } };
+    } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.requests, ["https://example.test/docs/"]);
+    assert.deepEqual(result.authorized, result.requests);
+    assert.equal(closed, 1);
+    const page = await result.read("/index.html");
+    assert.equal(page.slice(page.indexOf("<body>")), `<body><img src="https://example.test/docs/icon.png" srcset="${converted}"><source srcset="ignored.png 1x"></body></html>`);
+    await assert.rejects(result.read("/icon.png"), { code: "ENOENT" });
+  });
+}
+
 test("srcset conversion resolves the base and only localizes saved candidates", async () => {
   const html = '<base href="/assets/"><img srcset="a.png 1x, denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x">';
   const result = await capture(["-pk"], {}, {
@@ -148,7 +180,7 @@ test("srcset conversion resolves the base and only localizes saved candidates", 
   assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/assets/a.png"]);
   assert.deepEqual(result.authorized, [...result.requests, "https://example.test/assets/denied.png"]);
   const page = await result.read("/example.test/docs/index.html");
-  assert.ok(page.includes('srcset="../assets/a.png 1x, denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x"'), page);
+  assert.ok(page.includes('srcset="../assets/a.png 1x, https://example.test/assets/denied.png 2x, https://other.test/c.png 3x, https://user:secret@example.test/d.png 4x"'), page);
 });
 
 test("srcset discoveries obey the existing recursive URL limit", async () => {

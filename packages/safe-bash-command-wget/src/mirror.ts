@@ -162,7 +162,7 @@ async function links(text: string, type: string, source: string, context: Comman
           const url = httpUrl(value.slice(start, end), base);
           if (url) {
             const replacement = visit(url.href, true);
-            if (convert && replacement !== url.href) {
+            if (convert && replacement !== value.slice(start, end)) {
               converted += value.slice(copied, start) + replacement;
               copied = end;
             }

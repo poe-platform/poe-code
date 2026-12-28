@@ -5,6 +5,17 @@ import type { Subcommand } from "./argv.js";
 
 export interface Cell { decoded: Bytes; raw: Bytes; faithful: boolean }
 export interface RecordRow { cells: Cell[]; width: number; offset: number; number: number; free(): void }
+
+function ownedRow(cells: Cell[], width: number, offset: number, number: number, budget: Budget): RecordRow {
+  let released = false;
+  return { cells, width, offset, number, free: () => {
+    if (released) return; released = true;
+    for (const value of cells) { value.decoded.free(); value.raw.free(); budget.release(32); }
+    budget.release(32);
+    cells.length = 0;
+  } };
+}
+
 export class Scanner {
   private readonly iterator: AsyncIterator<Uint8Array>;
   private chunk: Uint8Array = new Uint8Array(0);
@@ -162,14 +173,8 @@ export class Scanner {
         const p = content(byte);
         if (p) await p;
       }
-      let released = false;
       rowHeld = false;
-      return { cells, width, offset, number: this.count, free: () => {
-        if (released) return; released = true;
-        for (const value of cells) { value.decoded.free(); value.raw.free(); this.budget.release(32); }
-        this.budget.release(32);
-        cells.length = 0;
-      } };
+      return ownedRow(cells, width, offset, this.count, this.budget);
     } catch (error) {
       for (const value of cells) { value.decoded.free(); value.raw.free(); this.budget.release(32); }
       throw error;

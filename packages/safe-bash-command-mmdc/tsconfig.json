@@ -17,6 +17,7 @@
     "src"
   ],
   "exclude": [
-    "**/*.test.ts"
+    "**/*.test.ts",
+    "**/*.fixture.ts"
   ]
 }

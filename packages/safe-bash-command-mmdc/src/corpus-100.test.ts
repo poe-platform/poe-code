@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { COMPLEX_DIAGRAMS_100 } from "./corpus-100.js";
+import { COMPLEX_DIAGRAMS_100 } from "./corpus-100.fixture.js";
 import { verifySceneGeometry } from "./geometry.js";
 import { layoutMermaid } from "./layout.js";
 import { parseMermaid } from "./parser.js";

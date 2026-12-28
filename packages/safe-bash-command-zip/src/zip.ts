@@ -873,7 +873,6 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (parsed.zip64 === false) entry.zip64 = false;
     if (parsed.zip64 === true || parsed.zip64 === undefined && source === "-") entry.zip64 = true;
     const prior = await old.get(name);
-    if (prior?.comment) entry = { ...entry, comment: prior.comment };
     if (parsed.metadata !== "default") entry = updateZipExtras(entry, prior, parsed.metadata, limits);
     if ((entry.compressedSize ?? entry.data.length) > limits.maxArchiveBytes - compressedBytes) fail("archive byte limit exceeded");
     compressedBytes += entry.compressedSize ?? entry.data.length;
@@ -885,6 +884,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (await dosConvertedNames.has(name)) {
       entry = { ...entry, mode: attributes.directory ? 0o040755 : 0o100644, versionMadeBy: 30, externalAttributes: attributes.directory ? 16 : 0, flags: (entry.flags ?? 0) & ~0x800 | (name.split("").some(character => character.charCodeAt(0) >= 128) && samePath(encodeBytes(name), entry.rawName ?? encodeBytes(name)) ? 0x800 : prior?.comment?.some(byte => byte >= 128) ? (prior.flags ?? 0) & 0x800 : 0) };
     }
+    // The UTF-8 flag covers both the final filename and the retained comment.
+    if (prior?.comment) entry = setZipEntryComment(entry, prior.comment, limits);
     if (parsed.encryption && !entry.directory) entry.encryption = parsed.encryption;
     entry.selectedSource = source;
     await selected.set(name, { entry, source, sourceSize });

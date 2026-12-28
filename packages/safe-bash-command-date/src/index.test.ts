@@ -237,6 +237,20 @@ test("RFC email dates remain in English under LC_ALL", async () => {
   });
 });
 
+// Recorded GNU date output; exercise both the command and synchronous shell path.
+for (const [seconds, locale, format, stdout] of [
+  ["-62135596800", "C", "%c|%Ec|%Y|%F", "Mon Jan  1 00:00:00 1|Mon Jan  1 00:00:00 1|0001|0001-01-01\n"],
+  ["-62135596800", "en_US.utf8", "%x|%Ex|%_40c", "01/01/1|01/01/1|            Mon 01 Jan 1 12:00:00 AM UTC\n"],
+  ["-62198755200", "C", "%x|%Ex|%D|%Y", "01/01/99|01/01/99|01/01/01|-001\n"],
+  ["-62198755200", "en_US.utf8", "%x|%Ex|%D|%Y", "01/01/-1|01/01/-1|01/01/01|-001\n"],
+] as const) {
+  test(`date locale composite years in ${locale} at @${seconds}`, async () => {
+    const args = ["-u", "-d", `@${seconds}`, "+" + format];
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), { LC_ALL: locale }), { exitCode: 0, stdout, stderr: "" });
+    assert.equal(evalSyncDate(args, undefined, undefined, undefined, undefined, undefined, locale), stdout);
+  });
+}
+
 test("date localizes default output and streamed date files", async () => {
   const env = { LC_TIME: "ja_JP.UTF-8" };
   assert.deepEqual(await run(["-u", "-d", "2024-01-05 10:20:30"], createMemoryFuseFileSystem(), env), {

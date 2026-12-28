@@ -280,6 +280,7 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
         } catch (error) {
           if (!(error instanceof UnmatchedQuoteError)) throw error;
           unmatchedQuote = true;
+          if (parsed.flags.has("x") || maxLines !== undefined) batch = [];
         }
         if (!stop && (batch.length || !unmatchedQuote && !executed && !parsed.flags.has("r") && replacement === undefined)) await dispatch();
       } catch (error) {

@@ -32,11 +32,17 @@ for (const fixture of [
   { option: "", stdin: "'bad", stdout: "" },
   { option: "-r", stdin: '"bad', stdout: "" },
   { option: "-L1", stdin: "a\n'bad", stdout: "[a]" },
-  { option: "-L2", stdin: "a\n'bad", stdout: "[a]" },
+  { option: "-L2", stdin: "a\n'bad", stdout: "" },
+  { option: "-L1", stdin: 'a b\nc "bad', stdout: "[a][b]" },
+  { option: "-L2", stdin: 'a b\nc "bad', stdout: "" },
+  { option: "-x", stdin: 'a "bad', stdout: "" },
+  { option: "-x -n4", stdin: 'a "bad', stdout: "" },
+  { option: "-L1 -n4", stdin: 'a "bad', stdout: "[a]" },
+  { option: "-n4 -L1", stdin: 'a "bad', stdout: "" },
   { option: "-n2", stdin: "a b c 'bad", stdout: "[a][b][c]" },
   { option: "-I{}", stdin: "a\nb 'bad", stdout: "[a]", argument: "{}" },
   { option: "-I{}", stdin: "a 'bad", stdout: "", argument: "{}" },
-]) test(`xargs keeps complete arguments before an unmatched quote: ${JSON.stringify(fixture)}`, async () => {
+]) test(`xargs handles batches before an unmatched quote: ${JSON.stringify(fixture)}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input", new TextEncoder().encode(fixture.stdin));
   const shell = new Shell({ fs: fs }).use(agentCommands());

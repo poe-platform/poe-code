@@ -81,11 +81,16 @@ exits with 126 or 127 instead contributes status 123 and admission continues. Te
 without cancelling otherwise healthy siblings. Later ordinary statuses cannot
 overwrite a terminal result.
 
-An unmatched quote discards the unfinished argument, executes any complete
-arguments still in the batch, and drains admitted children without cancelling
-them. It reports a diagnostic and returns status 1 unless a child failure selects
-a higher-priority status above. A malformed first argument never starts an empty
-invocation, including when `-r` is absent.
+An unmatched quote discards the unfinished argument. With effective line batching
+(`-L`, `-l`, or `--max-lines`) or explicit `-x` / `--exit`, it also discards the
+pending batch. Default and argument-count batching execute complete arguments
+still in the batch unless `-x` is set. The last batching option takes precedence:
+`-L1 -n4` uses argument-count behavior, while `-n4 -L1` uses line behavior.
+Already admitted children drain without cancellation in every mode. The quote
+error reports a diagnostic and returns status 1 unless a child failure selects a
+higher-priority status above. A malformed first argument never starts an empty
+invocation, including when `-r` is absent. Normal EOF still executes a final short
+batch in every mode.
 
 Other execution/input/output failures stop admission, cancel admitted work
 cooperatively, and drain before the existing public error mapping applies.

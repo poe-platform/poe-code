@@ -204,18 +204,24 @@ test("verbose write cancellation cannot admit the described child", async () => 
   } finally { release.resolve(); await run.completion.catch(() => {}); }
 });
 
-test("unmatched quotes drain admitted children without cancelling them", async () => {
+for (const fixture of [
+  { options: ["-n1"], input: "one 'bad", expected: [["one"]] },
+  { options: ["-L1"], input: "one\ntwo 'bad", expected: [["one"]] },
+  { options: ["-x", "-n2"], input: "one two three 'bad", expected: [["one", "two"]] },
+]) for (const exitCode of [0, 7, 255]) test(`unmatched quotes drain admitted children without cancelling them: ${fixture.options}, status ${exitCode}`, async () => {
   const release = deferred();
+  const captured: string[][] = [];
   let signal: AbortSignal | undefined;
   let inputClosed = false;
   const stdin = (async function* () {
-    try { yield new TextEncoder().encode("one 'bad"); }
+    try { yield new TextEncoder().encode(fixture.input); }
     finally { inputClosed = true; }
   })();
-  const run = launch(["-P2", "-n1", "capture"], { stdin, invoke: async (_name, _args, options) => {
+  const run = launch(["-P2", ...fixture.options, "capture"], { stdin, invoke: async (_name, args, options) => {
+    captured.push([...args]);
     signal = options!.signal!;
     await release.promise;
-    return { exitCode: 0 };
+    return { exitCode };
   } });
   try {
     await until(() => inputClosed || run.settled);
@@ -223,7 +229,8 @@ test("unmatched quotes drain admitted children without cancelling them", async (
     assert.equal(run.settled, false);
     assert.deepEqual(run.stderr, []);
     release.resolve();
-    assert.equal((await run.completion).exitCode, 1);
+    assert.equal((await run.completion).exitCode, exitCode === 255 ? 124 : exitCode ? 123 : 1);
+    assert.deepEqual(captured, fixture.expected);
     assert.equal(signal?.aborted, false);
     assert.equal(new TextDecoder().decode(Uint8Array.from(run.stderr)), "xargs: unmatched quote in input\n");
   } finally { release.resolve(); await run.completion.catch(() => {}); }

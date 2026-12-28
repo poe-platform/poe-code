@@ -2128,6 +2128,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && ["Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid own-key continuation.");
       reference(node.property, ["object"]);
+    } else if (node.call === undefined && ["Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid property query continuation.");
+      reference(node.property, ["object"]);
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {
@@ -2135,7 +2138,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase === "read") callable(node.key);
     } else if (node.call === undefined && node.operation === "Reflect.defineProperty" && absent(node.state)) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid field definition continuation.");
-    } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has" || node.operation === "Reflect.deleteProperty" || node.operation === "Class.key")) {
+    } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has" || node.operation === "Reflect.deleteProperty" || node.operation === "Class.key" || node.operation === "Object.hasOwn" || node.operation === "Object.getOwnPropertyDescriptor" || node.operation === "Reflect.getOwnPropertyDescriptor")) {
       if (node.phase !== "read" && (node.phase !== "key" || node.conversion === undefined || !absent(node.key))) throw new TypeError("Invalid member operation continuation.");
       if (node.phase === "read" && typeof node.key !== "string") reference(node.key, ["symbol"]);
     } else if (node.call === undefined && (node.operation === "Promise.resolve" || budgetCheckpointOperations.has(String(node.operation)) && (!aggregateFactory || record(reference(node.state, ["object"]).entries).phase !== "capability"))) {

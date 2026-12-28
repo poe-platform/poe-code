@@ -48,7 +48,7 @@ interface Run<T> {
   count: number;
   range(key: string): [number, number];
   close(): Promise<void>;
-  get(index: number): Promise<RecordValue<T>>;
+  get(index: number, wanted?: string): Promise<RecordValue<T>>;
 }
 
 /** Immutable sorted runs, a fixed pending window, and at most 53 occupied levels. */
@@ -67,7 +67,7 @@ class Records<T> {
       let [low, high] = run.range(key);
       while (low < high) {
         const middle = Math.floor((low + high) / 2);
-        const item = await run.get(middle);
+        const item = await run.get(middle, key);
         const candidate = item.key;
         if (candidate === key) return item;
         if (candidate < key) low = middle + 1;
@@ -144,16 +144,25 @@ class Records<T> {
           else high = middle;
         }
         return [start, Math.min(count, low * stride)];
-      }, get: async ordinal => {
+      }, get: async (ordinal, wanted) => {
         this.signal.throwIfAborted();
         if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= count) fail("ZIP metadata ordinal out of range");
         const bytes = await exact(index, ordinal * 16, 16);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const offset = Number(view.getBigUint64(0, true)), length = Number(view.getBigUint64(8, true));
-        const encoded = await exact(data, offset, length);
-        const separator = encoded.indexOf(10);
-        if (separator < 0) fail("ZIP invalid staged metadata");
-        const [key, deleted] = JSON.parse(decoder.decode(encoded.subarray(0, separator))) as [string, boolean];
+        let key = "", deleted = false, separator = -1;
+        const encoded = await exact(data, offset, length, wanted === undefined ? undefined : bytes => {
+          separator = bytes.indexOf(10);
+          if (separator < 0) fail("ZIP invalid staged metadata");
+          [key, deleted] = JSON.parse(decoder.decode(bytes.subarray(0, separator))) as [string, boolean];
+          return key === wanted;
+        });
+        if (encoded === undefined) return { key, deleted };
+        if (separator < 0) {
+          separator = encoded.indexOf(10);
+          if (separator < 0) fail("ZIP invalid staged metadata");
+          [key, deleted] = JSON.parse(decoder.decode(encoded.subarray(0, separator))) as [string, boolean];
+        }
         return { key, deleted, encoded, get value() {
           return unpack(JSON.parse(decoder.decode(encoded.subarray(separator + 1)))) as T;
         } };
@@ -215,15 +224,23 @@ class Records<T> {
   }
 }
 
-async function exact(source: ArchiveReadSource, offset: number, length: number): Promise<Uint8Array> {
+async function exact(source: ArchiveReadSource, offset: number, length: number): Promise<Uint8Array>;
+async function exact(source: ArchiveReadSource, offset: number, length: number, retain: ((bytes: Uint8Array) => boolean) | undefined): Promise<Uint8Array | undefined>;
+async function exact(source: ArchiveReadSource, offset: number, length: number, retain?: (bytes: Uint8Array) => boolean): Promise<Uint8Array | undefined> {
   if (!Number.isSafeInteger(offset + length) || offset < 0 || length < 0 || offset + length > source.size) fail("ZIP truncated staged metadata");
-  const result = new Uint8Array(length);
+  let result = retain ? undefined : new Uint8Array(length);
   for (let done = 0; done < length;) {
     const bytes = await source.read(offset + done, Math.min(65536, length - done));
     if (!bytes.length || bytes.length > length - done) fail("ZIP truncated staged metadata");
+    if (!result) {
+      // Inspect only a complete read. Retained values and partial reads still
+      // need owned storage before another read can reuse the source buffer.
+      if (bytes.length === length && retain?.(bytes) === false) return undefined;
+      result = new Uint8Array(length);
+    }
     result.set(bytes, done); done += bytes.length;
   }
-  return result;
+  return result ?? new Uint8Array(length);
 }
 
 /** Map insertion order and replacement semantics backed by bounded sorted runs. */

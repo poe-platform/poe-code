@@ -3422,9 +3422,10 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
     budget.allocateArrayLength(Math.ceil(storage.byteLength / storage.elementSize));
     const capacity = arrayBufferOptions(typedArrayStorage(value).buffer)?.maxByteLength;
     if (capacity !== undefined) budget.allocateArrayLength(capacity);
-    for (const [key, descriptor] of typedArrayDataProperties(value)) {
-      budget.allocateString(key);
-      allocateSandboxValue(descriptor.value, budget, seen);
+    for (const [key, descriptor] of typedArrayProperties(value)) {
+      if (typeof key === "string") budget.allocateString(key);
+      else if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
     }
     return;
   }

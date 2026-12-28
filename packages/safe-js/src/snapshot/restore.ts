@@ -2403,7 +2403,8 @@ function restoreGuestGenerator(
           keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
           ...(expression.classValue === undefined ? {} : {classValue: deserializeValue(expression.classValue, state) as SandboxValue}),
-          ...(expression.initializerScope === undefined ? {} : {initializerScope: state.guestScopes.get((expression.initializerScope as SerializedReferenceValue).id)!}) });
+          ...(expression.initializerScope === undefined ? {} : {initializerScope: state.guestScopes.get((expression.initializerScope as SerializedReferenceValue).id)!}),
+          ...(expression.privateScope === undefined ? {} : {privateScope: state.guestScopes.get((expression.privateScope as SerializedReferenceValue).id)!}) });
         continue;
       }
       expressions.set(Number(id), expression.kind === "binding"

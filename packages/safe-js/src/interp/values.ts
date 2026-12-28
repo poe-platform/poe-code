@@ -1850,6 +1850,7 @@ function measureSandboxDataWithSeen(
                 if ("prototypeParent" in expression) visit(expression.prototypeParent, depth + 1);
                 if ("classValue" in expression) visit(expression.classValue, depth + 1);
                 if ("initializerScope" in expression) for (const root of expression.initializerScope?.retainedDataRoots() ?? []) visit(root, depth + 1);
+                if ("privateScope" in expression) for (const root of expression.privateScope?.retainedDataRoots() ?? []) visit(root, depth + 1);
                 if ("keys" in expression) for (const key of expression.keys) visit(key, depth + 1);
                 if ("excludedKeys" in expression) for (const key of expression.excludedKeys) visit(key, depth + 1);
                 if ("value" in expression) visit(expression.value, depth + 1);

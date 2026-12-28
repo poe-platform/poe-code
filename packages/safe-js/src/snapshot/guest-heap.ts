@@ -788,7 +788,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}),
               ...(expression.classValue === undefined ? {} : {classValue: encode(expression.classValue)}),
-              ...(expression.initializerScope === undefined ? {} : {initializerScope: encode(expression.initializerScope)})}
+              ...(expression.initializerScope === undefined ? {} : {initializerScope: encode(expression.initializerScope)}),
+              ...(expression.privateScope === undefined ? {} : {privateScope: encode(expression.privateScope)}) }
             : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
               ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),

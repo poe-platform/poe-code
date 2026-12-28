@@ -431,7 +431,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         throw new TypeError("Invalid class lexical binding.");
       const privateNames = new Set(expected.phase === "heritage" || expected.phase === "prototype" ? [] : expected.node.body.body.flatMap(element =>
         element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier" ? [element.key.name] : []));
-      const actualNames = (scope.privateNames ?? []) as Array<[string, unknown]>;
+      const privateScopeId = expression.privateScope === undefined ? scopeId : String((expression.privateScope as {id: number}).id);
+      const privateScope = heap[privateScopeId] as Record<string, unknown>;
+      if (expression.privateScope !== undefined && (privateNames.size === 0 || (scope.privateNames as unknown[] | undefined)?.length ||
+          privateScope.functionBoundary !== false || (privateScope.parent as {id?: number}).id !== Number(scopeId) ||
+          (privateScope.bindings as unknown[]).length !== 0 ||
+          ["globalEnvironment", "moduleEnvironment", "objectEnvironment", "withObject", "simpleCatchParameter", "resourceState"].some(key => Object.hasOwn(privateScope, key))))
+        throw new TypeError("Invalid class private environment.");
+      const actualNames = (privateScope.privateNames ?? []) as Array<[string, unknown]>;
       if (actualNames.length !== privateNames.size || actualNames.some(([name]) => !privateNames.has(name)))
         throw new TypeError("Invalid class private names.");
       const ancestors = new Set<string>();
@@ -440,7 +447,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         ancestors.add(String(current.id));
         current = (heap[String(current.id)] as {parent: {id?: number}}).parent;
       }
-      if (!ancestors.has(scopeId) || !ancestors.has(String((record.scope as {id: number}).id)))
+      if (!ancestors.has(scopeId) || !ancestors.has(privateScopeId) || !ancestors.has(String((record.scope as {id: number}).id)))
         throw new TypeError("Invalid class scope ancestry.");
       const enclosing = expected.parentClassId === undefined ? record.scope
         : (record.expressionStates as Record<string, {scope: unknown}>)[String(expected.parentClassId)]?.scope;
@@ -454,10 +461,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const initializer = heap[initializerId] as {parent: {id: number}; functionBoundary: boolean; bindings: Array<[string, number]>; cells: Array<{kind: string; initialized: boolean; value?: {id: number}}>};
         const thisBinding = initializer.bindings.find(([name]) => name === "this");
         const thisCell = thisBinding === undefined ? undefined : initializer.cells[thisBinding[1]];
-        if (constructor.scope.id !== Number(scopeId) || constructor.astNodeId !== Number(id) ||
+        if (constructor.scope.id !== Number(privateScopeId) || constructor.astNodeId !== Number(id) ||
             constructor.dynamicSource?.id !== (record.dynamicSource as {id: number} | undefined)?.id ||
             (name !== undefined && cells[bindings[0]![1]]!.value?.id !== classValue.id) ||
-            !ancestors.has(initializerId) || initializer.parent.id !== Number(scopeId) || !initializer.functionBoundary ||
+            !ancestors.has(initializerId) || initializer.parent.id !== Number(privateScopeId) || !initializer.functionBoundary ||
             thisCell?.kind !== "const" || !thisCell.initialized || thisCell.value?.id !== classValue.id)
           throw new TypeError("Invalid class initializer ownership.");
       }

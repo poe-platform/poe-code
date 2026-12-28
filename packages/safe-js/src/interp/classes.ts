@@ -42,7 +42,7 @@ export async function evaluateClass(
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, progress]])
   };
-  const classContext = { ...context, scope, inferredName: undefined, strict: true };
+  let classContext = { ...context, scope: progress.privateScope ?? scope, inferredName: undefined, strict: true };
   let parent = progress.parent;
   let prototypeParent = progress.prototypeParent;
   const fields: Field[] = [];
@@ -69,8 +69,12 @@ export async function evaluateClass(
     }
     const derived = node.superClass !== undefined;
     if (progress.phase === "heritage" || progress.phase === "prototype") {
-      for (const element of node.body.body)
-        if (element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier") scope.declarePrivateName(element.key.name);
+      for (const element of node.body.body) {
+        if (element.type === "StaticBlock" || element.key.type !== "PrivateIdentifier") continue;
+        progress.privateScope ??= scope.child();
+        progress.privateScope.declarePrivateName(element.key.name);
+      }
+      if (progress.privateScope !== undefined) classContext = {...classContext, scope: progress.privateScope};
       progress.parent = parent;
       progress.prototypeParent = prototypeParent;
       progress.phase = "keys";
@@ -116,7 +120,7 @@ export async function evaluateClass(
       }
       if (element.type === "MethodDefinition" && element.kind === "constructor") continue;
       let key: string | symbol;
-      const privateName = element.key.type === "PrivateIdentifier" ? scope.resolvePrivateName(element.key.name) : undefined;
+      const privateName = element.key.type === "PrivateIdentifier" ? classContext.scope.resolvePrivateName(element.key.name) : undefined;
       if (element.computed) {
         key = progress.keys[keyIndex++] as string | symbol;
       } else {
@@ -162,7 +166,7 @@ export async function evaluateClass(
     for (; progress.index < statics.length; progress.index++) {
       const definition = statics[progress.index]!;
       if (progress.initializerScope === undefined) {
-        progress.initializerScope = scope.child({}, {functionBoundary: true});
+        progress.initializerScope = classContext.scope.child({}, {functionBoundary: true});
         progress.initializerScope.declare("this", "const", constructor);
         if (definition.element.type === "StaticBlock") hoistVarDeclarations(definition.element.body, progress.initializerScope);
       }

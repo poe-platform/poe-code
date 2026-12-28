@@ -1870,7 +1870,7 @@ async function evaluateVariableDeclaration(
   node: VariableDeclaration,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const saved = context.generatorResume === undefined || node.nodeId === undefined
+  const saved = context.generatorResume === undefined || context.generatorResume.completed || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (saved !== undefined && saved.kind !== "declaration") throw new TypeError("Invalid declaration continuation.");
   if (node.kind !== "var") {
@@ -1879,9 +1879,11 @@ async function evaluateVariableDeclaration(
 
   for (let index = saved?.index ?? 0; index < node.declarations.length; index++) {
     const declarator = node.declarations[index];
+    const progress: Extract<GeneratorExpressionState, {kind: "declaration"}> = {kind: "declaration", index,
+      ...(index === saved?.index ? saved : {})};
     if (context.generatorYield !== undefined && node.nodeId !== undefined) {
       context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
-        [node.nodeId, { kind: "declaration", index }]]) };
+        [node.nodeId, progress]]) };
     }
     if (
       node.kind === "var" &&
@@ -1917,7 +1919,8 @@ async function evaluateVariableDeclaration(
         ? context.scope.consumeRestoredBinding(declarator.id.name)
         : { found: false as const };
     const value =
-      restoredSource !== undefined
+      progress.phase !== undefined ? {kind: "normal" as const, hasValue: true as const, value: progress.value}
+      : restoredSource !== undefined
         ? { kind: "normal" as const, hasValue: true as const, value: restoredSource.value }
         : restoredValue.found && isRestorableBindingValue(restoredValue.value)
         ? {
@@ -1944,7 +1947,13 @@ async function evaluateVariableDeclaration(
       };
     const release = retainValues(context.budget, () => [value.value]);
     try {
-      if (node.disposal !== undefined) await registerScopeResource(context.scope, value.value, node.disposal, context.budget, createCoercionContext(context));
+      if (node.disposal !== undefined) {
+        progress.value = value.value;
+        await registerScopeResource(context.scope, value.value, node.disposal, context.budget, {
+          ...createCoercionContext(context), ...createNativeCallContext(node, progress, context, context.callStack)
+        }, progress);
+        delete progress.value; delete progress.phase;
+      }
       const binding = await bindPattern(
         declarator.id,
         value.value,
@@ -3106,12 +3115,22 @@ async function bindIterationVariable(
     throw new TypeError("for...of declarations must include exactly one declarator.");
   }
 
+  const saved = context.generatorResume === undefined || context.generatorResume.completed || left.nodeId === undefined ? undefined
+    : context.restoredGeneratorExpressionStates?.get(left.nodeId);
+  if (saved !== undefined && saved.kind !== "declaration") throw new TypeError("Invalid iteration declaration continuation.");
+  const progress: Extract<GeneratorExpressionState, {kind: "declaration"}> = {...saved, kind: "declaration", index: 0};
   if (context.generatorYield !== undefined && left.nodeId !== undefined) {
     context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
-      [left.nodeId, { kind: "declaration", index: 0 }]]) };
+      [left.nodeId, progress]]) };
   }
   if (left.kind !== "var") predeclareDeclarationBindings(left, scope);
-  if (left.disposal !== undefined) await registerScopeResource(scope, value, left.disposal, context.budget, createCoercionContext({...context, scope}));
+  if (left.disposal !== undefined) {
+    progress.value = value;
+    await registerScopeResource(scope, value, left.disposal, context.budget, {
+      ...createCoercionContext({...context, scope}), ...createNativeCallContext(left, progress, {...context, scope}, context.callStack)
+    }, progress);
+    delete progress.value; delete progress.phase;
+  }
   return bindPattern(declarator.id, value, { kind: left.kind }, scope, createPatternContext(context, scope));
 }
 
@@ -5389,7 +5408,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  callNode?: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5513,7 +5532,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5575,7 +5594,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

@@ -59,7 +59,7 @@ function dataRecord(value: unknown, required: string[], optional: string[] = [])
   return Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, descriptor.value]));
 }
 
-export async function registerScopeResource(scope: Scope, value: SandboxValue, hint: "sync" | "async", budget: Budget, context?: SandboxCallContext): Promise<void> {
+export async function registerScopeResource(scope: Scope, value: SandboxValue, hint: "sync" | "async", budget: Budget, context?: SandboxCallContext, progress: {phase?: "sync" | "async"} = {}): Promise<void> {
   if (hint === "sync" && (value === null || value === undefined)) return;
   const state = scope.resourceState ??= {resources: []};
   if (value === null || value === undefined) {
@@ -73,9 +73,11 @@ export async function registerScopeResource(scope: Scope, value: SandboxValue, h
     const descriptor = getSandboxPropertyDescriptor(value, key, budget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   };
-  let method = await read(hint === "async" ? wellKnownSymbols.asyncDispose : wellKnownSymbols.dispose);
-  let syncFallback = false;
-  if (hint === "async" && (method === undefined || method === null)) {
+  progress.phase ??= hint;
+  let method = await read(progress.phase === "async" ? wellKnownSymbols.asyncDispose : wellKnownSymbols.dispose);
+  let syncFallback = hint === "async" && progress.phase === "sync";
+  if (progress.phase === "async" && (method === undefined || method === null)) {
+    progress.phase = "sync";
     method = await read(wellKnownSymbols.dispose);
     syncFallback = true;
   }

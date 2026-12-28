@@ -3147,7 +3147,10 @@ indexed targets and declarations rejected by readonly protection. Rejected
 integer/nameref assignments preserve the existing value and still apply the
 requested variable attributes, matching Bash. Converting a scalar to a nameref
 clears its old integer and case-conversion attributes before applying the requested
-attributes, so they cannot rewrite the reference target.
+attributes, so they cannot rewrite the reference target. Element-shaped
+declarations with `-n` reject before changing the binding or evaluating the
+subscript. Explicit array attributes preserve Bash's conversion and local
+inheritance behavior.
 
 ```bash
 values=(first second)

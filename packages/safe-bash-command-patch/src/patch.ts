@@ -524,7 +524,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       }
       if (options.atomic && conflict) throw new ToolError(failedCount ? `hunk ${firstFailed} does not match ${name}` : `deletion patch leaves content: ${name}`, 1);
       if (conflict) exitCode = 1;
-      const backup = !options.dryRun && !outputToStdout && (options.alwaysBackup || options.backup && mismatch) && !touched.has(path) ? original ?? empty : undefined;
+      const backup = !options.dryRun && output === undefined && (options.alwaysBackup || options.backup && mismatch) && !touched.has(path) ? original ?? empty : undefined;
       const backupPath = backup === undefined ? prior?.backupPath : await backupName(path, budget, options);
       const rejectDestination = rejectName(output ?? name, paths);
       const rejectPath = !options.dryRun && !options.merge && failedCount && rejectDestination !== undefined ? resolvePath(context.cwd, rejectDestination) : undefined;

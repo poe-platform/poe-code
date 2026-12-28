@@ -379,7 +379,10 @@ async function deleteArrayElement(
   options: ArrayMethodOptions,
   progress?: PropertyOperationState
 ): Promise<void> {
-  options.budget.visitNode();
+  if (progress?.writeVisited !== true) {
+    options.budget.visitNode();
+    if (progress !== undefined) progress.writeVisited = true;
+  }
   const deleted =
     options.deleteProperty === undefined
       ? Reflect.deleteProperty(receiver, String(index))
@@ -1359,10 +1362,10 @@ async function sortArray(state: ArraySortState, method: ArrayMethodName, compara
         // Older checkpoints compare at cursor and may already have shifted its suffix.
         const probe = state.probe ?? state.cursor;
         if (state.comparison! > 0) {
-          for (let index = state.cursor; index >= probe; index--) {
-            options.budget.visitNode(); state.values[index + 1] = state.values[index];
+          while (state.cursor >= probe) {
+            options.budget.visitNode(); state.values[state.cursor + 1] = state.values[state.cursor];
+            state.cursor--;
           }
-          state.cursor = probe - 1;
         } else state.lower = probe + 1;
         delete state.comparison; delete state.probe; state.phase = "compare";
       }

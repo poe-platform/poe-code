@@ -15,7 +15,7 @@ import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
 import { setGuestProxyIntegrity, testGuestProxyIntegrity } from "../guest-proxy-integrity.js";
 import { defineGuestProxyProperty } from "../guest-proxy-define.js";
 import { getGeneratorProperties } from "../generator-properties.js";
-import { accessorAdapter, accessorClosure, readPropertyDescriptor, retainedAccessorClosures } from "../accessors.js";
+import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { restoreSandboxArrayIterator } from "../array-iterator.js";
@@ -301,7 +301,8 @@ export function createObjectArrayGlobals(options: {
           call: async ([prototype, descriptors], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             if (prototype !== null) objectProperties(prototype);
-            const value = createOrdinaryObject(prototype as object | null, createIntrinsicObject());
+            const value = (context?.reflectionFrame?.state as {target: SandboxValue} | undefined)?.target
+              ?? createOrdinaryObject(prototype as object | null, createIntrinsicObject());
             if (descriptors !== undefined) {
               await definePropertiesFromObject(value, descriptors, budget, context);
             }
@@ -1109,35 +1110,69 @@ async function definePropertiesFromObject(
   context?: SandboxCallContext
 ): Promise<void> {
   objectProperties(target, true);
-  const properties: Array<[PropertyKey, PropertyDescriptor]> = [];
+  const frame = context?.reflectionFrame;
+  const initial = {target, phase: "keys", keys: [], properties: [], index: 0};
+  const state = (frame === undefined ? initial : frame.state ??= initial) as {
+    target: SandboxValue; phase: string; keys: PropertyKey[]; properties: Array<[PropertyKey, SandboxObject]>;
+    index: number; current?: SandboxValue; property?: PropertyOperationState; descriptor?: PropertyOperationState;
+  };
   const proxy = typeof descriptors === "object" && descriptors !== null && guestProxyStates.has(descriptors);
-  let keys: PropertyKey[] = [];
-  const release = retainValues(budget, () => [
-    target,
-    descriptors,
-    properties,
-    keys,
-    ...properties.flatMap(([, descriptor]) => retainedAccessorClosures(descriptor))
-  ]);
+  const release = retainValues(budget, () => [state.target, descriptors, state.properties, state.keys, state.current, state.property, state.descriptor]);
   try {
-    keys = proxy ? await sandboxOwnKeys(descriptors, budget, context)
-      : isGuestHostObject(descriptors) ? getOwnEnumerableKeys(descriptors, true)
-        : [...Object.getOwnPropertyNames(reflectionProperties(descriptors)), ...ownSandboxSymbolKeys(descriptors)];
-    for (const key of keys) {
-      budget.visitNode();
-      const enumerable = proxy
-        ? (await sandboxGetOwnPropertyDescriptor(descriptors, key, budget, context))?.enumerable
-        : hasOwnSandboxProperty(descriptors, key, true);
-      if (!enumerable) continue;
-      const descriptor = await (context?.getProperty !== undefined
-        ? context.getProperty(descriptors, key)
-        : getSandboxDataProperty(descriptors, key, budget));
-      properties.push([key, await propertyDescriptor(descriptor, budget, context)]);
+    for (;;) {
+      switch (state.phase) {
+        case "keys":
+          state.keys = proxy ? await sandboxOwnKeys(descriptors, budget, context, state.property ??= {phase: "init"})
+            : isGuestHostObject(descriptors) ? getOwnEnumerableKeys(descriptors, true)
+              : [...Object.getOwnPropertyNames(reflectionProperties(descriptors)), ...ownSandboxSymbolKeys(descriptors)];
+          delete state.property;
+          state.phase = "step";
+          break;
+        case "step":
+          if (state.index === state.keys.length) {state.index = 0; state.phase = "define"; break;}
+          budget.visitNode();
+          state.phase = "enumerable";
+          break;
+        case "enumerable": {
+          const key = state.keys[state.index];
+          const enumerable = proxy
+            ? (await sandboxGetOwnPropertyDescriptor(descriptors, key, budget, context, state.property ??= {phase: "init"}))?.enumerable
+            : hasOwnSandboxProperty(descriptors, key, true);
+          delete state.property;
+          if (enumerable) state.phase = "value";
+          else {state.index++; state.phase = "step";}
+          break;
+        }
+        case "value":
+          state.current = await (context?.getProperty !== undefined
+            ? context.getProperty(descriptors, state.keys[state.index], context.sourceReference, state.property ??= {phase: "init"})
+            : getSandboxDataProperty(descriptors, state.keys[state.index], budget));
+          delete state.property;
+          state.phase = "convert";
+          break;
+        case "convert":
+          await propertyDescriptor(state.current, budget, context, state.descriptor ??= {phase: "has", index: 0, fields: Object.create(null)});
+          // Retain guest accessor closures; native accessor adapters are recreated at definition.
+          state.properties.push([state.keys[state.index], state.descriptor!.fields!]);
+          delete state.descriptor; delete state.current;
+          state.index++;
+          state.phase = "step";
+          break;
+        case "define": {
+          if (state.index === state.properties.length) return;
+          const [key, fields] = state.properties[state.index];
+          const descriptor: PropertyDescriptor = {...fields};
+          for (const field of ["get", "set"] as const) if (fields[field] !== undefined)
+            descriptor[field] = accessorAdapter(fields[field] as SandboxClosure, field) as () => unknown;
+          await defineDataProperty(state.target, key, descriptor, budget, context, true, state.property ??= {phase: "init"});
+          delete state.property;
+          state.index++;
+          break;
+        }
+        default: throw new TypeError("Invalid property definitions phase.");
+      }
     }
-    for (const [key, descriptor] of properties) await defineDataProperty(target, key, descriptor, budget, context);
-  } finally {
-    release();
-  }
+  } finally {release();}
 }
 
 export function defineDataProperty(

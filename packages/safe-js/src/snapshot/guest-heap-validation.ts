@@ -2346,6 +2346,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           index > progress.value.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid Date.parse position.");
     }
+    if (node.operation === "Object.create" || node.operation === "Object.defineProperties") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid property definitions frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["target", "phase", "keys", "properties", "index"], ["current", "property", "descriptor"]);
+      reference(progress.target, objectKinds);
+      if (!["keys", "step", "enumerable", "value", "convert", "define"].includes(phase)) throw new TypeError("Invalid property definitions phase.");
+      const keys = array(reference(progress.keys, ["array"]).items);
+      for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
+      const properties = array(reference(progress.properties, ["array"]).items), index = integer(progress.index);
+      if (properties.length > keys.length || (phase === "define" ? index > properties.length
+        : phase === "step" ? index > keys.length : phase === "keys" ? index !== 0 || keys.length !== 0 || properties.length !== 0 : index >= keys.length))
+        throw new TypeError("Invalid property definitions position.");
+      for (const entry of properties) {
+        const pair = array(reference(entry, ["array"]).items);
+        if (pair.length !== 2) throw new TypeError("Invalid saved property definition.");
+        if (typeof pair[0] !== "string") reference(pair[0], ["symbol"]);
+        const descriptor = record(reference(pair[1], ["object"]).entries);
+        fields(descriptor, [], ["enumerable", "configurable", "value", "writable", "get", "set"]);
+        for (const flag of ["enumerable", "configurable", "writable"])
+          if (descriptor[flag] !== undefined && typeof descriptor[flag] !== "boolean") throw new TypeError("Invalid saved property attribute.");
+        for (const accessor of ["get", "set"]) if (descriptor[accessor] !== undefined && !absent(descriptor[accessor])) callable(descriptor[accessor]);
+        if ((Object.hasOwn(descriptor, "get") || Object.hasOwn(descriptor, "set")) && (Object.hasOwn(descriptor, "value") || Object.hasOwn(descriptor, "writable")))
+          throw new TypeError("Invalid mixed saved property descriptor.");
+      }
+      if ((phase === "convert") !== Object.hasOwn(progress, "current")) throw new TypeError("Invalid current property descriptor.");
+      if (progress.descriptor !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected property descriptor conversion.");
+        reference(progress.descriptor, ["object"]);
+      }
+      if (progress.property !== undefined) {
+        if (!["keys", "enumerable", "value", "define"].includes(phase)) throw new TypeError("Unexpected property definition operation.");
+        reference(progress.property, ["object"]);
+      }
+      if (phase === "step" && node.call !== undefined) throw new TypeError("Unexpected property definitions child call.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

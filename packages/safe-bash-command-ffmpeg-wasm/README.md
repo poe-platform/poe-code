@@ -231,7 +231,8 @@ URL to `preloadFfmpegWasm` before sealing host filesystem access. Assets are loa
 once per process; each engine compiles only on its first command. This package requires Node or Bun worker threads.
 FFprobe shares FFmpeg's binary data through `ffprobe.wasm.patch.gz`; preloading
 restores the exact FFprobe module. Custom byte loaders must read both the Wasm
-file and its compressed patch from the supplied asset URL.
+file (`ffmpeg.wasm.br`) and its compressed patch from the supplied asset URL.
+Preloading restores both original modules before compiling them.
 
 The JavaScript integration is MIT licensed. The bundled FFmpeg/x264 runtime is
 GPLv2-or-later; runtime license texts are included in `dist/runtime/`.

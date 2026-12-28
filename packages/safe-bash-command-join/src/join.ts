@@ -492,7 +492,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
           seenUnpaired = true;
           continue;
         }
-        const key = rows[0].key, groups: Row[][] = [[], []];
+        const first = rows[0], key = first.key, groups: Row[][] = [[], []];
         let groupBytes = 0, groupRecords = 0;
         for (let file = 0; file < 2; file++) {
           while (rows[file] && compareKeys(rows[file]!.key, key, options.fold) === 0) {
@@ -500,7 +500,10 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
             groupBytes += row.bytes.length;
             budget.check(groupBytes, limits.maxGroupBytes, "join group byte");
             budget.check(++groupRecords, limits.maxGroupRecords, "join group record");
-            groups[file]!.push(row); rows[file] = await next(file);
+            if (options.paired) groups[file]!.push(row);
+            rows[file] = await next(file);
+            // Keep the original key's backing row until both groups are consumed.
+            if (!options.paired && row !== first) releaseRow(row);
           }
         }
         if (options.paired) {
@@ -520,6 +523,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
           for (const left of groups[0]!) for (const right of groups[1]!) { const ep = emit(left, right); if (ep) await ep; }
         }
         for (const group of groups) for (const row of group) releaseRow(row);
+        if (!options.paired) releaseRow(first);
       }
       for (let file = 0; file < 2; file++) {
         if (!options.unpaired.has(file) && options.order === "none") continue;

@@ -17,6 +17,69 @@ async function run(command: CommandDefinition, ctx: CommandContext) {
   return { ...result, stdout, stderr };
 }
 
+for (const [prefix, full] of [
+  [["--colo=never"], ["--color=never"]], [["--colo"], ["--color"]],
+  [["--sund"], ["--sunday"]], [["--mond"], ["--monday"]],
+  [["--ye"], ["--year"]], [["--twel"], ["--twelve"]],
+  [["--colu=2"], ["--columns=2"]], [["--colu", "2"], ["--columns", "2"]],
+  [["--vers"], ["--version"]], [["--hel"], ["--help"]],
+  [["--ref=gregorian"], ["--reform=gregorian"]],
+  [["--ref", "julian"], ["--reform", "julian"]], [["--is"], ["--iso"]],
+] satisfies [string[], string[]][]) {
+  test(`cal accepts ${prefix.join(" ")} like its full spelling`, async () => {
+    const args = [...prefix, "9", "1752"];
+    const fullArgs = [...full, "9", "1752"];
+    const expected = await run(createCalCommand(), context(fullArgs));
+    assert.equal(expected.exitCode, 0);
+    assert.equal(expected.stderr, "");
+    assert.deepEqual(await run(createCalCommand(), context(args)), expected);
+    assert.equal(evalSyncCal("cal", args), evalSyncCal("cal", fullArgs));
+  });
+}
+
+test("cal rejects ambiguous prefixes across all long options", async () => {
+  for (const flag of ["--mo", "--mon", "--ver", "--col", "--col=2"]) {
+    const result = await run(createCalCommand(), context([flag, "9", "2026"]));
+    assert.equal(result.exitCode, 1, flag);
+    assert.equal(result.stdout, "", flag);
+    assert.notEqual(result.stderr, "", flag);
+  }
+});
+
+test("cal keeps exact long names and option argument boundaries", async () => {
+  for (const [args, expectedArgs] of [
+    [["--month=9", "2026"], ["9", "2026"]],
+    [["--month", "9", "2026"], ["9", "2026"]],
+    [["--colu", "--iso"], ["--columns", "--iso"]],
+    [["--dat", "--iso"], ["--date", "--iso"]],
+    [["-d", "--is"], ["--date", "--is"]],
+    [["--", "--ye"], ["--", "--year"]],
+  ] satisfies [string[], string[]][]) {
+    const result = await run(createCalCommand(), context(args));
+    const expected = await run(createCalCommand(), context(expectedArgs));
+    assert.equal(result.exitCode, expected.exitCode);
+    assert.equal(result.stdout, expected.stdout);
+    if (args[0] !== "--") assert.equal(result.stderr, expected.stderr);
+  }
+});
+
+test("ncal retains its exact long-option dialect", async () => {
+  for (const flag of ["--ye", "--sund", "--ref=gregorian"]) {
+    const result = await run(createCalCommand(), { ...context([flag, "9", "2026"]), command: "ncal" });
+    assert.equal(result.exitCode, 1, flag);
+    assert.equal(result.stdout, "", flag);
+  }
+});
+
+test("cal applies original argument bytes and month bounds to prefixes", async () => {
+  const command = createCalCommand({ limits: { maxArgumentBytes: 6, maxMonths: 1 } });
+  assert.equal((await run(command, context(["--vers"]))).exitCode, 0);
+  assert.equal((await run(command, context(["--version"]))).stderr, "cal: argument list too long\n");
+  const result = await run(createCalCommand({ limits: { maxMonths: 1 } }), context(["--twel", "9", "2026"]));
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+});
+
 // util-linux 2.40 cal declares --year and --months mutually exclusive.
 for (const flags of [
   ["-y", "-n", "2"], ["-n", "2", "-y"],

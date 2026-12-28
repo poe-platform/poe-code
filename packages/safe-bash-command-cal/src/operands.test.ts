@@ -15,7 +15,7 @@ async function run(args: string[], command: "cal" | "ncal" = "cal", env: Record<
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
   });
-  if (!options.clock && !options.limits) {
+  if (!options.clock && !options.limits && !args.includes("--help") && !args.includes("--version")) {
     assert.equal(evalSyncCal(command, args, env.SOURCE_DATE_EPOCH, env), result.exitCode === 0 ? stdout.slice(0, -1) : undefined);
   }
   return { ...result, stdout, stderr };
@@ -80,4 +80,62 @@ test("invalid operands and suffixes fail before writing a calendar", async () =>
   assert.equal(limited.exitCode, 1);
   assert.equal(limited.stdout, "");
   assert.ok(limited.stderr.includes("size limit"));
+});
+
+// util-linux 2.41 stops getopt at the first operand when POSIXLY_CORRECT
+// is present, including an empty value. No calendar is written on failure.
+for (const value of ["1", ""]) {
+  const env = { POSIXLY_CORRECT: value, LC_ALL: "C", TZ: "UTC" };
+  for (const flag of ["-m", "--help", "--version", "-J", "--iso", "--reform=julian"]) {
+    test(`cal treats trailing ${flag} as an operand with POSIXLY_CORRECT=${JSON.stringify(value)}`, async () => {
+      assert.deepEqual(await run(["9", "2026", flag], "cal", env), {
+        exitCode: 1, stdout: "", stderr: "cal: illegal month value: use 1-12\n",
+      });
+    });
+  }
+
+  test(`cal preserves leading options with POSIXLY_CORRECT=${JSON.stringify(value)}`, async () => {
+    for (const args of [
+      ["-m", "9", "2026"], ["--help", "9", "2026"], ["--version", "9", "2026"],
+      ["--months", "1", "-J", "9", "2026"], ["-n", "1", "--iso", "9", "2026"],
+      ["--reform", "julian", "-m", "9", "2026"], ["-hn1", "-m", "9", "2026"],
+    ]) {
+      const expected = await run(args);
+      assert.equal(expected.exitCode, 0);
+      assert.equal(expected.stderr, "");
+      assert.deepEqual(await run(args, "cal", env), expected);
+    }
+  });
+
+  test(`cal preserves every operand after the boundary with POSIXLY_CORRECT=${JSON.stringify(value)}`, async () => {
+    for (const args of [["9", "--", "2026"], ["-", "--help"], ["", "--help"]]) {
+      const expected = await run(["--", ...args]);
+      assert.equal(expected.exitCode, 1);
+      assert.equal(expected.stdout, "");
+      assert.deepEqual(await run(args, "cal", env), expected);
+    }
+  });
+
+  test(`ncal retains its option ordering with POSIXLY_CORRECT=${JSON.stringify(value)}`, async () => {
+    for (const args of [["9", "2026", "-M"], ["9", "2026", "-J"], ["2026", "-m", "9"]]) {
+      const expected = await run(args, "ncal");
+      assert.equal(expected.exitCode, 0);
+      assert.deepEqual(await run(args, "ncal", env), expected);
+    }
+  });
+}
+
+test("cal permutes options when POSIXLY_CORRECT is absent and always honors an explicit terminator", async () => {
+  for (const flag of ["-m", "--help", "--version", "-J", "--iso", "--reform=julian"]) {
+    const expected = await run([flag, "9", "2026"]);
+    assert.equal(expected.exitCode, 0);
+    assert.equal(expected.stderr, "");
+    assert.deepEqual(await run(["9", "2026", flag]), expected);
+    for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }]) {
+      assert.deepEqual(await run(["--", "9", "2026", flag], "cal", env), {
+        exitCode: 1, stdout: "", stderr: "cal: illegal month value: use 1-12\n",
+      });
+      assert.deepEqual(await run(["--", "9", "2026"], "cal", env), await run(["9", "2026"]));
+    }
+  }
 });

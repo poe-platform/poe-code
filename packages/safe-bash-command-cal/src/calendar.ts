@@ -46,7 +46,14 @@ export function calendarDays(year: number, month: number, reform: number): numbe
   return days;
 }
 
-export function historicalOptions(name: "cal" | "ncal", input: readonly string[]): {
+const CAL_LONG_OPTIONS = [
+  "--help", "--version", "--one", "--three", "--twelve", "--columns",
+  "--sunday", "--monday", "--vertical", "--julian", "--year", "--span",
+  "--no-highlight", "--color", "--week", "--month", "--months", "--date",
+  "--iso", "--reform",
+];
+
+export function historicalOptions(name: "cal" | "ncal", input: readonly string[], stopAtOperand: boolean): {
   args: string[]; reform: number; table?: string; error?: string;
 } {
   const args: string[] = [];
@@ -54,8 +61,22 @@ export function historicalOptions(name: "cal" | "ncal", input: readonly string[]
   let country = "US";
   let list = false;
   for (let i = 0; i < input.length; i++) {
-    const arg = input[i]!;
+    let arg = input[i]!;
     if (arg === "--") { args.push(...input.slice(i)); break; }
+    if (stopAtOperand && (!arg.startsWith("-") || arg === "-")) {
+      // The main parser must honor the same boundary as this preprocessing pass.
+      args.push("--", ...input.slice(i));
+      break;
+    }
+    // Resolve cal prefixes before either parser consumes options or their values.
+    if (name === "cal" && arg.startsWith("--")) {
+      const equals = arg.indexOf("=");
+      const option = equals === -1 ? arg : arg.slice(0, equals);
+      if (!CAL_LONG_OPTIONS.includes(option)) {
+        const matches = CAL_LONG_OPTIONS.filter(candidate => candidate.startsWith(option));
+        if (matches.length === 1) arg = matches[0]! + (equals === -1 ? "" : arg.slice(equals));
+      }
+    }
     if (arg === "--iso") { reform = -Infinity; continue; }
     if (arg === "--reform" || arg.startsWith("--reform=")) {
       const value = arg === "--reform" ? input[++i] : arg.slice(9);

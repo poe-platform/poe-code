@@ -337,7 +337,9 @@ function* calendarOutput(
     }
   }
 
-  const history = historicalOptions(context.command === "ncal" ? "ncal" : "cal", rawArgs);
+  const isNcalDefault = context.command === "ncal";
+  const history = historicalOptions(isNcalDefault ? "ncal" : "cal", rawArgs,
+    !isNcalDefault && context.env.POSIXLY_CORRECT !== undefined);
   if (history.error) {
     return { stderr: `cal: ${history.error}\n` };
   }
@@ -346,7 +348,6 @@ function* calendarOutput(
   }
   rawArgs = history.args;
   const reform = history.reform;
-  const isNcalDefault = context.command === "ncal";
   let verticalLayout = isNcalDefault;
   let ncalMode = isNcalDefault;
   let easter = false;
@@ -626,6 +627,9 @@ function* calendarOutput(
     year = y;
   } else if (operands.length === 3) {
     const m = parseMonthSpec(operands[1]!, locale);
+    if (m === undefined && !isNcalDefault) {
+      return { stderr: "cal: illegal month value: use 1-12\n" };
+    }
     const y = Number(operands[2]);
     if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) {
       return { stderr: "cal: invalid date arguments\n" };
@@ -802,14 +806,16 @@ export function evalSyncCal(
   sourceDateEpoch?: string,
   env: Readonly<Record<string, string | undefined>> = {}
 ): string | undefined {
-  if (rawArgs.includes("--help") || rawArgs.includes("--version")) return undefined;
   const output = calendarOutput({ command: cmdName, args: rawArgs, env: { ...env, SOURCE_DATE_EPOCH: sourceDateEpoch ?? env.SOURCE_DATE_EPOCH } }, {
     maxArgumentBytes: Infinity, maxMonths: 24,
   });
   let stdout = "";
   for (;;) {
     const step = output.next();
-    if (step.done) return "stdout" in step.value ? (stdout + step.value.stdout).slice(0, -1) : undefined;
+    if (step.done) {
+      if (!("stdout" in step.value) || step.value.stdout === HELP_TEXT || step.value.stdout === VERSION_TEXT) return undefined;
+      return (stdout + step.value.stdout).slice(0, -1);
+    }
     if (typeof step.value === "string") stdout += step.value;
   }
 }

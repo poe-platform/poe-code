@@ -187,6 +187,20 @@ for (const name of ["base64", "base32", "basenc"]) {
   });
 }
 
+test("chmod information stops at POSIX operands", () => {
+  for (const option of ["--help", "--version", "--he"]) {
+    const information = gnuInformationSync("chmod", [option]);
+    assert.ok(information);
+    for (const preceding of [["u+x"], ["u+x", "file"], ["-w", "file"], ["--ref", "reference", "file"]]) {
+      assert.equal(gnuInformationSync("chmod", [...preceding, option], false, true), undefined);
+      assert.equal(gnuInformationSync("chmod", [...preceding, option]), information);
+    }
+    assert.equal(gnuInformationSync("chmod", [option, "u+x", "file"], false, true), information);
+    assert.equal(gnuInformationSync("chmod", ["--", "u+x", "file", option]), undefined);
+    assert.equal(gnuInformationSync("chmod", ["--ref", "reference", option], false, true), information);
+  }
+});
+
 test("chmod information recognizes root controls, minus modes, and required reference values", () => {
   for (const option of ["--help", "--version"]) {
     const information = gnuInformationSync("chmod", [option]);

@@ -28,9 +28,9 @@ for (const selection of ["--pages=2:2", "--pages 2:2", "+2:2"]) {
   });
 }
 
-for (const [args, input, expected] of [
+for (const [args, input, expected, expectedStderr = ""] of [
   ["-t -l2 --pages=2", "a\nb\nc\nd\ne\n", "c\nd\ne\n"],
-  ["-t -l2 +4", "a\nb\nc\n", ""],
+  ["-t -l2 +4", "a\nb\nc\n", "", "pr: starting page number 4 exceeds page count 2\n"],
   ["-t -l2 -2 -w9 +2:2", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "5    7\n6    8\n"],
   ["-t -l2 +2:2", "a\f\nb\f\nc\n", "b\n\f"],
 ] as const) {
@@ -40,7 +40,7 @@ for (const [args, input, expected] of [
       const result = await shell.exec(`pr ${args}`, { stdin: input });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, expected);
-      assert.equal(result.stderr, "");
+      assert.equal(result.stderr, expectedStderr);
     } finally { await shell.dispose(); }
   });
 }

@@ -82,7 +82,7 @@ test.each(["nop", "nop1", "nop2"])("%s selects supplied positions through comman
 test("nop2 ignores solver controls and input scale, retaining the input origin and y inversion", async () => {
   const input = source.replace("{", "{ notranslate=true; maxiter=1000000000; inputscale=144; mode=unknown; start=unknown;");
   expect((await render(input, "nop2")).objects.map((node: { pos: string }) => node.pos)).toEqual(["10,20", "110,70"]);
-  expect((await render(input, "nop2", true)).objects.map((node: { pos: string }) => node.pos)).toEqual(["10,-20", "110,-70"]);
+  expect((await render(input, "nop2", true)).objects.map((node: { pos: string }) => node.pos)).toEqual(["10,70", "110,20"]);
 });
 
 test("nop modes preserve resource limits and unknown layout diagnostics", async () => {

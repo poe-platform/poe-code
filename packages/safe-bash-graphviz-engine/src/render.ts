@@ -4,6 +4,7 @@ import {
   layoutGraph,
   renderSvg,
   graphOutputSize,
+  labelSize,
   type DotGraph,
   type NodeRef,
   type Statement,
@@ -187,7 +188,7 @@ function spring(
   }
   return positions;
 }
-function plain(g: GraphLayout, invertY: boolean, ports: boolean, origin: Point): string {
+function plain(g: GraphLayout, invertY: boolean, ports: boolean, origin: Point, height: number): string {
   const x = (value: number) => value - origin.x;
   const y = (value: number) => (invertY ? value : g.height - value) - origin.y;
   const quote = (s: string) => JSON.stringify(s),
@@ -201,7 +202,7 @@ function plain(g: GraphLayout, invertY: boolean, ports: boolean, origin: Point):
         : node.id
     );
   return [
-    `graph ${graphOutputSize(g).scale} ${inch(x(g.width))} ${inch(g.height - origin.y)}`,
+    `graph ${graphOutputSize(g).scale} ${inch(x(g.width))} ${inch(height)}`,
     ...g.nodes.map(
       (n) =>
         `node ${quote(n.id)} ${inch(x(n.x))} ${inch(y(n.y))} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
@@ -309,6 +310,7 @@ export async function renderGraph(
   if (layout === "sfdp")
     graph = layoutGraph(ast, { ...layoutOptions, positions: sfdpPositions(graph, checkBudget) });
   const origin = { x: 0, y: 0 };
+  let plainHeight: number | undefined;
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
   if (layout === "osage") graph = osageGraph(ast, graph, layoutOptions, reserve);
@@ -338,7 +340,33 @@ export async function renderGraph(
         }
       origin.x = graph.nodes[0]!.x - positions[0]!.x + center.x;
       const top = graph.nodes[0]!.y - positions[0]!.y + center.y;
+      plainHeight = top;
       origin.y = invertY ? top : graph.height - top;
+      if (invertY && noLayout) {
+        // The SVG canvas includes zero even when all supplied positions are shifted.
+        // Reflect about the positioned geometry instead of that extra canvas space.
+        let minY = Infinity, maxY = -Infinity;
+        const include = (y: number, height = 0) => {
+          checkBudget?.();
+          minY = Math.min(minY, y - height / 2);
+          maxY = Math.max(maxY, y + height / 2);
+        };
+        for (const node of graph.nodes) {
+          include(node.y, node.height);
+          if (node.xlabel) include(node.xlabel.y, node.xlabel.height);
+        }
+        for (const cluster of graph.clusters) include(cluster.y + cluster.height / 2, cluster.height);
+        for (const edge of graph.edges) {
+          for (const point of edge.points) include(point.y);
+          for (const spline of edge.splines ?? [])
+            for (const marker of spline.markers) include(marker.point.y);
+          if (edge.attributes.label && !edge.attributes.style?.includes("invis"))
+            include(edge.label.y, labelSize(edge.attributes).height);
+          if (edge.xlabel) include(edge.xlabel.y, edge.xlabel.height);
+          for (const label of edge.endpointLabels ?? []) include(label.y, label.height);
+        }
+        origin.y = minY + maxY - top;
+      }
     }
   }
   if (
@@ -363,7 +391,7 @@ export async function renderGraph(
       )
     );
   if (format === "plain" || format === "plain-ext")
-    return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext", origin)));
+    return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext", origin, plainHeight ?? graph.height)));
   if (format === "pic")
     return output(new TextEncoder().encode(pic(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (["ps", "ps2", "eps"].includes(format))

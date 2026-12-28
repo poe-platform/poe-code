@@ -11,6 +11,48 @@ const render = async (input: string, format: string, invertY = false, noLayout =
     await renderGraph(input, format, "neato", {}, settings({}), undefined, invertY, noLayout)
   );
 
+// Node coordinates recorded with Graphviz 2.43.0 and 16.1.3, in points.
+test.each([1, 2])("-n%s reflects supplied positions within their coordinate frame", async (mode) => {
+  for (const [a, b] of [[0, 72], [72, 144], [-144, -72], [-72, 72]] as const) {
+    const input = `graph { notranslate=true; a [pos="0,${a}"]; b [pos="144,${b}"]; a -- b }`;
+    for (const inverted of [false, true]) {
+      const expected = [[0, inverted ? b : a], [144, inverted ? a : b]];
+      const graph = JSON.parse(await render(input, "json", inverted, mode));
+      expect(graph.objects.map((node: { pos: string }) => node.pos.split(",").map(Number))).toEqual(expected);
+      expect(graph.objects.map((node: { _draw_: { op: string; rect: number[] }[] }) =>
+        node._draw_.find(op => op.op === "e")!.rect.slice(0, 2))).toEqual(expected);
+      const plain = await render(input, "plain", inverted, mode);
+      const positions = plain.split("\n").filter(line => line.startsWith("node "))
+        .map(line => line.split(" ").slice(2, 4).map(value => Number(value) * 72));
+      expect(positions).toEqual(expected);
+    }
+    const normal = JSON.parse(await render(input, "json", false, mode));
+    const inverted = JSON.parse(await render(input, "json", true, mode));
+    const [left, bottom, right, top] = normal.bb.split(",").map(Number);
+    expect(inverted.bb.split(",").map(Number)).toEqual([
+      left, expect.closeTo(a + b - bottom, 3), right, expect.closeTo(a + b - top, 3)
+    ]);
+    expect((await render(input, "plain", true, mode)).split("\n")[0])
+      .toBe((await render(input, "plain", false, mode)).split("\n")[0]);
+    expect(await render(input, "svg", true, mode)).toBe(await render(input, "svg", false, mode));
+  }
+});
+
+test("-n2 reflects retained splines, markers, labels and drawing coordinates together", async () => {
+  const input = 'digraph { notranslate=true; a [pos="0,0"]; b [pos="144,72"]; a -> b [label="edge", lp="72,36", pos="e,144,72 0,0 36,18 72,36 108,54"]; }';
+  const graph = JSON.parse(await render(input, "json", true, 2));
+  expect(graph.edges[0].pos).toBe("e,144,0 0,72 36,54 72,36 108,18");
+  expect(graph.edges[0].lp).toBe("72,36");
+  expect(graph.edges[0]._draw_.find((op: { op: string }) => op.op === "b").points)
+    .toEqual([[0, 72], [36, 54], [72, 36], [108, 18]]);
+  const normal = JSON.parse(await render(input, "json", false, 2));
+  const label = (g: typeof graph) => g.edges[0]._ldraw_.find((op: { op: string }) => op.op === "T").pt;
+  expect(label(graph)[0]).toBe(label(normal)[0]);
+  expect(label(graph)[1] + label(normal)[1]).toBeCloseTo(72);
+  const plain = await render(input, "plain", true, 2);
+  expect(plain).toContain('edge "a" "b" 4 0 1 0.5 0.75 1 0.5 1.5 0.25 "edge" 1 0.5');
+});
+
 // Recorded @viz-js/viz Graphviz 16.1.3 coordinates, with no reference runtime in tests.
 test.each(["json", "json0"])("%s preserves the untransformed neato origin", async (format) => {
   const graph = JSON.parse(await render(source, format));

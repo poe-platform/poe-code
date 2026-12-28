@@ -448,7 +448,7 @@ export function structuredOutput(
   const clusters = new Map(graph.clusters.map((cluster) => [cluster.id, cluster]));
   const graphAttributes: Attributes = {
     ...graph.attributes,
-    bb: `${format(-origin.x)},${format(-origin.y)},${format(x(graph.width))},${format(height - origin.y)}`,
+    bb: `${format(x(0))},${format(y(height))},${format(x(graph.width))},${format(y(0))}`,
     ...labelGeometry(elements, height, invertY, origin)
   };
   const subgraphAttributes = subgraphs.map((scope) => {

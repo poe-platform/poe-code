@@ -47,6 +47,7 @@ export type PatternContext = {
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
   closeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, preserveThrow: boolean): Promise<void>;
+  readIteratorResult?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, result: IteratorResult<SandboxValue>, property: "done" | "value"): Promise<{value: SandboxValue}>;
   invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue): Promise<SandboxValue>;
   assignMember?(pattern: MemberExpression, reference: AssignmentReference, value: SandboxValue): Promise<void>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
@@ -248,6 +249,8 @@ async function bindArrayPattern(
       state.iteration = result as unknown as SandboxValue;
       const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
         state.read = property;
+        if (context.readIteratorResult !== undefined && (state.readProperty !== undefined || state.call === undefined))
+          return context.readIteratorResult(pattern, state, iterator, result, property);
         if (state.call?.getter && context.invokeIterator !== undefined) {
           const call = state.call;
           if (!Array.isArray(call.args)) throw new TypeError("Invalid iterator getter arguments.");
@@ -284,7 +287,7 @@ async function bindArrayPattern(
     return completion.kind === "normal" ? {ok: true} : {ok: false, result: completion};
   };
   const release = retainValues(budget, () => [value, iterator.retainedValue, state.current, state.values, state.iteration,
-    state.closeCompletion?.value, state.closeProperty, state.referenceObject, state.referenceKey, state.superReceiver,
+    state.closeCompletion?.value, state.closeProperty, state.readProperty, state.referenceObject, state.referenceKey, state.superReceiver,
     ...(state.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     if (state.phase === "close") {

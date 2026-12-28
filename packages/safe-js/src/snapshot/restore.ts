@@ -2493,6 +2493,7 @@ function restoreGuestGenerator(
           ...(expression.values === undefined ? {} : {values: deserializeValue(expression.values, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)}),
           ...(expression.closeProperty === undefined ? {} : {closeProperty: deserializeValue(expression.closeProperty, state) as SandboxValue}),
+          ...(expression.readProperty === undefined ? {} : {readProperty: deserializeValue(expression.readProperty, state) as SandboxValue}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),

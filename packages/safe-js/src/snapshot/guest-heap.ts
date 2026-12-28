@@ -847,6 +847,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.values === undefined ? {} : {values: encode(expression.values)}),
                 ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)}),
                 ...(expression.closeProperty === undefined ? {} : {closeProperty: encode(expression.closeProperty)}),
+                ...(expression.readProperty === undefined ? {} : {readProperty: encode(expression.readProperty)}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: encode(expression.closeCompletion.value)}}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),

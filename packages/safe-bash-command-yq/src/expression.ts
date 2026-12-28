@@ -218,7 +218,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       while (peek().text !== "}") {
         const key = parse(3);
         if (peek().text === ":") {
-          take(); fields.push({ key, value: parse(3) });
+          take(); fields.push({ key, value: parse(2) });
         } else fields.push({ key });
         if (peek().text !== ",") break;
         take();

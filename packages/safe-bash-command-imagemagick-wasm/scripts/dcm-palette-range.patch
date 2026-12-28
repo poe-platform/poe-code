@@ -1,0 +1,62 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -2714,6 +2714,8 @@
+     depth,
+     mask,
+     max_value,
++    palette_colors,
++    palette_first,
+     samples_per_pixel,
+     scale_size,
+     signed_data,
+@@ -3015,6 +3017,15 @@
+           if ((info->signed_data == 1) && (info->polarity != MagickFalse))
+             index=(int) info->max_value-index;
+           index&=(ssize_t) info->mask;
++          if (info->palette_colors != 0)
++            {
++              /* Palette input values outside its range use endpoint colors. */
++              if ((size_t) index <= info->palette_first)
++                index=0;
++              else
++                index=(int) MagickMin((size_t) index-info->palette_first,
++                  info->palette_colors-1);
++            }
+           index=(int) ConstrainColormapIndex(image,(ssize_t) index,exception);
+           SetPixelIndex(image,(Quantum) index,q);
+           pixel.red=(unsigned int) image->colormap[index].red;
+@@ -3807,7 +3818,8 @@
+             case 0x1103:
+             {
+               size_t
+-                channel;
++                channel,
++                first;
+ 
+               /* Palette precision and entry count are independent of pixels. */
+               if ((data == (unsigned char *) NULL) || (length*quantum != 6))
+@@ -3816,15 +3828,24 @@
+               if (image->endian == MSBEndian)
+                 {
+                   palette_colors[channel]=(size_t) ((data[0] << 8) | data[1]);
++                  first=(size_t) ((data[2] << 8) | data[3]);
+                   palette_depth[channel]=(size_t) ((data[4] << 8) | data[5]);
+                 }
+               else
+                 {
+                   palette_colors[channel]=(size_t) (data[0] | (data[1] << 8));
++                  first=(size_t) (data[2] | (data[3] << 8));
+                   palette_depth[channel]=(size_t) (data[4] | (data[5] << 8));
+                 }
+               if (palette_colors[channel] == 0)
+                 palette_colors[channel]=65536;
++              /* RGB descriptors must describe the same input range. */
++              if ((info.palette_colors != 0) &&
++                  ((info.palette_colors != palette_colors[channel]) ||
++                   (info.palette_first != first)))
++                ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++              info.palette_colors=palette_colors[channel];
++              info.palette_first=first;
+               if ((palette_depth[channel] != 8) &&
+                   (palette_depth[channel] != 16))
+                 ThrowDCMException(CorruptImageError,"ImproperImageHeader")

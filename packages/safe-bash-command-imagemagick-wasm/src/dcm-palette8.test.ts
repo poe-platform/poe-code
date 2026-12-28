@@ -43,10 +43,12 @@ for (const invalid of ['truncated-table', 'unsupported-precision']) {
     const fixture = fixtures[1];
     assert.ok(fixture);
     const input = Buffer.from(fixture.input, 'base64');
-    const descriptor = input.indexOf(Buffer.from([0x28, 0, 1, 0x11, 0x55, 0x53, 6, 0]));
-    assert.ok(descriptor >= 0);
-    input.writeUInt16LE(invalid === 'truncated-table' ? 7 : 12,
-      descriptor + (invalid === 'truncated-table' ? 8 : 12));
+    for (const channel of [1, 2, 3]) {
+      const descriptor = input.indexOf(Buffer.from([0x28, 0, channel, 0x11, 0x55, 0x53, 6, 0]));
+      assert.ok(descriptor >= 0);
+      input.writeUInt16LE(invalid === 'truncated-table' ? 7 : 12,
+        descriptor + (invalid === 'truncated-table' ? 8 : 12));
+    }
     const fs = createMemoryFuseFileSystem();
     let stderr = '';
     try {

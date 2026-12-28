@@ -1,4 +1,5 @@
 import { PublicDiagnostic } from "../diagnostics.js";
+import { concatShellValues, shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import { ShellSyntaxError } from "./types.js";
 import { ParseBudget } from "./parse-budget.js";
 
@@ -26,6 +27,44 @@ class ArithmeticFailure extends Error {
 
 class ArithmeticConstantError extends ShellSyntaxError {
   constructor(reason: string, offset: number, readonly token: string) { super(reason, offset); }
+}
+
+export class ArithmeticDiagnostic extends PublicDiagnostic {
+  constructor(readonly source: string, readonly reason: string, readonly tokenStart: number,
+    readonly operandEnd = source.length, readonly token?: string) {
+    super(`${source.slice(0, operandEnd).trimStart()}: ${reason} (error token is "${token ?? source.slice(tokenStart)}")`);
+  }
+
+  withBytes(value: ShellValue, allocation?: ValueAllocation): ShellValue {
+    const bytes = shellValueBytes(value, allocation);
+    // Arithmetic offsets address decoded UTF-16. Map them to original bytes,
+    // consuming malformed UTF-8 prefixes just as TextDecoder does.
+    const byteOffset = (offset: number): number => {
+      let position = 0;
+      for (let units = 0; units < offset && position < bytes.length;) {
+        const first = bytes[position]!;
+        const width = first >= 0xc2 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 1;
+        let consumed = 1;
+        while (consumed < width && position + consumed < bytes.length) {
+          const next = bytes[position + consumed]!;
+          if (next < 0x80 || next > 0xbf || consumed === 1 && (
+            first === 0xe0 && next < 0xa0 || first === 0xed && next >= 0xa0 ||
+            first === 0xf0 && next < 0x90 || first === 0xf4 && next >= 0x90)) break;
+          consumed++;
+        }
+        position += consumed;
+        units += width === 4 && consumed === width ? 2 : 1;
+      }
+      return position;
+    };
+    const operand = this.source.slice(0, this.operandEnd);
+    return concatShellValues([
+      shellValueFromBytes(bytes.subarray(byteOffset(operand.length - operand.trimStart().length), byteOffset(this.operandEnd)), allocation),
+      `: ${this.reason} (error token is "`,
+      this.token ?? shellValueFromBytes(bytes.subarray(byteOffset(this.tokenStart)), allocation),
+      '")',
+    ], allocation);
+  }
 }
 
 const preparedArithmeticCache = new Map<string, { program: ArithmeticProgram; units: number; depth: number }>();
@@ -477,14 +516,14 @@ export function binaryArithmeticOp(operator: string, left: bigint, right: bigint
 }
 
 export function formatArithmeticError(program: ArithmeticProgram, error: unknown): never {
-  if (error instanceof ArithmeticFailure) throw new PublicDiagnostic(`${program.source.trimStart()}: ${error.message} (error token is "${program.source.slice(error.offset)}")`);
-  if (error instanceof ArithmeticConstantError) throw new PublicDiagnostic(`${program.source.slice(0, error.offset + error.token.length).trimStart()}: ${error.reason} (error token is "${error.token}")`);
+  if (error instanceof ArithmeticFailure) throw new ArithmeticDiagnostic(program.source, error.message, error.offset);
+  if (error instanceof ArithmeticConstantError) throw new ArithmeticDiagnostic(program.source, error.reason, error.offset, error.offset + error.token.length, error.token);
   if (error instanceof ShellSyntaxError) {
     const offset = error.offset >= program.source.trimEnd().length ? Math.max(0, program.source.trimEnd().length - 1) : error.offset;
     const reason = error.reason === "Quoted arithmetic operand expected" ? "syntax error: operand expected"
       : error.reason === "Invalid quoted arithmetic operator" ? "syntax error: invalid arithmetic operator"
       : error.reason === "Invalid arithmetic operand" ? "arithmetic syntax error: operand expected" : "arithmetic syntax error in expression";
-    throw new PublicDiagnostic(`${program.source.trimStart()}: ${reason} (error token is "${program.source.slice(offset)}")`);
+    throw new ArithmeticDiagnostic(program.source, reason, offset);
   }
   throw error;
 }

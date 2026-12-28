@@ -43,7 +43,7 @@ import { DescriptorTable } from "./descriptor-table.js";
 import { observeDescriptor, ownPipeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
-import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
+import { ArithmeticDiagnostic, evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { BraceExpansionFailure, expandBraces, parseNumericBraceRange, tryFastExpandBraceRange, type CachedBraceRange, type CachedBraceProduct } from "./brace-expansion.js";
 import { createAliasCommand } from "safe-bash-command-alias";
@@ -1577,10 +1577,10 @@ export function completedExit(status: number, kind: Flow["kind"] = "exit", level
   return flow;
 }
 class ExecutionFailure extends Error {
-  constructor(readonly original: unknown, readonly io: IO, readonly diagnostic?: string) { super(message(original)); }
+  constructor(readonly original: unknown, readonly io: IO, readonly diagnostic?: ShellValue) { super(message(original)); }
 }
 export class ExpansionFailure extends Error {
-  constructor(message: string, readonly line?: number) { super(message); }
+  constructor(message: string, readonly line?: number, readonly diagnostic?: ShellValue) { super(message); }
 }
 class FailglobFailure extends ExpansionFailure {}
 export class ArithmeticExpansionFailure extends ExpansionFailure {}
@@ -3519,7 +3519,16 @@ export class Runtime {
   private async attributeValue(state: State, name: string, value: ShellValue, io: IO, origin = "assignment", previous?: ShellValue): Promise<ShellValue> {
     const attributes = state.variableAttributes?.get(name) ?? "";
     if (attributes.includes("i") && origin !== "arithmetic") {
-      const evaluate = (input: ShellValue): Promise<bigint> => this.shellArithmetic(prepareArithmetic(shellValueText(input) || "0", this.budget.parsing), state, io);
+      const evaluate = async (input: ShellValue): Promise<bigint> => {
+        const program = prepareArithmetic(shellValueText(input) || "0", this.budget.parsing);
+        try { return await this.shellArithmetic(program, state, io); }
+        catch (error) {
+          if (typeof input !== "string" && error instanceof ArithmeticDiagnostic && error.source === program.source) {
+            throw new ExpansionFailure(error.message, undefined, error.withBytes(input, io[valueScope]));
+          }
+          throw error;
+        }
+      };
       try { value = String(await evaluate(value) + (previous === undefined ? 0n : await evaluate(previous))); }
       catch (error) {
         // Bash reports fatal integer assignment nounset as 127 in the parent shell,
@@ -6757,8 +6766,9 @@ export class Runtime {
   }
   private async handleExecuteCommandError( caught: unknown, command: Command, state: State, io: IO, terminal: IO["terminal"], outputs: Set<OutputFinalizer>, inputs: Set<{ close(): void | Promise<void> }>, processSubstitutions: (() => Promise<void>)[], outputTracker: OutputFailureTracker = {}, ): Promise<{ status: number; diagnosticFailure: NounsetDiagnosticFailure | undefined }> {
       let diagnosticFailure: NounsetDiagnosticFailure | undefined;
-      const diagnostic = caught instanceof ExecutionFailure ? caught.diagnostic : undefined;
       const error = caught instanceof ExecutionFailure ? caught.original : caught;
+      const diagnostic = (caught instanceof ExecutionFailure ? caught.diagnostic : undefined)
+        ?? (error instanceof ExpansionFailure ? error.diagnostic : undefined);
       if (caught instanceof ExecutionFailure) io = caught.io;
       if (error instanceof NounsetDiagnosticFailure) diagnosticFailure = error;
       this.signal.throwIfAborted();
@@ -6801,7 +6811,7 @@ export class Runtime {
       const line = error instanceof ExpansionFailure ? error.line ?? io.diagnosticLine ?? 1 : io.diagnosticLine ?? 1;
       if (error instanceof NounsetFailure || error instanceof ParameterExpansionFailure) {
         const detail = error instanceof ParameterExpansionFailure ? diagnostic ?? publicMessage : publicMessage;
-        try { await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${detail}\n`); }
+        try { await this.diagnostic({ ...io, diagnosticLine: line }, detail); }
         catch (reason) {
           this.signal.throwIfAborted();
           if (reason instanceof ShellLimitError) throw reason;
@@ -6810,13 +6820,13 @@ export class Runtime {
         }
         throw completedExit(error instanceof NounsetFailure ? !state.isolated || state.commandString ? 127 : error.status : state.isolated ? 1 : 127, "exit", 1, undefined, true);
       }
-      if (error instanceof ArrayFailure) await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${diagnostic ?? publicMessage}\n`);
+      if (error instanceof ArrayFailure) await this.diagnostic({ ...io, diagnosticLine: line }, diagnostic ?? publicMessage);
       else {
         try {
           const origin = io.assignmentDiagnosticContext;
           const namedDeclaration = error instanceof DiscardCommandFailure && error.origin === "declaration" && origin?.name !== undefined;
           const detail = diagnostic ?? `${namedDeclaration ? `${origin.name}: ` : ""}${publicMessage}`;
-          await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${detail}\n`);
+          await this.diagnostic({ ...io, diagnosticLine: line }, detail);
           acknowledgeOutputFailure(io, error);
           if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         }
@@ -10269,7 +10279,8 @@ export class Runtime {
       try { await this.assignVariable(state, name, option, context, "getopts"); }
       catch (error) {
         this.signal.throwIfAborted();
-        if (error instanceof ExpansionFailure) throw new ExecutionFailure(error, context, `getopts: ${error.message}`);
+        if (error instanceof ExpansionFailure) throw new ExecutionFailure(error, context,
+          concatShellValues(["getopts: ", error.diagnostic ?? error.message], context[valueScope]));
         if (error instanceof PublicDiagnostic && result.status === 0) throw new CommandFailure(error.message, 2);
         throw error;
       }

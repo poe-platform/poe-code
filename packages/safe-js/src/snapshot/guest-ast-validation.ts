@@ -66,7 +66,6 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const checkpoint = record.checkpoint === true || (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true;
-  const expressionBody = record.executionRoot === undefined && (functionNode.body as {type?: string} | undefined)?.type !== "BlockStatement";
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   const suspendedScope = heap?.[String((record.suspendedScope as {id?: number} | undefined)?.id)] as {resourceState?: {id: number}} | undefined;
   const resources = heap?.[String(suspendedScope?.resourceState?.id)] as {entries?: {cleanup?: {id: number}}} | undefined;
@@ -128,7 +127,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; conversion?: true; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
-    | { kind: "object"; index: number; key: boolean };
+    | { kind: "object"; index: number; key: boolean; accessor?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; deleteMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
@@ -178,16 +177,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       ((record.expressionStates as Record<string, {frame?: unknown; consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined ||
        (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined);
-    const fieldBoundary = node === field && (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "field";
+    const fieldBoundary = node.type === "PropertyDefinition" && (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "field";
     const classBoundary = (node.type === "ClassDeclaration" || node.type === "ClassExpression") &&
-      (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
-    let classPosition: Extract<ExpressionPosition, {kind: "class"}> | undefined;
-    for (const position of frame.expressions.values()) if (position.kind === "class" && position.phase === "static") classPosition = position;
-    const staticField = classPosition?.kind === "class" && classPosition.phase === "static" &&
-      classPosition.node.body.body.filter(element => element.type === "StaticBlock" || element.type === "PropertyDefinition" && element.static)[classPosition.index]?.type === "PropertyDefinition";
-    const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
-      (expressionBody || parameters?.initialize || fieldCalls.length > 0 || staticField || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
-        (node === functionNode.body));
+      (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "class";
+    const checkpointBoundary = checkpoint || record.syncFrame !== undefined;
+
     const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "ArrayPattern" || node.type === "YieldExpression" && node.delegate === true) &&
       ((record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined ||
        node.type === "YieldExpression" && (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined);
@@ -218,7 +212,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           {kind: "declaration", index: progress.index, disposal: node.disposal as "sync" | "async"}]]);
       }
       if (node.type === "SpreadElement") yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "spread"}]]);
-      const acquiring = iteratorCall && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
+      const acquiring = (iteratorCall || checkpoint) && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
       if (acquiring) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         {kind: "iterator-acquire", async: node.type === "ForOfStatement" ? node.await === true : node.type === "YieldExpression" && record.async === true}]]);
       if (node.type === "ArrayPattern" && iteratorCall && !acquiring) {
@@ -273,9 +267,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
       if (fieldBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "field"}]]);
       if (classBoundary) {
-        const progress = (record.expressionStates as Record<string, {phase: "prototype" | "key"; index: number}>)[String(node.nodeId)]!;
+        const progress = (record.expressionStates as Record<string, {phase: "prototype" | "key" | "keys"; index: number}>)[String(node.nodeId)]!;
         const classNode = node as unknown as import("../parse.js").ClassNode;
         if (progress.phase === "prototype" ? classNode.superClass === undefined || progress.index !== 0
+          : progress.phase === "keys" ? !checkpoint || classNode.body.body[progress.index] === undefined
           : progress.phase !== "key" || classNode.body.body[progress.index]?.type === "StaticBlock" ||
             !(classNode.body.body[progress.index] as {computed?: boolean} | undefined)?.computed)
           throw new TypeError("Invalid class operation source position.");
@@ -298,8 +293,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (iteratorBoundary && typeof node.nodeId === "number")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:node.await===true}]]);
     }
-    if (node === field) {
-      pending.push({...frame, value: field.type === "PropertyDefinition" ? field.value : undefined});
+    if (node.type === "PropertyDefinition") {
+      pending.push({...frame, value: node.value});
       continue;
     }
     if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String(node.type))) continue;
@@ -318,7 +313,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       });
       ((node.body as Record<string, unknown>).body as Array<Record<string, unknown>>)
         .filter(element => element.type === "StaticBlock" || element.type === "PropertyDefinition" && element.static === true)
-        .forEach((element, index) => pending.push({value: element.type === "StaticBlock" ? element.body : element.value,
+        .forEach((element, index) => pending.push({value: element.type === "StaticBlock" ? element.body : element,
           blocks, finalizers: frame.finalizers, expressions: new Map([...frame.expressions,
             [id, {kind: "class", phase: "static", index, keys, node: node as unknown as import("../parse.js").ClassNode, parentClassId}]])}));
       continue;
@@ -366,7 +361,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               expressions: new Map([...frame.expressions, [id, { kind: "object", index, key: false }]]) });
           } else {
             for (const part of ["key", "value"]) pending.push({ value: property[part], blocks, finalizers: frame.finalizers,
-              expressions: new Map([...frame.expressions, [id, { kind: "object", index, key: part === "value" }]]) });
+              expressions: new Map([...frame.expressions, [id, { kind: "object", index, key: part === "value",
+                ...(part === "value" && property.kind !== undefined ? {accessor: (property.value as {nodeId: number}).nodeId} : {}) }]]) });
           }
         });
         continue;
@@ -580,9 +576,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         }
         const promiseResolution = child.kind === "reflection-frame" && child.operation === "Promise.fulfill";
         if (promiseResolution) {
-          const progress = heap[String((child.state as {id: number}).id)] as {entries: {promise: {id: number}}};
-          if (constructingCall || callee?.kind !== "promise-resolver" || callee.action !== "fulfilled" ||
-              (callee.promise as {id: number}).id !== progress.entries.promise.id)
+          const progress = heap[String((child.state as {id: number}).id)] as {entries: {promise?: {id: number}; thenable?: {id: number}}};
+          if (constructingCall || callee?.action !== "fulfilled" || (callee.kind === "thenable-resolver"
+              ? heap[String(progress.entries.thenable?.id)] !== callee
+              : callee.kind !== "promise-resolver" || (callee.promise as {id: number}).id !== progress.entries.promise?.id))
             throw new TypeError("Invalid promise resolution frame owner.");
         }
         if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
@@ -710,7 +707,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           expected.privateName !== expression.privateName || expected.superReceiver !== Object.hasOwn(expression, "superReceiver") ||
           expected.conversion !== (expression.frame === undefined))) ||
         (expected.kind !== "field" && expected.kind !== "await" && expected.kind !== "binding" && expected.kind !== "update" && expected.kind !== "unary" && expected.kind !== "iterator-acquire" && expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
-        (expected.kind === "yield-delegate" && expected.async !== expression.async) ||
+        ((expected.kind === "yield-delegate" || expected.kind === "iterator-acquire") && expected.async !== expression.async) ||
+
         (expected.kind === "class" && (expected.phase !== expression.phase || expected.keys !== (expression.keys as unknown[]).length)) ||
         (expected.kind === "switch" && (expected.phase !== expression.phase || expected.statementIndex !== expression.statementIndex)) ||
         ((expected.kind === "for" || expected.kind === "for-of") && expected.phase !== expression.phase) ||
@@ -724,7 +722,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           expected.privateName !== expression.privateName ||
           expected.superReceiver !== Object.hasOwn(expression, "superReceiver"))) ||
         (expected.kind === "member" && expected.superReceiver !== Object.hasOwn(expression, "superReceiver")) ||
-        (expected.kind === "object" && expected.key !== Object.hasOwn(expression, "key")))
+        (expected.kind === "object" && (expected.key !== Object.hasOwn(expression, "key") ||
+          Object.hasOwn(expression, "current") && ((!checkpoint && record.syncFrame === undefined) || expected.accessor !== record.yieldNodeId ||
+            (heap[String((expression.current as {id: number}).id)] as {astNodeId: number}).astNodeId !== expected.accessor))))
       throw new TypeError("Invalid generator AST identity: unrelated expression continuation");
   }
 }

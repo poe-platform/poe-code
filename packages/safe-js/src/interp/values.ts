@@ -1828,8 +1828,14 @@ function measureSandboxDataWithSeen(
           visit(getGeneratorSourceReference(value), depth + 1);
           visit(origin?.resultPrototype, depth + 1);
           if (origin !== undefined) {
-            visit(origin.returnResolution?.resolve, depth + 1);
-            visit(origin.returnResolution?.frame, depth + 1);
+            if (origin.returnResolution !== undefined && "value" in origin.returnResolution) {
+              visit(origin.returnResolution.value, depth + 1);
+              visit(origin.returnResolution.lookup?.value, depth + 1);
+            }
+            else {
+              visit(origin.returnResolution?.resolve, depth + 1);
+              visit(origin.returnResolution?.frame, depth + 1);
+            }
             visit(origin.syncFrame?.stack, depth + 1);
             visit(origin.syncFrame?.callee, depth + 1);
             visit(origin.syncFrame?.parameters?.args, depth + 1);
@@ -1841,6 +1847,7 @@ function measureSandboxDataWithSeen(
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
+                if (expression.kind === "iterator-acquire") visit(expression.lookup?.value, depth + 1);
                 if ("conversion" in expression && expression.conversion !== undefined) visit(expression.conversion.hook, depth + 1);
                 if ("unscopables" in expression) visit(expression.unscopables, depth + 1);
                 if ("globalEnvironment" in expression) for (const root of expression.globalEnvironment?.retainedDataRoots() ?? []) visit(root, depth + 1);

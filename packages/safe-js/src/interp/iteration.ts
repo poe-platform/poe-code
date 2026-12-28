@@ -40,14 +40,17 @@ import { createThrowCompletion } from "./exceptions.js";
 export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean; result?: true};
 export type IteratorAcquisition<T = SandboxValue> = {
   factory?: T; fromSync?: true; phase?: "method" | "next"; iteratorObject?: T;
+  lookup?: {value?: T; depth?: number};
 };
 
 export function readIteratorProperty(value: SandboxValue, key: PropertyKey, budget: Budget,
   context: SandboxCallContext, invoke: NonNullable<SandboxCallContext["invokeClosure"]>,
-  invokeProxy?: SandboxCallContext["invokeClosure"]): SandboxValue | Promise<SandboxValue> {
+  invokeProxy?: SandboxCallContext["invokeClosure"], acquisition?: IteratorAcquisition): SandboxValue | Promise<SandboxValue> {
   const lookup = value !== null && value !== undefined && typeof value !== "object" ? getBoxedPrototype(value, budget) : value;
   let proxy = false;
-  const descriptor = getSandboxPropertyDescriptor(lookup, key, budget, () => {proxy = true;});
+  const descriptor = getSandboxPropertyDescriptor(lookup, key, budget, () => {proxy = true;}, undefined,
+    acquisition === undefined ? undefined : acquisition.lookup ??= {});
+  if (acquisition !== undefined) delete acquisition.lookup;
   // Proxy reads need their trap and post-call invariant checks.
   return !proxy && descriptor !== undefined
     ? readPropertyDescriptor(descriptor, value, {...context, invokeClosure: invoke}, true)
@@ -142,7 +145,9 @@ export async function acquireSandboxIterator(
     const lookupTarget = value !== undefined && value !== null && typeof value !== "object"
       ? getBoxedPrototype(value, budget) : value;
     let proxy = false;
-    const descriptor = getSandboxPropertyDescriptor(lookupTarget, key, budget, () => { proxy = true; });
+    const descriptor = getSandboxPropertyDescriptor(lookupTarget, key, budget, () => { proxy = true; }, undefined,
+      acquisition === undefined ? undefined : acquisition.lookup ??= {});
+    if (acquisition !== undefined) delete acquisition.lookup;
     if (descriptor === undefined && !proxy &&
         !(isSandboxRegExpIterator(value) && !asyncProtocol && getSandboxPropertyDescriptor(value, "next", budget) !== undefined)) {
       if (isSandboxGenerator(value)) {
@@ -211,12 +216,15 @@ export async function getSandboxIteratorFromMethod(
   const iterator = acquisition?.iteratorObject ?? await invokeBuiltinClosure(factory, [], budget, context, value);
   if ((typeof iterator !== "object" && typeof iterator !== "function") || iterator === null)
     throw new TypeError("Iterator must be an object.");
-  if (!asyncProtocol && isSandboxGenerator(iterator) && !iterator.async &&
-      !hasExplicitSandboxPrototype(iterator) && getSandboxPropertyDescriptor(iterator, "next", budget) === undefined)
-    return getSandboxIterator(iterator, budget, context)!;
   if (acquisition !== undefined) {
     acquisition.iteratorObject = iterator;
     acquisition.phase = "next";
+  }
+  if (!asyncProtocol && isSandboxGenerator(iterator) && !iterator.async &&
+      !hasExplicitSandboxPrototype(iterator) && getSandboxPropertyDescriptor(iterator, "next", budget, undefined, undefined,
+        acquisition === undefined ? undefined : acquisition.lookup ??= {}) === undefined) {
+    if (acquisition !== undefined) delete acquisition.lookup;
+    return getSandboxIterator(iterator, budget, context)!;
   }
   const next = await context.getProperty!(iterator, "next");
   return guestIterator(iterator, next, asyncProtocol, budget, context, signal);

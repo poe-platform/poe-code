@@ -75,6 +75,7 @@ class BudgetAccounting {
 
   currentCallDepth = 0;
   allChecksSuspended = 0;
+  stepCountingSuspended = 0;
   deadlineChecksSuspended = 0;
   visitsUntilDeadlineCheck = DEADLINE_CHECK_INTERVAL;
   pendingDeadlines?: PendingDeadline;
@@ -232,8 +233,9 @@ export class Budget {
     }
     if (units === 0) return;
 
-    this.accounting.stepsUsed += units;
+    if (this.accounting.stepCountingSuspended === 0) this.accounting.stepsUsed += units;
     this.checkSampledDeadline(units);
+    if (this.accounting.stepCountingSuspended > 0) return;
 
     if (
       this.accounting.allChecksSuspended === 0 &&
@@ -558,6 +560,7 @@ export class Budget {
     this.accounting.retainedData.clear();
     this.accounting.retainedValueSources.clear();
     this.accounting.allChecksSuspended = 0;
+    this.accounting.stepCountingSuspended = 0;
     this.accounting.deadlineChecksSuspended = 0;
     this.accounting.visitsUntilDeadlineCheck = DEADLINE_CHECK_INTERVAL;
   }
@@ -573,6 +576,16 @@ export class Budget {
 
       resumed = true;
       this.accounting.allChecksSuspended -= 1;
+    };
+  }
+
+  suspendStepCounting(): () => void {
+    this.accounting.stepCountingSuspended += 1;
+    let resumed = false;
+    return () => {
+      if (resumed) return;
+      resumed = true;
+      this.accounting.stepCountingSuspended -= 1;
     };
   }
 

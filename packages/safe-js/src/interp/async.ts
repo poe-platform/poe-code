@@ -11,7 +11,7 @@ import type {
   ParseResult,
   SourceSpan
 } from "../parse.js";
-import { createGeneratorChannel, type GeneratorCompletion } from "./generator.js";
+import { createGeneratorChannel, executionCheckpoint, type GeneratorCompletion } from "./generator.js";
 import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
 import { asyncGeneratorDrivers, bindAsyncGeneratorSignal } from "./async-generator-driver.js";
 import { getBoundOtelSpan, type OtelSpan } from "../observability/otel.js";
@@ -37,8 +37,8 @@ import { appendScopeDataRoot } from "./scope-data-roots.js";
 import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
 import { hoistVarDeclarations } from "./var-hoist.js";
 import { prepareLegacyBlockFunctions } from "./legacy-block-functions.js";
-import { createCoercionContext, createNativeCallContext, createPatternContext } from "./interpreter.js";
-import { createIntrinsicObject, getArrayValuesIntrinsic, getGuestFunctionProperty, getSandboxPrototype, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
+import { createCoercionContext, createNativeCallContext, createPatternContext, suspendBudgetFailure } from "./interpreter.js";
+import { createIntrinsicObject, getArrayValuesIntrinsic, getGuestFunctionProperty, getSandboxPrototype, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype, storePrototype } from "./object-model.js";
 import { getFunctionRealmPrototype, inheritExecution } from "./function-realm.js";
 import { generatorPrototypes } from "./generator-prototypes.js";
 import { retainValues, runResources } from "./resources.js";
@@ -266,7 +266,7 @@ export function createInterpretedClosure(
             : await callContext.getProperty(newTarget, "prototype");
           const selected = typeof prototype === "object" && prototype !== null ? prototype
             : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(thisValue, invocationContext.budget));
-          if (selected !== null) setSandboxPrototype(thisValue, selected, invocationContext.budget);
+          if (selected !== null) storePrototype(thisValue, selected);
           const result = await executeClosure(
             node,
             args,
@@ -394,23 +394,37 @@ export function createInterpretedClosure(
 
 export async function prepareAsyncFunctionReturn(value: SandboxValue, body: ParseResult, context: AsyncEvaluationContext, origin: GeneratorOrigin): Promise<SandboxValue> {
   const restored = origin.returnResolution;
+  if (restored !== undefined) value = "value" in restored ? restored.value : (restored.frame.state as {value: SandboxValue}).value;
   if (isSandboxPromise(value)) {
     const owner = asyncFunctionResultOwners.get(value)?.generator;
     if (owner !== undefined && getGeneratorOrigin(owner) === origin) throw new TypeError("Promise cannot resolve to itself.");
   }
-  if (restored === undefined && !requiresPromiseResolution(value, context.budget)) return value;
-  const resolution = origin.returnResolution ??= {
-    resolve: promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, createCoercionContext(context))).resolve,
-    frame: createReflectionFrame("Promise.fulfill")
-  };
-  if (restored !== undefined) value = (resolution.frame.state as {value: SandboxValue}).value;
   const anchor: ReturnStatement = {type: "ReturnStatement", nodeId: body.nodeId, span: body.span};
   try {
+    if (restored !== undefined && ("value" in restored || restored.frame.call === undefined) &&
+        context.generatorResume?.checkpoint && !context.generatorResume.completed && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, body.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    if (restored === undefined || "value" in restored) {
+      const inspection = restored ?? {value};
+      origin.returnResolution = inspection;
+      if (!requiresPromiseResolution(value, context.budget, inspection.lookup ??= {})) return allocateProducedSandboxValue(value, context.budget);
+    }
+    const resolution = restored !== undefined && "resolve" in restored ? restored : {
+      resolve: promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, createCoercionContext(context))).resolve,
+      frame: createReflectionFrame("Promise.fulfill")
+    };
+    origin.returnResolution = resolution;
     await resolution.resolve.call([value], {...createCoercionContext(context), reflectionFrame: resolution.frame,
       ...createNativeCallContext(anchor, resolution.frame, context, context.callStack)});
     return promiseResolvingFunctions.get(resolution.resolve)!.promise;
   } catch (error) {
-    delete origin.returnResolution;
+    try {await suspendBudgetFailure(error, body, context);}
+    finally {delete origin.returnResolution;}
     throw error;
   }
 }
@@ -546,7 +560,7 @@ export function createGeneratorInstance(
   });
   const generator = createSandboxGenerator(channel, {async: node.async});
   if (node.async) bindAsyncGeneratorSignal(generator, context.signal, context.budget);
-  if (prototype !== undefined) setSandboxPrototype(generator, prototype, context.budget);
+  if (prototype !== undefined) storePrototype(generator, prototype);
   const origin = registerGeneratorOrigin(generator, node, scope, context);
   return generator;
 }
@@ -614,7 +628,17 @@ export async function suspendAwaitedExpression(value: SandboxValue, node: AwaitE
   const services = {...createCoercionContext(context), reflectionFrame: frame,
     ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
   const release = retainValues(context.budget, () => [state.value, state.frame]);
-  try {return await suspendAsyncFunctionValue(value, node, context, replayState, services, phase);}
+  try {
+    if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    return await suspendAsyncFunctionValue(value, node, context, replayState, services, phase);
+  } catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
   finally {release();}
 }
 
@@ -630,7 +654,17 @@ export async function prepareIteratorValue(value: SandboxValue, node: ForOfState
   const services = {...createCoercionContext(context), reflectionFrame: frame,
     ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
   const release = retainValues(context.budget, () => [state.awaited, state.frame]);
-  try {return await prepareAwaitedPromise(state.awaited, context.budget, services);}
+  try {
+    if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    return await prepareAwaitedPromise(state.awaited, context.budget, services);
+  } catch (error) {await suspendBudgetFailure(error, node, context); throw error;}
   finally {delete state.frame; delete state.awaited; release();}
 }
 
@@ -647,7 +681,17 @@ export async function suspendIteratorValue(value: SandboxValue, node: ForOfState
   const services = {...createCoercionContext(context), reflectionFrame: frame,
     ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, frame, context, context.callStack))};
   const release = retainValues(context.budget, () => [state.awaited, state.frame]);
-  try {return await suspendAsyncFunctionValue(state.awaited, node, context, undefined, services, phase);}
+  try {
+    if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
+    return await suspendAsyncFunctionValue(state.awaited, node, context, undefined, services, phase);
+  } catch (error) {await suspendBudgetFailure(error, node, context); throw error;}
   finally {delete state.frame; delete state.awaited; release();}
 }
 

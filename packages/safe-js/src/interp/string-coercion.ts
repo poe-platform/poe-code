@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import {createNativeStringFrame, type NativeStringFrame} from "./native-string-frame.js";
 import { sandboxErrorTypes } from "../error/shape.js";
 import { getGeneratorProperties } from "./generator-properties.js";
@@ -93,7 +94,9 @@ export async function arrayJoin(receiver: SandboxValue, separator: SandboxValue,
       state.phase = "length";
     }
     if (state.phase === "length") {
-      state.value = await readCoercionProperty(state.receiver as SandboxValue & object, "length", context);
+      state.value = await readCoercionProperty(state.receiver as SandboxValue & object, "length", context,
+        (state.property ??= {phase: "init"}) as PropertyOperationState);
+      delete state.property;
       state.phase = "length-number";
     }
     if (state.phase === "length-number") {
@@ -108,7 +111,7 @@ export async function arrayJoin(receiver: SandboxValue, separator: SandboxValue,
       state.separator = separator === undefined ? "," : await sandboxString(separator, budget, context, new Set(),
         state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
       delete state.conversion;
-      state.phase = "read";
+      state.phase = "step";
     }
     return await joinSandboxArray(state.receiver as SandboxValue & object, state.length, state.separator, budget, context, new Set(), state);
   } finally {release();}
@@ -125,13 +128,15 @@ export async function joinSandboxArray(
 ): Promise<string> {
   if (joiningArrays.has(value)) return "";
   joiningArrays.add(value);
-  const state = progress ?? {...createNativeStringFrame("array-join", value), phase: "read" as const, length, separator};
+  const state = progress ?? {...createNativeStringFrame("array-join", value), phase: "step" as const, length, separator};
   const release = retainValues(budget, () => [value, state as unknown as SandboxValue]);
   try {
     while (state.index < length) {
-      budget.visitNode();
+      if (state.phase === "step") {budget.visitNode(); state.phase = "read";}
       if (state.phase === "read") {
-        state.value = await readCoercionProperty(value, String(state.index), context);
+        state.value = await readCoercionProperty(value, String(state.index), context,
+          (state.property ??= {phase: "init"}) as PropertyOperationState);
+        delete state.property;
         state.phase = "value";
       }
       const part = state.value === null || state.value === undefined ? ""
@@ -141,7 +146,7 @@ export async function joinSandboxArray(
       state.text = budget.allocateString(state.text + (state.index === 0 ? "" : separator) + part);
       state.value = undefined;
       state.index++;
-      state.phase = "read";
+      state.phase = "step";
     }
     return state.text;
   } finally {
@@ -306,9 +311,10 @@ async function defaultToString(
 function readCoercionProperty(
   value: SandboxValue & object,
   name: string,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> {
-  if (context?.getProperty !== undefined) return context.getProperty(value, name);
+  if (context?.getProperty !== undefined) return context.getProperty(value, name, context.sourceReference, progress);
   const descriptor = Object.getOwnPropertyDescriptor(value, name);
   return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
 }

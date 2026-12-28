@@ -12,7 +12,7 @@ import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "
 import { runWithExtensions, type RealmOptions } from "./realm.js";
 
 import { hashParsedAst, hashSource } from "./parse/hash.js";
-import { retainValues, runResources, withRunResources } from "./interp/resources.js";
+import { retainValues, runResources, withRunResources, type RunResources } from "./interp/resources.js";
 import { createReplayableRandom } from "./random.js";
 import {
   attachErrorSpan,
@@ -459,8 +459,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             { functionBoundary: true }
           );
           executionScope.moduleEnvironment = moduleEnvironment;
-          const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker" | "source">) => buildRunSnapshot({
-            ...input, source, promiseTracker, ...(sourceType === "module" ? {sourceType} : {}),
+          const resources = runResources.getStore();
+          const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker" | "source" | "resources">) => buildRunSnapshot({
+            ...input, source, promiseTracker, resources, ...(sourceType === "module" ? {sourceType} : {}),
             ...(sourceGraph === undefined ? {} : {bindings: {}, moduleGraph: sourceGraph.snapshot()})
           });
           const activeSnapshotScheduler = createSnapshotScheduler<RunSnapshot>({
@@ -517,6 +518,12 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             capturePausedSnapshot = captureExecutionSnapshot = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
               bindings: executionScope.snapshot().bindings, execution: frame, clock: options.clock,
               hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random, sourceHash});
+          };
+          jobs.onFailureCheckpoint = () => {
+            if (cancellationSnapshot !== undefined) return;
+            try {
+              cancellationSnapshot = JSON.parse(serializeSafeJSSnapshot((captureExecutionSnapshot ?? createFailureSnapshot!)())) as RunSnapshot;
+            } catch (reason) { cancellationSnapshotError = {reason}; }
           };
           let snapshotIteration = 0;
           let restoredEntryPoint = false;
@@ -752,6 +759,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           dumpController.fail(error);
           throw error;
         } finally {
+          jobs.onFailureCheckpoint = undefined;
           lifecycle.hostCallbackContext.disable();
           options.signal?.removeEventListener("abort", captureCancellationSnapshot);
           leaveInputReplay?.();
@@ -857,6 +865,7 @@ function createExecutableNode(module: Module): ParseResult {
 
 function buildRunSnapshot(input: {
   source: string;
+  resources: RunResources | undefined;
   sourceType?: "module";
   moduleGraph?: SourceModuleGraphSnapshot;
   completed?: true;
@@ -896,8 +905,11 @@ function buildRunSnapshot(input: {
     if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
     return invocation === undefined ? [] : [invocation];
   });
-  const queuedPromiseJobs = [...runResources.getStore()?.queuedPromiseJobs ?? []].filter(promise => {
-    if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+  const queuedPromiseJobs = [...input.resources?.queuedPromiseJobs ?? []].filter(promise => {
+    if (isSandboxClosure(promise)) {
+      const continuation = thenableResolvers.get(promise)?.continuation;
+      return continuation?.queued !== undefined || continuation?.invocation?.phase === "checkpoint";
+    }
     const continuation = promiseContinuations.get(promise);
     return continuation?.kind === "reaction" && continuation.phase === "waiting";
   });

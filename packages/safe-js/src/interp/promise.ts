@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import {generatorExecutionContexts} from "./closure-origin.js";
 import {createReflectionFrame, reflectionMethods} from "./reflection-frame.js";
 import {invokeJobCall} from "./interpreter.js";
@@ -22,7 +23,7 @@ import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCap
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
 import { captureJobAttribution, runPromiseJob } from "./jobs.js";
-import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
+import { observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseFinallyHandlers, type PromiseFinallyHandler, promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
@@ -107,13 +108,21 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
           if (status === "rejected") reject(allocateProducedSandboxValue(value, budget));
           else if (value === promise)
             reject(createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", context?.stack ?? [], budget));
-          else fulfill(resolveSandboxValue(value, {budget, self: promise, context: callContext,
-            onSynchronousPrefix: pending => { prefix = pending; }}));
+          else {
+            const resolved = resolveSandboxValue(value, {budget, self: promise, context: callContext,
+              onSynchronousPrefix: pending => { prefix = pending; }});
+            // A budget checkpoint may interrupt the then lookup. Do not lock
+            // the capability to an unfinished attempt before that lookup ends.
+            if (prefix === undefined) fulfill(resolved);
+            else prefix = prefix.then(() => { fulfill(resolved); return undefined; });
+          }
         } catch (error) {
+          if (frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
           reject(error);
         }
         const completed = () => {
           if (continuation.resolution !== undefined && continuation.resolution.frame === frame) delete continuation.resolution.frame;
+          if (promiseContinuations.get(promise)?.kind === "reaction") trackPromiseContinuation(promise, continuation);
           return undefined;
         };
         if (prefix !== undefined) return prefix.then(completed);
@@ -169,9 +178,9 @@ export function attachPendingPromiseReaction(
         capability.fulfill(handler.call([value], context));
         return;
       }
-      capability.fulfill(reactionCapability === undefined
-        ? runPromiseReaction(handler, value, status, budget, capability.promise, context, iterator?.close, continuation)
-        : runCapabilityReaction(handler, value, status, reactionCapability, budget, context, continuation));
+      const reaction = runCapabilityReaction(handler, value, status, reactionCapability ?? capability, budget, context, continuation);
+      if (reactionCapability === undefined) void reaction.catch(capability.rejectNative);
+      else capability.fulfill(reaction);
     } catch (error) {
       capability.rejectNative(error);
     }
@@ -612,21 +621,17 @@ function getPromisePrototype(budget: Budget): SandboxObject {
       sandbox: true,
       call: ([onRejected], context) => {
         const target = context?.thisValue;
+        const frame = context?.reflectionFrame?.operation === "Promise.catch" ? context.reflectionFrame : undefined;
         const invoke = (then: SandboxValue) => {
+          if (frame !== undefined) {frame.phase = "read"; frame.key = then;}
           if (!isSandboxClosure(then))
             throw new TypeError("Promise.catch requires a callable then.");
-          if (guestProxyStates.has(then)) return prepareGuestProxyCall(then, [undefined, onRejected], budget, context, target);
-          return invokeRawClosure(then, [undefined, onRejected], {
-            ...context,
-            stack: context?.stack ?? [],
-            thisValue: target,
-            newTarget: undefined
-          });
+          return invokeBuiltinClosure(then, [undefined, onRejected], budget, context, target);
         };
-        const descriptor = getSandboxPropertyDescriptor(target, "then", budget);
-        const then = descriptor === undefined
-          ? readPromiseReceiverProperty(target, "then", prototype, context)
-          : readPropertyDescriptor(descriptor, target, context, true);
+        if (frame?.phase === "read") return invoke(frame.key);
+        const then = frame !== undefined
+          ? context!.getProperty!(target, "then", context!.sourceReference, frame.property as PropertyOperationState)
+          : readPromiseProperty(target, "then", prototype, budget, context);
         return then instanceof Promise ? then.then(invoke) : invoke(then);
       },
       guest: true, name: "catch", length: 1
@@ -669,6 +674,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
   Object.defineProperty(prototype, Symbol.toStringTag, { value: "Promise", configurable: true });
   intrinsicPromiseThenMethods.add(prototype.then as SandboxClosure);
   promiseThenMethods.add(prototype.then as SandboxClosure);
+  reflectionMethods.set(prototype.catch as SandboxClosure, "Promise.catch");
   for (const name of Object.keys(prototype)) {
     Object.defineProperty(prototype, name, { enumerable: false });
   }
@@ -953,7 +959,7 @@ async function settleIterable(
         if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
           if (!(isFatalSandboxError(error) && error.budget === "steps" && frame !== undefined) &&
               ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);
-          if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise);
+          if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise, frame !== undefined && isFatalSandboxError(error) && error.budget === "steps");
           throw error;
         }
         if (progress.phase === "reject") throw error;
@@ -1074,6 +1080,7 @@ export function resolveSandboxValue(
   try {
     return resolveSandboxValueNow(value, options);
   } catch (error) {
+    if (options.context?.reflectionFrame?.operation === "Promise.fulfill" && isFatalSandboxError(error) && error.budget === "steps") throw error;
     return Promise.reject(error);
   }
 }
@@ -1112,7 +1119,7 @@ function resolveSandboxValueNow(
   }
 
   if (
-    isSandboxPromise(value) &&
+    isSandboxPromise(value) && options.context?.reflectionFrame?.operation !== "Promise.fulfill" &&
     !hasCustomPromiseThen(value, options.budget)
   ) {
     if (options.budget !== undefined) {
@@ -1143,6 +1150,7 @@ function resolveSandboxValueNow(
       return undefined;
     }, error => {
       const reason = isCapturedException(error) ? error.reason : error;
+      if (options.context?.reflectionFrame?.operation === "Promise.fulfill" && isFatalSandboxError(reason) && reason.budget === "steps") throw reason;
       reject(options.budget !== undefined && isSourceReferenceError(reason)
         ? coerceThrownValue(reason, options.budget, options.context?.stack ?? []) : reason);
       return undefined;
@@ -1198,6 +1206,9 @@ export function enqueueThenableInvocation(
       return {value:undefined};
     } finally {delete bridge.state.invocation;}
   });
+  // Resolving a thenable does not end its job. A fatal failure in the rest of
+  // that job must still interrupt the run even after its promise has settled.
+  if (bridge.state.owner !== undefined) trackSandboxPromise(bridge.state.owner, job.then(() => undefined));
   if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);
   void job.then(({value}) => {
     if (isSandboxPromise(value)) void value.promise.catch(error => {
@@ -1216,62 +1227,53 @@ export function createThenableBridge(
     let reject!: (reason: unknown) => void;
     const promise = new Promise<SandboxValue>((fulfill, fail) => { resolve = fulfill; reject = fail; });
     if (state.owner !== undefined && !state.completed) thenableContinuations.set(state.owner, state);
-    const complete = () => {
-      if (state.completed || state.invocationPending || state.settlement === undefined) return;
-      state.completed = true;
-      try {
-        if (state.settlement.state === "fulfilled") {
-          resolve(
-            requiresPromiseResolution(state.settlement.value, options.budget)
-              ? resolveSandboxValueNow(state.settlement.value, {...options, self: state.owner, resolutionTarget: state.resolutionTarget})
-              : budgetIfNeeded(state.settlement.value, options.budget)
-          );
-        } else {
-          reject(budgetIfNeeded(state.settlement.value, options.budget));
-        }
-      } catch (error) {
-        reject(error);
-      }
-    };
-    const recordSettlement = (status: "fulfilled" | "rejected", settledValue: SandboxValue) => {
-      if (state.settlement !== undefined) {
-        return;
-      }
-      state.settlement = { state: status, value: settledValue };
-      queueMicrotask(complete);
-    };
     const resolvers = (["fulfilled", "rejected"] as const).map(action => {
       const resolver = createSandboxClosure({
         sandbox: true, guest: true, name: "", length: 1,
         retainedValues: () => [state.source, state.owner, state.resolutionTarget, state.settlement?.value, state.queued?.then],
-        call: ([settledValue]) => {
-          recordSettlement(action, settledValue);
-          return undefined;
+        call: ([value], caller) => {
+          const context = caller;
+          const frame = action === "fulfilled" && context?.reflectionFrame?.operation === "Promise.fulfill" ? context.reflectionFrame : undefined;
+          if (state.settlement !== undefined && (frame === undefined || state.resolution !== frame)) return undefined;
+          if (frame !== undefined) {
+            frame.state ??= {thenable: resolver, value};
+            value = (frame.state as {value: SandboxValue}).value;
+            state.resolution = frame;
+          }
+          state.settlement = {state: action, value};
+          let prefix: Promise<undefined> | undefined;
+          const completed = () => { state.completed = true; delete state.resolution; return undefined; };
+          try {
+            if (action === "rejected") reject(budgetIfNeeded(value, options.budget));
+            else {
+              const resolved = resolveSandboxValue(value, {...options, context, self: state.owner,
+                resolutionTarget: state.resolutionTarget, onSynchronousPrefix: pending => { prefix = pending; }});
+              if (prefix === undefined) resolve(resolved);
+              else prefix = prefix.then(() => { resolve(resolved); return undefined; });
+            }
+          } catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
+            reject(error);
+          }
+          return prefix === undefined ? completed() : prefix.then(completed);
         }
       });
       thenableResolvers.set(resolver, {continuation: state, action});
+      if (action === "fulfilled") reflectionMethods.set(resolver, "Promise.fulfill");
       return resolver;
     });
     const invocation = {
-        fulfilled: () => {
-          state.invocationPending = false;
-          complete();
-        },
-        rejected: (error: SandboxValue) => {
-          state.invocationPending = false;
-          if (
-            error instanceof SandboxError &&
-            (error.code === "budgetExceeded" || error.code === "reentry")
-          ) {
-            state.completed = true;
-            reject(error);
-            return;
-          }
-          recordSettlement("rejected", options.budget !== undefined && isSourceReferenceError(error)
-            ? coerceThrownValue(error, options.budget, options.context?.stack ?? []) : error);
-          complete();
+      fulfilled: () => { state.invocationPending = false; },
+      rejected: (error: SandboxValue) => {
+        state.invocationPending = false;
+        if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry")) {
+          reject(error);
+          return;
         }
-      };
+        resolvers[1].call([options.budget !== undefined && isSourceReferenceError(error)
+          ? coerceThrownValue(error, options.budget, options.context?.stack ?? []) : error]);
+      }
+    };
     const release = () => {
       if (state.owner !== undefined && thenableContinuations.get(state.owner) === state)
         thenableContinuations.delete(state.owner);
@@ -1334,81 +1336,24 @@ function runCapabilityReaction(
         result = isSourceReferenceError(error) ? coerceThrownValue(error, budget, context?.stack ?? []) : error as SandboxValue;
       }
     }
+    else if (state === "rejected" && continuation?.iterator?.close !== undefined) {
+      const callContext: SandboxCallContext = {...context, stack: context?.stack ?? [], thisValue: undefined,
+        getProperty: (target, key) => sandboxGetProperty(target, key, target, budget, context)};
+      const saved = continuation.call;
+      const close = continuation.iterator.close;
+      const iterator = "kind" in close ? await restoreSandboxIterator(close, budget, callContext, undefined,
+        saved === undefined ? undefined : {method: "return", callee: saved.callee, getter: saved.getter}) : close;
+      const previous = iterator.invokeOperation;
+      iterator.invokeOperation = async (callee, receiver, args, getter) =>
+        (await invokeReactionClosure(callee, args, receiver, callContext, budget, continuation, getter)).value;
+      try {await closeIterator(iterator, true);}
+      finally {iterator.invokeOperation = previous;}
+    }
     if (continuation !== undefined) continuation.settlement = {status: completion, value: result};
     await invokeReactionClosure(completion === "fulfilled" ? capability.resolve : capability.reject,
       [result], undefined, context, budget, continuation);
     if (continuation !== undefined) continuation.phase = "completed";
     return undefined;
-  });
-}
-
-function runPromiseReaction(
-  handler: SandboxValue,
-  value: SandboxValue,
-  state: "fulfilled" | "rejected",
-  budget: Budget,
-  self?: SandboxPromise,
-  context?: SandboxCallContext,
-  iteratorClose?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot,
-  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
-): Promise<SandboxValue> {
-  return new Promise<SandboxValue>((resolve, reject) => {
-    if (
-      state === "rejected" &&
-      value instanceof SandboxError &&
-      (value.code === "budgetExceeded" || value.code === "reentry")
-    ) {
-      reject(value);
-      return;
-    }
-    const argument =
-      state === "rejected" && (value instanceof Error || isSourceReferenceError(value)) ? coerceThrownValue(value, budget, []) : value;
-    const rejected = (reason: unknown) => reject(isSourceReferenceError(reason)
-      ? coerceThrownValue(reason, budget, context?.stack ?? []) : reason);
-    const fulfilled = (result: SandboxValue | Promise<SandboxValue>) => {
-      if (isPromiseLike(result)) {
-        resolve(resolvePromiseResult(result, budget, self, context));
-      } else if (isSelfResolution(result, self)) {
-        reject(
-          createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", [], budget)
-        );
-      } else if (requiresPromiseResolution(result, budget)) {
-        // The callback has returned. Its result now owns the remaining work;
-        // restoring it must continue assimilation without invoking the callback again.
-        if (self !== undefined && continuation !== undefined)
-          trackPromiseContinuation(self, {kind: "capability", state: {promise: self, settled: true},
-            resolution: {status: "fulfilled", value: result}});
-        resolve(resolvePromiseResult(result, budget, self, context));
-      } else {
-        resolve(allocateProducedSandboxValue(result, budget));
-      }
-    };
-    if (isSandboxClosure(handler)) {
-      callInPromiseJob(handler, [argument], undefined, { fulfilled, rejected }, context, budget, continuation).catch(
-        rejected
-      );
-    } else {
-      runPromiseJob(async () => {
-        if (continuation !== undefined) continuation.phase = "running";
-        if (state === "fulfilled") fulfilled(value);
-        else {
-          if (iteratorClose !== undefined) {
-            const callContext: SandboxCallContext = {...context, stack: context?.stack ?? [], thisValue: undefined,
-              getProperty: (target, key) => sandboxGetProperty(target, key, target, budget, context)};
-            const saved = continuation?.call;
-            const iterator = "kind" in iteratorClose
-              ? await restoreSandboxIterator(iteratorClose, budget, callContext, undefined,
-                saved === undefined ? undefined : {method: "return", callee: saved.callee, getter: saved.getter}) : iteratorClose;
-            const previous = iterator.invokeOperation;
-            iterator.invokeOperation = async (callee, receiver, args, getter) =>
-              (await invokeReactionClosure(callee, args, receiver, callContext, budget, continuation, getter)).value;
-            try {await closeIterator(iterator, true);}
-            finally {iterator.invokeOperation = previous;}
-          }
-          rejected(allocateProducedSandboxValue(argument, budget));
-        }
-      }).catch(rejected);
-    }
   });
 }
 
@@ -1437,33 +1382,6 @@ async function invokeReactionClosure(
   } catch (error) {
     throw isCapturedException(error) ? error.reason : error;
   } finally {if (continuation !== undefined) delete continuation.call;}
-}
-
-function callInPromiseJob(
-  handler: SandboxClosure,
-  args: readonly SandboxValue[],
-  thisValue: SandboxValue = undefined,
-  completion?: {
-    fulfilled: (value: SandboxValue | Promise<SandboxValue>) => void;
-    rejected: (reason: SandboxValue) => void;
-  },
-  context?: SandboxCallContext,
-  budget?: Budget,
-  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
-): Promise<{ value: SandboxValue | Promise<SandboxValue> }> {
-  return runPromiseJob(async () => {
-    if (continuation !== undefined) continuation.phase = "running";
-    try {
-      const {value: result} = await invokeReactionClosure(handler, args, thisValue, context, budget, continuation);
-      completion?.fulfilled(result);
-      return { value: result };
-    } catch (error) {
-      if (continuation !== undefined) delete continuation.call;
-      if (completion === undefined) throw error;
-      completion.rejected(error as SandboxValue);
-      return { value: undefined };
-    }
-  });
 }
 
 export function createPromiseAdoptionBridge(
@@ -1561,10 +1479,10 @@ function hasCustomPromiseThen(value: SandboxValue, budget?: Budget): boolean {
     (!isSandboxClosure(descriptor.value) || !intrinsicPromiseThenMethods.has(descriptor.value));
 }
 
-export function requiresPromiseResolution(value: SandboxValue, budget?: Budget): boolean {
+export function requiresPromiseResolution(value: SandboxValue, budget?: Budget, progress?: {value?: SandboxValue; depth?: number}): boolean {
   if (isSandboxPromise(value)) return true;
   let proxy = false;
-  const descriptor = getSandboxPropertyDescriptor(value, "then", budget, () => { proxy = true; });
+  const descriptor = getSandboxPropertyDescriptor(value, "then", budget, () => { proxy = true; }, undefined, progress);
   return (
     proxy || (descriptor !== undefined && (!("value" in descriptor) || isSandboxClosure(descriptor.value)))
   );
@@ -1579,22 +1497,20 @@ function getThenable(
     return undefined;
   }
 
-  if (context?.reflectionFrame?.operation === "Promise.fulfill" && context.reflectionFrame.call !== undefined)
-    return Promise.resolve(context.getProperty!(value, "then")).then(method => isSandboxClosure(method) ? method : undefined);
+  if (context?.reflectionFrame?.operation === "Promise.fulfill")
+    return Promise.resolve(context.getProperty!(value, "then", context.sourceReference,
+      context.reflectionFrame.property as PropertyOperationState)).then(method => isSandboxClosure(method) ? method : undefined);
   let proxy: object | undefined;
   const descriptor = getSandboxPropertyDescriptor(value, "then", budget, boundary => { proxy = boundary; });
   if (proxy !== undefined) {
-    const then = context?.reflectionFrame?.operation === "Promise.fulfill"
-      ? context.getProperty!(value, "then")
-      : sandboxGetProperty(proxy as SandboxValue, "then", value, budget ?? new Budget(), context);
+    const then = sandboxGetProperty(proxy as SandboxValue, "then", value, budget ?? new Budget(), context);
     return Promise.resolve(then).then(method => isSandboxClosure(method) ? method : undefined);
   }
 
   if (descriptor !== undefined && !("value" in descriptor)) {
     const getter = accessorClosure(descriptor.get);
     if (getter === undefined) return undefined;
-    const result = context?.reflectionFrame?.operation === "Promise.fulfill" ? context.getProperty!(value, "then") :
-      budget === undefined
+    const result = budget === undefined
         ? invokeBuiltinClosure(getter, [], new Budget(), context, value)
         : callPromiseClosure(getter, [], value, budget, context);
     return Promise.resolve(result).then((then) => (isSandboxClosure(then) ? then : undefined));

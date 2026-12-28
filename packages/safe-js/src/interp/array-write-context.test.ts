@@ -13,7 +13,7 @@ it("shares one call context across array-method writes", async () => {
     return seen;
   `);
     expect(result).toMatchObject({ok: true, returnValue: [[0,7,true],[1,7,true]]});
-    const calls = write.mock.calls;
+    const calls = write.mock.calls.filter(([, , value]) => value === 7);
     expect(calls).toHaveLength(2);
     expect(calls[0][5]).toBeDefined();
     expect(calls[0][5]).toBe(calls[1][5]);

@@ -360,7 +360,10 @@ function writeArrayProperty(
   options: ArrayMethodOptions,
   progress?: PropertyOperationState
 ): void | Promise<void> {
-  options.budget.visitNode();
+  if (progress?.writeVisited !== true) {
+    options.budget.visitNode();
+    if (progress !== undefined) progress.writeVisited = true;
+  }
   if (Array.isArray(receiver)) {
     if (key === "length") options.budget.allocateArrayLength(Number(entry));
     else if (typeof key === "number") options.budget.allocateArrayLength(key + 1);

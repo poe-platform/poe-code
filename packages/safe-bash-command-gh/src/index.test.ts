@@ -134,6 +134,15 @@ test("sync output fallback preserves default-backend and custom-HTTP exclusions"
   assert.match(evalSyncGh(createGhCommand({ backend }).execute, ["--version"], {})!, /gh version/u);
 });
 
+test("sync API fields without equals defer to asynchronous field validation", () => {
+  const command = createGhCommand({ backend: createGitHubBackend() });
+  for (const flag of ["-F", "-f", "--field", "--raw-field"]) {
+    for (const field of ["missing", "labels[]"]) {
+      assert.equal(evalSyncGh(command.execute, ["api", "probe", flag, field], {}), undefined);
+    }
+  }
+});
+
 test("plugin and command factories follow safe-bash command contract", async () => {
   assert.equal(createGhCommands()[0]?.name, "gh");
   assert.equal(ghCommands().name, "gh-commands");

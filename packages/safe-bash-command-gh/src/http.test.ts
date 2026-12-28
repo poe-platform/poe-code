@@ -666,19 +666,30 @@ test("HTTP API typed placeholders require repository and branch context", async 
   }
 });
 
+for (const flag of ["-F", "-f", "--field", "--raw-field"]) {
+  test(`HTTP API rejects ${flag} scalar fields without an equals sign before requesting`, async () => {
+    const h = harness(() => json({}));
+    const result = await h.run(["api", "probe", flag, "missing"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, 'gh: invalid key: "missing"\n');
+    assert.equal(h.requests.length, 0);
+  });
+}
+
 test("HTTP API creates empty arrays without conflating empty strings or null elements", async () => {
   for (const flag of ["-F", "-f"]) {
     const h = harness(() => json({}));
     const result = await h.run([
       "api", "items", flag, "labels[]", flag, "nested[values][]",
-      flag, "strings[]=", "-F", "nulls[]=null", "-F", "count=2",
+      flag, "name=", flag, "strings[]=", "-F", "nulls[]=null", "-F", "count=2",
     ]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "{}");
     assert.equal(result.stderr, "");
     assert.equal(h.requests.length, 1);
     assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), {
-      labels: [], nested: { values: [] }, strings: [""], nulls: [null], count: 2,
+      labels: [], nested: { values: [] }, name: "", strings: [""], nulls: [null], count: 2,
     });
   }
 });

@@ -1621,12 +1621,12 @@ export function evalSyncGh(
       const payload: Record<string, unknown> = {};
       for (const item of rawFields) {
         const eq = item.indexOf("=");
-        if (eq === -1) continue;
+        if (eq === -1) return undefined;
         payload[item.slice(0, eq)] = item.slice(eq + 1);
       }
       for (const item of typedFields) {
         const eq = item.indexOf("=");
-        if (eq === -1) continue;
+        if (eq === -1) return undefined;
         const k = item.slice(0, eq);
         const v = item.slice(eq + 1);
         if (v.startsWith("@")) return undefined;

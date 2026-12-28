@@ -208,7 +208,8 @@ export async function handleApiCommand(
     for (const item of fields) {
       const eqIdx = item.indexOf("=");
       if (eqIdx === -1) {
-        if (item.endsWith("[]")) setNestedField(payload, item.slice(0, -2), []);
+        if (!item.endsWith("[]")) throw new Error(`invalid key: ${JSON.stringify(item)}`);
+        setNestedField(payload, item.slice(0, -2), []);
         continue;
       }
       const key = item.slice(0, eqIdx);

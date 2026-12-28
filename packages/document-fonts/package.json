@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./cjk-blocks": {
+      "types": "./dist/cjk-blocks.d.ts",
+      "import": "./dist/cjk-blocks.js"
     }
   },
   "files": [
@@ -17,7 +21,7 @@
     "README.md",
     "LICENSE",
     "LICENSE.Noto",
-    "LICENSE.Brotli"
+    "LICENSE.Fflate"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",
@@ -25,8 +29,10 @@
     "test:unit": "cd ../.. && vitest run packages/document-fonts"
   },
   "devDependencies": {
-    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
-    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
+    "bsdiff-wasm": "https://registry.npmjs.org/bsdiff-wasm/-/bsdiff-wasm-0.1.4.tgz",
+    "seek-bzip": "https://registry.npmjs.org/seek-bzip/-/seek-bzip-2.0.0.tgz"
   },
   "poeCode": {
     "bundle": {

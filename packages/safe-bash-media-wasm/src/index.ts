@@ -1,7 +1,7 @@
 /// <reference lib="dom" preserve="true" />
 import { createMediaWorker } from '#platform';
 import { sendReply } from './transport.js';
-export { loadMediaAssets } from '#platform';
+export { loadMediaAssets, readMediaBytes } from '#platform';
 import { PythonFileSystem, PythonStatTranslator, readBytes, FsError, type FuseEntry } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 import { createOutputOperation } from 'safe-bash-contracts/output';

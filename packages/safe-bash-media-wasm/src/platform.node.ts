@@ -5,12 +5,24 @@ import { workerSource } from './worker-source.js';
 
 const bootstraps = new WeakMap<object, { source: string; code: string; cachedData?: Uint8Array }>();
 
+export async function readMediaBytes(url: URL, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  try {
+    const bytes = await readFile(url, { signal });
+    signal?.throwIfAborted();
+    return bytes;
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  }
+}
+
 export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader, signal?: AbortSignal): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   signal?.throwIfAborted();
   const binary = new URL(name + '.wasm', directory);
   const [sourceResult, bytesResult] = await Promise.allSettled([
     readFile(new URL(name + '.cjs', directory), { encoding: 'utf8', signal }),
-    readWasm ? Promise.resolve().then(() => readWasm(binary, signal)) : readFile(binary, { signal }),
+    Promise.resolve().then(() => (readWasm ?? readMediaBytes)(binary, signal)),
   ]);
   signal?.throwIfAborted();
   if (sourceResult.status === 'rejected') throw sourceResult.reason;

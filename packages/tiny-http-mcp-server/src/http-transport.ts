@@ -570,10 +570,9 @@ export class StreamableHttpTransport {
           continue;
         }
 
-        const messageHandler =
-          sessionId === undefined
-            ? this.server.handleMessage
-            : (this.sessionMessages.get(sessionId)?.handleMessage ?? this.server.handleMessage);
+        const messageSession =
+          sessionId === undefined ? undefined : this.sessionMessages.get(sessionId);
+        const messageHandler = messageSession?.handleMessage ?? this.server.handleMessage;
         const isToolCall = message.method === "tools/call";
         const toolStartedAt = Date.now();
         if (isToolCall) {
@@ -587,7 +586,13 @@ export class StreamableHttpTransport {
         }
         let handled;
         try {
-          handled = await messageHandler(message.method, message.params);
+          handled = await messageHandler(
+            message.method,
+            message.params,
+            messageSession !== undefined && this.isRequest(message) && message.id !== null
+              ? { requestId: message.id }
+              : undefined
+          );
         } finally {
           if (isToolCall) {
             this.activeToolCalls -= 1;

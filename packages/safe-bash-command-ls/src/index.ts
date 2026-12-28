@@ -725,8 +725,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         const scanned = tree ? new Map(tree.children.map(child => { context.checkBudget?.(); return [decodeName(child.name), child] as const; })) : undefined;
         using listing = scanned ? undefined : await readDirectory(context, path, sort !== "none");
         const entries = scanned ? [...scanned].map(([name, child]) => { context.checkBudget?.(); return { name, type: child.type }; }) : listing!;
-        // Maps, filtered name copies, batched metadata, child records, sort
-        // workspace, and joined UTF-16 paths remain live through recursion.
+        // Conservatively admit construction records, children, sort workspace,
+        // and joined UTF-16 paths through recursion, including retired records.
         const pathLength = typeof path === "string" ? path.length : path.bytes().length;
         let listingBytes = hidden === "all" ? 2 * (768 + 2 * (pathLength + 3)) : 0;
         for (const entry of entries) {
@@ -735,8 +735,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         memory.reserve(listingBytes);
         const decoded = entries.map(entry => ({ name: typeof entry.name === "string" ? entry.name : decodeName(entry.name), type: entry.type }));
+        entries.length = 0;
         const byName = new Map(decoded.map(entry => { context.checkBudget?.(); return [entry.name, entry.type] as const; }));
         let names = decoded.map(entry => { context.checkBudget?.(); return entry.name; }).filter(name => (hidden !== "none" || !(name[0] === "." || name[0] === 46)) && (!parsed.flags.has("B") || !(name[name.length - 1] === "~" || name[name.length - 1] === 126)));
+        decoded.length = 0;
         if (hidden === "all") for (const name of [".", ".."]) {
           const index = names.findIndex(entry => { context.checkBudget?.(); return typeof entry !== "string" || entry > name; });
           names.splice(index < 0 ? names.length : index, 0, name);
@@ -798,6 +800,11 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
         } catch (error) { failed = true; throw error; }
         finally { await parent?.forget().catch(error => { if (!failed) throw error; }); }
+        // Children own the names and metadata still needed for output and recursion.
+        // Retire construction records while preserving their conservative admission.
+        byName.clear();
+        names.length = 0;
+        batched?.clear();
         await order(children);
         if (parsed.flags.has("l") || parsed.flags.has("s")) {
           let totalBytes: bigint | undefined = 0n;

@@ -1,8 +1,52 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { queryObjects } from "node:v8";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createLsCommand } from "./index.js";
+
+for (const recursive of [false, true]) test(`decoded directory bytes retire before ${recursive ? "recursive" : "ordinary"} output`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/d/sub", { recursive: true });
+  for (const name of ["entry-a", "entry-b", "sub/leaf"]) await writeFuseFile(fs, `/d/${name}`, new Uint8Array());
+  const names: WeakRef<Uint8Array>[] = [];
+  const decode = TextDecoder.prototype.decode;
+  TextDecoder.prototype.decode = function (input, options) {
+    const text = decode.call(this, input, options);
+    if (this.fatal && this.ignoreBOM && input instanceof Uint8Array && text.startsWith("entry-")) names.push(new WeakRef(input));
+    return text;
+  };
+  let live = 0, inspected = false, stdout = "";
+  let observed: { names: number; retained: number; live: number } | undefined;
+  try {
+    const result = await createLsCommand().execute({
+      command: "ls", args: ["-1", ...(recursive ? ["-R"] : []), "/d"], cwd: "/", env: {}, fs,
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      memoryBudget: { reserve(bytes) { live += bytes; return () => { live -= bytes; }; } },
+      stdout: { async write(bytes) {
+        stdout += Buffer.from(bytes).toString();
+        if (inspected || !stdout.includes("entry-a\n")) return;
+        inspected = true;
+        // Let WeakRef's current-job protection end, then request a full heap census.
+        await setImmediate();
+        queryObjects(Uint8Array, { format: "count" });
+        observed = { names: names.length, retained: names.filter(name => name.deref() !== undefined).length, live };
+      } },
+      stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } },
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(inspected, true);
+    assert.equal(observed?.names, 2);
+    assert.equal(observed?.retained, 0, "decoded names must not keep their discarded directory byte records alive");
+    assert.ok(observed!.live > 0, "conservative listing reservations remain admitted through output");
+    assert.equal(stdout, recursive ? "/d:\nentry-a\nentry-b\nsub\n\n/d/sub:\nleaf\n" : "entry-a\nentry-b\nsub\n");
+    assert.equal(live, 0);
+  } finally {
+    TextDecoder.prototype.decode = decode;
+    await fs.destroy();
+  }
+});
 
 async function fixture(args = ["-C", "/d/a", "/d/b", "/d/z"]) {
   const fs = createMemoryFuseFileSystem();

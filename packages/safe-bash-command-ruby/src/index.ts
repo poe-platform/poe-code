@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { brotliDecompressSync } from 'node:zlib';
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { FsError, PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry, type FuseFileHandle } from '@poe-code/safe-fs/core';
 import { setattrFusePath } from '@poe-code/safe-fs/runtime-core';
@@ -131,8 +132,8 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
       }
       let module = modules.get(limits.memoryBytes);
       if (!module) {
-        module = readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url))
-          .then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)))
+        module = readFile(new URL('../dist/runtime/ruby.wasm.br', import.meta.url))
+          .then(bytes => WebAssembly.compile(limitRubyMemory(brotliDecompressSync(bytes), limits.memoryBytes)))
           .catch(error => { modules.delete(limits.memoryBytes); throw error; });
         modules.set(limits.memoryBytes, module);
       }

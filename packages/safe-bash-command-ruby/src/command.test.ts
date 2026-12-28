@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { brotliDecompressSync } from 'node:zlib';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { statFusePath, writeFuseFile, setattrFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
 import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
@@ -26,7 +27,8 @@ test('built runtime executes offline without rewriting its prepared loop checks'
       stdin: toByteSource(''), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) });
     assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
     assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()), ['café 😀', [0, 255]]);
-    const prepared = await readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url));
+    const prepared = brotliDecompressSync(await readFile(new URL('../dist/runtime/ruby.wasm.br', import.meta.url)));
+    assert.ok(!(await readdir(new URL('../dist/runtime/', import.meta.url))).includes('ruby.wasm'), 'package must not retain a duplicate raw executable');
     assert.equal(compile.mock.callCount(), 1);
     const compiled = compile.mock.calls[0]!.arguments[0] as Uint8Array;
     assert.ok(Buffer.from(limitRubyMemory(prepared, memoryBytes)).equals(compiled),

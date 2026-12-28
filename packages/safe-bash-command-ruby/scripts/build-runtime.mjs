@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, constants } from 'node:zlib';
 import { x } from 'tar';
 import { stripWasmDebug } from '../../../scripts/strip-wasm-debug.mjs';
 import { interruptRubyLoops } from '../dist/wasm.js';
@@ -68,7 +69,10 @@ if (current !== revision) {
     module.optimize();
     if (!module.validate()) throw new Error('Invalid optimized Ruby runtime');
     // Loop checkpoints are independent of the per-command memory limit.
-    await writeFile(wasm, interruptRubyLoops(module.emitBinary()));
+    await writeFile(new URL('ruby.wasm.br', target), brotliCompressSync(interruptRubyLoops(module.emitBinary()), { params: {
+      [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24,
+    } }));
+    await rm(wasm);
   } finally { module.dispose(); }
   await writeFile(new URL('sha256', target), revision);
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { brotliDecompressSync } from 'node:zlib';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
@@ -50,7 +51,7 @@ puts File.exist?('/owned'); File.write('/owned', VALUE); puts VALUE
 
 test('distinct memory maxima compile distinct prepared artifacts', async t => {
   const compile = t.mock.method(WebAssembly, 'compile');
-  const prepared = await readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url));
+  const prepared = brotliDecompressSync(await readFile(new URL('../dist/runtime/ruby.wasm.br', import.meta.url)));
   for (const memoryBytes of [128, 192].map(mib => mib * 1024 * 1024)) {
     const result = await execute(createRubyCommand({ limits: { memoryBytes } }), "File.write('/owned', 'ok')");
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '', file: 'ok' });

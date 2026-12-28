@@ -357,6 +357,14 @@ export async function createMedia(options) {
           const high = extension === 'DuckDB:hugeint' ? bytes.getBigInt64(8, true) : bytes.getBigUint64(8, true);
           return ((high << 64n) | bytes.getBigUint64(0, true)).toString();
         }
+        if (extension === 'DuckDB:bignum') {
+          // A three-byte sign/length header precedes the big-endian magnitude.
+          // Negative values complement every byte, including the header.
+          const negative = (item[0] & 0x80) === 0, mask = negative ? 0xff : 0;
+          let hex = '';
+          for (let index = 3; index < item.length; index++) hex += (item[index] ^ mask).toString(16).padStart(2, '0');
+          return (negative ? '-' : '') + BigInt('0x' + hex).toString();
+        }
         if (DataType.isBinary(type)) {
           let text = '';
           for (const byte of item) text += byte >= 32 && byte <= 126 && byte !== 34 && byte !== 39 && byte !== 92

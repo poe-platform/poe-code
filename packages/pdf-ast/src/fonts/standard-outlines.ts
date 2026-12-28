@@ -4,7 +4,7 @@ import type { PdfPathSegment } from "../ast.js";
 import { CFFParser, Stream, getGlyphsUnicode, getDingbatsGlyphsUnicode, getEncoding, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
 import { decodeFlate } from "../cos/filters.js";
 import { parseTrueTypeFont, type ParsedTrueTypeFont } from "./truetype.js";
-import { CJK_FONT_BLOCKS } from "./cjk-font-data.js";
+import { CJK_FONT_BLOCKS } from "@poe-code/document-fonts/cjk-blocks";
 import { STANDARD_FONT_CFF_BASE64 } from "./standard-font-data.js";
 import { normalizeStandard14FontName, type Standard14FontName } from "./standard14.js";
 

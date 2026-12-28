@@ -669,7 +669,7 @@ Source: https://github.com/v8/v8/blob/14.6.202.34/third_party/v8/builtins/array-
 
 # Portable CJK fallback outlines
 
-`src/fonts/cjk-font-data.ts` contains compressed, unhinted TrueType subsets of
+`@poe-platform/document-fonts/cjk-blocks` supplies compressed, unhinted TrueType subsets of
 the repository's `pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf`, plus U+2015
 from `DocumentSymbolFallback.ttf`. These static weight-400 fonts derive from
 Noto Sans SC, source SHA-256
@@ -679,8 +679,9 @@ in `licenses/NOTO-OFL.txt`. The existing modified family names are retained.
 
 Source: https://github.com/google/fonts/tree/main/ofl/notosanssc
 The upstream-to-static-subset recipe is in
-`../pdf-ast-rust/scripts/subset-symbol-font.py`. Regenerate this package's
-portable data with `python3 scripts/generate-cjk-font-data.py /path/to/NotoSansKR.ttf`
+`../pdf-ast-rust/scripts/subset-symbol-font.py`. Regenerate the shared
+portable data from `packages/document-fonts` with
+`python3 scripts/generate-cjk-font-data.py /path/to/NotoSansKR.ttf`
 and fonttools 4.56.0. Korean Hangul syllables and jamo derive from Noto Sans KR,
 source SHA-256 `194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252`,
 instantiated at weight 400 and renamed Document Korean Fallback under the same

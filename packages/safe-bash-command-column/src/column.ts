@@ -39,7 +39,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
     let rejection: { error: unknown } | undefined;
     try {
       try {
-        const parsed = parse(context.args, limits);
+        const parsed = parse(context.args, limits, context.env);
         inputs = new ColumnInputs(context, limits);
         const budget = inputs.budget;
         if (parsed.help) await budget.text(helpText);

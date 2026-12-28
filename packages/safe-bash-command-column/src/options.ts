@@ -1,5 +1,5 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { FsError } from "safe-bash-contracts";
+import { FsError, type CommandContext } from "safe-bash-contracts";
 import { argument, settings as tableSettings, type TableTextLimits } from "safe-bash-table-text-engine/table-text/internal";
 
 export interface ColumnLimits {
@@ -101,7 +101,7 @@ const longOptions: Readonly<Record<string, string>> = {
   "--tree-parent": "p", "--table-columns-limit": "l", "--table-column": "C",
 };
 
-export function parse(args: readonly string[], limits: ColumnLimits): ParsedOptions {
+export function parse(args: readonly string[], limits: ColumnLimits, env: CommandContext["env"]): ParsedOptions {
   if (args.length > limits.maxArgumentBytes) usage("argument count limit exceeded");
   let argumentBytes = 0;
   for (const token of args) {
@@ -183,6 +183,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (files.length >= limits.maxFiles) usage("file limit exceeded");
       if (token.includes("\0")) usage("file operand contains NUL");
       files.push(token);
+      literal ||= env.POSIXLY_CORRECT !== undefined;
       continue;
     }
     if (token === "--") { literal = true; continue; }

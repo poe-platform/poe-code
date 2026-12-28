@@ -189,30 +189,22 @@ describe("createPromiseGlobals", () => {
   it.each(["resolve", "reject"])(
     "contains budget failures during queued thenable %s",
     async (settle) => {
-      const callbacks: (() => void)[] = [];
-      const microtask = vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
-        callbacks.push(callback);
+      let finish!: (value: SandboxValue) => void;
+      const ready = Promise.withResolvers<void>();
+      const pending = resolveSandboxValue(
+        createThenable((resolve, reject) => {
+          finish = settle === "resolve" ? resolve : reject;
+          ready.resolve();
+        }),
+        { budget: new Budget({ stringLength: 1 }) }
+      );
+      const rejected = expect(pending).rejects.toMatchObject({
+        name: "SandboxError",
+        code: "budgetExceeded"
       });
-      try {
-        let finish!: (value: SandboxValue) => void;
-        const pending = resolveSandboxValue(
-          createThenable((resolve, reject) => {
-            finish = settle === "resolve" ? resolve : reject;
-          }),
-          { budget: new Budget({ stringLength: 1 }) }
-        );
-        const rejected = expect(pending).rejects.toMatchObject({
-          name: "SandboxError",
-          code: "budgetExceeded"
-        });
-        await new Promise((resolve) => setImmediate(resolve));
-        finish("too large");
-        expect(callbacks).toHaveLength(1);
-        expect(() => callbacks[0]()).not.toThrow();
-        await rejected;
-      } finally {
-        microtask.mockRestore();
-      }
+      await ready.promise;
+      expect(() => finish("too large")).not.toThrow();
+      await rejected;
     }
   );
 
@@ -706,7 +698,7 @@ describe("createPromiseGlobals", () => {
 
 describe("getPromiseMember", () => {
   it("recovers from rejection with catch", async () => {
-    const recovered = callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
+    const recovered = await callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
       createSandboxClosure({
         call: ([reason]) => `recovered: ${String(reason)}`,
         name: "recover"
@@ -717,7 +709,7 @@ describe("getPromiseMember", () => {
   });
 
   it("awaits an async catch handler", async () => {
-    const recovered = callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
+    const recovered = await callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
       createSandboxClosure({
         async: true,
         call: () => createSandboxPromise(Promise.resolve("recovered")),
@@ -733,7 +725,7 @@ describe("getPromiseMember", () => {
     { outcome: "rejected", promise: () => Promise.reject("reason") }
   ])("runs finally on $outcome and passes the outcome through", async ({ outcome, promise }) => {
     const onFinally = vi.fn(() => undefined);
-    const settled = callPromiseMember(createSandboxPromise(promise()), "finally", [
+    const settled = await callPromiseMember(createSandboxPromise(promise()), "finally", [
       createSandboxClosure({
         call: (args) => {
           onFinally(args);
@@ -753,7 +745,7 @@ describe("getPromiseMember", () => {
 
   it("awaits async finally before propagating the original value", async () => {
     const order: string[] = [];
-    const settled = callPromiseMember(createSandboxPromise(Promise.resolve("value")), "finally", [
+    const settled = await callPromiseMember(createSandboxPromise(Promise.resolve("value")), "finally", [
       createSandboxClosure({
         async: true,
         call: () =>
@@ -778,7 +770,7 @@ describe("getPromiseMember", () => {
 
   it("rejects when finally throws", async () => {
     const failure = new Error("cleanup failed");
-    const settled = callPromiseMember(createSandboxPromise(Promise.resolve("value")), "finally", [
+    const settled = await callPromiseMember(createSandboxPromise(Promise.resolve("value")), "finally", [
       createSandboxClosure({
         call: () => {
           throw failure;
@@ -791,7 +783,7 @@ describe("getPromiseMember", () => {
   });
 
   it("replaces the original rejection when async finally rejects", async () => {
-    const settled = callPromiseMember(createSandboxPromise(Promise.reject("original")), "finally", [
+    const settled = await callPromiseMember(createSandboxPromise(Promise.reject("original")), "finally", [
       createSandboxClosure({
         async: true,
         call: () => createSandboxPromise(Promise.reject("cleanup failed")),
@@ -805,7 +797,7 @@ describe("getPromiseMember", () => {
   it.each(["catch", "finally"])(
     "passes rejection through when %s has no closure handler",
     async (name) => {
-      const settled = callPromiseMember(
+      const settled = await callPromiseMember(
         createSandboxPromise(Promise.reject("reason")),
         name,
         [123]
@@ -828,7 +820,7 @@ describe("getPromiseMember", () => {
 
   it("chains catch before finally", async () => {
     const order: string[] = [];
-    const recovered = callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
+    const recovered = await callPromiseMember(createSandboxPromise(Promise.reject("failure")), "catch", [
       createSandboxClosure({
         call: () => {
           order.push("catch");
@@ -837,7 +829,7 @@ describe("getPromiseMember", () => {
         name: "recover"
       })
     ]);
-    const settled = callPromiseMember(recovered, "finally", [
+    const settled = await callPromiseMember(recovered, "finally", [
       createSandboxClosure({
         call: () => {
           order.push("finally");
@@ -871,17 +863,17 @@ async function resolvePromise(value: unknown): Promise<unknown> {
   return value.promise;
 }
 
-function callPromiseMember(
+async function callPromiseMember(
   target: ReturnType<typeof createSandboxPromise>,
   name: string,
   args: SandboxValue[]
-): ReturnType<typeof createSandboxPromise> {
+): Promise<ReturnType<typeof createSandboxPromise>> {
   const member = getPromiseMember(name, new Budget());
   if (!isSandboxClosure(member)) {
     throw new TypeError(`Expected Promise.${name} to be a sandbox closure.`);
   }
 
-  const result = member.call(args, { stack: [], thisValue: target });
+  const result = await member.call(args, { stack: [], thisValue: target });
   if (!isSandboxPromise(result)) {
     throw new TypeError(`Expected Promise.${name} to return a sandbox promise.`);
   }

@@ -10,6 +10,9 @@ export const reflectionPaths = {
   "Intl.DateTimeFormat.formatToParts": ["Intl", "DateTimeFormat", "prototype", "formatToParts"],
   "Intl.DateTimeFormat.formatRange": ["Intl", "DateTimeFormat", "prototype", "formatRange"],
   "Intl.DateTimeFormat.formatRangeToParts": ["Intl", "DateTimeFormat", "prototype", "formatRangeToParts"],
+  "Intl.Locale.create": ["Intl", "Locale"],
+  "Intl.Locale.maximize": ["Intl", "Locale", "prototype", "maximize"],
+  "Intl.Locale.minimize": ["Intl", "Locale", "prototype", "minimize"],
   "Intl.DateTimeFormat.create": ["Intl", "DateTimeFormat"],
   "Intl.getCanonicalLocales": ["Intl", "getCanonicalLocales"],
   "Date.create": ["Date"],
@@ -193,6 +196,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Intl.Locale.create", "Intl.Locale.maximize", "Intl.Locale.minimize",
   "Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString",
   "Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts",
   "Intl.DateTimeFormat.create", "Intl.getCanonicalLocales", "Date.create", "Date.toJSON", "Date.now", "Date.parse", "Date.UTC", "Object.create", "Object.defineProperties", "Object.fromEntries",

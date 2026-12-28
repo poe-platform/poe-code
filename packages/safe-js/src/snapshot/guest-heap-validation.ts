@@ -1,3 +1,4 @@
+import { localeBaseOptions, localeExtensionOptions } from "../interp/intl-locale.js";
 import {dateTimeOptions} from "../interp/date-locale.js";
 import {dateMethods} from "../interp/date.js";
 import {budgetCheckpointOperations, reflectionPaths} from "../interp/reflection-frame.js";
@@ -2346,6 +2347,95 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (typeof value === "number" || typeof value === "object" && value !== null && record(value).kind === "number") continue;
         reference(value, ["guest-temporal-instant", "guest-temporal-plain-time", "guest-temporal-plain-date-time", "guest-temporal-plain-date",
           "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"]);
+      }
+    }
+    if (node.operation === "Intl.Locale.maximize" || node.operation === "Intl.Locale.minimize") {
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined) throw new TypeError("Invalid Locale result frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["result", "lookup"]);
+      reference(progress.result, ["guest-locale"]);
+      const lookup = record(reference(progress.lookup, ["object"]).entries);
+      fields(lookup, [], ["value", "depth"]);
+      if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+      if (lookup.depth !== undefined) integer(lookup.depth);
+    }
+    if (node.operation === "Intl.Locale.create") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Locale construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase"], ["prototype", "property", "tag", "result", "lookup"]);
+      if (!["prototype", "tag", "install"].includes(phase)) throw new TypeError("Invalid Locale construction phase.");
+      if (phase === "prototype") {
+        reference(progress.property, ["object"]);
+        if (progress.prototype !== undefined) throw new TypeError("Unexpected Locale prototype.");
+      } else {
+        reference(progress.prototype, objectKinds);
+        if (progress.property !== undefined) throw new TypeError("Unexpected Locale property lookup.");
+      }
+      if (phase === "install") {
+        reference(progress.result, ["guest-locale"]);
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+        if (node.call !== undefined) throw new TypeError("Unexpected Locale installation call.");
+      } else if (progress.result !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected Locale result.");
+      if (phase !== "tag") {
+        if (progress.tag !== undefined) throw new TypeError("Unexpected Locale tag state.");
+      } else {
+        const tag = record(reference(progress.tag, ["object"]).entries), phase = String(tag.phase);
+        const index = integer(tag.index), cursor = integer(tag.cursor);
+        fields(tag, ["phase", "index", "cursor"], ["tag", "options", "base", "extensions", "current", "conversion", "property", "option"]);
+        if (!["init", "tag", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "extension-convert"].includes(phase))
+          throw new TypeError("Invalid Locale tag phase.");
+        const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday";
+        if (base ? index >= localeBaseOptions.length : extension ? index >= localeExtensionOptions.length : index !== 0)
+          throw new TypeError("Invalid Locale option position.");
+        if (phase === "init") {
+          if (tag.tag !== undefined || tag.options !== undefined) throw new TypeError("Unexpected Locale tag.");
+        } else {
+          if (typeof tag.tag !== "string") throw new TypeError("Invalid Locale tag.");
+          reference(tag.options, objectKinds);
+        }
+        if (phase === "tag" ? cursor > String(tag.tag).length : cursor !== 0) throw new TypeError("Invalid Locale tag cursor.");
+        if (base || extension) {
+          const saved = record(reference(tag.base, ["object"]).entries);
+          fields(saved, [...localeBaseOptions]);
+          if (Object.values(saved).some(value => typeof value !== "string" && !absent(value))) throw new TypeError("Invalid Locale base options.");
+        } else if (tag.base !== undefined) throw new TypeError("Unexpected Locale base options.");
+        if (extension) {
+          const saved = record(reference(tag.extensions, ["object"]).entries);
+          const keys = localeExtensionOptions.slice(0, index).map(([,key]) => key);
+          if (Object.entries(saved).some(([key, value]) => !keys.includes(key) || typeof value !== "string"))
+            throw new TypeError("Invalid Locale extension options.");
+        } else if (tag.extensions !== undefined) throw new TypeError("Unexpected Locale extensions.");
+        const conversion = (value: unknown) => {
+          const saved = record(reference(value, ["object"]).entries);
+          fields(saved, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(saved.phase)) || integer(saved.index) > 1 ||
+              saved.fallback !== undefined && !absent(saved.fallback) && saved.fallback !== "string" && saved.fallback !== "value")
+            throw new TypeError("Invalid Locale conversion.");
+          if (saved.property !== undefined) reference(saved.property, ["object"]);
+          if (saved.visited !== undefined && saved.visited !== true) throw new TypeError("Invalid Locale conversion entry.");
+        };
+        if (phase.endsWith("-get")) reference(tag.property, ["object"]);
+        else if (tag.property !== undefined) throw new TypeError("Unexpected Locale option lookup.");
+        if (phase === "init" || phase === "weekday") conversion(tag.conversion);
+        else if (tag.conversion !== undefined) throw new TypeError("Unexpected Locale conversion.");
+        if (phase === "weekday" && index !== 2) throw new TypeError("Invalid Locale weekday position.");
+        if (phase.endsWith("-convert") || phase === "weekday") {
+          if (!Object.hasOwn(tag, "current") || absent(tag.current)) throw new TypeError("Missing Locale option value.");
+        } else if (tag.current !== undefined) throw new TypeError("Unexpected Locale option value.");
+        if (phase.endsWith("-convert")) {
+          if (extension && localeExtensionOptions[index][2] === "boolean") throw new TypeError("Unexpected Locale boolean conversion.");
+          const option = record(reference(tag.option, ["object"]).entries), cursor = integer(option.cursor);
+          fields(option, ["cursor"], ["text", "conversion"]);
+          if (option.text === undefined) {
+            if (cursor !== 0) throw new TypeError("Invalid Locale option cursor.");
+            conversion(option.conversion);
+          } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
+            throw new TypeError("Invalid Locale option text.");
+        } else if (tag.option !== undefined) throw new TypeError("Unexpected Locale option conversion.");
+        if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
     const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";

@@ -1,7 +1,9 @@
 import {localeScriptDirections} from "./intl-script-directions.js";
 import type { Budget } from "./budget.js";
-import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType } from "./intl-options.js";
-import { sandboxString } from "./string-coercion.js";
+import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type IntlOptionState } from "./intl-options.js";
+import { retainValues } from "./resources.js";
+import type { PropertyOperationState } from "./property-operation-state.js";
+import { sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
 import type { SandboxCallContext, SandboxObject, SandboxValue } from "./values.js";
 
 const NativeLocale = Intl.Locale;
@@ -138,57 +140,103 @@ export function canonicalizeLocaleTag(tag: string): string {
     ...result.parts.slice(result.end)].join("-");
 }
 
-export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string> {
-  if (typeof input !== "string" && (typeof input !== "object" || input === null))
-    throw new TypeError("Locale tag must be a string or object.");
-  const tag = isSandboxLocale(input) ? localeTag(input) : await sandboxString(input, budget, context);
-  const options = intlOptionsObject(optionsInput, budget);
-  budget.visitNode(tag.length);
-  const canonical = canonicalizeLocaleTag(tag);
-  const native = new NativeLocale(canonical);
-  const base: Record<string, string | undefined> = {
-    language: canonical.split("-", 1)[0], script: native.script, region: native.region, variants: localeVariants(canonical)
-  };
-  for (const key of Object.keys(base)) {
-    const value = await readIntlProperty(options, key, budget, context);
-    if (value === undefined) continue;
-    const text = await sandboxString(value, budget, context);
-    budget.visitNode(text.length);
-    if (key === "variants") {
-      const parts = text.toLowerCase().split("-");
-      if (new Set(parts).size !== parts.length || !parts.every(part =>
-        (part.length >= 5 && part.length <= 8 || part.length === 4 && part[0] >= "0" && part[0] <= "9") &&
-        [...part].every(char => char >= "a" && char <= "z" || char >= "0" && char <= "9")))
-        throw new RangeError("Invalid variants option.");
-    } else {
-      // One converted option at a time preserves validation/getter ordering.
-      new NativeLocale("und", { [key]: text });
+export const localeBaseOptions = ["language", "script", "region", "variants"] as const;
+export const localeExtensionOptions: ReadonlyArray<readonly [string, string, IntlOptionType]> = [
+  ["calendar", "ca", "unicodeType"], ["collation", "co", "unicodeType"],
+  ["firstDayOfWeek", "fw", "unicodeType"], ["hourCycle", "hc", ["h11", "h12", "h23", "h24"]],
+  ["caseFirst", "kf", ["upper", "lower", "false"]], ["numeric", "kn", "boolean"],
+  ["numberingSystem", "nu", "unicodeType"]
+];
+export type LocaleTagState = {
+  phase: string; index: number; cursor: number; tag?: string; options?: SandboxValue;
+  base?: Record<string, string | undefined>; extensions?: Record<string, string>;
+  current?: SandboxValue; conversion?: PrimitiveConversionState;
+  property?: PropertyOperationState; option?: IntlOptionState;
+};
+
+export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  state: LocaleTagState = {phase: "init", index: 0, cursor: 0}): Promise<string> {
+  const release = retainValues(budget, () => [input, optionsInput, state]);
+  try {
+    if (state.phase === "init") {
+      if (typeof input !== "string" && (typeof input !== "object" || input === null))
+        throw new TypeError("Locale tag must be a string or object.");
+      state.tag = isSandboxLocale(input) ? localeTag(input) : await sandboxString(input, budget, context, new Set(),
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.options = intlOptionsObject(optionsInput, budget);
+      state.phase = "tag";
     }
-    base[key] = text;
-  }
-  const updated = Object.values(base).filter(value => value !== undefined).join("-") + canonical.slice(native.baseName.length);
-  const extension = unicodeKeywords(updated);
-  const optionTypes: Array<[string, string, IntlOptionType]> = [
-    ["calendar", "ca", "unicodeType"], ["collation", "co", "unicodeType"],
-    ["firstDayOfWeek", "fw", "unicodeType"], ["hourCycle", "hc", ["h11", "h12", "h23", "h24"]],
-    ["caseFirst", "kf", ["upper", "lower", "false"]], ["numeric", "kn", "boolean"],
-    ["numberingSystem", "nu", "unicodeType"]
-  ];
-  for (const [key, extensionKey, type] of optionTypes) {
-    let value = await readIntlProperty(options, key, budget, context);
-    if (value === undefined) continue;
-    if (key === "firstDayOfWeek") {
-      const text = await sandboxString(value, budget, context);
-      const weekdays: Record<string, string> = { "0": "sun", "1": "mon", "2": "tue", "3": "wed", "4": "thu", "5": "fri", "6": "sat", "7": "sun" };
-      value = Object.hasOwn(weekdays, text) ? weekdays[text] : text;
+    if (state.phase === "tag") {
+      while (state.cursor < state.tag!.length) {budget.visitNode(); state.cursor++;}
+      state.tag = canonicalizeLocaleTag(state.tag!);
+      const native = new NativeLocale(state.tag);
+      state.base = {language: state.tag.split("-", 1)[0], script: native.script, region: native.region, variants: localeVariants(state.tag)};
+      state.cursor = 0;
+      state.phase = "base-step";
     }
-    extension.keywords.set(extensionKey, String(await convertIntlOption(value, key, type, budget, context)));
-  }
-  const { parts, start, end, attributes, keywords } = extension;
-  if (keywords.size > 0 || attributes.length > 0) {
-    const sequence = ["u", ...attributes];
-    for (const [key, value] of keywords) sequence.push(key, ...value.split("-").filter(Boolean));
-    parts.splice(start === -1 ? end : start, start === -1 ? 0 : end - start, ...sequence);
-  }
-  return budget.allocateString(canonicalizeLocaleTag(parts.join("-")));
+    while (state.phase.startsWith("base-")) {
+      if (state.index === localeBaseOptions.length) {
+        state.index = 0; state.extensions = Object.create(null); state.phase = "extension-step"; break;
+      }
+      const key = localeBaseOptions[state.index];
+      if (state.phase === "base-step") {budget.visitNode(); state.phase = "base-get";}
+      if (state.phase === "base-get") {
+        state.current = await readIntlProperty(state.options, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        state.phase = "base-convert";
+      }
+      if (state.current !== undefined) {
+        const option = state.option ??= {cursor: 0};
+        option.text ??= await sandboxString(state.current, budget, context, new Set(),
+          option.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete option.conversion;
+        const text = option.text;
+        while (option.cursor < text.length) {budget.visitNode(); option.cursor++;}
+        if (key === "variants") {
+          const parts = text.toLowerCase().split("-");
+          if (new Set(parts).size !== parts.length || !parts.every(part =>
+            (part.length >= 5 && part.length <= 8 || part.length === 4 && part[0] >= "0" && part[0] <= "9") &&
+            [...part].every(char => char >= "a" && char <= "z" || char >= "0" && char <= "9")))
+            throw new RangeError("Invalid variants option.");
+        } else new NativeLocale("und", {[key]: text});
+        state.base![key] = text;
+      }
+      delete state.current; delete state.option;
+      state.index++; state.phase = "base-step";
+    }
+    while (state.index < localeExtensionOptions.length) {
+      const [key, extensionKey, type] = localeExtensionOptions[state.index];
+      if (state.phase === "extension-step") {budget.visitNode(); state.phase = "extension-get";}
+      if (state.phase === "extension-get") {
+        state.current = await readIntlProperty(state.options, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        state.phase = key === "firstDayOfWeek" ? "weekday" : "extension-convert";
+      }
+      if (state.current !== undefined) {
+        if (state.phase === "weekday") {
+          const text = await sandboxString(state.current, budget, context, new Set(),
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          const weekdays: Record<string, string> = {"0": "sun", "1": "mon", "2": "tue", "3": "wed", "4": "thu", "5": "fri", "6": "sat", "7": "sun"};
+          state.current = Object.hasOwn(weekdays, text) ? weekdays[text] : text;
+          delete state.conversion;
+          state.phase = "extension-convert";
+        }
+        state.extensions![extensionKey] = String(await convertIntlOption(state.current, key, type, budget, context, undefined,
+          state.option ??= {cursor: 0}));
+      }
+      delete state.current; delete state.option;
+      state.index++; state.phase = "extension-step";
+    }
+    const native = new NativeLocale(state.tag!);
+    const updated = Object.values(state.base!).filter(value => value !== undefined).join("-") + state.tag!.slice(native.baseName.length);
+    const {parts, start, end, attributes, keywords} = unicodeKeywords(updated);
+    for (const [key, value] of Object.entries(state.extensions!)) keywords.set(key, value);
+    if (keywords.size > 0 || attributes.length > 0) {
+      const sequence = ["u", ...attributes];
+      for (const [key, value] of keywords) sequence.push(key, ...value.split("-").filter(Boolean));
+      parts.splice(start === -1 ? end : start, start === -1 ? 0 : end - start, ...sequence);
+    }
+    return budget.allocateString(canonicalizeLocaleTag(parts.join("-")));
+  } finally { release(); }
 }

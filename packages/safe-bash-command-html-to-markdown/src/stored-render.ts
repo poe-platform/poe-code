@@ -70,6 +70,57 @@ export class StoredRenderer {
     return false;
   }
 
+  private async headingLink(anchor: StoredNode): Promise<number> {
+    // Project only paths containing headings. Other content remains grouped in
+    // anchors, retaining paragraph splitting and inline boundary rules.
+    const pending = this.tree.stack(5);
+    const visit = 0, next = 1, done = 2;
+    const link = (): Promise<number> => this.tree.create("a", { ...anchor, first: 0, last: 0, normalized: 0 });
+    const flush = async (target: number, group: number): Promise<void> => {
+      if (group && !await this.onlyWhitespace(group)) await this.tree.append(target, group);
+    };
+    let value = 0;
+    await pending.push(visit, anchor.id, 0, 0, 0);
+    for (let job = await pending.pop(); job; job = await pending.pop()) {
+      await this.work();
+      const [kind, id, , entry] = job as [number, number, number, number, number];
+      let target = job[2]!, group = job[4]!;
+      const node = await this.tree.read(id);
+      if (kind === visit) {
+        if (/^h[1-6]$/u.test(node.tag)) {
+          value = await this.tree.create(node.tag, { ...node, first: 0, last: 0, normalized: 0 });
+          await this.tree.append(value, await this.tree.create("a", { ...anchor, first: node.first, last: node.last, normalized: 0 }));
+        } else if (node.tag === "pre" || atoms.has(node.tag) && id !== anchor.id) value = 0;
+        else await pending.push(next, id, 0, node.first, 0);
+      } else if (kind === next) {
+        if (!entry) { await flush(target, group); value = target; continue; }
+        await pending.push(done, id, target, entry, group);
+        await pending.push(visit, (await this.tree.entry(entry)).child, 0, 0, 0);
+      } else {
+        const current = await this.tree.entry(entry);
+        if (value) {
+          if (!target) {
+            target = await this.tree.create(id === anchor.id ? "unknown" : node.tag, { ...node, first: 0, last: 0, normalized: 0 });
+            for (let prefix = node.first; prefix !== entry;) {
+              await this.work();
+              const previous = await this.tree.entry(prefix);
+              group ||= await link();
+              await this.tree.append(group, previous.child);
+              prefix = previous.next;
+            }
+          }
+          await flush(target, group); group = 0;
+          await this.tree.append(target, value);
+        } else if (target) {
+          group ||= await link();
+          await this.tree.append(group, current.child);
+        }
+        await pending.push(next, id, target, current.next, group);
+      }
+    }
+    return value;
+  }
+
   private async normalized(id: number): Promise<number> {
     const original = await this.tree.read(id);
     if (original.normalized) return original.normalized;
@@ -124,6 +175,10 @@ export class StoredRenderer {
             if (node.tag === "a") await children(visit, source, target, owner);
             else if (node.alt) await pending.push(append, await this.tree.create("text", { text: node.alt }), target, 0);
             continue;
+          }
+          if (node.tag === "a") {
+            const projected = await this.headingLink(node);
+            if (projected) { await children(visit, projected, target, owner); continue; }
           }
         }
         const style = format(node.tag);

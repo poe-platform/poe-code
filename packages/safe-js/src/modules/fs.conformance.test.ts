@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import nodeTruth from "./fs.node-truth.json" with { type: "json" };
-import { driveCase, FS_CONFORMANCE_CASES, readRecordedOutcome, toRecordedObserved, type NodeTruthFixture } from "./fs.conformance-cases.js";
+import { driveCase, FS_CONFORMANCE_CASES, readRecordedOutcome, toRecordedObserved, type NodeTruthFixture } from "./fs.conformance.fixture.js";
 
 // The native core reports filesystem errno codes. Node's recursive copy/removal
 // helpers add API-specific prefixes; traversal syscall names and host errno

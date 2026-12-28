@@ -17,7 +17,7 @@ import {
   type RecordedCase,
   type RecordedTruth,
   readRecordedOutcome
-} from "../packages/safe-js/src/modules/fs.conformance-cases.js";
+} from "../packages/safe-js/src/modules/fs.conformance.fixture.js";
 
 // Records what real node:fs/promises answers for every case in the shared conformance table, so
 // the suite is grounded in node's truth rather than in memfs's approximation of it. This is a

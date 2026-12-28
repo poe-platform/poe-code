@@ -10,7 +10,7 @@ import { Budget } from "../interp/budget.js";
 import { digestHostCallArguments } from "../interp/host-call.js";
 import { readHostOperationPolicy } from "../interp/host-bridge.js";
 import { run } from "../run.js";
-import { encode, STRING_ENCODINGS, createFuseFixture } from "./fs.conformance-cases.js";
+import { encode, STRING_ENCODINGS, createFuseFixture } from "./fs.conformance.fixture.js";
 import { makeFsModule } from "./fs.js";
 vi.mock("#safe-js-platform", async (importOriginal) => {
     const platform = await importOriginal<typeof import("#safe-js-platform")>();

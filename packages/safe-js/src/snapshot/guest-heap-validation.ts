@@ -2131,6 +2131,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && ["Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid property query continuation.");
       reference(node.property, ["object"]);
+    } else if (node.call === undefined && ["Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid reflection mutation continuation.");
+      reference(node.property, ["object"]);
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

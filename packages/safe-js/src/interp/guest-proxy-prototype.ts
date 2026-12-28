@@ -40,8 +40,8 @@ export function sandboxGetPrototypeOf(value: SandboxValue, budget: Budget, conte
 export function sandboxSetPrototypeOf(value: SandboxValue, prototype: SandboxValue, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}): boolean | Promise<boolean> {
   objectProperties(value, true);
   if (prototype !== null) objectProperties(prototype);
-  if (!guestProxyStates.has(value as object)) return setSandboxPrototype(value as object, prototype as object | null, budget, false);
-  budget.visitNode();
+  if (!guestProxyStates.has(value as object)) return setSandboxPrototype(value as object, prototype as object | null, budget, false, progress.lookup ??= {});
+  if (progress.proxy === undefined) budget.visitNode();
   const release = retainValues(budget, () => [prototype]);
   return withGuestProxyTrap(value as object, "setPrototypeOf", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxSetPrototypeOf(target, prototype, budget, context, progress.child ??= {phase:"init"});

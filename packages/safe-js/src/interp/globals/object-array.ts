@@ -288,7 +288,8 @@ export function createObjectArrayGlobals(options: {
             }
             objectProperties(value, true);
             if (prototype !== null) objectProperties(prototype);
-            setSandboxPrototype(value as object, prototype as object | null, budget);
+            const progress = context?.reflectionFrame?.property as PropertyOperationState | undefined;
+            setSandboxPrototype(value as object, prototype as object | null, budget, true, progress === undefined ? undefined : progress.lookup ??= {});
             return value;
           },
           name: "setPrototypeOf",

@@ -1,0 +1,766 @@
+[
+  {
+    "name": "node-inherited",
+    "source": "digraph G {node[color=red];subgraph s {a} node[color=blue];subgraph s {b}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "blue",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-inherited",
+    "source": "digraph G {edge[color=red];subgraph s {a->b} edge[color=blue];subgraph s {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "blue",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-local",
+    "source": "digraph G {node[color=red];subgraph s {node[color=green];a} node[color=blue];subgraph s {b}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "green",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "green",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-local",
+    "source": "digraph G {edge[color=red];subgraph s {edge[color=green];a->b} edge[color=blue];subgraph s {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "green",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "green",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-local-same",
+    "source": "digraph G {node[color=red];subgraph s {node[color=red];a} node[color=blue];subgraph s {b}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "red",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-local-same",
+    "source": "digraph G {edge[color=red];subgraph s {edge[color=red];a->b} edge[color=blue];subgraph s {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "red",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-empty",
+    "source": "digraph G {node[color=red];subgraph s {node[color=\"\"];a} node[color=blue];subgraph s {b}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-empty",
+    "source": "digraph G {edge[color=red];subgraph s {edge[color=\"\"];a->b} edge[color=blue];subgraph s {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-mixed",
+    "source": "digraph G {node[color=red,tag=old];subgraph s {node[tag=local];a} node[color=blue,tag=new];subgraph s {b}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "red",
+          "tag": "local"
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "blue",
+          "tag": "local"
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-mixed",
+    "source": "digraph G {edge[color=red,tag=old];subgraph s {edge[tag=local];a->b} edge[color=blue,tag=new];subgraph s {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "red",
+          "tag": "local"
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "blue",
+          "tag": "local"
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-nested",
+    "source": "digraph G {node[color=red];subgraph s {subgraph t {a}} node[color=blue];subgraph s {subgraph t {b}}}",
+    "expected": {
+      "_subgraph_cnt": 2,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            2,
+            3
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "name": "t",
+          "_gvid": 1,
+          "nodes": [
+            2,
+            3
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "a",
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "b",
+          "color": "blue",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-nested",
+    "source": "digraph G {edge[color=red];subgraph s {subgraph t {a->b}} edge[color=blue];subgraph s {subgraph t {b->c}}}",
+    "expected": {
+      "_subgraph_cnt": 2,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            2,
+            3,
+            4
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "name": "t",
+          "_gvid": 1,
+          "nodes": [
+            2,
+            3,
+            4
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 4,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 2,
+          "head": 3,
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 3,
+          "head": 4,
+          "color": "blue",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-fresh",
+    "source": "digraph G {node[color=red];subgraph s {a} node[color=blue];subgraph t {b}}",
+    "expected": {
+      "_subgraph_cnt": 2,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "name": "t",
+          "_gvid": 1,
+          "nodes": [
+            3
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "a",
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "b",
+          "color": "blue",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-fresh",
+    "source": "digraph G {edge[color=red];subgraph s {a->b} edge[color=blue];subgraph t {b->c}}",
+    "expected": {
+      "_subgraph_cnt": 2,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            2,
+            3
+          ],
+          "edges": [
+            0
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "name": "t",
+          "_gvid": 1,
+          "nodes": [
+            3,
+            4
+          ],
+          "edges": [
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 4,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 2,
+          "head": 3,
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 3,
+          "head": 4,
+          "color": "blue",
+          "tag": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "node-object",
+    "source": "digraph G {node[color=red];subgraph s {a} node[color=blue];subgraph s {b[color=green]}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "green",
+          "tag": ""
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "name": "edge-object",
+    "source": "digraph G {edge[color=red];subgraph s {a->b} edge[color=blue];subgraph s {b->c[color=green]}}",
+    "expected": {
+      "_subgraph_cnt": 1,
+      "objects": [
+        {
+          "name": "s",
+          "_gvid": 0,
+          "nodes": [
+            1,
+            2,
+            3
+          ],
+          "edges": [
+            0,
+            1
+          ],
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "name": "a",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 2,
+          "name": "b",
+          "color": "",
+          "tag": ""
+        },
+        {
+          "_gvid": 3,
+          "name": "c",
+          "color": "",
+          "tag": ""
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 1,
+          "head": 2,
+          "color": "red",
+          "tag": ""
+        },
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 3,
+          "color": "green",
+          "tag": ""
+        }
+      ]
+    }
+  }
+]

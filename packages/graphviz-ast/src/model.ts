@@ -44,13 +44,20 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
     cluster?: string;
   }
   const resolved: { sub: Subgraph; scope: Scope; parent?: string }[] = [];
-  function walk(statements: Statement[], scope: Scope): void {
+  function walk(
+    statements: Statement[], scope: Scope,
+    parentNode: Attributes = {}, parentEdge: Attributes = {}
+  ): void {
+    // Saved scopes contain only local assignments; inherited defaults follow
+    // the current parent each time a named scope is opened.
+    const nodeDefaults = assignAttributes({ ...parentNode }, scope.node);
+    const edgeDefaults = assignAttributes({ ...parentEdge }, scope.edge);
     const ids = scope.ids;
     const node = (ref: NodeRef, attributes: Attributes = {}) => {
       options.checkBudget?.();
       let existing = nodes.get(ref.id);
       if (!existing) {
-        existing = { id: ref.id, attributes: { ...scope.node } };
+        existing = { id: ref.id, attributes: { ...nodeDefaults } };
         if (existing.attributes.label === undefined && isHtmlId(ref, "id", ref.id)) {
           existing.attributes.label = ref.id;
           existing.attributes[htmlIds] = { ...existing.attributes[htmlIds], label: ref.id };
@@ -67,28 +74,30 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
         const cluster = sub.id?.startsWith("cluster") ? sub.id : scope.cluster;
         nested = {
           graph: { ...scope.graph },
-          node: { ...scope.node },
-          edge: { ...scope.edge },
+          node: {},
+          edge: {},
           ids: new Set(),
           children: new Map(),
           ...(cluster !== undefined ? { cluster } : {})
         };
         if (sub.id !== undefined) scope.children.set(sub.id, nested);
-        walk(sub.statements, nested);
+        walk(sub.statements, nested, nodeDefaults, edgeDefaults);
         resolved.push({
           sub,
           scope: nested,
           ...(scope.cluster !== undefined ? { parent: scope.cluster } : {})
         });
-      } else walk(sub.statements, nested);
+      } else walk(sub.statements, nested, nodeDefaults, edgeDefaults);
       for (const id of nested.ids) ids.add(id);
       return nested;
     };
     for (const statement of statements) {
       options.checkBudget?.();
-      if (statement.kind === "attributes")
+      if (statement.kind === "attributes") {
         assignAttributes(scope[statement.target], statement.attributes);
-      else if (statement.kind === "node") node(statement.node, statement.attributes);
+        if (statement.target === "node") assignAttributes(nodeDefaults, statement.attributes);
+        if (statement.target === "edge") assignAttributes(edgeDefaults, statement.attributes);
+      } else if (statement.kind === "node") node(statement.node, statement.attributes);
       else if (statement.kind === "subgraph") subgraph(statement);
       else {
         const endpoints = statement.endpoints
@@ -118,7 +127,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
               const edge = {
                 tail: { ...tail },
                 head: { ...head },
-                attributes: assignAttributes({ ...scope.edge }, statement.attributes)
+                attributes: assignAttributes({ ...edgeDefaults }, statement.attributes)
               };
               edges.push(edge);
               if (graph.strict) strictEdges.set(key, edge);

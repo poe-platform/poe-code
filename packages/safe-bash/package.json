@@ -2418,7 +2418,7 @@
           "portable": true
         },
         "safe-bash-command-node": {
-          "version": "0.0.94",
+          "version": "0.0.95",
           "dependencies": {
             "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",

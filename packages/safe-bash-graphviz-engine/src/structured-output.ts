@@ -226,8 +226,7 @@ interface Scope {
 /** Retain subgraph membership while expanding edge chains/products once, as the layout does. */
 function scopes(
   ast: DotGraph,
-  graph: GraphLayout,
-  inputOnly = false
+  graph: GraphLayout
 ): { root: Scope; subgraphs: Scope[]; owners: Map<number, Scope>; nodeNames: Map<string, string> } {
   const subgraphs: Scope[] = [],
     owners = new Map<number, Scope>(),
@@ -242,7 +241,7 @@ function scopes(
   const root: Scope = {
     name: ast.id ?? "%3",
     jsonName: isHtmlId(ast, "id", ast.id) ? ast.id!.slice(1, -1) : ast.id ?? "%3",
-    attributes: graph.attributes,
+    attributes: {},
     nodes: new Set(),
     edges: new Set(),
     children: [],
@@ -302,8 +301,8 @@ function scopes(
       }
     }
   };
-  // Do not mutate the layout's attribute object while resolving lexical scopes.
-  root.attributes = inputOnly ? {} : { ...graph.attributes };
+  // Caller defaults are prepended to the AST; inherit source attributes in order,
+  // without introducing the layout's final root values into earlier subgraphs.
   walk(ast.statements, root);
   // Clusters induce their contained edges regardless of declaration scope/order.
   // Scope × edge traversal is bounded by renderGraph's quadratic admission cost.
@@ -365,7 +364,7 @@ export function structuredOutput(
   origin = { x: 0, y: 0 }
 ): string {
   if (formatName === "dot_json" || formatName === "xdot_json") {
-    const { root, subgraphs, nodeNames } = scopes(ast, graph, true);
+    const { root, subgraphs, nodeNames } = scopes(ast, graph);
     const attributes = (value: Attributes) => formatName === "xdot_json"
       ? xdotAttributes(jsonAttributes(value)) : jsonAttributes(value);
     const indices = new Map(graph.nodes.map((node, index) => [node.id, index + subgraphs.length]));

@@ -39,7 +39,9 @@ console.log(result.stdout);
 
 `-h` / `--help`, `-v` / `--version`, and `-C` / `--copyright` print information and exit successfully without reading inputs. Version and copyright output identify the Safe Bash implementation and its MIT license. Long options accept unambiguous abbreviations, such as `--stat` for `--statistics`. Unknown options and ambiguous prefixes return status 2; use `--` before filenames beginning with `-`.
 
-`-d` / `--diff-input` reads one unified diff file, or stdin when omitted or `-`. Leading `-` and `+` route lines to the old and new text; a leading space is removed from common lines. File headers are compared too, while hunk headers remain visible. The comparison uses the same formatting and resource limits as two-file mode.
+Either `-` or an empty operand (`""`) selects stdin on either side of a two-file comparison. At most one operand may select stdin.
+
+`-d` / `--diff-input` reads one unified diff file, or stdin when omitted, `-`, or `""`. Leading `-` and `+` route lines to the old and new text; a leading space is removed from common lines. File headers are compared too, while hunk headers remain visible. The comparison uses the same formatting and resource limits as two-file mode.
 
 `-s` / `--statistics` appends each input’s total words, common words, isolated deletions or insertions, and changed words with whole-number percentages. Replacements count as changed words on each side; `-s123` shows only statistics. Counts follow the comparison, including `-i`, and preserve its exit status.
 

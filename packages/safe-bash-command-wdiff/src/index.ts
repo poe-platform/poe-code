@@ -79,7 +79,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           const arg = args[index]!;
           if (optionsEnded || arg === "-" || !arg.startsWith("-")) {
             const bytes = argumentValues.bytes(index)!;
-            operands.push(bytes.length === 1 && bytes[0] === 45 ? null : bytes);
+            operands.push(bytes.length === 0 || bytes.length === 1 && bytes[0] === 45 ? null : bytes);
             continue;
           }
           if (arg === "--") { optionsEnded = true; continue; }
@@ -175,12 +175,12 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           return { exitCode: 2 };
         }
         const inputs: Awaited<ReturnType<typeof readWords>>[] = [];
-        for (const name of diffInput ? [operands[0]?.length ? operands[0] : null] : operands) {
+        for (const name of diffInput ? [operands[0] ?? null] : operands) {
           let bytes: Uint8Array;
           try {
             if (name === null) bytes = await collectBytes(context.stdin, { signal: context.signal });
             else {
-              const prefix = name[0] === 47 || !name.length ? new Uint8Array() : new TextEncoder().encode(context.cwd + "/");
+              const prefix = name[0] === 47 ? new Uint8Array() : new TextEncoder().encode(context.cwd + "/");
               const path = new Uint8Array(prefix.length + name.length);
               path.set(prefix); path.set(name, prefix.length);
               bytes = await readFuseFile(context.fs, new BytePath(path), { signal: context.signal, maxBytes: maxInputBytes });

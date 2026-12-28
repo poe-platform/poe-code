@@ -147,14 +147,27 @@ test("ignore-case preserves non-ASCII bytes and embedded NUL", async () => {
     .toMatchObject({ code: 0, bytes: [...unchanged], stderr: "" });
 });
 
-test("consumes stdin as either operand", async () => {
-  const source = async function* () { yield new TextEncoder().encode("a b"); };
-  expect(await compare("", "a c", {}, ["-", "new"], source())).toMatchObject({ code: 1, stdout: "a [-b-] {+c+}" });
-  expect(await compare("a c", "", {}, ["old", "-"], source())).toMatchObject({ code: 1, stdout: "a [-c-] {+b+}" });
+// Recorded GNU wdiff 1.2.2 outputs, LC_ALL=C: both stdin spellings work on either side.
+test.each(["", "-"])("consumes stdin as either operand with alias %j", async alias => {
+  for (const [old, next, flags, stdout, code] of [
+    ["old words\n", "New words\n", [], "[-old-]{+New+} words\n", 1],
+    ["same words\n", "same words\n", [], "same words\n", 0],
+    ["OLD words\n", "old words\n", ["-i"], "old words\n", 0],
+    ["old words\n", "New words\n", ["--"], "[-old-]{+New+} words\n", 1],
+  ] as const) {
+    for (const first of [true, false]) {
+      const source = async function* () { yield new TextEncoder().encode(first ? old : next); };
+      expect(await compare(old, next, {}, [...flags, ...(first ? [alias, "new"] : ["old", alias])], source()))
+        .toMatchObject({ code, stdout, stderr: "" });
+    }
+  }
 });
 
-test("rejects two stdin operands", async () => {
-  expect(await compare("", "", {}, ["-", "-"])).toMatchObject({ code: 2, stdout: "" });
+test.each([["", ""], ["", "-"], ["-", ""], ["-", "-"]])("rejects two stdin operands before reading: %j, %j", async (old, next) => {
+  const source = async function* () { yield await Promise.reject<Uint8Array>(new Error("must not read stdin")); };
+  expect(await compare("", "", {}, [old, next], source())).toMatchObject({
+    code: 2, stdout: "", stderr: "wdiff: expected two files (at most one stdin operand)\n",
+  });
 });
 
 test.each([false, true])("bounds input and matrix allocation with ignore-case %s", async ignoreCase => {
@@ -365,12 +378,18 @@ test.each([
     .toMatchObject({ code, stdout, stderr: "" });
 });
 
-test("statistics honor case folding and stdin labels", async () => {
-  const stdin = (async function* () { yield new TextEncoder().encode("ONE\n"); })();
-  expect(await compare("", "one\n", {}, ["-is123", "-", "new"], stdin))
-    .toMatchObject({ code: 0, stderr: "", stdout:
-      "(null): 1 word  1 100% common  0 0% deleted  0 0% changed\n" +
-      "new: 1 word  1 100% common  0 0% inserted  0 0% changed\n" });
+test.each(["", "-"])("statistics honor case folding and stdin labels with alias %j", async alias => {
+  for (const flag of ["-s", "-s123", "-is123"]) {
+    const same = flag === "-is123";
+    for (const first of [true, false]) {
+      const stdin = (async function* () { yield new TextEncoder().encode(first ? "ONE\n" : "one\n"); })();
+      expect(await compare("ONE\n", "one\n", {}, [flag, ...(first ? [alias, "new"] : ["old", alias])], stdin))
+        .toMatchObject({ code: same ? 0 : 1, stderr: "", stdout:
+          (flag === "-s" ? "[-ONE-]{+one+}\n" : "") +
+          `${first ? "(null)" : "old"}: 1 word  ${same ? "1 100%" : "0 0%"} common  0 0% deleted  ${same ? "0 0%" : "1 100%"} changed\n` +
+          `${first ? "new" : "(null)"}: 1 word  ${same ? "1 100%" : "0 0%"} common  0 0% inserted  ${same ? "0 0%" : "1 100%"} changed\n` });
+    }
+  }
 });
 
 test("statistics compose with unified diff input", async () => {

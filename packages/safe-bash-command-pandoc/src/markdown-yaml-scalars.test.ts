@@ -10,6 +10,10 @@ const inlines = (...c: unknown[]) => ({t: "MetaInlines", c});
 
 // Includes recorded Pandoc 3.15 shapes; the API version is not compared.
 const cases = [
+  {name: "null list positions", yaml: "x: [Ada, null, Grace]", meta: {x: {t: "MetaList", c: [inlines(str("Ada")), {t: "MetaString", c: ""}, inlines(str("Grace"))]}}},
+  {name: "null map values", yaml: "x: null\nvalues: {first: null, nested: {last: ~}}", meta: {x: {t: "MetaString", c: ""}, values: {t: "MetaMap", c: {first: {t: "MetaString", c: ""}, nested: {t: "MetaMap", c: {last: {t: "MetaString", c: ""}}}}}}},
+  {name: "null spellings and aliases", yaml: "empty: &empty\nx: [~, Null, NULL, !!null null, *empty]", meta: {empty: {t: "MetaString", c: ""}, x: {t: "MetaList", c: Array.from({length: 5}, () => ({t: "MetaString", c: ""}))}}},
+  {name: "empty strings and booleans", yaml: 'x: [Ada, "", Grace, true, false]', meta: {x: {t: "MetaList", c: [inlines(str("Ada")), inlines(), inlines(str("Grace")), {t: "MetaBool", c: true}, {t: "MetaBool", c: false}]}}},
   {name: "literal paragraphs", yaml: "abstract: |\n  First\n  \n  Second", meta: {abstract: blocks(para(str("First")), para(str("Second")))}},
   {name: "literal lines", yaml: "abstract: |\n  First\n  Second", meta: {abstract: blocks(para(str("First"), {t: "SoftBreak"}, str("Second")))}},
   {name: "folded lines", yaml: "abstract: >\n  First\n  Second", meta: {abstract: blocks(para(str("First"), {t: "Space"}, str("Second")))}},

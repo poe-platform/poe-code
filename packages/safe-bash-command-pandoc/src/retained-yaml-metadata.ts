@@ -56,7 +56,7 @@ export async function readRetainedYamlMetadata(source: RetainedSourceText, range
     if (tail) await put(tail, [ordinary]); else first = ordinary;
     await orders.set(BigInt(ref), BigInt(first)); return first;
   };
-  const supported = async (ref: number) => !["null", "undefined", "merge"].includes((await graph.get(ref)).kind);
+  const supported = async (ref: number) => !["undefined", "merge"].includes((await graph.get(ref)).kind);
   const build = async (ref: number, number?: number) => {
     const tree = new BackedJson(output, cooperate), active = new IntegerTable(scratch); let top = 0;
     const push = async (op: number, a = 0) => {const job = scratch.allocate(24); await put(job, [top, op, a]); top = job;};
@@ -85,6 +85,7 @@ export async function readRetainedYamlMetadata(source: RetainedSourceText, range
         if (writeString) await writeString(text.chunks(node.text!), tree);
         else await primitive("MetaString", node.text!);
       }
+      else if (node.kind === "null") await primitive("MetaString", "");
       else if (node.kind === "number") await primitive("MetaString", String(node.value));
       else if (node.kind === "boolean") await primitive("MetaBool", !!node.value);
       else {

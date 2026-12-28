@@ -6,6 +6,7 @@ import { parseDocument } from "yaml";
 import { filterGfmHtml } from "./gfm-syntax.js";
 import type { Block, Row, Inline, MetaValue } from "./ast-types.js";
 function toMetaValue(val: unknown, stringValue: (value: string) => MetaValue): MetaValue | undefined {
+  if (val === null) return { t: "MetaString", c: "" };
   if (typeof val === "string") return stringValue(val);
   if (typeof val === "number") return { t: "MetaString", c: String(val) };
   if (typeof val === "boolean") return { t: "MetaBool", c: val };

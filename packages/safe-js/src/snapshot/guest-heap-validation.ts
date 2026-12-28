@@ -2128,6 +2128,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer slice conversion entry.");
       }
     }
+    if (node.operation === "SharedArrayBuffer.slice") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer slice frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index", "length"], ["start", "size", "candidate", "result", "conversion", "property", "lookup"]);
+      const phase = String(progress.phase);
+      if (!["start", "end", "constructor", "species", "allocate", "install", "validate", "copy"].includes(phase)) throw new TypeError("Invalid buffer slice phase.");
+      const length = integer(progress.length), index = integer(progress.index);
+      if (phase === "start" ? progress.start !== undefined : integer(progress.start) > length) throw new TypeError("Invalid buffer slice start.");
+      if (["start", "end"].includes(phase) ? progress.size !== undefined : integer(progress.size) > length) throw new TypeError("Invalid buffer slice size.");
+      if (phase === "copy") {
+        if (index > integer(progress.size)) throw new TypeError("Invalid buffer slice position.");
+      } else if (index !== 0) throw new TypeError("Unexpected buffer slice position.");
+      if (["install", "validate", "copy"].includes(phase)) reference(progress.result, ["sharedarraybuffer"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected buffer slice result.");
+      if (progress.property !== undefined) {
+        if (phase !== "constructor" && phase !== "species") throw new TypeError("Unexpected buffer slice property.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.lookup !== undefined) {
+        if (phase !== "install") throw new TypeError("Unexpected buffer slice prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "start" && phase !== "end") throw new TypeError("Unexpected buffer slice conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid buffer slice conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer slice conversion entry.");
+      }
+    }
     if (node.operation === "ArrayBuffer.transfer" || node.operation === "ArrayBuffer.transferToFixedLength") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer transfer frame.");
       const progress = record(reference(node.state, ["object"]).entries);

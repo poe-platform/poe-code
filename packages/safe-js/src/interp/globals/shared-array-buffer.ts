@@ -124,38 +124,87 @@ export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosur
         context=sharedBufferContext(context,budget);
         const receiver=context?.thisValue;
         if (!isSandboxSharedArrayBuffer(receiver)) throw new TypeError("Shared buffer slice requires shared storage.");
-        const storage=sharedArrayBufferStorage(receiver);
-        let candidate:SandboxValue;
-        let result:SandboxValue;
-        const release=retainValues(budget,()=>[receiver,...args,candidate,result]);
-        const clamp=(value:number)=>{
-          const integer=Number.isNaN(value)?0:Math.trunc(value);
-          return integer<0?Math.max(storage.byteLength+integer,0):Math.min(integer,storage.byteLength);
+        const frame = context?.reflectionFrame;
+        const initial = {phase: "init", index: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; index: number; length?: number; start?: number; size?: number;
+          candidate?: SandboxValue; result?: SandboxValue; property?: PropertyOperationState;
+          conversion?: PrimitiveConversionState; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        const release = retainValues(budget, () => [receiver, state as unknown as SandboxValue, ...args]);
+        const clamp = (number: number) => {
+          const integer = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+          return integer < 0 ? Math.max(state.length! + integer, 0) : Math.min(integer, state.length!);
         };
         try {
-          const start=clamp(await sandboxNumber(args[0],budget,context));
-          const end=args[1]===undefined?storage.byteLength:clamp(await sandboxNumber(args[1],budget,context));
-          const length=Math.max(end-start,0);
-          candidate=await sandboxGetProperty(receiver,"constructor",receiver,budget,context);
-          if (candidate!==undefined) {
-            if (candidate===null||typeof candidate!=="object") throw new TypeError("Invalid shared buffer constructor.");
-            candidate=await sandboxGetProperty(candidate,Symbol.species,candidate,budget,context);
+          if (state.phase === "init") {
+            state.length = sharedArrayBufferStorage(receiver).byteLength;
+            state.phase = "start";
           }
-          if (candidate===undefined||candidate===null||candidate===constructor) {
-            result=createSharedArrayBufferStorage(length,undefined,budget);
-            setSandboxPrototype(result as object,prototype,budget);
-          } else {
-            if (!isSandboxClosure(candidate)||candidate.construct===undefined) throw new TypeError("Shared buffer species must be a constructor.");
-            result=await invokeBuiltinClosure(candidate,[length],budget,context,undefined,true);
+          if (state.phase === "start") {
+            state.start = clamp(await sandboxNumber(args[0], budget, context, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+            delete state.conversion;
+            state.phase = "end";
           }
-          if (!isSandboxSharedArrayBuffer(result)) throw new TypeError("Shared buffer species must return shared storage.");
-          const output=sharedArrayBufferStorage(result);
-          if (output.block===storage.block||output.byteLength<length) throw new TypeError("Shared buffer species must return distinct sufficient storage.");
-          budget.visitNode(length);
-          new Uint8Array(result,0,length).set(new Uint8Array(receiver,start,length));
-          return result;
+          if (state.phase === "end") {
+            const end = args[1] === undefined ? state.length! : clamp(await sandboxNumber(args[1], budget, context, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+            state.size = Math.max(end - state.start!, 0);
+            delete state.conversion;
+            state.phase = "constructor";
+          }
+          if (state.phase === "constructor") {
+            state.candidate = await context.getProperty!(receiver, "constructor", undefined, state.property ??= {phase: "init"});
+            delete state.property;
+            state.phase = "species";
+          }
+          if (state.phase === "species") {
+            if (state.candidate !== undefined) {
+              if (state.candidate === null || typeof state.candidate !== "object")
+                throw new TypeError("SharedArrayBuffer constructor must be an object.");
+              state.candidate = await context.getProperty!(state.candidate, Symbol.species, undefined, state.property ??= {phase: "init"});
+              if (state.candidate !== undefined && state.candidate !== null &&
+                  (!isSandboxClosure(state.candidate) || state.candidate.construct === undefined))
+                throw new TypeError("SharedArrayBuffer species must be a constructor.");
+            }
+            delete state.property;
+            state.phase = "allocate";
+          }
+          if (state.phase === "allocate") {
+            if (state.candidate === undefined || state.candidate === null || state.candidate === constructor) {
+              state.result = createSharedArrayBufferStorage(state.size!, undefined, budget);
+              state.phase = "install";
+            } else {
+              state.result = await invokeBuiltinClosure(state.candidate as SandboxClosure, [state.size!], budget, context, undefined, true);
+              state.phase = "validate";
+            }
+          }
+          if (state.phase === "install") {
+            setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+            delete state.lookup;
+            state.phase = "validate";
+          }
+          if (state.phase === "validate") {
+            if (!isSandboxSharedArrayBuffer(state.result)) throw new TypeError("Shared buffer species must return shared storage.");
+            const output = sharedArrayBufferStorage(state.result);
+            if (output.block === sharedArrayBufferStorage(receiver).block || output.byteLength < state.size!)
+              throw new TypeError("Shared buffer species must return distinct sufficient storage.");
+            state.phase = "copy";
+          }
+          if (state.size! > 0) {
+            const from = new Uint8Array(receiver, state.start!, state.size!);
+            const to = new Uint8Array(state.result as SharedArrayBuffer, 0, state.size!);
+            while (state.index < state.size!) {
+              budget.visitNode();
+              to[state.index] = from[state.index]!;
+              state.index++;
+            }
+          }
+          return state.result;
         } finally { release(); }
       }})});
+  reflectionMethods.set(prototype.slice as SandboxClosure,"SharedArrayBuffer.slice");
   setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),realmBudget));
   sharedArrayBufferPrototypes.set(realmBudget.realm,prototype);
   registerBuiltinIdentities(realmBudget,{SharedArrayBuffer:constructor});

@@ -42,7 +42,7 @@ test("sync formatting keeps unterminated files and blank runs separate", () => {
   const read = (file: string) => new TextEncoder().encode(files[file]);
   assert.equal(evalSyncLess(undefined, ["-N", "a", "b"], read), "     1  one     1  two\n     2  \n");
   assert.equal(evalSyncLess(undefined, ["-s", "b", "c"], read), "two\n\n\nthree\n");
-  assert.equal(evalSyncLess(undefined, ["++G", "empty", "a", "a"], read), "oneone");
+  assert.equal(evalSyncLess(undefined, ["++G", "empty", "a", "a"], read), "one");
 });
 
 // First displayed lines recorded with Less 590 (-X -j1 -PsTOP=%lt) on

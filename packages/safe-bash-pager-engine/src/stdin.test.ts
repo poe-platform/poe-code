@@ -16,10 +16,12 @@ for (const name of ["less", "more"] as const) {
         const stdin = toByteSource(input);
         const iterations = t.mock.method(stdin, Symbol.asyncIterator);
         const charges: number[] = [];
+        const namedFiles = files.filter(file => file !== "-");
+        const fileCount = name === "less" ? new Set(namedFiles).size : namedFiles.length;
         let stdout = "";
         let stderr = "";
         const result = await createPagerCommand(name, {
-          maxInputBytes: input.length + files.filter(file => file !== "-").length * fileBytes.length,
+          maxInputBytes: input.length + fileCount * fileBytes.length,
         }).execute({
           command: name, args: [...flags, ...files], cwd: "/", env: {}, fs,
           signal: new AbortController().signal, stdin,
@@ -27,13 +29,15 @@ for (const name of ["less", "more"] as const) {
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
-        const bodies = files.length === 2 ? ["a\n", ""] : ["b\n", "a\n", "b\n", "", "b\n"];
+        const lessBodies = files.length === 2 ? ["a\n"] : ["b\n", "a\n"];
+        const bodies = name === "less" ? lessBodies
+          : files.length === 2 ? ["a\n", ""] : ["b\n", "a\n", "b\n", "", "b\n"];
         const expected = bodies.map((body, index) => name === "more"
           ? `::::::::::::::\n${files[index]}\n::::::::::::::\n${body}` : body).join("");
         assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
         assert.equal(iterations.mock.callCount(), 1);
-        assert.deepEqual(charges, files.length === 2 ? [2] : [2, 4, 6, 8]);
-        assert.equal(evalSyncLess(input, [...flags, ...files], () => fileBytes), bodies.join(""));
+        assert.deepEqual(charges, files.length === 2 ? [2] : name === "less" ? [2, 4] : [2, 4, 6, 8]);
+        assert.equal(evalSyncLess(input, [...flags, ...files], () => fileBytes), lessBodies.join(""));
       });
     }
   }

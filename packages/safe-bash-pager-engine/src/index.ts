@@ -139,6 +139,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       let startSearch: string | undefined;
       let everyCommand: { startLine: number; startSearch: string | undefined } | undefined;
       const files: string[] = [];
+      const registeredFiles = new Set<string>();
       const usage = name === "more"
         ? "Usage: more [-s|--squeeze] [-n|--lines NUMBER] [-h|--help] [+LINE|+/PATTERN] [FILE...]\n"
         : "Usage: less [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n";
@@ -263,7 +264,13 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             continue;
           }
           // MORE supplies options only; its operands do not select input files.
-          if (name === "less" || args === commandArgs) files.push(arg);
+          if (name === "less") {
+            const key = arg === "-" ? arg : pathPosix.resolve(context.cwd, arg);
+            if (!registeredFiles.has(key)) {
+              registeredFiles.add(key);
+              files.push(arg);
+            }
+          } else if (args === commandArgs) files.push(arg);
         }
       }
 
@@ -452,7 +459,7 @@ export function evalSyncLess(
   let startLine = 1;
   let startSearch: string | undefined;
   let everyCommand: { startLine: number; startSearch: string | undefined } | undefined;
-  const files: string[] = [];
+  const files = new Set<string>();
   let parsingFlags = true;
 
   for (let i = 0; i < args.length; i++) {
@@ -521,23 +528,19 @@ export function evalSyncLess(
       }
       continue;
     }
-    files.push(arg);
+    files.add(arg);
   }
 
   if (everyCommand) ({ startLine, startSearch } = everyCommand);
   if (startSearch) return undefined;
   const chunks: string[] = [];
-  if (files.length === 0) {
+  if (files.size === 0) {
     if (!stdinBytes || stdinBytes.includes(0)) return undefined;
     try { chunks.push(syncLessDecoder.decode(stdinBytes)); } catch { return undefined; }
   } else {
-    let stdinUsed = false;
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i]!;
+    for (const f of files) {
       if (f === "-") {
         if (!stdinBytes || stdinBytes.includes(0)) return undefined;
-        if (stdinUsed) continue;
-        stdinUsed = true;
         try { chunks.push(syncLessDecoder.decode(stdinBytes)); } catch { return undefined; }
       } else {
         const b = readFile ? readFile(f) : undefined;

@@ -32,8 +32,8 @@ async function comparisonLines(lines: string[], options: DiffFlags, budget: Budg
     if (whitespace !== "exact") body = body.replace(/[ \t\v\f\r]+/gu, whitespace === "all" ? "" : " ");
     if (options.ignoreTrailing || whitespace !== "exact") body = body.replace(/[ \t\v\f\r]+$/u, "");
     if (options.ignoreCase) body = body.replace(/[A-Z]/gu, letter => letter.toLowerCase());
-    // Whitespace options ignore an absent final LF; -i alone does not.
-    result.push(body + (whitespace !== "exact" || options.ignoreTrailing || options.ignoreTabs ? "" : line.endsWith("\n") ? "\n" : ""));
+    // Only -b, -w, and -Z ignore an absent final LF.
+    result.push(body + (whitespace !== "exact" || options.ignoreTrailing ? "" : line.endsWith("\n") ? "\n" : ""));
   }
   return result;
 }

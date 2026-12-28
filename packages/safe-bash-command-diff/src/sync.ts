@@ -33,7 +33,7 @@ function normalizeSyncDiffLines(text: string, opts: ReturnType<typeof flags>): s
     if (opts.ignoreCase) {
       body = body.replace(/[A-Z]/gu, letter => letter.toLowerCase());
     }
-    const suffix = (opts.whitespace !== "exact" || opts.ignoreTrailing || opts.ignoreTabs) ? "" : (line.endsWith("\n") ? "\n" : "");
+    const suffix = (opts.whitespace !== "exact" || opts.ignoreTrailing) ? "" : (line.endsWith("\n") ? "\n" : "");
     out.push(body + suffix);
   }
   return out;

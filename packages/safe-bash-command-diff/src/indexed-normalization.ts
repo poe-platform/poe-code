@@ -117,8 +117,8 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
       if (storage) for (let offset = start; offset < lastNonWhitespace; offset += 16384) {
         yield await storage.read(8 + offset, Math.min(16384, lastNonWhitespace - offset));
       }
-      // Whitespace options ignore absent final LF; case folding alone does not.
-      if (terminated || options.whitespace !== "exact" || options.ignoreTrailing || options.ignoreTabs) yield new Uint8Array([10]);
+      // Only -b, -w, and -Z ignore an absent final LF.
+      if (terminated || options.whitespace !== "exact" || options.ignoreTrailing) yield new Uint8Array([10]);
     }
   } finally { await storage?.close(); }
 }

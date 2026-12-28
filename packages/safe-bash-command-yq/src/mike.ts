@@ -104,6 +104,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     let qualified = false;
     let splitIndex = 0;
     const frontMatterBodies = new Map<number, string>();
+    const fallback = { fileIndex: 0, documentIndex: 0 };
     let previous: { fileIndex: number; documentIndex: number } | undefined;
     let original: InPlaceTarget | undefined;
     if (options.inplace) { original = await captureInPlace(pathOf(context, operands[0]!), work); }
@@ -119,7 +120,8 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
       try {
         for (const candidate of candidates) {
           { const t = work.tick(); if (t) await t; }
-          const origin = candidate.outputOrigin ?? candidate.document;
+          const outputOrigin = candidate.outputOrigin;
+          const origin = outputOrigin ?? candidate.document;
           const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
           const outputCandidate = options.debugNodeInfo || output === "yaml" ? candidate
             : output === "json" ? { ...candidate, node: await evaluator.explode(candidate) }
@@ -161,7 +163,12 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           const tag = nodeTag(outputCandidate.node, yaml);
           qualified ||= tag !== "!!null" && !(tag === "!!bool" && yaml.isScalar(outputCandidate.node)
             && String(outputCandidate.node.source ?? outputCandidate.node.value) === "false");
-          previous = origin;
+          if (outputOrigin !== undefined && outputOrigin !== null) previous = outputOrigin;
+          else {
+            fallback.fileIndex = origin.fileIndex;
+            fallback.documentIndex = origin.documentIndex;
+            previous = fallback;
+          }
         }
       } finally {
         if (pending && !work.signal.aborted) await flush();

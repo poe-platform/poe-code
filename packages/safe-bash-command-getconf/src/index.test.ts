@@ -76,6 +76,23 @@ test("getconf queries system and path variables and supports -a", async () => {
   assert.match((await runGetconf(["-a"])).stdout, /PAGE_SIZE/);
 });
 
+test("getconf retains leading help, version, and listing options", async () => {
+  const help = await runGetconf(["--help"]);
+  assert.equal(help.exitCode, 0);
+  assert.equal(help.stderr, "");
+  assert.match(help.stdout, /^Usage: getconf /);
+  assert.deepEqual(await runGetconf(["--version"]), {
+    exitCode: 0, stdout: "getconf (Sandbox VFS-ish/GNU libc) 2.39\n", stderr: "",
+  });
+  const listing = await runGetconf(["-vPOSIX_V7_LP64_OFF64", "-a", "/tmp"]);
+  assert.equal(listing.exitCode, 0);
+  assert.equal(listing.stderr, "");
+  assert.match(listing.stdout, /NAME_MAX +255\n/);
+  assert.deepEqual(await runGetconf(["-a", "/tmp", "--help"]), {
+    exitCode: 1, stdout: "", stderr: "getconf: too many arguments\n",
+  });
+});
+
 for (const name of ["OPEN_MAX", "ARG_MAX", "CLK_TCK", "NPROCESSORS_ONLN", "NPROCESSORS_CONF", "PAGE_SIZE", "PAGESIZE"]) {
   test(`getconf resolves _SC_${name} to the configured system value`, async () => {
     const options = { processors: 8, variables: { PAGE_SIZE: 8192, PAGESIZE: 8192, OPEN_MAX: 2048 } };

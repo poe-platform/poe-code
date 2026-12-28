@@ -552,6 +552,7 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         }
         if (operands.length === 0) variableIndex = i;
         operands.push(arg);
+        endOfOptions = true;
       }
 
       checkBudget(context);

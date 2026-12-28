@@ -5,7 +5,7 @@ import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs
 import { createCommandArguments, FsError, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createGetconfCommand } from "./index.js";
 
-function invocation(args: string[], fs: FuseFileSystem, signal = new AbortController().signal) {
+function invocation(args: readonly string[], fs: FuseFileSystem, signal = new AbortController().signal) {
   const output = { stdout: "", stderr: "" };
   const context: CommandContext = {
     command: "getconf", args: createCommandArguments(args).args, cwd: "/work", env: {}, fs, signal,
@@ -15,6 +15,56 @@ function invocation(args: string[], fs: FuseFileSystem, signal = new AbortContro
   };
   return { output, context };
 }
+
+// Recorded GNU libc 2.39 results: options end at the variable operand.
+for (const [variable, value] of [["NAME_MAX", "255\n"], ["FILESIZEBITS", "64\n"]] as const) {
+  for (const pathname of ["-a", "--help", "--version", "-vPOSIX_V7_LP64_OFF64", "-v", "-x", "--", "-", "plain", "é😀"]) {
+    for (const exists of [true, false]) {
+      test(`getconf ${variable} treats ${JSON.stringify(pathname)} as an ${exists ? "existing" : "absent"} pathname`, async () => {
+        const fs = createMemoryFuseFileSystem();
+        try {
+          await mkdirFusePath(fs, "/work");
+          if (exists) await writeFuseFile(fs, `/work/${pathname}`, new Uint8Array());
+          for (const args of [[variable, pathname], ["--", variable, pathname], [variable, `./${pathname}`]]) {
+            const { context, output } = invocation(args, fs);
+            const result = await createGetconfCommand().execute(context);
+            assert.deepEqual({ ...result, ...output }, {
+              exitCode: exists ? 0 : 3,
+              stdout: exists ? value : "",
+              stderr: exists ? "" : `getconf: pathconf: ${args.at(-1)}: No such file or directory\n`,
+            }, JSON.stringify(args));
+          }
+        } finally { await fs.destroy(); }
+      });
+    }
+  }
+}
+
+test("getconf preserves leading specifications and owned option-shaped pathnames", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/--help", new Uint8Array());
+    for (const prefix of [["-v", "POSIX_V7_LP64_OFF64"], ["-vPOSIX_V7_LP64_OFF64"]]) {
+      const argumentValues = createCommandArguments([...prefix, "NAME_MAX", "--help"]);
+      const { context, output } = invocation(argumentValues.args, fs);
+      const result = await createGetconfCommand({ variables: { NAME_MAX: 123 } }).execute({ ...context, argumentValues });
+      assert.deepEqual({ ...result, ...output }, { exitCode: 0, stdout: "123\n", stderr: "" });
+    }
+  } finally { await fs.destroy(); }
+});
+
+test("getconf counts trailing options as operands when validating arity", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const extra of ["--help", "--version", "--", "-a", "-vPOSIX_V7_LP64_OFF64"]) {
+      const { context, output } = invocation(["NAME_MAX", "/", extra], fs);
+      assert.deepEqual(await createGetconfCommand().execute(context), { exitCode: 1 });
+      assert.equal(output.stdout, "");
+      assert.match(output.stderr, /^Usage: getconf /);
+    }
+  } finally { await fs.destroy(); }
+});
 
 for (const mode of ["NAME_MAX", "LINK_MAX", "-a"]) {
   test(`getconf ${mode} preserves filesystem pathname traversal`, async () => {

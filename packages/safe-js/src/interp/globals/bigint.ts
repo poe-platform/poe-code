@@ -63,12 +63,20 @@ export function createBigIntGlobal(realmBudget: Budget) {
         call: async ([radix], context) => {
           const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = primitiveReceiver(context?.thisValue, "bigint") as bigint;
-          const base = radix === undefined ? 10 : await sandboxNumber(radix, budget, context);
+          const frame = context?.reflectionFrame;
+          const state = (frame?.state ?? {phase: "radix", index: 0}) as {phase: "radix" | "format"; index: number; radix?: number};
+          if (frame !== undefined) frame.state = state;
+          if (state.phase === "radix") {
+            state.radix = radix === undefined ? 10 : await sandboxNumber(radix, budget, context, false,
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            if (frame !== undefined) delete frame.conversion;
+            state.phase = "format";
+          }
           const allocation = {};
           const size = value.toString(16).length * 4;
-          budget.visitNode(size);
+          while (state.index < size) {budget.visitNode(); state.index++;}
           budget.setRetainedDataUsage(allocation, size);
-          try { return budget.allocateString(value.toString(base)); }
+          try { return budget.allocateString(value.toString(state.radix)); }
           finally { budget.setRetainedDataUsage(allocation, 0); }
         } }),
       writable: true, configurable: true
@@ -84,6 +92,7 @@ export function createBigIntGlobal(realmBudget: Budget) {
     [Symbol.toStringTag]: { value: "BigInt", configurable: true }
   });
   reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "toLocaleString")!.value, "BigInt.toLocaleString");
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "toString")!.value, "BigInt.toString");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   for (const name of ["asIntN", "asUintN"] as const) {

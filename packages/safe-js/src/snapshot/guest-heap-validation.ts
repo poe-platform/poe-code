@@ -3074,6 +3074,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (phase !== "bigint" && Object.hasOwn(progress, "current")) throw new TypeError("Unexpected typed array of value.");
       if ((node.conversion !== undefined) !== (phase === "value")) throw new TypeError("Invalid typed array of conversion.");
     }
+    if (["Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision"].includes(String(node.operation))) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"]);
+      if (progress.phase !== "argument" || node.phase !== "key" || !absent(node.key) || node.conversion === undefined)
+        throw new TypeError("Invalid Number formatting conversion.");
+    }
+    if (node.operation === "BigInt.toString") {
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["phase", "index"], ["radix"]);
+      if (node.phase !== "key" || !absent(node.key) || !["radix", "format"].includes(String(progress.phase)))
+        throw new TypeError("Invalid BigInt formatting phase.");
+      if (progress.phase === "radix") {
+        if (index !== 0 || progress.radix !== undefined || node.conversion === undefined) throw new TypeError("Invalid BigInt radix conversion.");
+      } else if (node.call !== undefined || node.conversion !== undefined ||
+          !(typeof progress.radix === "number" || record(progress.radix).kind === "number"))
+        throw new TypeError("Invalid BigInt formatting progress.");
+    }
     if (node.operation === "BigInt.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", ...(progress.phase === "cost" ? ["value", "index"] : [])]);

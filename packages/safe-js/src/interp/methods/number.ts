@@ -1,5 +1,5 @@
-import {reflectionMethods} from "../reflection-frame.js";
 import { Budget } from "../budget.js";
+import { reflectionMethods } from "../reflection-frame.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { isSandboxBox, boxedValue } from "../boxed.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from "../values.js";
@@ -31,7 +31,7 @@ export function getNumberMember(
     call: (args, context) => callNumberMethod(context?.thisValue, property, args,
       budget.forExecution(context?.execution?.budget ?? budget), context)
   });
-  if (property === "toLocaleString") reflectionMethods.set(method, "Number.toLocaleString");
+  reflectionMethods.set(method, `Number.${property}`);
   return method;
 }
 
@@ -70,7 +70,11 @@ async function formatObjectArgument(
   const retainedArgument = {};
   budget.setRetainedValues(retainedArgument, () => [argument]);
   try {
-    const number = await sandboxNumber(argument, budget, context);
+    const frame = context?.reflectionFrame;
+    if (frame !== undefined) frame.state ??= {phase: "argument"};
+    const number = await sandboxNumber(argument, budget, context, false,
+      frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+    if (frame !== undefined) delete frame.conversion;
     return formatNumber(value, methodName, number, budget);
   } finally {
     budget.setRetainedValues(retainedArgument, undefined);

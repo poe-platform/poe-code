@@ -27,3 +27,18 @@ test("published rg presentation works through shell dispatch and redirection", a
     assert.deepEqual(await readFuseFile(fs, "/input"), input);
   } finally { await shell.dispose(); }
 });
+
+test("published rg replacement positions reset at each original input line", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = new TextEncoder().encode("a a\nz\na a\n");
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs }).use(rgCommands());
+  try {
+    const result = await shell.exec("rg -ob --column -r LONG a < input > output");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")),
+      "1:1:0:LONG\n1:6:5:LONG\n3:1:6:LONG\n3:6:11:LONG\n");
+    assert.deepEqual(await readFuseFile(fs, "/input"), input);
+  } finally { await shell.dispose(); }
+});

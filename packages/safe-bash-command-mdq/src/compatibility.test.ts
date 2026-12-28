@@ -1373,26 +1373,6 @@ const extraFixtures = [
     "stderr": ""
   },
   {
-    "id": "empty-matches-around-emphasis",
-    "argv": [
-      "P: !s/()/x/"
-    ],
-    "stdin": "a**b**c\n",
-    "exitCode": 0,
-    "stdout": "xaxbx**c**x\n",
-    "stderr": ""
-  },
-  {
-    "id": "empty-matches-within-code",
-    "argv": [
-      "P: !s/()/x/"
-    ],
-    "stdin": "`ab`\n",
-    "exitCode": 0,
-    "stdout": "`xaxbx`\n",
-    "stderr": ""
-  },
-  {
     "id": "replace-within-code",
     "argv": [
       "P: !s/ab/x/"
@@ -2733,21 +2713,26 @@ for (const fixture of [...fixtures, ...extraFixtures, ...deepFixtures, ...valida
   });
 }
 
-// The pinned v0.10.0 oracle exits 101 for both inputs: its formatting-event
-// reconstruction slices inside a UTF-8 scalar. These are controlled-error
-// regressions, deliberately separate from successful native comparisons.
-for (const selector of ["P: !s/()/x/", "P: !s/./😀/"]) {
-  test(`controlled error for native mdq UTF-8 replacement panic: ${selector}`, async () => {
+// Native v0.10.0 misaligns these ASCII spans and panics on the Unicode inputs.
+// Local replacements preserve formatting at each match's start, including
+// zero-width matches (these use nonempty replacement strings).
+for (const [input, selector, expected] of [
+  ["a**b**c\n", "P: !s/()/x/", "xa**xb**xcx\n"],
+  ["`ab`\n", "P: !s/()/x/", "`xaxb`x\n"],
+  ["α**β**γ\n", "P: !s/()/x/", "xα**xβ**xγx\n"],
+  ["α**β**γ\n", "P: !s/./😀/", "😀**😀**😀\n"]
+] as const) {
+  test(`valid replacement despite native mdq defect: ${input.trim()} ${selector}`, async () => {
     let stdout = "", stderr = "";
     const result = await mdq({
       command: "mdq", args: [selector], cwd: "/", env: {},
       fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
-      stdin: toByteSource(new TextEncoder().encode("α**β**γ\n")),
+      stdin: toByteSource(new TextEncoder().encode(input)),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
-    assert.equal(result.exitCode, 1);
-    assert.equal(stdout, "");
-    assert.equal(stderr, "Selection error:\nregex replacement error in paragraph selector: internal error: formatting boundary is not a UTF-8 boundary\n");
+    assert.equal(result.exitCode, 0);
+    assert.equal(stdout, expected);
+    assert.equal(stderr, "");
   });
 }

@@ -246,10 +246,11 @@ async function replaceInline(m: Matcher, items: Inline[], budget: MdqBudget, kin
     offset += char.length; bytes += byteLength(char);
   }
   if (boundaries.has(offset)) boundaries.set(offset, bytes);
-  const output: string[] = []; let last = 0;
+  const output: string[] = []; let last = 0, byteShift = 0;
   for (const range of result.ranges) {
     await budget.cooperate(events.length + 1);
-    const start = boundaries.get(range.start)!, end = boundaries.get(range.end)!, replacementLength = byteLength(range.value), change = replacementLength - (end - start);
+    // Formatting events already include earlier replacements' UTF-8 byte shifts.
+    const start = boundaries.get(range.start)! + byteShift, end = boundaries.get(range.end)! + byteShift, replacementLength = byteLength(range.value), change = replacementLength - (end - start);
     const atomic = events.filter(event => event.atomic && event.start < end && event.start + event.length >= start);
     if (atomic.length > 1 || atomic[0] && (start < atomic[0].start || end > atomic[0].start + atomic[0].length)) error("replacement crosses atomic boundary");
     output.push(text.slice(last, range.start), range.value); last = range.end;
@@ -268,6 +269,7 @@ async function replaceInline(m: Matcher, items: Inline[], budget: MdqBudget, kin
       kept.push(event);
     }
     events = kept;
+    byteShift += change;
   }
   output.push(text.slice(last));
   const outputLength = output.reduce((sum, part) => sum + byteLength(part), 0);

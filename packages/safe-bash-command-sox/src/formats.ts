@@ -337,7 +337,7 @@ export function writeFormat(
   const compressed = ["flac", "mp3", "ogg", "vorbis"].includes(type);
   const maximum = Math.max(65536 + samples * 16, pcmBytes);
   const releaseEncoding = memory.reserve(maximum * 4 + (compressed ? 64 * 65536 * 8 : 0));
-  const bytes = memory.allocate(maximum, () => {
+  let bytes = memory.allocate(maximum, () => {
     if (narrow) {
       // Effects are finished. Narrow their owned channels in place so the shared
       // FFmpeg serializer sees exact integers without another full signal copy.
@@ -353,6 +353,21 @@ export function writeFormat(
       audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
     });
   });
+  if (id === "au" && Object.keys(tags).length === 0) {
+    // SoX supplies a default annotation for untagged audio. Keep this policy
+    // outside the shared FFmpeg serializer and admit the enlarged file first.
+    const offset = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4);
+    const size = 44 + bytes.length - offset;
+    if (size > maxOutputBytes) throw new Error("Output byte limit exceeded");
+    charge(size);
+    const annotated = memory.allocate(size, () => new Uint8Array(size));
+    annotated.set(bytes.subarray(0, 24));
+    new DataView(annotated.buffer).setUint32(4, 44);
+    new TextEncoder().encodeInto("Processed by SoX", annotated.subarray(24, 44));
+    annotated.set(bytes.subarray(offset), 44);
+    memory.free([bytes]);
+    bytes = annotated;
+  }
   // SoX's wider integer and floating-point writers accept reversal as a no-op.
   // Read the serialized payload boundary so annotations and padding stay intact.
   if ((codec === "pcm_s8" || codec === "pcm_u8") && (options.reverseBits || options.reverseNibbles)) {

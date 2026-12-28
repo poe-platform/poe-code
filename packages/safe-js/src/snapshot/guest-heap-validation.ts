@@ -1286,7 +1286,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (iterator.kind === "symbol" || iterator.kind === "scope-frame") throw new TypeError("Invalid wrapped iterator.");
     state(node.state);
   } else if (node.kind === "disposable-stack") {
-    fields(node, ["kind", "disposed", "resources", "state"]);
+    fields(node, ["kind", "disposed", "resources", "state"], ["cleanup"]);
+    if (node.cleanup !== undefined && (node.disposed !== true || reference(node.cleanup, ["reflection-frame"]).operation !== "DisposableStack.dispose"))
+      throw new TypeError("Invalid synchronous cleanup frame.");
     if (typeof node.disposed !== "boolean") throw new TypeError("Invalid disposable stack state.");
     disposableResources(node.resources, false);
     state(node.state);
@@ -1583,6 +1585,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (async && progress.phase !== "async" && progress.phase !== "sync") throw new TypeError("Invalid stack acquisition phase.");
       reference(progress.resources, ["array"]);
       disposableResources(progress.resources, async);
+    }
+    if (node.operation === "DisposableStack.dispose") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["failed", "failure", "current"]);
+      if (typeof progress.failed !== "boolean" || (!progress.failed && !absent(progress.failure)))
+        throw new TypeError("Invalid synchronous cleanup completion.");
+      const current = record(reference(progress.current, ["object"]).entries);
+      fields(current, ["method", "receiver", "args"]);
+      if (absent(current.method)) throw new TypeError("Missing active disposer.");
+      callable(current.method);
+      const args = array(Array.isArray(current.args) ? current.args : reference(current.args, ["array"]).items);
+      if (args.length > 1)
+        throw new TypeError("Invalid active disposer arguments.");
+      const call = record(node.call);
+      if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid synchronous cleanup call.");
+      if (call.tail !== true) {
+        const expected = [current.method, current.receiver, ...args];
+        const actual = [call.callee, call.thisValue, ...array(reference(call.args, ["array"]).items)];
+        if (actual.length !== expected.length || expected.some((value, index) => {
+          const candidate = actual[index];
+          if (Object.is(candidate, value)) return false;
+          if (value === null || candidate === null || typeof value !== "object" || typeof candidate !== "object") return true;
+          return Object.keys(candidate).length !== Object.keys(value).length ||
+            Object.entries(value).some(([key, entry]) => !Object.is(record(candidate)[key], entry));
+        })) throw new TypeError("Invalid synchronous cleanup target.");
+      }
     }
     const aggregateFactory = ["Promise.all", "Promise.allSettled", "Promise.race", "Promise.any"].includes(String(node.operation));
     if (!aggregateFactory && node.aggregate !== undefined) throw new TypeError("Unexpected aggregate factory owner.");
@@ -2813,6 +2841,22 @@ export function validateGuestHeapGraphs(
   }
   const synchronousFrames = new Set<string>();
   const callParents = new Map<string, string>();
+  const cleanupOwners = new Map<string, string>();
+  for (const [id, raw] of Object.entries(heap)) {
+    const node = record(raw);
+    if (node.kind !== "disposable-stack" || node.cleanup === undefined) continue;
+    const frame = String(record(node.cleanup).id);
+    if (cleanupOwners.has(frame)) throw new TypeError("Shared synchronous cleanup frame.");
+    cleanupOwners.set(frame, id);
+  }
+  const cleanupInvocation = (child: string, invocation: Record<string, unknown>) => {
+    const frame = record(heap[child]);
+    if (frame.kind !== "reflection-frame" || frame.operation !== "DisposableStack.dispose") return;
+    const owner = cleanupOwners.get(child);
+    if (owner === undefined || String(record(invocation.thisValue).id) !== owner)
+      throw new TypeError("Invalid synchronous cleanup receiver.");
+    cleanupOwners.delete(child);
+  };
   for (const [id, raw] of Object.entries(heap)) {
     const node = record(raw);
     if ((node.kind === "promise-reaction" || node.kind === "thenable-state") && node.call !== undefined) {
@@ -2820,6 +2864,7 @@ export function validateGuestHeapGraphs(
       const child = String(record(call.frame ?? call.consumer).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
+      cleanupInvocation(child, call);
     }
     if ((node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") && node.call !== undefined) {
       const call = record(node.call);
@@ -2828,6 +2873,7 @@ export function validateGuestHeapGraphs(
         const child = String(record(childRef).id);
         if (callParents.has(child)) throw new TypeError("Shared iterator consumer frame.");
         callParents.set(child, id);
+        cleanupInvocation(child, call);
       }
     }
     if (node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") synchronousFrames.add(id);
@@ -2844,8 +2890,10 @@ export function validateGuestHeapGraphs(
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
+      cleanupInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
     }
   }
+  if (cleanupOwners.size !== 0) throw new TypeError("Missing synchronous cleanup invocation.");
   const checkedFrames = new Set<string>();
   for (const id of callParents.keys()) synchronousFrames.add(id);
   for (const id of synchronousFrames) {

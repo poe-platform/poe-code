@@ -8,6 +8,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "DisposableStack.use": ["DisposableStack", "prototype", "use"],
   "AsyncDisposableStack.use": ["AsyncDisposableStack", "prototype", "use"],
+  "DisposableStack.dispose": ["DisposableStack", "prototype", "dispose"],
   "Promise.create": ["Promise"],
   "Map.create": ["Map"],
   "Set.create": ["Set"],

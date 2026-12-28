@@ -240,6 +240,7 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
 
 const internalContinuationReferences: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "reflection-frame": {aggregate: "promise-aggregate"},
+  "disposable-stack": {cleanup: "reflection-frame"},
   "aggregate-entry": { aggregate: "promise-aggregate" },
   "aggregate-handler": { entry: "aggregate-entry" },
   "async-function-handler": { driver: "async-function-driver" },

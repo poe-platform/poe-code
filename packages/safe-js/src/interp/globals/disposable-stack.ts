@@ -49,35 +49,37 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
         const receiver = context?.thisValue;
         const state = requireState(receiver);
         if (name === "dispose") {
-          if (state.disposed) return undefined;
+          const frame = context?.reflectionFrame;
+          const restored = frame?.state as {failed: boolean; failure: SandboxValue; current?: DisposableResource} | undefined;
+          if (state.disposed && restored === undefined) return undefined;
           state.disposed = true;
           state.active = true;
-          let failed = false;
-          let failure: SandboxValue;
-          let current: DisposableResource | undefined;
-          const release = retainValues(budget, () => [receiver, failure,
-            ...(current === undefined ? [] : [current.method, current.receiver, ...current.args])]);
+          const progress = restored ?? {failed: false, failure: undefined, current: undefined};
+          if (frame !== undefined) {frame.state = progress; state.activeFrame = frame;}
+          const release = retainValues(budget, () => [receiver, progress]);
           try {
-            while ((current = state.resources.pop()) !== undefined) {
+            while ((progress.current ??= state.resources.pop()) !== undefined) {
+              const current = progress.current;
               budget.visitNode();
               try {
                 await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
               } catch (error) {
                 if (isFatalSandboxError(error)) throw error;
                 const thrown = createThrowCompletion(error, budget, context?.stack ?? []).value;
-                if (failed) {
+                if (progress.failed) {
                   const combined = createSubsetErrorValue("SuppressedError", undefined, context?.stack ?? [], budget);
                   Object.defineProperties(combined, {
                     error: { value: thrown, writable: true, configurable: true },
-                    suppressed: { value: failure, writable: true, configurable: true }
+                    suppressed: { value: progress.failure, writable: true, configurable: true }
                   });
-                  failure = combined;
-                } else { failed = true; failure = thrown; }
+                  progress.failure = combined;
+                } else { progress.failed = true; progress.failure = thrown; }
               }
+              delete progress.current;
             }
-            if (failed) throw failure;
+            if (progress.failed) throw progress.failure;
             return undefined;
-          } finally { state.active = false; release(); }
+          } finally { state.active = false; delete state.activeFrame; release(); }
         }
         const frame = name === "use" ? context?.reflectionFrame : undefined;
         const restored = frame?.state as {resources: DisposableResource[]} | undefined;
@@ -104,6 +106,7 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
       }
     });
     if (name === "use") reflectionMethods.set(method, "DisposableStack.use");
+    if (name === "dispose") reflectionMethods.set(method, "DisposableStack.dispose");
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     if (name === "dispose") Object.defineProperty(prototype, wellKnownSymbols.dispose, { value: method, writable: true, configurable: true });
   }

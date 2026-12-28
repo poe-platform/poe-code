@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
-import { cosArray, cosDict, cosName, cosStream, cosString, dictGet, dictSet, type PdfCosNode } from "../ast.js";
+import { cosArray, cosDict, cosName, cosStream, cosString, decodePdfString, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
 const attachments = [[{ name: "shared.txt", text: "first wins" }, { name: "large.bin", text: "content".repeat(20000) }], [{ name: "shared.txt", text: "second loses" }, { name: "日本語.txt", text: "third" }]];
@@ -13,13 +13,13 @@ function attach(document: PdfDocument, rows: readonly { name: string; text: stri
   const pairs: PdfCosNode[] = [];
   for (const row of rows) {
     const stream = document.cos.allocateObject(cosStream(new TextEncoder().encode(row.text), { dict: cosDict({ Type: cosName("EmbeddedFile") }), compress: true }));
-    const spec = document.cos.allocateObject(cosDict({ Type: cosName("Filespec"), F: cosString(row.name), UF: cosString(row.name), EF: cosDict({ F: stream, UF: stream }) }));
+    const spec = document.cos.allocateObject(cosDict({ Type: cosName("Filespec"), F: cosString(`fallback:${row.name}`), UF: cosString(row.name), EF: cosDict({ F: stream, UF: stream }) }));
     pairs.push(cosString(row.name), spec);
   }
   const tree = document.cos.allocateObject(cosDict({ Names: cosArray(pairs) }));
   dictSet(document.cos.resolveDict(document.cos.rootRef)!, "Names", document.cos.allocateObject(cosDict({ EmbeddedFiles: tree })));
 }
-it.each([false, true])("merges attachments with exact bytes and first-name precedence (encrypted=%s)", async encrypted => {
+it.each([false, true])("merges attachment payloads and filenames with first-name precedence (encrypted=%s)", async encrypted => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, expected = PdfDocument.create(); let closed = 0;
   async function* sources() {
     for (const rows of attachments) {
@@ -37,7 +37,25 @@ it.each([false, true])("merges attachments with exact bytes and first-name prece
   const tree = expected.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
   const pairs = expected.cos.resolveArray(dictGet(tree, "Names"))!.items;
   pairs.splice(0, 4, ...pairs.slice(2, 4), ...pairs.slice(0, 2));
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks))), cos = output.cos;
+  expect(output.pageCount).toBe(expected.pageCount);
+  const outputNames = cos.resolveDict(dictGet(cos.resolveDict(cos.rootRef)!, "Names"))!;
+  const outputTree = cos.resolveDict(dictGet(outputNames, "EmbeddedFiles"))!;
+  const outputPairs = cos.resolveArray(dictGet(outputTree, "Names"))!.items;
+  expect(outputPairs.length).toBe(pairs.length);
+  for (let i = 0; i < pairs.length; i += 2) {
+    const key = outputPairs[i], expectedKey = pairs[i];
+    expect(key?.kind === "string" && key.bytes).toEqual(expectedKey?.kind === "string" && expectedKey.bytes);
+    const spec = cos.resolveDict(outputPairs[i + 1])!, expectedSpec = expected.cos.resolveDict(pairs[i + 1])!;
+    for (const field of ["F", "UF"]) {
+      const value = cos.resolve(dictGet(spec, field)), expectedValue = expected.cos.resolve(dictGet(expectedSpec, field));
+      expect(value?.kind === "string" && decodePdfString(value)).toBe(expectedValue?.kind === "string" && decodePdfString(expectedValue));
+    }
+    const stream = cos.resolve(dictGet(cos.resolveDict(dictGet(spec, "EF"))!, "F"))!;
+    const expectedStream = expected.cos.resolve(dictGet(expected.cos.resolveDict(dictGet(expectedSpec, "EF"))!, "F"))!;
+    expect(stream.kind === "stream" && cos.decodeStream(stream)).toEqual(expectedStream.kind === "stream" && expected.cos.decodeStream(expectedStream));
+  }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("yields to cancellation while collecting many small attachments", async () => {

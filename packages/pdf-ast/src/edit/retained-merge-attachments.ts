@@ -27,7 +27,9 @@ export class PdfMergeAttachments {
       this.signal.throwIfAborted();
       const key = attachment.key ?? attachment.name;
       if (!(await this.names.intern(key)).added) continue;
-      const metadata = cosDict({ Key: cosString(key), Name: cosString(attachment.name) });
+      const metadata = cosDict({ Key: cosString(key) });
+      if (attachment.filename) dictSet(metadata, "F", await copyRetainedAttachmentMetadata(document, attachment.filename, this.signal));
+      if (attachment.unicodeFilename) dictSet(metadata, "UF", await copyRetainedAttachmentMetadata(document, attachment.unicodeFilename, this.signal));
       if (attachment.description) dictSet(metadata, "Desc", await copyRetainedAttachmentMetadata(document, attachment.description, this.signal));
       if (attachment.metadata) for (const key of ["Subtype", "Params"]) {
         const value = dictGet(attachment.metadata, key);
@@ -55,16 +57,18 @@ export class PdfMergeAttachments {
     for await (const object of this.objects.objects()) {
       if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       this.signal.throwIfAborted();
-      const name = dictGet(object.value as PdfCosDict, "Name")!, dict = cosDict({ Type: cosName("EmbeddedFile"), Filter: cosName("FlateDecode") });
+      const dict = cosDict({ Type: cosName("EmbeddedFile"), Filter: cosName("FlateDecode") });
       for (const key of ["Subtype", "Params"]) {
         const value = dictGet(object.value as PdfCosDict, key);
         if (value) dictSet(dict, key, value);
       }
       const embedded = await target.allocate();
       await target.set({ objectNumber: embedded.objectNumber, generationNumber: 0, value: dict, stream: object.stream! });
-      const filespec = cosDict({ Type: cosName("Filespec"), F: name, UF: name, EF: cosDict({ F: embedded, UF: embedded }) });
-      const description = dictGet(object.value as PdfCosDict, "Desc");
-      if (description) dictSet(filespec, "Desc", description);
+      const filespec = cosDict({ Type: cosName("Filespec"), EF: cosDict({ F: embedded, UF: embedded }) });
+      for (const key of ["F", "UF", "Desc"]) {
+        const value = dictGet(object.value as PdfCosDict, key);
+        if (value) dictSet(filespec, key, value);
+      }
       const spec = await target.allocate(filespec);
       firstSpec ||= spec.objectNumber;
     }

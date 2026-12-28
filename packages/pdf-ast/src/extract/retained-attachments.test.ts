@@ -2,16 +2,16 @@ import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "../ast.js";
+import { cosArray, cosDict, cosName, cosString, cosStream, dictSet, type PdfCosNode } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { walkRetainedAttachments } from "./retained-attachments.js";
 
-async function fixture(count = 3, duplicateNames = false, nested = false) {
+async function fixture(count = 3, duplicateNames = false, nested = false, filenames?: Record<string, PdfCosNode>) {
   const original = PdfDocument.create(); const page = original.addPage();
   const specs = Array.from({ length: count }, (_, i) => original.cos.allocateObject(cosDict({
-    F: cosString(duplicateNames ? "same.txt" : `file-${i}`), EF: cosDict({ Unix: original.cos.allocateObject(cosStream(new TextEncoder().encode(`payload-${i}`), { compress: true })) }),
+    ...(filenames ?? { F: cosString(duplicateNames ? "same.txt" : `file-${i}`) }), EF: cosDict({ Unix: original.cos.allocateObject(cosStream(new TextEncoder().encode(`payload-${i}`), { compress: true })) }),
   })));
   const pairs = (duplicateNames ? specs : specs.slice(0, 1)).flatMap((spec, i) => [cosString(`key-${i}`), spec]);
   const kids = nested ? specs.map((spec, i) => original.cos.allocateObject(cosDict({ Names: cosArray([cosString(`key-${i}`), spec]) }))) : [];
@@ -81,3 +81,19 @@ describe("retained attachment discovery", () => {
     await f.close();
   });
 });
+
+for (const [label, fields, expected] of [
+  ["null UF", { F: cosString("fallback.txt"), UF: { kind: "null" } }, "fallback.txt"],
+  ["null F", { F: { kind: "null" }, UF: cosString("display.txt") }, "display.txt"],
+  ["empty F", { F: cosString("") }, ""],
+  ["different names", { F: cosString("fallback.txt"), UF: cosString("展示 Ω.txt") }, "展示 Ω.txt"],
+] satisfies [string, Record<string, PdfCosNode>, string][]) {
+  it(`resolves attachment names with ${label}`, async () => {
+    const f = await fixture(3, false, false, fields);
+    try {
+      const names = [];
+      for await (const attachment of f.document.attachments()) names.push(attachment.name);
+      expect(names).toEqual([expected, expected, expected]);
+    } finally { await f.close(); }
+  });
+}

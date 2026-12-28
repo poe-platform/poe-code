@@ -8,6 +8,8 @@ export interface PdfRetainedAttachment {
   readonly index: number;
   readonly name: string;
   /** Source metadata may contain references and must be copied before closing the document. */
+  readonly filename?: PdfCosNode | undefined;
+  readonly unicodeFilename?: PdfCosNode | undefined;
   readonly description?: PdfCosNode | undefined;
   readonly metadata?: PdfCosDict | undefined;
   /** EmbeddedFiles name-tree identity, independent of the displayed filename. */
@@ -25,8 +27,10 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
   async function* filespec(node: PdfCosNode | undefined, fallback: string, key?: string): AsyncGenerator<PdfRetainedAttachment> {
     const resolved = await document.lookup(node); if (resolved?.value.kind !== "dict") return;
     const spec = resolved.value;
-    const filename = (await document.lookup(dictGet(spec, "UF") ?? dictGet(spec, "F")))?.value;
-    const name = filename?.kind === "string" ? decodePdfString(filename) : fallback;
+    const filename = dictGet(spec, "F"), unicodeFilename = dictGet(spec, "UF");
+    const preferred = (await document.lookup(unicodeFilename))?.value;
+    const nameNode = preferred?.kind === "string" ? preferred : (await document.lookup(filename))?.value;
+    const name = nameNode?.kind === "string" ? decodePdfString(nameNode) : fallback;
     const ef = (await document.lookup(dictGet(spec, "EF")))?.value;
     if (ef?.kind !== "dict") return;
     const data = await document.lookup(dictGet(ef, "UF") ?? dictGet(ef, "F") ?? dictGet(ef, "DOS") ?? dictGet(ef, "Mac") ?? dictGet(ef, "Unix"));
@@ -35,7 +39,7 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     // (for example through AF and an annotation) describe the same attachment.
     if (resolved.reference && !await filespecs.add(resolved.reference.objectNumber)) return;
     const reference = data.reference;
-    yield { index: count++, name, description: dictGet(spec, "Desc"), metadata: data.value.kind === "dict" ? data.value : undefined, ...(key !== undefined ? { key } : {}), contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
+    yield { index: count++, name, filename, unicodeFilename, description: dictGet(spec, "Desc"), metadata: data.value.kind === "dict" ? data.value : undefined, ...(key !== undefined ? { key } : {}), contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
   }
   async function* associated(node: PdfCosNode | undefined, prefix: string): AsyncGenerator<PdfRetainedAttachment> {
     const resolved = (await document.lookup(node))?.value;

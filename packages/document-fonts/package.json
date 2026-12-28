@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "type": "module",
   "description": "Shared portable document font bytes",
-  "license": "MIT AND OFL-1.1",
+  "license": "MIT AND OFL-1.1 AND Bitstream-Vera",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -14,6 +14,14 @@
     "./cjk-blocks": {
       "types": "./dist/cjk-blocks.d.ts",
       "import": "./dist/cjk-blocks.js"
+    },
+    "./decode": {
+      "types": "./dist/decode.d.ts",
+      "import": "./dist/decode.js"
+    },
+    "./latin/*": {
+      "types": "./dist/latin.d.ts",
+      "import": "./dist/latin/*.js"
     }
   },
   "files": [
@@ -21,7 +29,9 @@
     "README.md",
     "LICENSE",
     "LICENSE.Noto",
-    "LICENSE.Fflate"
+    "LICENSE.Fflate",
+    "LICENSE.DejaVu",
+    "LICENSE.Liberation"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",

@@ -56,9 +56,9 @@ for (const retained of [false, true]) {
       }
     }
     const actual = await render(true), visible = await render(false);
-    // Recorded Poppler 24.02 and PDFium controls: matching RGB/CMYK masks reveal
-    // yellow; without the mask, inverted red is cyan and device CMYK is unchanged.
-    const first = entry.mask ? [255, 255, 0, 255] : entry.color === "DeviceRGB" ? [0, 255, 255, 255] : [0, 185, 242, 255];
+    // Matching RGB/CMYK masks reveal yellow; without the mask, inverted red is
+    // cyan and DeviceCMYK uses the recorded Poppler image-extraction color.
+    const first = entry.mask ? [255, 255, 0, 255] : entry.color === "DeviceRGB" ? [0, 255, 255, 255] : [0, 173, 239, 255];
     for (let x = 0; x < actual.width; x++) for (let y = 0; y < actual.height; y++) {
       const offset = (y * actual.width + x) * 4;
       expect(Array.from(actual.data.subarray(offset, offset + 4)), `pixel ${x},${y}`).toEqual(

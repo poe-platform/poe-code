@@ -2323,6 +2323,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "TypedArray.of") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array of frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["result", "current", "cost"]);
+      const phase = String(progress.phase), index = integer(progress.index);
+      if (!["construct", "step", "value", "bigint"].includes(phase) || index > maxArrayLength)
+        throw new TypeError("Invalid typed array of position.");
+      if (phase === "construct") {
+        if (index !== 0 || progress.result !== undefined) throw new TypeError("Unexpected typed array of result.");
+      } else reference(progress.result, ["float32array", "typedarray"]);
+      if (phase === "step" && node.call !== undefined) throw new TypeError("Unexpected typed array of step call.");
+      if (phase === "bigint") {
+        const result = reference(progress.result, ["typedarray"]);
+        if (result.arrayType !== "BigInt64Array" && result.arrayType !== "BigUint64Array") throw new TypeError("Invalid typed array of BigInt result.");
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (node.call !== undefined || node.conversion !== undefined || !(typeof progress.current === "string" || typeof progress.current === "boolean") ||
+            integer(cost.index) >= (typeof progress.current === "string" ? progress.current.length : 256))
+          throw new TypeError("Invalid typed array of BigInt cost.");
+      } else if (progress.cost !== undefined) throw new TypeError("Unexpected typed array of BigInt cost.");
+      if (phase !== "bigint" && Object.hasOwn(progress, "current")) throw new TypeError("Unexpected typed array of value.");
+      if ((node.conversion !== undefined) !== (phase === "value")) throw new TypeError("Invalid typed array of conversion.");
+    }
     if (node.operation === "BigInt.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", ...(progress.phase === "cost" ? ["value", "index"] : [])]);

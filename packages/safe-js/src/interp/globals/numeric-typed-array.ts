@@ -23,7 +23,7 @@ import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsi
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { acquireSandboxIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxBox } from "../boxed.js";
@@ -403,21 +403,55 @@ export function createNumericTypedArrayPrototypes(realmBudget: Budget, bindings:
           invokeClosure: callerContext.invokeClosure ?? ((callee, values, receiver, construct, newTarget) =>
             invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, newTarget))
         };
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [target, result, ...args]);
+        const frame = context?.reflectionFrame;
+        const initial = {phase: "construct", index: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; index: number; result?: NumericTypedArray; current?: SandboxValue; cost?: {index: number};
+        };
+        const release = retainValues(budget, () => [target, state as unknown as SandboxValue, ...args, frame?.conversion?.hook, frame?.conversion?.property]);
         try {
-          result = await invokeBuiltinClosure(target, [args.length], budget, context, undefined, true);
-          if (!isNumericTypedArray(result) || typedArrayStorage(result).length < args.length)
-            throw new TypeError("TypedArray.of constructor must return sufficient typed storage.");
-          for (let index = 0; index < args.length; index++) {
-            budget.visitNode();
-            result[index] = await typedArrayElement(args[index], typedArrayStorage(result).Native, budget, context);
+          if (state.phase === "construct") {
+            const result = await invokeBuiltinClosure(target, [args.length], budget, context, undefined, true);
+            if (!isNumericTypedArray(result) || typedArrayStorage(result, true).length < args.length)
+              throw new TypeError("TypedArray.of constructor must return sufficient typed storage.");
+            state.result = result;
+            state.phase = "step";
           }
-          return result;
+          while (state.index < args.length) {
+            if (state.phase === "step") {
+              budget.visitNode();
+              state.phase = "value";
+            }
+            if (state.phase === "value") {
+              const value = args[state.index];
+              const conversion = frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+              if (hasBigIntContent(typedArrayStorage(state.result!).Native)) {
+                state.current = value !== null && typeof value === "object"
+                  ? await objectToPrimitive(value, budget, context, new Set(), "number", false, conversion) : value;
+                state.cost = {index: 0};
+                state.phase = "bigint";
+              } else {
+                state.current = await sandboxNumber(value, budget, context, false, conversion);
+                state.phase = "write";
+              }
+              if (frame !== undefined) delete frame.conversion;
+            }
+            if (state.phase === "bigint") {
+              state.current = budgetedBigInt(state.current, budget, false, state.cost);
+              delete state.cost;
+              state.phase = "write";
+            }
+            state.result![state.index] = state.current as number | bigint;
+            delete state.current;
+            state.index++;
+            state.phase = "step";
+          }
+          return state.result!;
         } finally { release(); }
       }
     })
   });
+  reflectionMethods.set(materializeFunctionProperties(typedArray).of as SandboxClosure, "TypedArray.of");
   const prototypes = new Map<NumericTypedArrayConstructor, SandboxObject>();
   for (const [name, Native] of Object.entries(numericTypedArrayConstructors)) {
     const constructor = bindings[name as keyof typeof bindings];

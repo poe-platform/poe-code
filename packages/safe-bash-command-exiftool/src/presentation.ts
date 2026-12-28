@@ -181,7 +181,12 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
   if (invocation.xml) {
     const groups = [...new Set(tags.map(tag => tag.group))];
     if (!groups.length) groups.push("PNG");
-    const namespaces = groups.map(group => "  xmlns:" + group + "='http://ns.exiftool.org/" + (group === "System" ? "File" : group) + "/" + group + "/1.0/'").join("\n");
+    const namespaces = groups.map(group => {
+      const family = group.startsWith("XMP-") ? "XMP"
+        : ["IFD0", "IFD1", "ExifIFD", "GPS", "InteropIFD"].includes(group) ? "EXIF"
+        : group === "System" ? "File" : group;
+      return "  xmlns:" + group + "='http://ns.exiftool.org/" + family + "/" + group + "/1.0/'";
+    }).join("\n");
     const parts = ["\n<rdf:Description rdf:about='", xml(file), "'\n  xmlns:et='http://ns.exiftool.org/1.0/' et:toolkit='Image::ExifTool ", exiftoolRegistry.source.version, "'\n", namespaces, ">\n"];
     for (const tag of tags) parts.push(" <", tag.group, ":", tag.name, ">", xml(tag.value), "</", tag.group, ":", tag.name, ">\n");
     parts.push("</rdf:Description>\n");

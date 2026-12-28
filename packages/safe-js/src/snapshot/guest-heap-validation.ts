@@ -1596,9 +1596,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "Scope.dispose") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if (node.operation === "Class.key" || node.operation === "Class.heritage") {
+      if (node.phase !== "key" || !absent(node.key) || node.call === undefined ||
+          (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined
+            : !absent(node.state) || node.conversion !== undefined))
+        throw new TypeError("Invalid active class operation.");
+    }
     if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);
       if (reference(cleanup.frame, ["reflection-frame"]) !== node) throw new TypeError("Invalid cleanup frame ownership.");
@@ -2259,8 +2265,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.phase === undefined && (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined))
             throw new TypeError("Unexpected binary conversion progress.");
         } else if (expression.kind === "class") {
-          fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"]);
-          if (expression.phase !== "heritage" && expression.phase !== "keys") throw new TypeError("Invalid class phase.");
+          fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"], ["frame"]);
+          if (!["heritage", "prototype", "keys", "key"].includes(String(expression.phase))) throw new TypeError("Invalid class phase.");
+          if ((expression.phase === "prototype" || expression.phase === "key") !== (expression.frame !== undefined)) throw new TypeError("Invalid class operation frame.");
+          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== (expression.phase === "prototype" ? "Class.heritage" : "Class.key")) throw new TypeError("Invalid class operation.");
+          if (expression.phase === "prototype" && (absent(expression.parent) || expression.parent === null || !absent(expression.prototypeParent) || expression.index !== 0 || array(expression.keys).length !== 0)) throw new TypeError("Invalid pending class heritage.");
           reference(expression.scope, ["scope-frame"]);
           integer(expression.index);
           for (const key of array(expression.keys)) if (typeof key !== "string") reference(key, ["symbol"]);

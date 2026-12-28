@@ -7,10 +7,11 @@ import { functionSources } from "../parse/function-source.js";
 import { dynamicNodeSources, dynamicValueSources } from "../parse/function-source.js";
 import { accessorAdapter } from "./accessors.js";
 import { createInterpretedClosure, executeClosure, type AsyncEvaluationContext, type AsyncEvaluationResult, type EvaluateAsyncNode } from "./async.js";
+import { createReflectionFrame, reflectionKey, type ReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
 import { deferFunctionProperties, getSandboxPrototype, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { defineDataProperty } from "./globals/object-array.js";
-import { createCoercionContext, createPatternContext } from "./interpreter.js";
+import { createCoercionContext, createNativeCallContext } from "./interpreter.js";
 import { captureScopeDataRoots, visitScopeDataRoots, type Scope } from "./scope.js";
 import { appendScopeDataRoot } from "./scope-data-roots.js";
 import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
@@ -55,12 +56,19 @@ export async function evaluateClass(
       parent = result.value;
       if (parent !== null && (!isSandboxClosure(parent) || parent.construct === undefined))
         throw new TypeError("Class extends value is not a constructor or null.");
-      prototypeParent = parent === null ? null : await callContext.getProperty!(parent, "prototype");
+      progress.parent = parent;
+      progress.phase = "prototype";
+    }
+    if (progress.phase === "prototype") {
+      const frame = (progress.frame ??= createReflectionFrame("Class.heritage")) as ReflectionFrame;
+      const native = {...callContext, ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame};
+      prototypeParent = parent === null ? null : await native.getProperty!(parent, "prototype");
       if (prototypeParent !== null && typeof prototypeParent !== "object")
         throw new TypeError("Class extends value has an invalid prototype.");
+      delete progress.frame;
     }
     const derived = node.superClass !== undefined;
-    if (progress.phase === "heritage") {
+    if (progress.phase === "heritage" || progress.phase === "prototype") {
       for (const element of node.body.body)
         if (element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier") scope.declarePrivateName(element.key.name);
       progress.parent = parent;
@@ -69,16 +77,25 @@ export async function evaluateClass(
     }
     // Computed keys are the suspension points of class definition. Keep their
     // values and lexical environment before assembling the inaccessible class.
-    const pattern = createPatternContext(classContext, scope, evaluateNode);
     for (; progress.index < node.body.body.length; progress.index++) {
       const element = node.body.body[progress.index]!;
       context.budget.visitNode();
       if (element.type === "StaticBlock" || !element.computed) continue;
-      const result = await evaluateNode(element.key, classContext);
-      if (result.kind !== "normal") return result;
-      const key = await pattern.toPropertyKey(result.value);
+      if (progress.phase !== "key") {
+        const result = await evaluateNode(element.key, classContext);
+        if (result.kind !== "normal") return result;
+        const frame = createReflectionFrame("Class.key");
+        frame.state = result.value;
+        progress.frame = frame;
+        progress.phase = "key";
+      }
+      const frame = progress.frame as ReflectionFrame;
+      const key = await reflectionKey(frame.state, context.budget, {...callContext,
+        ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame});
       if (element.static && key === "prototype") throw new TypeError("Invalid static class property prototype.");
       progress.keys.push(key);
+      delete progress.frame;
+      progress.phase = "keys";
     }
     constructor = createClassConstructor(node, { ...classContext, inferredName: context.inferredName }, evaluateNode, fields);
     const instancePrivate = classOrigins.get(constructor)!.privateMethods;

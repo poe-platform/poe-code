@@ -783,8 +783,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "unary" ? {kind: "unary", value: encode(expression.value),
               conversion: {...expression.conversion, hook: encode(expression.conversion.hook)},
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
-            : expression.kind === "class" ? { ...expression, scope: encode(expression.scope), parent: encode(expression.parent),
-              prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode) }
+            : expression.kind === "class" ? { kind: "class", phase: expression.phase, index: expression.index, scope: encode(expression.scope), parent: encode(expression.parent),
+              prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode),
+              ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}) }
             : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
               ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),

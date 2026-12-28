@@ -89,7 +89,7 @@ export const reflectionPaths = {
   "Reflect.preventExtensions":["Reflect","preventExtensions"],"Reflect.deleteProperty":["Reflect","deleteProperty"],
   "Reflect.defineProperty":["Reflect","defineProperty"],"Reflect.set":["Reflect","set"]
 } as const;
-export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose";
+export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key";
 export type ReflectionFrame<T=SandboxValue>={
   operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
   conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;

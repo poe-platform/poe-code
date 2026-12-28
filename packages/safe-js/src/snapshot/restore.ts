@@ -2401,7 +2401,8 @@ function restoreGuestGenerator(
           throw new TypeError("Invalid non-constructible class heritage.");
         expressions.set(Number(id), { ...expression, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
           parent, prototypeParent: deserializeValue(expression.prototypeParent, state) as SandboxValue,
-          keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue) });
+          keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue),
+          ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}) });
         continue;
       }
       expressions.set(Number(id), expression.kind === "binding"

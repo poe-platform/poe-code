@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, type Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { advanceAsyncCleanup, asyncCleanupStates, asyncDisposableStackStates, type AsyncCleanupState, type AsyncDisposableStackState, type AsyncDisposableResource } from "../async-disposable-stack.js";
@@ -42,30 +42,39 @@ export function createAsyncDisposableStackGlobal(realmBudget: Budget): SandboxCl
   });
   const dispose = createSandboxClosure({
     guest: true, sandbox: true, name: "disposeAsync", length: 0,
-    call: (_args, context) => {
+    call: async (_args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let completePrefix!: () => void;
       let failPrefix!: (error: unknown) => void;
       const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
-      const capability = createPendingPromiseCapability(budget, context, prefix);
+      const frame = context?.reflectionFrame?.operation === "AsyncDisposableStack.disposeAsync" ? context.reflectionFrame : undefined;
+      let cleanup = frame?.state as AsyncCleanupState | undefined;
+      const capability = cleanup?.capability ?? createPendingPromiseCapability(budget, context, prefix);
       void (async () => {
         try {
-          const state = requireState(context?.thisValue);
-          if (state.disposed) {await capability.resolve.call([], context); return;}
-          state.disposed = true;
-          const cleanup: AsyncCleanupState = {resources: state.resources,
-            capability: {promise: capability.promise, resolve: capability.resolve, reject: capability.reject}, phase: "running",
-            failed: false, failure: undefined, needsAwait: false, hasAwaited: false, generation: 0};
-          state.resources = [];
-          asyncCleanupStates.set(cleanup, cleanup);
-          await advanceAsyncCleanup(cleanup, budget, context);
+          if (cleanup === undefined) {
+            const state = requireState(context?.thisValue);
+            if (state.disposed) {await capability.resolve.call([], context); return;}
+            state.disposed = true;
+            cleanup = {resources: state.resources,
+              capability: {promise: capability.promise, resolve: capability.resolve, reject: capability.reject}, phase: "running",
+              failed: false, failure: undefined, needsAwait: false, hasAwaited: false, generation: 0};
+            state.resources = [];
+            asyncCleanupStates.set(cleanup, cleanup);
+          }
+          if (frame !== undefined) {frame.state = cleanup; cleanup.frame = frame;}
+          try {await advanceAsyncCleanup(cleanup, budget, context);}
+          finally {if (cleanup.frame === frame) delete cleanup.frame;}
         } catch (error) {
+          if (isFatalSandboxError(error)) throw error;
           await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
         }
       })().then(completePrefix, failPrefix);
+      await prefix;
       return capability.promise;
     }
   });
+  reflectionMethods.set(dispose, "AsyncDisposableStack.disposeAsync");
   Object.defineProperty(prototype, "disposeAsync", {value: dispose, writable: true, configurable: true});
   Object.defineProperty(prototype, wellKnownSymbols.asyncDispose, {value: dispose, writable: true, configurable: true});
   for (const name of ["use", "adopt", "defer", "move"] as const) {

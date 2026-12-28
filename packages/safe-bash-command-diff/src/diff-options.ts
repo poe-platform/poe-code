@@ -298,6 +298,8 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
   for (const label of result.labels) {
     if (label.includes("\0")) throw new ToolError("empty filenames or NUL bytes in filenames/labels are unsupported");
   }
+  // GNU -Z takes precedence over -E: nontrailing tabs remain significant.
+  if (result.ignoreTrailing) result.ignoreTabs = false;
   return result;
 }
 

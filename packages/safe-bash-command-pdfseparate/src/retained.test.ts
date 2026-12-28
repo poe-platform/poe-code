@@ -38,6 +38,30 @@ for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"
     assert.deepEqual(f.counts(), { published: 0 }); await f.clean();
   });
 }
+for (const flag of ["-f", "-l"]) {
+  for (const token of ["+2", "+02", "+0002", "+0"]) {
+    it(`extracts the unsigned equivalent of retained ${flag} ${token}`, async () => {
+      const input = pdf(), files = new Map([["in.pdf", input]]);
+      assert.deepEqual(await runPdfseparateCli([flag, token.slice(1), "in.pdf", "page-%d.pdf"], files), { exitCode: 0, stdout: "", stderr: "" });
+      const f = await fixture(input, [flag, token, "in.pdf", "page-%d.pdf"]);
+      assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, 0);
+      assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), "");
+      for (const [name, bytes] of files) assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);
+      assert.equal(f.counts().published, token === "+0" ? 3 : 2);
+      await f.clean();
+    });
+  }
+  for (const token of ["+", "++2", "+-2", "-+2", "+2x", "+2.0", "+2e0", "+9007199254740992"]) {
+    it(`rejects invalid retained ${flag} ${token} without publication`, async () => {
+      const input = pdf(), f = await fixture(input, [flag, token, "in.pdf", "page-%d.pdf"]);
+      assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, 99);
+      assert.match(new TextDecoder().decode(Buffer.concat(f.stderr)), /Usage: pdfseparate/);
+      assert.equal(f.counts().published, 0);
+      assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), input);
+      await f.clean();
+    });
+  }
+}
 for (const pattern of ["out-%d-%d.pdf", "out-%d-%s.pdf", "out-%.pdf", "out-%3d.pdf"]) {
   it(`rejects invalid retained output template ${pattern} before publication`, async () => {
     const input = pdf(), f = await fixture(input, ["-f", "2", "-l", "2", "in.pdf", pattern]);

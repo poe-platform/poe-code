@@ -53,7 +53,7 @@ export function parsePdfseparateArgs(argv: readonly string[]): PdfseparatePlan |
         if (arg === "--") { positionals.push(...argv.slice(i + 1)); break; }
         if (arg === "-f" || arg === "-l") {
           const token = argv[++i];
-          const digits = token?.startsWith("-") ? token.slice(1) : token;
+          const digits = token?.startsWith("-") || token?.startsWith("+") ? token.slice(1) : token;
           if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isSafeInteger(Number(token))) return { exitCode: 99, stdout: "", stderr: usage };
           if (arg === "-f") firstPage = Number(token) || 1;
           else lastPage = Number(token);

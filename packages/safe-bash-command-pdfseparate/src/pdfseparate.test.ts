@@ -8,6 +8,27 @@ function fixture() {
   for (let p = 1; p <= 3; p++) doc.addPage([100 + p, 200]).drawText(`Page ${p}`, { x: 1, y: 2 });
   return doc.save();
 }
+for (const flag of ["-f", "-l"]) {
+  for (const token of ["+2", "+02", "+0002", "+0"]) {
+    it(`extracts the unsigned equivalent of ${flag} ${token}`, async () => {
+      const input = fixture(), original = input.slice();
+      const expected = new Map([["in.pdf", input]]), files = new Map([["in.pdf", input]]);
+      const unsigned = await runPdfseparateCli([flag, token.slice(1), "in.pdf", "page-%d.pdf"], expected);
+      assert.deepEqual(unsigned, { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(await runPdfseparateCli([flag, token, "in.pdf", "page-%d.pdf"], files), unsigned);
+      assert.deepEqual(files, expected);
+      const pages = token === "+0" ? [1, 2, 3] : flag === "-f" ? [2, 3] : [1, 2];
+      assert.deepEqual([...files.keys()], ["in.pdf", ...pages.map(page => `page-${page}.pdf`)]);
+      for (const page of pages) {
+        const output = PdfDocument.load(files.get(`page-${page}.pdf`)!);
+        assert.equal(output.pageCount, 1);
+        assert.ok(output.extractText().includes(`Page ${page}`));
+        assert.deepEqual(output.getPage(0).getSize(), { width: 100 + page, height: 200 });
+      }
+      assert.deepEqual(input, original);
+    });
+  }
+}
 it("extracts a selected range with zero padding and escaped percent signs", async () => {
   const files = new Map([["in.pdf", fixture()]]);
   assert.equal((await runPdfseparateCli(["-f", "2", "-l", "3", "in.pdf", "%%page-%03d.pdf"], files)).exitCode, 0);

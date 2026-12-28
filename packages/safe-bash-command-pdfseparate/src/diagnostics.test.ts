@@ -24,6 +24,15 @@ for (const args of [["-v"], ["--version"]]) {
     assert.equal(files.size, 0);
   });
 }
+for (const flag of ["-f", "-l"]) {
+  for (const token of ["+", "++2", "+-2", "-+2", "+2x", "+2.0", "+2e0", "+9007199254740992"]) {
+    it(`prints usage for invalid ${flag} ${token} without changing files`, async () => {
+      const files = new Map([["in.pdf", new Uint8Array([1, 2, 3])]]), original = new Map(files);
+      assert.deepEqual(await runPdfseparateCli([flag, token, "in.pdf", "page-%d.pdf"], files), { exitCode: 99, stdout: "", stderr: usage });
+      assert.deepEqual(files, original);
+    });
+  }
+}
 for (const args of [["-h"], ["-help"], ["--help"], ["-?"], [], ["in.pdf"], ["--bad"], ["-f"], ["-f", "bad", "in.pdf", "out.pdf"]]) {
   it(`prints the complete usage diagnostic for ${JSON.stringify(args)}`, async () => {
     const files = new Map<string, Uint8Array>();

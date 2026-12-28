@@ -2391,6 +2391,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           : record(time).kind !== "number" || record(time).value !== "NaN") throw new TypeError("Invalid Date setter original time.");
       }
     }
+    if (node.operation === "Date.toJSON") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date JSON frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "receiver"], ["method", "property"]);
+      if (!["convert", "method", "call"].includes(String(progress.phase))) throw new TypeError("Invalid Date JSON phase.");
+      reference(progress.receiver, objectKinds);
+      if (progress.phase === "call") {
+        if (absent(progress.method) || node.call === undefined) throw new TypeError("Invalid Date JSON call.");
+        callable(progress.method);
+      } else if (progress.method !== undefined) throw new TypeError("Unexpected Date JSON method.");
+      if (progress.phase === "method" && progress.property === undefined) throw new TypeError("Invalid Date JSON lookup.");
+      if (progress.phase === "convert" && node.conversion === undefined) throw new TypeError("Invalid Date JSON conversion.");
+      if (progress.property !== undefined) {
+        if (progress.phase !== "method") throw new TypeError("Unexpected Date JSON lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.phase !== "convert" && node.conversion !== undefined) throw new TypeError("Unexpected Date JSON conversion.");
+    }
     if (node.operation === "Date.parse") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date.parse frame.");
       const progress = record(reference(node.state, ["object"]).entries);

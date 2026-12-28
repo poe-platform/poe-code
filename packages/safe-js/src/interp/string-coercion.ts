@@ -223,7 +223,7 @@ function conversionHook(
   context?: SandboxCallContext,
   progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> | typeof defaultStringHook | typeof defaultValueHook {
-  if (hasExplicitSandboxPrototype(value) && context?.getProperty !== undefined)
+  if ((hasExplicitSandboxPrototype(value) || isSandboxBox(value) && getSandboxPrototype(value, budget) !== null) && context?.getProperty !== undefined)
     return context.getProperty(value, name, context.sourceReference, progress);
   const implicitBuiltin =
     !hasExplicitSandboxPrototype(value) &&

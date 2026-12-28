@@ -195,6 +195,7 @@ export function createDateGlobal(
     methods.set(name, closure);
     if (name.startsWith("set")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
   }
+  reflectionMethods.set(methods.get("toJSON")!, "Date.toJSON");
   methods.set("toGMTString", methods.get("toUTCString")!);
   const toTemporalInstant = createSandboxClosure({
     guest: true, sandbox: true, name: "toTemporalInstant", length: 0,
@@ -276,22 +277,37 @@ async function coerceDateSetter(name: string, receiver: Date, args: readonly San
 }
 
 export async function dateToJSON(receiver: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {
-  if (receiver === null || receiver === undefined) throw new TypeError("Date JSON conversion requires a receiver.");
-  if (typeof receiver === "number" || typeof receiver === "string" || typeof receiver === "boolean" || typeof receiver === "bigint" || typeof receiver === "symbol") {
-    const box = createSandboxBox(receiver);
-    allocateProducedSandboxValue(box, budget);
-    receiver = box;
+  const frame = context?.reflectionFrame;
+  let state = frame?.state as {phase: string; receiver: SandboxValue & object; method?: SandboxValue; property?: PropertyOperationState} | undefined;
+  if (state === undefined) {
+    if (receiver === null || receiver === undefined) throw new TypeError("Date JSON conversion requires a receiver.");
+    if (typeof receiver === "number" || typeof receiver === "string" || typeof receiver === "boolean" || typeof receiver === "bigint" || typeof receiver === "symbol") {
+      const box = createSandboxBox(receiver);
+      allocateProducedSandboxValue(box, budget);
+      receiver = box;
+    }
+    state = {phase: "convert", receiver};
+    if (frame !== undefined) frame.state = state;
   }
-  const primitive = typeof receiver === "object"
-    ? await objectToPrimitive(receiver, budget, context, new Set(), "number")
-    : receiver;
-  if (typeof primitive === "number" && !Number.isFinite(primitive)) return null;
-  let method: SandboxValue;
-  if (context?.getProperty !== undefined) method = await context.getProperty(receiver, "toISOString");
-  else {
-    const descriptor = getSandboxPropertyDescriptor(receiver, "toISOString", budget);
-    method = descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, receiver, context);
-  }
-  if (!isSandboxClosure(method)) throw new TypeError("Date JSON conversion requires a callable toISOString.");
-  return invokeBuiltinClosure(method, [], budget, context, receiver);
+  const release = retainValues(budget, () => [state.receiver, state.method, state.property]);
+  try {
+    if (state.phase === "convert") {
+      const primitive = await objectToPrimitive(state.receiver, budget, context, new Set(), "number", false,
+        frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      if (frame !== undefined) delete frame.conversion;
+      if (typeof primitive === "number" && !Number.isFinite(primitive)) return null;
+      state.phase = "method";
+    }
+    if (state.phase === "method") {
+      if (context?.getProperty !== undefined) state.method = await context.getProperty(state.receiver, "toISOString", context.sourceReference, state.property ??= {phase: "init"});
+      else {
+        const descriptor = getSandboxPropertyDescriptor(state.receiver, "toISOString", budget);
+        state.method = descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, state.receiver, context);
+      }
+      if (!isSandboxClosure(state.method)) throw new TypeError("Date JSON conversion requires a callable toISOString.");
+      delete state.property;
+      state.phase = "call";
+    }
+    return await invokeBuiltinClosure(state.method as SandboxClosure, [], budget, context, state.receiver);
+  } finally {release();}
 }

@@ -99,6 +99,7 @@ export const reflectionPaths = {
   "Object.seal":["Object","seal"],"Object.freeze":["Object","freeze"],
   "Object.isSealed":["Object","isSealed"],"Object.isFrozen":["Object","isFrozen"],
   "Object.preventExtensions":["Object","preventExtensions"],
+  "Object.assign":["Object","assign"],
   "Object.defineProperty":["Object","defineProperty"],
   "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
   "Reflect.get":["Reflect","get"],"Reflect.has":["Reflect","has"],"Reflect.isExtensible":["Reflect","isExtensible"],
@@ -110,6 +111,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Object.seal", "Object.freeze", "Object.isSealed", "Object.isFrozen",
+  "Object.assign",
   "Object.hasOwn", "Object.getOwnPropertyDescriptor", "Reflect.getOwnPropertyDescriptor", "Reflect.deleteProperty",
   "Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf",
   "Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf",

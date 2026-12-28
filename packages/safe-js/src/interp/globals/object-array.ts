@@ -827,6 +827,8 @@ function assignSandboxValues(
     throw new TypeError("Object.assign(target, ...sources) requires a non-null target.");
   }
 
+  const frame = context?.reflectionFrame;
+  if (frame?.state !== undefined) target = (frame.state as {target: SandboxValue}).target;
   if (typeof target !== "object") {
     target = createSandboxBox(target);
     budget.chargeDataUsage(measureSandboxData([target]));
@@ -851,29 +853,53 @@ function assignSandboxValues(
     return target;
   }
   return (async () => {
-    let keys: PropertyKey[] = [];
-    let value: SandboxValue;
-    const release = retainValues(budget, () => [target, ...sources, keys, value]);
+    const initial = {target, phase: "source", sourceIndex: 0, index: 0, keys: [], value: undefined};
+    const state = (frame === undefined ? initial : frame.state ??= initial) as {
+      target: SandboxValue; phase: "source" | "descriptor" | "value" | "set";
+      sourceIndex: number; index: number; keys: PropertyKey[]; value: SandboxValue; property?: PropertyOperationState;
+    };
+    const release = retainValues(budget, () => [target, ...sources, state.keys, state.value, state.property]);
     try {
-      for (const source of sources) {
+      for (; state.sourceIndex < sources.length; state.sourceIndex++) {
+        const source = sources[state.sourceIndex];
         if (source === null || source === undefined) continue;
         const proxy = typeof source === "object" && guestProxyStates.has(source);
         const properties = isGuestHostObject(source) ? undefined : reflectionProperties(source);
-        keys = proxy ? await sandboxOwnKeys(source, budget, context)
-          : properties === undefined ? getOwnEnumerableKeys(source, true)
-            : [...Object.getOwnPropertyNames(properties), ...ownSandboxSymbolKeys(source)];
-        for (const key of keys) {
-          budget.visitNode();
-          const enumerable = proxy
-            ? (await sandboxGetOwnPropertyDescriptor(source, key, budget, context))?.enumerable
-            : hasOwnSandboxProperty(source, key, true);
-          if (!enumerable) continue;
-          value = await (context?.getProperty !== undefined
-            ? context.getProperty(source, key)
-            : isGuestHostObject(source) ? getSandboxDataProperty(source, key, budget)
-              : readPropertyDescriptor(Object.getOwnPropertyDescriptor(properties!, key)!, source, context, true));
-          await setSandboxProperty(target, key, value, budget, true, context);
+        if (state.phase === "source") {
+          state.keys = proxy ? await sandboxOwnKeys(source, budget, context, state.property ??= {phase: "init"})
+            : properties === undefined ? getOwnEnumerableKeys(source, true)
+              : [...Object.getOwnPropertyNames(properties), ...ownSandboxSymbolKeys(source)];
+          delete state.property;
+          state.index = 0;
+          state.phase = "descriptor";
         }
+        for (; state.index < state.keys.length; state.index++) {
+          const key = state.keys[state.index];
+          if (state.phase === "descriptor") {
+            if (state.property === undefined) budget.visitNode();
+            const enumerable = proxy
+              ? (await sandboxGetOwnPropertyDescriptor(source, key, budget, context, state.property ??= {phase: "init"}))?.enumerable
+              : hasOwnSandboxProperty(source, key, true);
+            delete state.property;
+            if (!enumerable) continue;
+            state.phase = "value";
+          }
+          if (state.phase === "value") {
+            state.value = await (context?.getProperty !== undefined
+              ? context.getProperty(source, key, context.sourceReference, state.property ??= {phase: "init"})
+              : isGuestHostObject(source) ? getSandboxDataProperty(source, key, budget)
+                : readPropertyDescriptor(Object.getOwnPropertyDescriptor(properties!, key)!, source, context, true));
+            delete state.property;
+            state.phase = "set";
+          }
+          await setSandboxProperty(target, key, state.value, budget, true, context, true, state.property ??= {phase: "init"});
+          delete state.property;
+          state.value = undefined;
+          state.phase = "descriptor";
+        }
+        state.keys = [];
+        state.index = 0;
+        state.phase = "source";
       }
       return target;
     } finally {

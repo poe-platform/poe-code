@@ -2073,6 +2073,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             : typeof progress.value !== (node.operation === "String.create" ? "string" : "boolean"))))
         throw new TypeError("Invalid primitive constructor value.");
     }
+    if (node.operation === "Object.assign") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid object assignment continuation.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["target", "phase", "sourceIndex", "index", "keys", "value"], ["property"]);
+      reference(progress.target, objectKinds);
+      integer(progress.sourceIndex);
+      if (!["source", "descriptor", "value", "set"].includes(String(progress.phase))) throw new TypeError("Invalid object assignment phase.");
+      const keys = array(reference(progress.keys, ["array"]).items);
+      for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
+      const index = integer(progress.index);
+      if (progress.phase === "source" ? index !== 0 || keys.length !== 0 : index >= keys.length)
+        throw new TypeError("Invalid object assignment position.");
+      if (progress.phase !== "set" && !absent(progress.value)) throw new TypeError("Invalid object assignment value.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+    }
     if (node.operation === "Class.construct") {
       if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
       const progress = record(reference(node.state, ["object"]).entries);

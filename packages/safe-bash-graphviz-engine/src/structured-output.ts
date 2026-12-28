@@ -305,6 +305,14 @@ function scopes(
   // Do not mutate the layout's attribute object while resolving lexical scopes.
   root.attributes = inputOnly ? {} : { ...graph.attributes };
   walk(ast.statements, root);
+  // Clusters induce their contained edges regardless of declaration scope/order.
+  // Scope × edge traversal is bounded by renderGraph's quadratic admission cost.
+  for (const scope of subgraphs) {
+    if (!scope.name.startsWith("cluster")) continue;
+    scope.edges.clear();
+    for (const [index, edge] of graph.edges.entries())
+      if (scope.nodes.has(edge.tail.id) && scope.nodes.has(edge.head.id)) scope.edges.add(index);
+  }
   return { root, subgraphs, owners, nodeNames };
 }
 

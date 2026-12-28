@@ -8,6 +8,9 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "Intl.getCanonicalLocales": ["Intl", "getCanonicalLocales"],
   "Date.create": ["Date"],
+  "Date.toLocaleString": ["Date", "prototype", "toLocaleString"],
+  "Date.toLocaleDateString": ["Date", "prototype", "toLocaleDateString"],
+  "Date.toLocaleTimeString": ["Date", "prototype", "toLocaleTimeString"],
   "Date.toJSON": ["Date", "prototype", "toJSON"],
   "Date.now": ["Date", "now"],
   "Date.setTime": ["Date", "prototype", "setTime"],
@@ -185,6 +188,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString",
   "Intl.getCanonicalLocales", "Date.create", "Date.toJSON", "Date.now", "Date.parse", "Date.UTC", "Object.create", "Object.defineProperties", "Object.fromEntries",
   "Date.setTime",
   "Date.setDate",

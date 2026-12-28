@@ -129,10 +129,15 @@ export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budg
   } finally { release(); }
 }
 
-export async function convertIntlOption(value: SandboxValue, key: string, type: IntlOptionType, budget: Budget, context?: SandboxCallContext, invalid?: (text: string) => void): Promise<string | boolean> {
+export type IntlOptionState = {text?: string; cursor: number; conversion?: PrimitiveConversionState};
+
+export async function convertIntlOption(value: SandboxValue, key: string, type: IntlOptionType, budget: Budget, context?: SandboxCallContext, invalid?: (text: string) => void, state: IntlOptionState = {cursor: 0}): Promise<string | boolean> {
   if (type === "boolean") return Boolean(value);
-  const text = await sandboxString(value, budget, context);
-  budget.visitNode(text.length);
+  state.text ??= await sandboxString(value, budget, context, new Set(),
+    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  delete state.conversion;
+  const text = state.text;
+  while (state.cursor < text.length) {budget.visitNode(); state.cursor++;}
   if (type === "unicodeType") {
     const valid = text.split("-").every(part => part.length >= 3 && part.length <= 8 &&
       [...part].every(char => char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9"));

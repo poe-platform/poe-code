@@ -22,7 +22,8 @@ import { restoreSandboxArrayIterator } from "../array-iterator.js";
 import { nextArrayIterator } from "../methods/array-iterator.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { retainValues, runResources } from "../resources.js";
-import { isCapturedException } from "../exceptions.js";
+import { createCapturedException, createThrowCompletion, isCapturedException } from "../exceptions.js";
+import { HostCallResumabilityError } from "../host-call.js";
 import { isSandboxDate } from "../date.js";
 import { createSandboxBox } from "../boxed.js";
 import { createObjectGlobal, hasOwnSandboxProperty } from "./object.js";
@@ -30,8 +31,8 @@ import { isGuestHostObject } from "../host-capabilities.js";
 import { isNumericTypedArray, isTypedArrayIndex, typedArrayStorage } from "../typed-array.js";
 import { budgetedBigInt } from "./bigint.js";
 import { setSandboxProperty } from "../interpreter.js";
-import { acquireSandboxIterator, closeIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, type SandboxIterator } from "../iteration.js";
-import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
+import { acquireSandboxIterator, closeIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
+import { objectToPrimitive, sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { toPropertyKey } from "../property-key.js";
 import { createGroupBy } from "./group-by.js";
 import { createNumericParsers } from "./numeric-parsers.js";
@@ -749,6 +750,7 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
       }
     })
   };
+  reflectionMethods.set(statics.from, "Array.from");
   for (const [name, value] of Object.entries(statics))
     Object.defineProperty(properties, name, { value, writable: true, configurable: true });
   installArrayPrototype(realmBudget, prototype, constructor);
@@ -1172,143 +1174,195 @@ async function arrayFromSandboxValues(
 ): Promise<SandboxValue> {
   budget = budget.forExecution(context?.execution?.budget ?? budget);
   const [items, mapFn, thisValue] = args;
-  if (mapFn !== undefined && !isSandboxClosure(mapFn)) {
-    throw new TypeError("Array.from mapping callback must be a function.");
-  }
-  if (items === null || items === undefined) {
-    throw new TypeError("Array.from requires a non-null input.");
-  }
-  const read = (property: string | number) =>
-    context?.getProperty !== undefined
-      ? context.getProperty(items, property)
-      : getSandboxDataProperty(items, property, budget);
-  // Observable iterator methods must be captured before construction but called
-  // afterwards. Legacy low-level contexts can still use implicit built-in iteration.
-  let observableMethod = false;
-  if (context?.getProperty !== undefined && !isGuestHostObject(items)) {
-    let proxy = false;
-    const descriptor = getSandboxPropertyDescriptor(
-      typeof items === "object" ? items : getBoxedPrototype(items, budget),
-      Symbol.iterator, budget, () => { proxy = true; }
-    );
-    observableMethod = descriptor !== undefined || proxy;
-  }
-  const iteratorMethod = observableMethod ? await context!.getProperty!(items, Symbol.iterator) : undefined;
-  if (iteratorMethod !== null && iteratorMethod !== undefined &&
-      !isSandboxClosure(iteratorMethod) && typeof iteratorMethod !== "function")
-    throw new TypeError("Iterator method must be callable.");
-  let iterator = observableMethod ? undefined : context === undefined
-    ? getSandboxIterator(items, budget)
-    : await acquireSandboxIterator(items, budget, context, false);
-  const iterable = observableMethod ? iteratorMethod !== null && iteratorMethod !== undefined : iterator !== undefined;
-  const constructor = context?.thisValue;
-  let result: SandboxValue;
-  let currentValue: SandboxValue;
-  let failure: unknown;
-  const retained = {};
-  budget.setRetainedValues(retained, () => [
-    // Once acquired, a rooted protocol iterator owns the remaining input. Keep
-    // the original only for array-like reads or implicit unrooted iterators.
-    iterator?.retainedValue === undefined ? items : undefined,
-    iteratorMethod,
-    iterator?.retainedValue,
-    mapFn,
-    thisValue,
-    constructor,
-    result,
-    currentValue,
-    failure
-  ]);
-  const checkData = createDataCheckpoint(budget, context);
-  const closeOnThrow = async (error: unknown): Promise<never> => {
-    failure = isCapturedException(error) ? error.reason : error;
-    try {
-      if (iterator !== undefined) await closeIterator(iterator, true);
-    } catch (closeError) {
-      if (!isFatalSandboxError(error) && isFatalSandboxError(closeError)) throw closeError;
-    }
-    throw error;
+  if (mapFn !== undefined && !isSandboxClosure(mapFn)) throw new TypeError("Array.from mapping callback must be a function.");
+  if (items === null || items === undefined) throw new TypeError("Array.from requires a non-null input.");
+  const frame = context?.reflectionFrame;
+  const initial = {phase: "lookup", index: 0};
+  const state = (frame === undefined ? initial : frame.state ??= initial) as {
+    phase: string; index: number; length?: number; observable?: boolean; iterable?: boolean;
+    method?: SandboxValue; result?: SandboxValue; current?: SandboxValue; nextResult?: SandboxValue;
+    lookup?: {value?: SandboxValue; depth?: number}; acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot;
+    property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+    growth?: number; failure?: SandboxValue; closeMethod?: SandboxClosure;
   };
+  const callerContext: SandboxCallContext = {
+    ...context, stack: context?.stack ?? [], thisValue: context?.thisValue,
+    getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))
+  };
+  const bridge: SandboxCallContext = {
+    ...callerContext,
+    getProperty: async (value, key, source, progress) => {
+      const result = await callerContext.getProperty!(value, key, source, progress ?? (state.property ??= {phase: "init"}));
+      if (progress === undefined) delete state.property;
+      return result;
+    },
+    invokeClosure: callerContext.invokeClosure ?? ((callee, values, receiver, construct, newTarget) =>
+      invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, newTarget))
+  };
+  let iterator: SandboxIterator | undefined;
+  let originalFailure: {error: unknown} | undefined;
+  const release = retainValues(budget, () => [iterator?.retainedValue === undefined ? items : undefined, mapFn, thisValue, context?.thisValue,
+    state as unknown as SandboxValue, state.iterator?.kind === "unsupported" ? iterator?.retainedValue : undefined]);
+  const checkData = createDataCheckpoint(budget, bridge);
   try {
-    let length = 0;
-    if (!iterable) {
-      const number = await sandboxNumber(await read("length"), budget, context);
-      length =
-        Number.isNaN(number) || number <= 0
-          ? 0
-          : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
-    }
-    result =
-      isSandboxClosure(constructor) && constructor.construct !== undefined
-        ? await invokeBuiltinClosure(
-            constructor,
-            iterable ? [] : [length],
-            budget,
-            context,
-            undefined,
-            true
-          )
-        : createArrayFromConstructorArgs([length], budget);
-    checkData(result, 0, true);
-    if (observableMethod && iterable)
-      iterator = await getSandboxIteratorFromMethod(items, iteratorMethod, budget, context!);
-
-    let index = 0;
-    while (iterator !== undefined || index < length) {
+    if (state.iterator !== undefined) iterator = await restoreSandboxIterator(state.iterator, budget, bridge);
+    for (;;) {
       try {
-        budget.visitNode();
-        if (iterator !== undefined && index >= Number.MAX_SAFE_INTEGER)
-          throw new TypeError("Array.from input is too long.");
-      } catch (error) {
-        await closeOnThrow(error);
-      }
-      if (iterator !== undefined) {
-        const next = await iterator.next();
-        if (typeof next !== "object" || next === null)
-          throw new TypeError("Iterator result must be an object.");
-        if ((await readIteratorResult(iterator, next, "done")).value) break;
-        currentValue = (await readIteratorResult(iterator, next, "value")).value;
-      } else {
-        currentValue = await read(index);
-      }
-      try {
-        if (Array.isArray(result)) budget.allocateArrayLength(index + 1);
-        if (mapFn !== undefined) {
-          currentValue = await invokeBuiltinClosure(
-            mapFn,
-            [currentValue, index],
-            budget,
-            context,
-            thisValue
-          );
+        switch (state.phase) {
+          case "lookup": {
+            let proxy = false;
+            const descriptor = context?.getProperty === undefined || isGuestHostObject(items) ? undefined : getSandboxPropertyDescriptor(
+              typeof items === "object" ? items : getBoxedPrototype(items, budget), Symbol.iterator, budget,
+              () => {proxy = true;}, undefined, state.lookup ??= {});
+            state.observable = descriptor !== undefined || proxy;
+            delete state.lookup;
+            state.phase = state.observable ? "method" : "acquire";
+            break;
+          }
+          case "method":
+            state.method = await bridge.getProperty!(items, Symbol.iterator);
+            if (state.method !== null && state.method !== undefined && !isSandboxClosure(state.method) && typeof state.method !== "function")
+              throw new TypeError("Iterator method must be callable.");
+            state.iterable = state.method !== null && state.method !== undefined;
+            state.phase = state.iterable ? "construct" : "length";
+            break;
+          case "acquire":
+            iterator = state.observable ? await getSandboxIteratorFromMethod(items, state.method, budget, bridge, false, undefined, state.acquisition ??= {})
+              : context === undefined ? getSandboxIterator(items, budget) : await acquireSandboxIterator(items, budget, bridge, false, undefined, state.acquisition ??= {});
+            delete state.acquisition;
+            state.iterable = iterator !== undefined;
+            if (iterator !== undefined) state.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+            state.phase = state.result !== undefined ? "step" : state.iterable ? "construct" : "length";
+            break;
+          case "length":
+            state.current = await bridge.getProperty!(items, "length");
+            state.phase = "length-number";
+            break;
+          case "length-number": {
+            const number = await sandboxNumber(state.current, budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+            delete state.conversion; delete state.current;
+            state.phase = "construct";
+            break;
+          }
+          case "construct": {
+            const constructor = context?.thisValue;
+            state.result = isSandboxClosure(constructor) && constructor.construct !== undefined
+              ? await invokeBuiltinClosure(constructor, state.iterable ? [] : [state.length!], budget, bridge, undefined, true)
+              : createArrayFromConstructorArgs([state.length ?? 0], budget);
+            state.phase = state.observable && state.iterable ? "acquire" : "step";
+            checkData(state.result, 0, true);
+            break;
+          }
+          case "step":
+            if (!state.iterable && state.index >= state.length!) {state.phase = "length-set"; break;}
+            budget.visitNode();
+            if (state.index >= Number.MAX_SAFE_INTEGER) throw new TypeError("Array.from input is too long.");
+            state.phase = state.iterable ? "next" : "element";
+            break;
+          case "next": {
+            const next = await iterator!.next();
+            if (typeof next !== "object" || next === null) throw new TypeError("Iterator result must be an object.");
+            state.nextResult = next as unknown as SandboxValue;
+            state.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
+            state.phase = "done";
+            break;
+          }
+          case "done": {
+            const done = (await readIteratorResult(iterator!, state.nextResult as unknown as IteratorResult<SandboxValue>, "done", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+            delete state.property;
+            if (done) {delete state.nextResult; delete state.iterator; state.phase = "length-set";}
+            else state.phase = "value";
+            break;
+          }
+          case "value":
+            state.current = (await readIteratorResult(iterator!, state.nextResult as unknown as IteratorResult<SandboxValue>, "value", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+            delete state.property; delete state.nextResult;
+            state.phase = "map";
+            break;
+          case "element":
+            state.current = await bridge.getProperty!(items, String(state.index));
+            state.phase = "map";
+            break;
+          case "map":
+            if (Array.isArray(state.result)) budget.allocateArrayLength(state.index + 1);
+            if (mapFn !== undefined) state.current = await invokeBuiltinClosure(mapFn, [state.current, state.index], budget, bridge, thisValue);
+            state.phase = "charge";
+            break;
+          case "charge": {
+            budget.visitNode();
+            const key = String(state.index);
+            state.growth = key.length + 1 + (Array.isArray(state.result) ? Math.max(0, state.index + 1 - state.result.length) : 0)
+              + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([state.current]));
+            state.phase = "define";
+            break;
+          }
+          case "define": {
+            const result = state.result, key = String(state.index);
+            if (isNumericTypedArray(result) || typeof result === "object" && result !== null && guestProxyStates.has(result))
+              await defineDataProperty(result, key, {value: state.current, writable: true, enumerable: true, configurable: true}, budget, bridge, true, state.property ??= {phase: "init"});
+            else defineOwnDataProperty(objectProperties(result, true), key, state.current);
+            delete state.property; delete state.current;
+            state.phase = "check";
+            break;
+          }
+          case "check":
+            checkData(state.result, state.growth, isSandboxClosure(state.result));
+            delete state.growth;
+            state.index++;
+            state.phase = "step";
+            break;
+          case "length-set":
+            // An array's own numeric length write cannot invoke guest code.
+            await setSandboxProperty(state.result, "length", state.index, budget, true, bridge, true,
+              Array.isArray(state.result) ? undefined : state.property ??= {phase: "init"});
+            delete state.property;
+            state.phase = "finish";
+            break;
+          case "finish":
+            checkData(state.result, 0, true);
+            return allocateProducedSandboxValue(state.result, budget);
+          case "close-method":
+            if (state.iterator?.kind === "guest") {
+              const method = await bridge.getProperty!(state.iterator.value, "return");
+              if (method === null || method === undefined) state.phase = "throw";
+              else {
+                if (!isSandboxClosure(method)) throw new TypeError("Iterator return must be callable.");
+                state.closeMethod = method;
+                state.phase = "close";
+              }
+            } else {await closeIterator(iterator!, true); state.phase = "throw";}
+            break;
+          case "close":
+            await invokeBuiltinClosure(state.closeMethod!, [], budget, bridge, (state.iterator as Extract<IteratorSnapshot, {kind: "guest"}>).value);
+            delete state.closeMethod;
+            state.phase = "throw";
+            break;
+          case "throw":
+            throw originalFailure === undefined ? createCapturedException(state.failure, context?.stack ?? [], true) : originalFailure.error;
+          default: throw new TypeError("Invalid Array.from phase.");
         }
-        const key = String(index);
-        const growth =
-          key.length +
-          1 +
-          (Array.isArray(result) ? Math.max(0, index + 1 - result.length) : 0) +
-          (budget.limits.dataSize === undefined ? 0 : measureSandboxData([currentValue]));
-        budget.visitNode();
-        if (isNumericTypedArray(result) || typeof result === "object" && result !== null && guestProxyStates.has(result)) {
-          await defineDataProperty(result, key, {
-            value: currentValue, writable: true, enumerable: true, configurable: true
-          }, budget, context);
-        } else {
-          defineOwnDataProperty(objectProperties(result, true), key, currentValue);
+      } catch (caught) {
+        const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || caught.reason instanceof HostCallResumabilityError) ? caught.reason : caught;
+        if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
+        if (state.phase === "close-method" || state.phase === "close") {
+          if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+          delete state.property; delete state.closeMethod;
+          state.phase = "throw";
+          continue;
         }
-        currentValue = undefined;
-        checkData(result, growth, isSandboxClosure(result));
-      } catch (error) {
-        await closeOnThrow(error);
+        if (iterator === undefined || !["step", "map", "charge", "define", "check"].includes(state.phase)) throw error;
+        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+          try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
+          throw error;
+        }
+        originalFailure = {error};
+        state.failure = createThrowCompletion(error, budget, context?.stack ?? []).value;
+        delete state.property; delete state.current; delete state.growth;
+        state.phase = "close-method";
       }
-      index += 1;
     }
-    await setSandboxProperty(result, "length", index, budget, true, context);
-    checkData(result, 0, true);
-    return allocateProducedSandboxValue(result, budget);
-  } finally {
-    budget.setRetainedValues(retained, undefined);
-  }
+  } finally {release();}
 }
 
 function createArrayFromConstructorArgs(

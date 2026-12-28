@@ -2356,6 +2356,74 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
     }
+    if (node.operation === "Array.from") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Array.from frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["length", "observable", "iterable", "method", "result", "current", "nextResult", "lookup", "acquisition", "iterator", "property", "conversion", "growth", "failure", "closeMethod"]);
+      const phase = String(progress.phase), index = integer(progress.index);
+      if (!["lookup", "method", "acquire", "length", "length-number", "construct", "step", "next", "done", "value", "element", "map", "charge", "define", "check", "length-set", "finish", "close-method", "close"].includes(phase))
+        throw new TypeError("Invalid Array.from phase.");
+      if (progress.observable !== undefined && typeof progress.observable !== "boolean" || progress.iterable !== undefined && typeof progress.iterable !== "boolean")
+        throw new TypeError("Invalid Array.from input mode.");
+      if (["lookup", "method", "length", "length-number", "construct", "acquire"].includes(phase) && index !== 0)
+        throw new TypeError("Invalid Array.from initial position.");
+      if (progress.length !== undefined) {
+        if (progress.iterable !== false || index > integer(progress.length)) throw new TypeError("Invalid Array.from length.");
+      } else if (progress.iterable === false && !["length", "length-number"].includes(phase)) throw new TypeError("Missing Array.from length.");
+      if (progress.result !== undefined) reference(progress.result, objectKinds);
+      else if (!["lookup", "method", "length", "length-number", "construct"].includes(phase) && !(phase === "acquire" && progress.observable === false))
+        throw new TypeError("Missing Array.from result.");
+      if (["length-number", "map", "charge", "define"].includes(phase) !== Object.hasOwn(progress, "current"))
+        throw new TypeError("Invalid Array.from current value.");
+      if (phase === "done" || phase === "value") reference(progress.nextResult, objectKinds);
+      else if (progress.nextResult !== undefined) throw new TypeError("Unexpected Array.from iterator result.");
+      if (phase === "define" || phase === "check") integer(progress.growth);
+      else if (progress.growth !== undefined) throw new TypeError("Unexpected Array.from growth.");
+      if (phase === "close-method" || phase === "close") {
+        if (!Object.hasOwn(progress, "failure")) throw new TypeError("Missing Array.from abrupt completion.");
+      } else if (progress.failure !== undefined) throw new TypeError("Unexpected Array.from abrupt completion.");
+      if (phase === "close") callable(progress.closeMethod);
+      else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected Array.from close method.");
+      if (["lookup", "step", "charge", "check", "finish"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected Array.from child call.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) {
+        if (phase !== "length-number") throw new TypeError("Unexpected Array.from conversion.");
+        reference(progress.conversion, ["object"]);
+      }
+      if (progress.lookup !== undefined) {
+        if (phase !== "lookup") throw new TypeError("Unexpected Array.from iterator lookup.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire") throw new TypeError("Unexpected Array.from iterator acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid Array.from iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        if (progress.iterable !== true || !["construct", "step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
+          throw new TypeError("Unexpected Array.from iterator.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (!["construct", "step", "next"].includes(phase)) callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid Array.from async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid Array.from iterator snapshot.");
+      } else if (progress.iterable === true && ["step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
+        throw new TypeError("Missing Array.from iterator.");
+    }
     if (node.operation === "TypedArray.from") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array from frame.");
       const progress = record(reference(node.state, ["object"]).entries);

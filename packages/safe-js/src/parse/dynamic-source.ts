@@ -1,7 +1,7 @@
 import { createExecutionRoot } from "./execution-root.js";
 import { compactDynamicNodes } from "./compact-module-ast.js";
 import { SandboxError, type CompileOwner } from "../interp/budget.js";
-import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type ParseResult, type Module } from "./parser.js";
+import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type DynamicFunctionProgress, type ParseResult, type Module } from "./parser.js";
 
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource } from "./function-source.js";
 export type { DynamicSource, EvalSourceContext } from "./function-source.js";
@@ -34,8 +34,8 @@ export function createSourceModule(body: string, owner?: CompileOwner, filename 
   return {...parsed, node, source};
 }
 
-export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner) {
-  const node = parseDynamicFunction(kind, parameters, body, owner);
+export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner, progress?: DynamicFunctionProgress) {
+  const node = parseDynamicFunction(kind, parameters, body, owner, progress);
   const source: DynamicSource = {kind, parameters, body, nodes: new Map()};
   registerDynamicSource(node, source);
   return {node, source};

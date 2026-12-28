@@ -1,5 +1,5 @@
 import { assertGuestStringCompilation } from "./string-compilation.js";
-import type { DynamicFunctionKind } from "../parse/parser.js";
+import type { DynamicFunctionKind, DynamicFunctionProgress } from "../parse/parser.js";
 import { createDynamicSource } from "../parse/dynamic-source.js";
 import { createInterpretedClosure, type AsyncEvaluationContext, type EvaluateAsyncNode } from "./async.js";
 
@@ -8,10 +8,11 @@ export function compileDynamicFunction(
   evaluateNode: EvaluateAsyncNode,
   kind: DynamicFunctionKind,
   parameters: string,
-  body: string
+  body: string,
+  progress?: DynamicFunctionProgress
 ) {
   assertGuestStringCompilation(context.scope);
-  const {node} = createDynamicSource(kind, parameters, body, context.compilation?.owner);
+  const {node} = createDynamicSource(kind, parameters, body, context.compilation?.owner, progress);
   return createInterpretedClosure(node, {
     ...context, scope: context.scope.globalScope(), inferredName: "anonymous",
     sourceReference: context.sourceReference ?? (context.scope.lookupModuleEnvironment() === undefined

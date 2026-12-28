@@ -9,6 +9,10 @@ export const reflectionPaths = {
   "AsyncGenerator.next": ["%AsyncGeneratorPrototype%", "next"],
   "AsyncGenerator.return": ["%AsyncGeneratorPrototype%", "return"],
   "AsyncGenerator.throw": ["%AsyncGeneratorPrototype%", "throw"],
+  "Function.create": ["Function"],
+  "AsyncFunction.create": ["AsyncFunction"],
+  "GeneratorFunction.create": ["GeneratorFunction"],
+  "AsyncGeneratorFunction.create": ["AsyncGeneratorFunction"],
   "String.create": ["String"],
   "Number.create": ["Number"],
   "BigInt.create": ["BigInt"],
@@ -103,6 +107,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Function.apply", "Reflect.apply", "Reflect.construct",
+  "Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create",
   "Promise.create", "Proxy.construct", "Proxy.apply",
   "String.create", "Number.create", "Boolean.create", "BigInt.create",
   "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",

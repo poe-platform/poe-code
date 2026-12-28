@@ -49,7 +49,21 @@ export function localeMember(value: unknown, name: string): SandboxValue {
     const keyword = keywords.get(localeListKeys[name]);
     if (keyword !== undefined) return [keyword];
   }
-  const native = locales.get(value as object)!.native;
+  let native = locales.get(value as object)!.native;
+  if (name === "getHourCycles" && native.region === undefined) {
+    const subdivision = keywords.get("sd");
+    if (subdivision !== undefined) {
+      const alphabetic = (character: string) => character >= "a" && character <= "z";
+      const digit = (character: string) => character >= "0" && character <= "9";
+      const prefix = [...subdivision.slice(0, 2)].every(alphabetic) ? 2 : 3;
+      if (subdivision.length > prefix && subdivision.length <= prefix + 4 &&
+          [...subdivision.slice(0, prefix)].every(prefix === 2 ? alphabetic : digit) &&
+          [...subdivision.slice(prefix)].every(character => alphabetic(character) || digit(character))) {
+        const region = new NativeLocale(`und-${subdivision.slice(0, prefix)}`).region;
+        native = new NativeLocale(tag, {region});
+      }
+    }
+  }
   const descriptor = nativeDescriptors[name] ?? nativeDescriptors[name.slice(3, 4).toLowerCase() + name.slice(4)];
   const result = Reflect.apply(descriptor.get ?? descriptor.value, native, []);
   if (name === "maximize" || name === "minimize")

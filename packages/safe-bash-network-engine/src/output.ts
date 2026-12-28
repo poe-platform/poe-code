@@ -36,7 +36,7 @@ export function responseHeaders(response: HttpResponse, maxBytes: number): Uint8
   return new Uint8Array(encodeBytes(`${text}\r\n`, "latin1"));
 }
 
-export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, flag: "w" | "a" | "wx" = "w", preserveEmpty = false, unique = false): Promise<void> {
+export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, flag: "w" | "a" | "wx" = "w", preserveEmpty = false, unique = false): Promise<string | undefined> {
   if (path === undefined || path === "-") {
     try {
       for await (const chunk of readBytes(source, signal)) {
@@ -50,12 +50,15 @@ export async function writeOutput(context: CommandContext, path: string | undefi
     return;
   }
   try {
+    let writtenPath: string | undefined;
     const open = async () => {
       for (let copy = 0; ; copy++) {
         await yieldTurn(signal);
         try {
-          return await openFileOutput({ ...context, signal, outputBudget: "independent" },
-            pathOf(context, copy ? `${path}.${copy}` : path), { flag });
+          const candidate = pathOf(context, copy ? `${path}.${copy}` : path);
+          const target = await openFileOutput({ ...context, signal, outputBudget: "independent" }, candidate, { flag });
+          writtenPath = candidate;
+          return target;
         } catch (error) {
           signal.throwIfAborted();
           if (unique || flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
@@ -71,6 +74,7 @@ export async function writeOutput(context: CommandContext, path: string | undefi
       }
       await target?.finish();
     } catch (error) { await target?.abort(error); throw error; }
+    return writtenPath;
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof CurlError) throw error;

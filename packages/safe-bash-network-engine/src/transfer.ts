@@ -1,4 +1,4 @@
-import { readFuseFileStream, statFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath, mkdirFusePath, setattrFusePath } from "safe-bash-contracts/filesystem";
 import { createOutputOperation,FsError,readBytes,toByteSource,writeBytes,type ByteSource,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { normalizePath,posixPath as posix } from "safe-bash-contracts/path";
 import { inheritYieldCheckpoint,yieldTurn } from "safe-bash-contracts/yield";
@@ -782,7 +782,15 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           }
         })();
         const flag = headerFilename || args.download && args.remoteName && !args.download.resume && !args.download.noClobber && !args.download.overwrite ? "wx" : append ? "a" : "w";
-        try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined, headerFilename); }
+        try {
+          const file = await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined, headerFilename);
+          // Wget retains server timestamps independently of conditional requests.
+          // Use the file actually written, including numbered and suggested names.
+          if (args.download && file !== undefined && readBody && response.status >= 200 && response.status < 300) {
+            const modified = Date.parse(header(response.headers, "last-modified") ?? "");
+            if (Number.isFinite(modified)) await setattrFusePath(context.fs, file, { mtimeNs: BigInt(modified) * 1_000_000n }, { signal });
+          }
+        }
         catch (error) {
           context.signal.throwIfAborted();
           if (!pipeClosed(error)) throw error;

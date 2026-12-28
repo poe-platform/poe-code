@@ -115,7 +115,7 @@ async function constructTypedArray(args: readonly SandboxValue[], budget: Budget
     prototype?: SandboxValue; result?: NumericTypedArray; current?: SandboxValue; nextResult?: SandboxValue;
     offset?: number; length?: number; iterable?: true;
     acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot;
-    property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+    property?: PropertyOperationState; conversion?: PrimitiveConversionState; cost?: {index: number};
     lookup?: {value?: SandboxValue; depth?: number};
   };
   const source = args[0] === null || typeof args[0] !== "object" ? typedArrayLength(args[0]) : args[0];
@@ -266,9 +266,27 @@ async function constructTypedArray(args: readonly SandboxValue[], budget: Budget
           delete state.property;
           state.phase = "element-number";
           break;
-        case "element-number":
-          state.result![state.index] = await typedArrayElement(state.current, Native, budget, bridge, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        case "element-number": {
+          const conversion = state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+          if (hasBigIntContent(Native)) {
+            state.current = state.current !== null && typeof state.current === "object"
+              ? await objectToPrimitive(state.current, budget, bridge, new Set(), "number", false, conversion) : state.current;
+            state.cost = {index: 0};
+            state.phase = "element-bigint";
+          } else {
+            state.current = await sandboxNumber(state.current, budget, bridge, false, conversion);
+            state.phase = "element-write";
+          }
           delete state.conversion;
+          break;
+        }
+        case "element-bigint":
+          state.current = budgetedBigInt(state.current, budget, false, state.cost);
+          delete state.cost;
+          state.phase = "element-write";
+          break;
+        case "element-write":
+          state.result![state.index] = state.current as number | bigint;
           delete state.current;
           state.index++;
           state.phase = "element-step";

@@ -1948,9 +1948,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (String(node.operation).endsWith("Array.create")) {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array construction frame.");
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["phase", "values", "index"], ["prototype", "result", "current", "nextResult", "offset", "length", "iterable", "acquisition", "iterator", "property", "conversion", "lookup"]);
+      fields(progress, ["phase", "values", "index"], ["prototype", "result", "current", "nextResult", "offset", "length", "iterable", "acquisition", "iterator", "property", "conversion", "lookup", "cost"]);
       const phase = String(progress.phase);
-      if (!["prototype", "initialize", "offset", "buffer-length", "buffer", "copy", "acquire", "step", "next", "done", "value", "append", "check", "length", "length-number", "allocate", "element-step", "element", "element-number", "install"].includes(phase))
+      if (!["prototype", "initialize", "offset", "buffer-length", "buffer", "copy", "acquire", "step", "next", "done", "value", "append", "check", "length", "length-number", "allocate", "element-step", "element", "element-number", "element-bigint", "install"].includes(phase))
         throw new TypeError("Invalid typed array construction phase.");
       const values = array(reference(progress.values, ["array"]).items);
       const index = integer(progress.index);
@@ -1960,9 +1960,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid typed array input list.");
       if (progress.length !== undefined) {
         const length = integer(progress.length);
-        if (index > length || ["element", "element-number"].includes(phase) && index >= length || progress.iterable === true && values.length !== length)
+        if (index > length || ["element", "element-number", "element-bigint"].includes(phase) && index >= length || progress.iterable === true && values.length !== length)
           throw new TypeError("Invalid typed array construction position.");
-      } else if (index !== 0 || ["copy", "allocate", "element-step", "element", "element-number"].includes(phase))
+      } else if (index !== 0 || ["copy", "allocate", "element-step", "element", "element-number", "element-bigint"].includes(phase))
         throw new TypeError("Missing typed array construction length.");
       if (progress.offset !== undefined) integer(progress.offset);
       if (["buffer-length", "buffer"].includes(phase) && progress.offset === undefined) throw new TypeError("Missing typed array buffer offset.");
@@ -1971,9 +1971,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const name = String(node.operation).slice(0, -".create".length);
         if ((result.kind === "float32array" ? "Float32Array" : result.arrayType) !== name)
           throw new TypeError("Invalid typed array construction result.");
-      } else if (["copy", "element-step", "element", "element-number", "install"].includes(phase))
+      } else if (["copy", "element-step", "element", "element-number", "element-bigint", "install"].includes(phase))
         throw new TypeError("Missing typed array construction result.");
-      if (["length-number", "element-number", "append", "check"].includes(phase) && !Object.hasOwn(progress, "current"))
+      if (["length-number", "element-number", "element-bigint", "append", "check"].includes(phase) && !Object.hasOwn(progress, "current"))
         throw new TypeError("Missing typed array input value.");
       if (["done", "value"].includes(phase)) reference(progress.nextResult, objectKinds);
       if (progress.property !== undefined) reference(progress.property, ["object"]);
@@ -1993,6 +1993,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.property !== undefined) reference(conversion.property, ["object"]);
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array conversion entry.");
       }
+      if (phase === "element-bigint") {
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (!["BigInt64Array.create", "BigUint64Array.create"].includes(String(node.operation)) ||
+            node.call !== undefined || progress.conversion !== undefined || progress.property !== undefined ||
+            !(typeof progress.current === "string" || typeof progress.current === "boolean") ||
+            integer(cost.index) >= (typeof progress.current === "string" ? progress.current.length : 256))
+          throw new TypeError("Invalid typed array construction BigInt cost.");
+      } else if (progress.cost !== undefined) throw new TypeError("Unexpected typed array construction BigInt cost.");
       if (phase === "acquire") {
         const acquisition = record(reference(progress.acquisition, ["object"]).entries);
         fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);

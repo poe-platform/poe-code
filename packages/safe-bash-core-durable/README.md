@@ -3141,6 +3141,9 @@ binding. References follow the active function scope and can select indexed or
 associative array elements. `declare +n ref` clears the reference attribute;
 `unset ref` removes its target and `unset -n ref` removes the reference itself.
 `${!ref}` returns the target name. Declaration listings preserve the raw reference.
+Invalid explicit targets are rejected before a new local can hide an existing
+binding. Self-referential local targets retain their warning order, including
+indexed targets and declarations rejected by readonly protection.
 
 ```bash
 values=(first second)

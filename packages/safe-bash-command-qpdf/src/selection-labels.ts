@@ -1,4 +1,4 @@
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, type PdfCosDict, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosNumber, dictGet, dictSet, type PdfCosDict, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Labels belong to source pages, so each discontinuity starts a new output range. */
 export function* copySelectedPageLabels(target: PdfDocument, source: PdfDocument, indices: readonly number[]): Generator<void, void, void> {
@@ -25,7 +25,7 @@ export function* copySelectedPageLabels(target: PdfDocument, source: PdfDocument
   let nums = tree && target.cos.resolveArray(dictGet(tree, "Nums"));
   if ((!ranges.size && !nums) || !indices.length) return;
   if (!nums) {
-    nums = cosArray(target.getPageCount() ? [cosNumber(0), cosDict({ S: cosName("D") })] : []);
+    nums = cosArray(target.getPageCount() ? [cosNumber(0), cosDict({ St: cosNumber(1) })] : []);
     dictSet(catalog, "PageLabels", target.cos.allocateObject(cosDict({ Nums: nums })));
   }
   const starts = [...ranges.keys()].sort((a, b) => a - b);
@@ -36,7 +36,7 @@ export function* copySelectedPageLabels(target: PdfDocument, source: PdfDocument
     while (low < high) { const middle = Math.floor((low + high) / 2); if (starts[middle]! <= index) low = middle + 1; else high = middle; }
     const start = starts[low - 1] ?? 0;
     if (index !== previous + 1 || start !== previousStart) {
-      const original = low ? ranges.get(start)! : cosDict({ S: cosName("D") });
+      const original = low ? ranges.get(start)! : cosDict({ St: cosNumber(target.getPageCount() + position + 1) });
       const label = cosDict({});
       for (const key of ["S", "P", "St"]) { const value = source.cos.resolve(dictGet(original, key)); if (value) dictSet(label, key, value); }
       if (dictGet(label, "S")) {

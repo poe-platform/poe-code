@@ -78,7 +78,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
     if (!options.emptyInput) yield { document: await acquire(source, options.password, options.inputFile), indices: [], pageMap: primaryPages, copyCatalog: true };
   }
   let failed = false;
-  try { return await createRetainedPageCopy(withPrimaryInformation(), storage, { ...(options.emptyInput ? { metadata: {} } : { preserveInfo: true }), signal, selectPageLabels: true }); }
+  try { return await createRetainedPageCopy(withPrimaryInformation(), storage, { ...(options.emptyInput ? { metadata: {} } : { preserveInfo: true }), signal, selectPageLabels: "qpdf" }); }
   catch (error) { failed = true; throw error; }
   finally {
     const results = await Promise.allSettled([closeActive(), backing.close()]);

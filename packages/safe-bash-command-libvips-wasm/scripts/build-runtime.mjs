@@ -15,6 +15,7 @@ Object.assign(env, { CFLAGS: '-O2 -pthread', CXXFLAGS: '-O2 -pthread', CPPFLAGS:
 for (const [name, flags] of [
   ['zlib-1.3.1', ['--static']], ['jpeg-9f', []], ['libpng-1.6.53', ['--disable-tools', '--disable-tests']],
   ['lcms2-2.17', ['--without-jpeg', '--without-tiff']],
+  ['libexif-0.6.26', ['--disable-docs', '--disable-nls']],
   ['expat-2.11.0', ['--without-xmlwf', '--without-docbook', '--without-examples', '--without-tests',
     '--without-getrandom', '--without-sys-getrandom', '--without-arc4random', '--without-arc4random-buf']],
   ['libffi-3.8.3', ['--disable-builddir', '--disable-multi-os-directory', '--disable-raw-api', '--disable-structs', '--disable-docs']],
@@ -73,7 +74,7 @@ for (const [name, flags] of [
     '-Dlibmount=disabled', '-Dsysprof=disabled', '-Dnls=disabled', '-Dglib_debug=disabled', '-Dtests=false',
     '-Dglib_assert=false', '-Dglib_checks=false']],
   [vips, ['-Dexamples=false', '-Dman=false', '-Dpo=false', '-Dtests=false', '-Dtools=false', '-Dcplusplus=false',
-    '-Dauto_features=disabled', '-Dmodules=disabled', '-Djpeg=enabled', '-Dpng=enabled', '-Dtiff=enabled', '-Dwebp=enabled', '-Dlcms=enabled']],
+    '-Dauto_features=disabled', '-Dmodules=disabled', '-Djpeg=enabled', '-Dpng=enabled', '-Dtiff=enabled', '-Dwebp=enabled', '-Dlcms=enabled', '-Dexif=enabled']],
 ]) {
   console.log('Building ' + name);
   const compiled = join(root, name + '-build');
@@ -100,7 +101,7 @@ const link = ['--pre-js', join(packageRoot, 'scripts/thread-bootstrap.js'), '--j
 run(join(emscripten, 'emcc'), [main, ...names.map(name => join(root, name + '.o')), ...libraries, ...link, '-o', join(destination, 'vips.cjs')]);
 const licenses = [vips + '/LICENSE', vips + '/libvips/foreign/libnsgif/COPYING', glib + '/COPYING', gvdb + '/COPYING', 'libffi-3.8.3/LICENSE',
   'expat-2.11.0/COPYING', 'zlib-1.3.1/README', 'jpeg-9f/README', 'libpng-1.6.53/LICENSE',
-  'lcms2-2.17/LICENSE', 'libwebp-1.6.0/COPYING', 'tiff-4.7.1/LICENSE.md'];
+  'lcms2-2.17/LICENSE', 'libexif-0.6.26/COPYING', 'libwebp-1.6.0/COPYING', 'tiff-4.7.1/LICENSE.md'];
 const notices = await Promise.all(licenses.map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
 await writeFile(join(destination, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n\n'));

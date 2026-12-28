@@ -37,10 +37,13 @@ and [GLib port](https://github.com/kleisauke/glib/tree/698eaba460e280b36282fdbe2
 Source revisions and archive checksums are pinned. The upstream operation and
 option parsers run directly in WebAssembly.
 
-PNG, JPEG, TIFF, WebP and Little CMS color management are enabled, alongside
-libvips' built-in image formats and operations. Optional external codecs and
-delegates such as HEIF/AVIF, JPEG XL, SVG, PDF, ImageMagick and font rendering
-are not included. Use `vips --list` to inspect the available operations.
+PNG, JPEG, TIFF, WebP, EXIF metadata and Little CMS color management are enabled,
+alongside libvips' built-in image formats and operations. JPEG EXIF orientation
+is applied automatically by `vipsthumbnail` and explicitly by `vips autorot`;
+pass `--no-rotate` to `vipsthumbnail` to preserve the encoded orientation.
+Optional external codecs and delegates such as HEIF/AVIF, JPEG XL, SVG, PDF,
+ImageMagick and font rendering are not included. Use `vips --list` to inspect
+the available operations.
 
 Each invocation uses a disposable worker with a bounded pool of eight pthread
 workers. `limits` accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`,
@@ -56,6 +59,6 @@ must serve the runtime assets, enable cross-origin isolation and allow `blob:`
 workers. The package uses the shared Safe Bash WASM runtime.
 
 The adapter is MIT licensed. Bundled libraries retain their original licenses,
-including libvips and GLib's LGPL terms. Full notices are included in
+including libvips, libexif and GLib's LGPL terms. Full notices are included in
 `dist/runtime/THIRD_PARTY_LICENSES.txt`; the pinned sources and build recipe are
 available in this package's repository directory.

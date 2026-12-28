@@ -65,6 +65,17 @@ test("xq preserves a neighboring raw XML query", async () => {
   assert.deepEqual(result, { exitCode: 0, stdout: "ok\n", stderr: "", reads: 1, closed: true });
 });
 
+for (const [flags, stdout] of [
+  [["--indent", "0"], '{\n"root": "ok"\n}\n'],
+  [["-c", "--indent", "0"], '{\n"root": "ok"\n}\n'],
+  [["--indent", "0", "-c"], '{"root":"ok"}\n'],
+] satisfies [string[], string][]) test(`xq forwards ${flags.join(" ")} to jq`, async () => {
+  const result = await run([...flags, "."]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, stdout);
+});
+
 for (const flag of ["--help", "--version"]) test(`xq bounds ${flag} output before writing`, async () => {
   const result = await run([flag], "", { maxOutputBytes: 1 });
   assert.deepEqual(result, {

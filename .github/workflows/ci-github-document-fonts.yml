@@ -1,0 +1,37 @@
+name: CI document-fonts
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - packages/document-fonts/**
+    - packages/pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf
+    - .github/workflows/ci-github-document-fonts.yml
+    - scripts/isolated-package.mjs
+    - .nvmrc
+    - vitest.config.ts
+    - scripts/workspace-test-ownership.mjs
+  pull_request:
+    paths:
+    - packages/document-fonts/**
+    - packages/pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf
+    - .github/workflows/ci-github-document-fonts.yml
+    - scripts/isolated-package.mjs
+    - .nvmrc
+    - vitest.config.ts
+    - scripts/workspace-test-ownership.mjs
+    - .github/workflows/package-github.yml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-document-fonts-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: document-fonts
+      publish: ${{ github.event_name == 'push' }}

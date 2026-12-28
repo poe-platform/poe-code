@@ -44,3 +44,19 @@ test("published nproc preserves large counts through shell assignments", async (
     await shell.dispose();
   }
 });
+
+test("published nproc rejects Unicode whitespace in quoted ignore values", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(nprocCommands());
+  try {
+    for (const option of ["--ignore=", "--ignore "]) {
+      for (const [value, accepted] of [["\u00a02", false], ["\ufeff+2", false], [" \t+2", true]] as const) {
+        const result = await shell.exec(`OMP_NUM_THREADS=7 nproc ${option}'${value}'`);
+        assert.equal(result.exitCode, accepted ? 0 : 1);
+        assert.equal(result.stdout, accepted ? "5\n" : "");
+        assert.equal(result.stderr, accepted ? "" : `nproc: invalid number: '${value}'\n`);
+      }
+    }
+  } finally {
+    await shell.dispose();
+  }
+});

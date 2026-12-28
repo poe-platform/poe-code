@@ -14288,7 +14288,9 @@ export class Runtime {
             if (part.transform === "a" && part.quoted && split && selector?.kind === "members" && selector.separator === "@") {
               const baseName = this.referenceName(state, part.name);
               const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
-              attributeMemberCount = arrayStore(state)?.get(name)?.values.size ?? this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1);
+              const binding = arrayStore(state)?.get(name);
+              attributeMemberCount = binding ? binding.assigned ? binding.values.size : 1
+                : this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1);
             }
             const emptyMembers = attributeMemberCount === 0 || part.transform === "A" && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
             if (emptyMembers && quoteGroup) {

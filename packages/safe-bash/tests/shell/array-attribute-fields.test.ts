@@ -3,6 +3,25 @@ import test from "node:test";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
 
+for (const flags of ["a", "ai", "au", "ar", "A", "Ai", "Au", "Ar"]) {
+  for (const nounset of [false, true]) {
+    for (const assigned of [false, true]) {
+      const declaration = `declare -${flags} x${assigned ? "=()" : ""}`;
+      test(`quoted at attributes retain declaration state: ${declaration}, nounset=${nounset}`, async t => {
+        const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+        t.after(() => shell.dispose());
+        const result = await shell.exec(`${nounset ? "set -u; " : ""}${declaration}; ` +
+          'args L "${x[@]@a}" R; collected=("${x[@]@a}"); args "${#collected[@]}" L "${collected[@]}" R');
+        const fields = assigned ? [] : [flags];
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, JSON.stringify(["L", ...fields, "R"]) +
+          JSON.stringify([String(fields.length), "L", ...fields, "R"]));
+      });
+    }
+  }
+}
+
 for (const [ifs, separator] of [
   ["unset IFS", " "],
   ["IFS=", ""],
@@ -72,7 +91,11 @@ for (const [source, expected] of [
   ['declare -Ai x=([one]=10 [two]=20); args "${x[@]@a}"', ["Ai", "Ai"]],
   ['declare -ai x=(); args "${x[@]@a}"', []],
   ['set -u; declare -ai x=(); args "${x[@]@a}"', []],
-  ['declare -ai x; args "${x[@]@a}"', []],
+  ['declare -ai x; args "${x[@]@a}"', ["ai"]],
+  ['declare -ai x; args "before${x[@]@a}after"', ["beforeaiafter"]],
+  ['declare -ai x; declare -n ref=x; args "${ref[@]@a}"', ["ai"]],
+  ['set -u; declare -ai x=([2]=10); unset "x[2]"; collected=("${x[@]@a}"); args L "${x[@]@a}" R "${#collected[@]}" "${collected[@]}"', ["L", "R", "0"]],
+  ['set -u; declare -Ai x=([one]=10); unset "x[one]"; collected=("${x[@]@a}"); args L "${x[@]@a}" R "${#collected[@]}" "${collected[@]}"', ["L", "R", "0"]],
   ['args "${missing[@]@a}"', []],
   ['declare -ai x=(); args "before${x[@]@a}after"', ["beforeafter"]],
   ['declare -ai x=(10 20); args "before${x[@]@a}after"', ["beforeai", "aiafter"]],

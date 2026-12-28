@@ -2,7 +2,7 @@ import type { CommandContext } from "safe-bash-contracts/command";
 import { readFuseFileStream, statFusePath, type FuseStat } from "safe-bash-contracts/filesystem";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { FsError } from "safe-bash-contracts/errors";
-import type { ByteSource } from "safe-bash-contracts/io";
+import { readBytes, type ByteSource } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import { resolvePath } from "safe-bash-contracts/path";
 import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
@@ -98,13 +98,18 @@ export class InputScope {
     this.own(() => { this.budget.release(32); });
     return scanner;
   }
-  async expression(path: string): Promise<string> {
+  async expression(input: string | ByteSource): Promise<string> {
     if (this.closed) throw new Error("xan input admission closed");
-    if (!path || path.includes("\0")) throw new XanError("invalid expression path");
+    if (typeof input === "string" && (!input || input.includes("\0"))) throw new XanError("invalid expression path");
     const bytes = new Bytes(this.budget);
     this.own(() => bytes.free());
-    const source = this.manage(readFuseFileStream(this.context.fs, resolvePath(this.context.cwd, path), { signal: this.signal }));
-    for await (const chunk of source) {
+    const source = typeof input === "string"
+      ? this.manage(readFuseFileStream(this.context.fs, resolvePath(this.context.cwd, input), { signal: this.signal }))
+      : { [Symbol.asyncIterator]() {
+        const iterator = input[Symbol.asyncIterator]();
+        return { next: () => iterator.next() };
+      } };
+    for await (const chunk of readBytes(source, this.signal)) {
       this.budget.add("maxChunks", 1);
       this.budget.bound("maxChunkBytes", chunk.length);
       this.budget.add("maxInputBytes", chunk.length);

@@ -259,6 +259,9 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (selection === undefined && !help) throw new UsageError("Usage:\n    xan select [options] [--] <selection> [<input>]\n    xan select --help\n\nInvalid subcommand or arguments! Use the -h/--help flag for more information.");
   if (command !== "headers" && command !== "join" && command !== "cat" && operands.length > 1) throw new XanError("too many input files");
   if (operands.filter(path => path === "-").length > 1) throw new XanError("stdin may appear only once");
+  if (command === "run" && !help && values.has("file") && operand === "-" && operands[0] === "-") {
+    throw new UsageError("cannot take both -f/--file & <input> from stdin!");
+  }
   if (!operands.length) operands.push("-");
   budget.bound("maxInputFiles", operands.length);
   const path = (value: string): string => {

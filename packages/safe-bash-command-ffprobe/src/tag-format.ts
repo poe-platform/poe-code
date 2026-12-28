@@ -58,10 +58,11 @@ export async function* formatTaggedAudio(audio: Omit<AudioAst, "data" | "nodes" 
 
 /** Rows may acquire per-stream indexes; iteration never collects the stream list. */
 export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, args: readonly string[], validation?: StringValidation, budget?: MediaBudgetTracker): AsyncGenerator<string> {
-  const { sections, format, writer, settings, streamEntries } = parseArguments(args);
+  const { sections, format, writer, settings, streamEntries, showOptionalFields } = parseArguments(args);
   const strings = validation ?? new StringValidation(writer, budget);
   let tags: StoredAudioTags | undefined;
   async function* tagFields(section: string, literals: Record<string, string>) {
+    if (showOptionalFields === "never") return;
     if (!tags) {
       for (const [key, value] of Object.entries(literals))
         if (await strings.accepts(key, value)) yield { key: () => strings.text(key), value: () => strings.text(value) };
@@ -186,6 +187,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
           yield* replace(replace(replace(replace(text, "\f", "\\f"), "\n", "\\n"), "\r", "\\r"), separator, "\\" + separator);
         }
       }
+      if (showOptionalFields === "never" && row.tags && !first) yield separator;
       yield "\n";
     } else if (format === "flat") {
       const sep = settings.get("sep_char") ?? ".";

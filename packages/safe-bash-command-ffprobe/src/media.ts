@@ -575,6 +575,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     obj = optionalFields(obj, rowSection, opts.showOptionalFields, opts.printFormat);
     // Omit absent metadata before selection; filtering real tags may still leave an empty section.
     if (obj.tags && Object.keys(obj.tags).length === 0) delete obj.tags;
+    else if (obj.tags) obj.tags = optionalFields(obj.tags as Record<string, unknown>,
+      `${rowSection}_tags`, opts.showOptionalFields, opts.printFormat);
     if (opts.bitexact) applyBitexact(obj, rowSection);
     if (opts.sexagesimal) obj = sexagesimalRow(obj, rowSection);
     if (opts.unit && !opts.prefix && (rowSection === "stream" || rowSection === "format")) {
@@ -934,6 +936,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         if (!noKey) yield `${name === "side_data" ? parentPath : ""}${key}=`;
         yield probeText(value, sep);
       }
+      if (opts.showOptionalFields === "never" && section.tags && Object.keys(section.tags).length === 0 && !first) yield sep;
       if (Array.isArray(section.side_data_list)) for (const [i, row] of section.side_data_list.entries()) {
         if (!first || i > 0) yield sep;
         first = false;

@@ -1,0 +1,24 @@
+--- a/coders/mat.c
++++ b/coders/mat.c
+@@ -1416,6 +1416,21 @@
+ 
+         }
+ 
++        /* GrayQuantum imports only red while complex images remain RGB.
++           Initialize the other channels before coloring imaginary samples. */
++        if ((z2 == 1) &&
++            ((MATLAB_HDR.StructureFlag & FLAG_COMPLEX) != 0))
++          {
++            size_t x;
++
++            for (x=0; x < image->columns; x++)
++              {
++                SetPixelGreen(image,GetPixelRed(image,q),q);
++                SetPixelBlue(image,GetPixelRed(image,q),q);
++                q+=(ptrdiff_t) GetPixelChannels(image);
++              }
++          }
++
+         if (!SyncAuthenticPixels(image,exception))
+           {
+             if (logging) (void)LogMagickEvent(CoderEvent,GetMagickModule(),

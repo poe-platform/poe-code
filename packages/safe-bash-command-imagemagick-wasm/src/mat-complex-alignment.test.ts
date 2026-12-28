@@ -46,11 +46,7 @@ for (const fixture of fixtures) for (const stdin of [false, true]) {
           return output;
         }
         const base = await decode(baseline);
-        // Real samples currently populate the red channel for complex matrices.
-        // Check their placement without asserting the overall complex color map.
-        if (patterned) for (let pixel = 0; pixel < width * height; pixel++) {
-          assert.equal(base[pixel * 4], expectedReal[pixel * 4]);
-        }
+        assert.deepEqual(base, expectedReal);
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
           const input = Buffer.from(baseline);
           const target = y * width + x;

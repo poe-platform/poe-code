@@ -2334,6 +2334,59 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "Object.fromEntries") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase"], ["object", "entry", "key", "value", "iterator", "acquisition", "property", "conversion", "growth", "failure", "closeMethod"]);
+      if (!["init", "acquire", "step", "next", "done", "value", "key", "entry-value", "convert", "define", "check", "finish", "close-method", "close"].includes(phase))
+        throw new TypeError("Invalid Object.fromEntries phase.");
+      if (phase === "init") {
+        if (progress.object !== undefined) throw new TypeError("Unexpected Object.fromEntries result.");
+      } else reference(progress.object, ["object", "guest-object"]);
+      if (["done", "value", "key", "entry-value", "convert", "define"].includes(phase) !== Object.hasOwn(progress, "entry"))
+        throw new TypeError("Invalid Object.fromEntries entry.");
+      if (["done", "value", "entry-value", "convert", "define"].includes(phase)) reference(progress.entry, objectKinds);
+      if (["entry-value", "convert", "define"].includes(phase) !== Object.hasOwn(progress, "key") ||
+          ["convert", "define"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid Object.fromEntries entry values.");
+      if (phase === "define" && typeof progress.key !== "string") reference(progress.key, ["symbol"]);
+      if (phase === "check") integer(progress.growth);
+      else if (progress.growth !== undefined) throw new TypeError("Unexpected Object.fromEntries growth.");
+      if (phase === "close-method" || phase === "close") {
+        if (!Object.hasOwn(progress, "failure")) throw new TypeError("Missing Object.fromEntries abrupt completion.");
+      } else if (progress.failure !== undefined) throw new TypeError("Unexpected Object.fromEntries abrupt completion.");
+      if (phase === "close") callable(progress.closeMethod);
+      else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected Object.fromEntries close method.");
+      if (["init", "step", "define", "check", "finish"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected Object.fromEntries child call.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected Object.fromEntries key conversion.");
+        reference(progress.conversion, ["object"]);
+      }
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire") throw new TypeError("Unexpected Object.fromEntries iterator acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid Object.fromEntries iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        if (["init", "acquire", "finish"].includes(phase)) throw new TypeError("Unexpected Object.fromEntries iterator.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (!["step", "next"].includes(phase)) callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid Object.fromEntries async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid Object.fromEntries iterator snapshot.");
+      } else if (!["init", "acquire", "finish"].includes(phase)) throw new TypeError("Missing Object.fromEntries iterator.");
+    }
     if (node.operation === "Array.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Array construction frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

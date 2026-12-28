@@ -2335,6 +2335,42 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "Intl.getCanonicalLocales") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
+      const locales = array(reference(progress.locales, ["array"]).items);
+      const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
+      if (!["length-step", "length-get", "length-convert", "step", "has", "value-step", "value", "convert", "tag", "scan"].includes(phase) ||
+          index > length || locales.some(value => typeof value !== "string") || locales.length > index)
+        throw new TypeError("Invalid Intl locales position.");
+      reference(progress.list, objectKinds);
+      if (phase.startsWith("length-") && (length !== 0 || index !== 0 || locales.length !== 0)) throw new TypeError("Unexpected Intl locales length.");
+      if (!phase.startsWith("length-") && index >= length) throw new TypeError("Completed Intl locales frame.");
+      if (phase === "tag" ? typeof progress.tag !== "string" || cursor > progress.tag.length : progress.tag !== undefined)
+        throw new TypeError("Invalid Intl locale tag.");
+      if (phase === "scan" ? typeof progress.canonical !== "string" || typeof progress.found !== "boolean" || cursor > locales.length
+        : progress.canonical !== undefined || progress.found !== undefined) throw new TypeError("Invalid Intl locale comparison.");
+      if (phase !== "tag" && phase !== "scan" && cursor !== 0) throw new TypeError("Unexpected Intl locales cursor.");
+      if (phase !== "length-convert" && phase !== "convert" && progress.current !== undefined) throw new TypeError("Unexpected Intl locale value.");
+      if (["length-get", "has", "value"].includes(phase) && progress.property === undefined) throw new TypeError("Missing Intl locales property.");
+      if ((phase === "length-convert" || phase === "convert") && progress.conversion === undefined) throw new TypeError("Missing Intl locales conversion.");
+      if (progress.property !== undefined) {
+        if (!["length-get", "has", "value"].includes(phase)) throw new TypeError("Unexpected Intl locales property.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "length-convert" && phase !== "convert") throw new TypeError("Unexpected Intl locales conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Intl locales conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Intl locales conversion entry.");
+      }
+      if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected Intl locales child call.");
+    }
     if (node.operation === "Date.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

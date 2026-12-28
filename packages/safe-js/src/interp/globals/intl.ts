@@ -10,7 +10,8 @@ import { createPluralRulesConstructor } from "./intl-pluralrules.js";
 import { createSegmenterConstructor } from "./intl-segmenter.js";
 import { createDurationFormatConstructor } from "./intl-durationformat.js";
 import { retainedAccessorClosures } from "../accessors.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
+import {reflectionMethods} from "../reflection-frame.js";
+import { canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, registerIntrinsicFunction, registerIntrinsicObject } from "../object-model.js";
 import { sandboxString } from "../string-coercion.js";
@@ -22,7 +23,9 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
   const methods: Record<string, (args: readonly SandboxValue[], context?: SandboxCallContext) => Promise<SandboxValue>> = {
     getCanonicalLocales: async ([locales], context) => {
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
-      return allocateIntrinsicData(await canonicalizeGuestLocales(locales, executionBudget, context), executionBudget);
+      const frame = context?.reflectionFrame;
+      const state = frame === undefined ? undefined : frame.state ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0};
+      return allocateIntrinsicData(await canonicalizeGuestLocales(locales, executionBudget, context, state as LocaleListState | undefined), executionBudget);
     },
     supportedValuesOf: async ([key], context) => {
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
@@ -55,6 +58,7 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
   Object.defineProperty(intl, "DurationFormat", { value: durationFormat, writable: true, configurable: true });
   for (const [name, call] of Object.entries(methods)) {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name, length: 1, call });
+    if (name === "getCanonicalLocales") reflectionMethods.set(closure, "Intl.getCanonicalLocales");
     Object.defineProperty(intl, name, { value: closure, writable: true, configurable: true });
   }
   Object.defineProperty(intl, Symbol.toStringTag, { value: "Intl", configurable: true });

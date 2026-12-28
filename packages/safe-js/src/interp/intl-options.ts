@@ -5,15 +5,17 @@ import { sandboxHasProperty } from "./guest-proxy-has.js";
 import { getSandboxPropertyDescriptor, setSandboxPrototype } from "./object-model.js";
 import { readPropertyDescriptor } from "./accessors.js";
 import { retainValues } from "./resources.js";
-import { sandboxNumber, sandboxString } from "./string-coercion.js";
+import type {PropertyOperationState} from "./property-operation-state.js";
+import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
 import { allocateProducedSandboxValue, type SandboxCallContext, type SandboxObject, type SandboxValue } from "./values.js";
 
 const canonicalLocales = Intl.getCanonicalLocales;
 export type IntlOptionType = readonly string[] | "boolean" | "unicodeType";
 
-export function readIntlProperty(value: SandboxValue, key: string, budget: Budget, context?: SandboxCallContext): SandboxValue | Promise<SandboxValue> {
-  budget.visitNode();
-  if (context?.getProperty !== undefined) return context.getProperty(value, key);
+export function readIntlProperty(value: SandboxValue, key: string, budget: Budget, context?: SandboxCallContext, progress?: PropertyOperationState): SandboxValue | Promise<SandboxValue> {
+  // Saved callers charge the read before entering the property operation.
+  if (progress === undefined) budget.visitNode();
+  if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference, progress);
   const descriptor = getSandboxPropertyDescriptor(value, key, budget);
   return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
 }
@@ -31,29 +33,99 @@ export function intlOptionsObject(value: SandboxValue, budget: Budget): SandboxV
   return box;
 }
 
-export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string[]> {
-  const locales: string[] = [];
-  if (input === undefined) return locales;
+export type LocaleListState = {
+  phase: string;
+  locales: string[];
+  list?: SandboxValue;
+  length: number;
+  index: number;
+  cursor: number;
+  current?: SandboxValue;
+  tag?: string;
+  canonical?: string;
+  found?: boolean;
+  property?: PropertyOperationState;
+  conversion?: PrimitiveConversionState;
+};
+
+export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  state: LocaleListState = {phase: "init", locales: [], length: 0, index: 0, cursor: 0}): Promise<string[]> {
+  if (input === undefined) return state.locales;
   if (input === null) return Reflect.apply(canonicalLocales, Intl, [input]);
-  const release = retainValues(budget, () => [locales]);
+  const release = retainValues(budget, () => [state]);
   try {
-    const list = typeof input === "string" || isSandboxLocale(input) ? [input] : intlOptionsObject(input, budget);
-    const count = await sandboxNumber(await readIntlProperty(list, "length", budget, context), budget, context);
-    const length = Number.isNaN(count) || count <= 0 ? 0 : Math.min(Math.floor(count), Number.MAX_SAFE_INTEGER);
-    for (let index = 0; index < length; index++) {
-      budget.visitNode();
-      const key = String(index);
-      if (!await sandboxHasProperty(list, key, budget, context)) continue;
-      const value = await readIntlProperty(list, key, budget, context);
-      if (typeof value !== "string" && (typeof value !== "object" || value === null))
-        return Reflect.apply(canonicalLocales, Intl, [[value]]);
-      const tag = isSandboxLocale(value) ? localeTag(value) : await sandboxString(value, budget, context);
-      budget.visitNode(tag.length);
-      const canonical = canonicalizeLocaleTag(tag);
-      budget.visitNode(locales.length);
-      if (!locales.includes(canonical)) locales.push(budget.allocateString(canonical));
+    if (state.phase === "init") {
+      state.list = typeof input === "string" || isSandboxLocale(input) ? [input] : intlOptionsObject(input, budget);
+      state.phase = "length-step";
     }
-    return locales;
+    if (state.phase === "length-step") {
+      budget.visitNode();
+      state.phase = "length-get";
+    }
+    if (state.phase === "length-get") {
+      state.current = await readIntlProperty(state.list, "length", budget, context, state.property ??= {phase: "init"});
+      delete state.property;
+      state.phase = "length-convert";
+    }
+    if (state.phase === "length-convert") {
+      const count = await sandboxNumber(state.current, budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      state.length = Number.isNaN(count) || count <= 0 ? 0 : Math.min(Math.floor(count), Number.MAX_SAFE_INTEGER);
+      delete state.current;
+      delete state.conversion;
+      state.phase = "step";
+    }
+    while (state.index < state.length) {
+      const key = String(state.index);
+      if (state.phase === "step") {
+        budget.visitNode();
+        state.phase = "has";
+      }
+      if (state.phase === "has") {
+        const present = await sandboxHasProperty(state.list, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        if (!present) {state.index++; state.phase = "step"; continue;}
+        state.phase = "value-step";
+      }
+      if (state.phase === "value-step") {
+        budget.visitNode();
+        state.phase = "value";
+      }
+      if (state.phase === "value") {
+        state.current = await readIntlProperty(state.list, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        state.phase = "convert";
+      }
+      if (state.phase === "convert") {
+        const value = state.current;
+        if (typeof value !== "string" && (typeof value !== "object" || value === null))
+          return Reflect.apply(canonicalLocales, Intl, [[value]]);
+        state.tag = isSandboxLocale(value) ? localeTag(value) : await sandboxString(value, budget, context, new Set(),
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete state.current;
+        delete state.conversion;
+        state.phase = "tag";
+      }
+      if (state.phase === "tag") {
+        while (state.cursor < state.tag!.length) {budget.visitNode(); state.cursor++;}
+        state.canonical = canonicalizeLocaleTag(state.tag!);
+        delete state.tag;
+        state.cursor = 0;
+        state.found = false;
+        state.phase = "scan";
+      }
+      while (state.cursor < state.locales.length) {
+        budget.visitNode();
+        if (state.locales[state.cursor++] === state.canonical) state.found = true;
+      }
+      if (!state.found) state.locales.push(budget.allocateString(state.canonical!));
+      delete state.canonical;
+      delete state.found;
+      state.cursor = 0;
+      state.index++;
+      state.phase = "step";
+    }
+    return state.locales;
   } finally { release(); }
 }
 

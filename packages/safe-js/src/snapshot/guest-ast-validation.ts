@@ -545,6 +545,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const constructingCall = invocation === rootInvocation
           ? invocation.tail !== true && (expected?.kind === "new" || expected?.kind === "call" && expected.superCall === true)
           : invocation.construct === true;
+        if (child.kind === "reflection-frame" && child.operation === "Date.create") {
+          const progress = (heap[String((child.state as {id: number}).id)] as {entries: {phase: string}}).entries;
+          if ((progress.phase === "clock") === constructingCall) throw new TypeError("Invalid Date construction call mode.");
+        }
         if (child.kind === "reflection-frame" && (["Promise.create", "Map.create", "Set.create", "DataView.create", "ArrayBuffer.create", "SharedArrayBuffer.create"].includes(child.operation as string) || String(child.operation).endsWith("Array.create")) && !constructingCall)
           throw new TypeError("Invalid constructor frame owner.");
         if (proxyOperation && (callee?.kind !== "guest-proxy" || child.operation !== (constructingCall ? "Proxy.construct" : "Proxy.apply")))

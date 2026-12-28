@@ -25,7 +25,7 @@ async function run(fs: CommandContext["fs"], args: string[]) {
 }
 
 // GNU permits ordinary copying for reflink=auto/never and sparse=auto/never.
-for (const options of [[], ["--reflink=auto"], ["--reflink=never"], ["--sparse=auto"], ["--sparse", "never"], ["--copy-contents"], ["--reflink", "--reflink=never"], ["--sparse=always", "--sparse=never"]]) {
+for (const options of [[], ["--reflink=auto"], ["--reflink=never"], ["--sparse=auto"], ["--sparse", "never"], ["--copy-contents"], ["--reflink", "--reflink=never"], ["--sparse=always", "--sparse=never"], ["--reflink=n"], ["--sparse=n"], ["--reflink=au"], ["--sparse", "au"], ["--reflink=al", "--reflink=n"], ["--sparse=al", "--sparse=n"]]) {
   test(`cp preserves bytes with ${options.join(" ") || "default options"}`, async () => {
     const fs = await fixture();
     try {
@@ -36,7 +36,7 @@ for (const options of [[], ["--reflink=auto"], ["--reflink=never"], ["--sparse=a
 }
 
 // SafeFS has no clone or sparse extent API: required modes must fail before effects.
-for (const option of ["--reflink", "--reflink=always", "--sparse=always"]) {
+for (const option of ["--reflink", "--reflink=always", "--sparse=always", "--reflink=al", "--sparse=al"]) {
   test(`cp ${option} reports unsupported capability without replacing or backing up the target`, async () => {
     const fs = await fixture();
     try {
@@ -50,7 +50,7 @@ for (const option of ["--reflink", "--reflink=always", "--sparse=always"]) {
   });
 }
 
-for (const option of ["--reflink=invalid", "--sparse=invalid", "--sparse"]) {
+for (const option of ["--reflink=invalid", "--sparse=invalid", "--sparse", "--reflink=a", "--sparse=a", "--reflink=", "--sparse="]) {
   test(`cp validates ${option} before copying`, async () => {
     const fs = await fixture();
     try {
@@ -96,12 +96,12 @@ test("cp strips source slashes without stripping a destination's directory requi
   } finally { await fs.destroy(); }
 });
 
-for (const existing of [false, true]) {
-  test(`cp --update=none-fail ${existing ? "diagnoses a skipped destination" : "copies a missing destination"}`, async () => {
+for (const mode of ["none-fail", "none-f"]) for (const existing of [false, true]) {
+  test(`cp --update=${mode} ${existing ? "diagnoses a skipped destination" : "copies a missing destination"}`, async () => {
     const fs = await fixture();
     const target = existing ? "/existing" : "/copy";
     try {
-      const result = await run(fs, ["--update=none-fail", "-v", "/source/file", target]);
+      const result = await run(fs, [`--update=${mode}`, "-v", "/source/file", target]);
       assert.equal(result.exitCode, existing ? 1 : 0, result.stderr);
       assert.equal(result.stderr, existing ? "cp: not replacing '/existing'\n" : "");
       assert.equal(result.stdout, existing ? "" : "'/source/file' -> '/copy'\n");

@@ -25,16 +25,16 @@ async function run(fs: Awaited<ReturnType<typeof fixture>>, args: string[]) {
   return { ...result, stdout, stderr };
 }
 
-for (const mode of ["none", "older", "all"]) {
+for (const [argument, mode] of [["none", "none"], ["older", "older"], ["all", "all"], ["o", "older"], ["a", "all"]]) {
   for (const time of [undefined, 1000, 2000, 3000]) {
-    test(`cp --update=${mode} with destination time ${time}`, async () => {
+    test(`cp --update=${argument} with destination time ${time}`, async () => {
       const fs = await fixture();
       if (time !== undefined) {
         await writeFuseFile(fs, "/work/target", new TextEncoder().encode("y\n"));
         await setattrFusePath(fs, "/work/target", { atimeNs: BigInt(time) * 1000000n, mtimeNs: BigInt(time) * 1000000n });
       }
       const copied = time === undefined || mode === "all" || mode === "older" && time < 2000;
-      assert.deepEqual(await run(fs, [`--update=${mode}`, "-v", "source", "target"]), {
+      assert.deepEqual(await run(fs, [`--update=${argument}`, "-v", "source", "target"]), {
         exitCode: 0, stderr: "", stdout: copied ? "'source' -> 'target'\n" : "",
       });
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), copied ? "x\n" : "y\n");
@@ -97,6 +97,12 @@ for (const [args, mode, timestamps] of [
   [["-a", "--no-preserve=all"], 0o644, false],
   [["-p", "--no-preserve", "mode,timestamps"], 0o644, false],
   [["-p", "--no-preserve=context,xattr"], 0o600, true],
+  [["-p", "--no-preserve=m"], 0o644, true],
+  [["--no-preserve=m", "-p"], 0o600, true],
+  [["--preserve=m,time", "--no-preserve=m,t"], 0o644, false],
+  [["-a", "--no-preserve=a"], 0o644, false],
+  [["-p", "--no-preserve", "m,t"], 0o644, false],
+  [["-p", "--no-preserve=c,x"], 0o600, true],
 ] as const) {
   test(`cp applies preservation options in order: ${args.join(" ")}`, async () => {
     const fs = await fixture();
@@ -110,7 +116,7 @@ for (const [args, mode, timestamps] of [
   });
 }
 
-for (const option of ["--update=invalid", "--update=", "--no-preserve=invalid", "--no-preserve="]) {
+for (const option of ["--update=invalid", "--update=", "--update=n", "--update=non", "--no-preserve=invalid", "--no-preserve=", "--preserve=", "--preserve=timestampz", "--preserve=m,", "--no-preserve=m,,t"]) {
   test(`cp rejects ${option} before modifying its destination`, async () => {
     const fs = await fixture();
     await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
@@ -172,7 +178,7 @@ for (const args of [["-a"], ["-P", "--preserve=timestamps"], ["-P", "--preserve=
   });
 }
 
-for (const attribute of ["context", "xattr"]) {
+for (const attribute of ["context", "xattr", "c", "x"]) {
   test(`cp refuses unsupported explicit ${attribute} preservation before writing`, async () => {
     const fs = await fixture();
     await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
@@ -184,12 +190,12 @@ for (const attribute of ["context", "xattr"]) {
   });
 }
 
-test("cp --preserve=all keeps regular-file metadata and hard links", async () => {
+for (const attribute of ["all", "a", "mode,ownership,timestamps,links", "m,o,t,l"]) test(`cp --preserve=${attribute} keeps regular-file metadata and hard links`, async () => {
   const fs = await fixture();
   await setattrFusePath(fs, "/work/source", { mode: 0o600 });
   await linkFusePath(fs, "/work/source", "/work/alias");
   await mkdirFusePath(fs, "/work/output");
-  assert.deepEqual(await run(fs, ["--preserve=all", "source", "alias", "output"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(fs, [`--preserve=${attribute}`, "source", "alias", "output"]), { exitCode: 0, stdout: "", stderr: "" });
   const source = await statFusePath(fs, "/work/output/source");
   const alias = await statFusePath(fs, "/work/output/alias");
   assert.equal(source.mode! & 0o777, 0o600);
@@ -197,6 +203,18 @@ test("cp --preserve=all keeps regular-file metadata and hard links", async () =>
   assert.equal(source.uid, 0);
   assert.equal(source.gid, 0);
   assert.equal(source.ino, alias.ino);
+  assert.deepEqual(await readFuseFile(fs, "/work/output/source"), new TextEncoder().encode("x\n"));
+});
+
+for (const attribute of ["timestamps", "t", "time"]) test(`cp --preserve=${attribute} copies bytes and timestamps`, async () => {
+  const fs = await fixture();
+  try {
+    assert.deepEqual(await run(fs, [`--preserve=${attribute}`, "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
+    const copied = await statFusePath(fs, "/work/target");
+    assert.equal(copied.atimeNs, 2000000000n);
+    assert.equal(copied.mtimeNs, 2000000000n);
+    assert.deepEqual(await readFuseFile(fs, "/work/target"), new TextEncoder().encode("x\n"));
+  } finally { await fs.destroy(); }
 });
 
 // Recorded GNU coreutils 9.4 diagnostics in LC_ALL=C.

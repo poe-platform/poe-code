@@ -4,6 +4,14 @@ import { options, UsageError, value } from "safe-bash-io-engine/internal";
 import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import type { CopyAttribute } from "./copy-preserve.js";
 type CopiedLink = { source: FuseEntry; path: string; entry?: FuseEntry };
+
+function matchValue(argument: string, choices: readonly string[], flag: string): string {
+  if (choices.includes(argument)) return argument;
+  const matches = choices.filter(choice => choice.startsWith(argument));
+  if (matches.length === 1) return matches[0]!;
+  throw new UsageError(`invalid argument '${argument}' for '${flag}'`);
+}
+
 export function copyOptions(context: CommandContext) {
   // Optional long arguments only consume attached values.
   const args: string[] = [];
@@ -36,20 +44,15 @@ export function copyOptions(context: CommandContext) {
     else if (flag === "H" || flag === "L" || flag === "P") dereference = flag;
     if (flag === "u") update = "older";
     else if (flag === "update") {
-      if (argument !== "none" && argument !== "none-fail" && argument !== "older" && argument !== "all") {
-        throw new UsageError(`invalid argument '${argument}' for 'update'`);
-      }
-      update = argument;
-    }
-    if ((flag === "reflink" || flag === "sparse") && argument !== "auto" && argument !== "always" && argument !== "never") {
-      throw new UsageError(`invalid argument '${argument}' for '${flag}'`);
+      update = matchValue(argument!, ["none", "none-fail", "older", "all"], flag);
     }
     if (flag === "a" || flag === "p") {
       for (const attribute of ["mode", "ownership", "timestamps"] as const) preserve.add(attribute);
     }
     if (flag === "a" || flag === "d") preserve.add("links");
     if (flag === "preserve" || flag === "no-preserve") {
-      for (const attribute of argument!.split(",")) {
+      for (const component of argument!.split(",")) {
+        const attribute = matchValue(component, ["mode", "ownership", "timestamps", "links", "all", "context", "xattr"], flag);
         if (attribute === "mode" || attribute === "ownership" || attribute === "timestamps" || attribute === "links") {
           if (flag === "preserve") preserve.add(attribute);
           else preserve.delete(attribute);
@@ -60,10 +63,14 @@ export function copyOptions(context: CommandContext) {
           }
         } else if (attribute === "context" || attribute === "xattr") {
           if (flag === "preserve") throw new FsError("ENOTSUP", { syscall: "cp", message: `preserving ${attribute} is unavailable` });
-        } else throw new UsageError(`invalid argument '${attribute}' for '${flag}'`);
+        }
       }
     }
   });
+  for (const flag of ["reflink", "sparse"]) {
+    const values = parsed.values.get(flag);
+    if (values) parsed.values.set(flag, values.map(argument => matchValue(argument, ["auto", "always", "never"], flag)));
+  }
   if (parsed.flags.has("debug")) parsed.flags.add("v");
   if (overwrite) parsed.flags.delete(overwrite === "i" ? "n" : "i");
   if (parsed.flags.has("l") && parsed.flags.has("s")) throw new UsageError("cannot make both hard and symbolic links");

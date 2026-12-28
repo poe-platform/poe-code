@@ -2,7 +2,8 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
+import {gzipSync} from "node:zlib";
 
 it.each([
   ["bun", "module.bun.js"],
@@ -30,5 +31,22 @@ it.each([
     expect(source).toContain('type: "file"');
     expect(source).toContain("Bun.file(");
     expect(source).not.toContain("atob(");
+  }
+});
+
+it("inflates the embedded WASM only when requested and preserves executable bytes", async () => {
+  const bytes = Buffer.from("AGFzbQEAAAABBQFgAAF/AwIBAAcKAQZhbnN3ZXIAAAoGAQQAQSoL", "base64");
+  const loaded = vi.fn(() => ({ wasmGzipBase64: gzipSync(bytes).toString("base64") }));
+  vi.doMock("./wasm.js", loaded);
+  try {
+    const { loadWasm } = await import("./module.js");
+    expect(loaded).not.toHaveBeenCalled();
+    const restored = await loadWasm();
+    expect(Buffer.from(restored as Uint8Array)).toEqual(bytes);
+    const module = await WebAssembly.compile(restored as Uint8Array<ArrayBuffer>);
+    expect((new WebAssembly.Instance(module).exports.answer as () => number)()).toBe(42);
+  } finally {
+    vi.doUnmock("./wasm.js");
+    vi.resetModules();
   }
 });

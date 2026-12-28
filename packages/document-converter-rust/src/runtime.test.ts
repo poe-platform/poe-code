@@ -2,10 +2,13 @@ import {expect,it,vi} from "vitest";
 import {Worker} from "node:worker_threads";
 import {readFile} from "node:fs/promises";
 import {convert,createConverter} from "./index.js";
-import {wasmBase64} from "./wasm.js";
+import {wasmGzipBase64} from "./wasm.js";
+import {gunzipSync} from "node:zlib";
+
+const wasmBytes = gunzipSync(Buffer.from(wasmGzipBase64, "base64"));
 
 it("exposes the bundled PDF font bytes for matching screen typography", async () => {
-  const {instance} = await WebAssembly.instantiate(Buffer.from(wasmBase64, "base64"));
+  const {instance} = await WebAssembly.instantiate(wasmBytes);
   const font = instance.exports.document_font as (index: number) => bigint;
   const memory = instance.exports.memory as WebAssembly.Memory;
   expect(typeof font).toBe("function");
@@ -26,7 +29,7 @@ it("exposes the bundled PDF font bytes for matching screen typography", async ()
 });
 
 it.each(["docx", "pdf"] as const)("uses a precompiled module without runtime compilation for %s", async format => {
-  const module = await WebAssembly.compile(Buffer.from(wasmBase64, "base64"));
+  const module = await WebAssembly.compile(wasmBytes);
   const request = {mode: "html" as const, format, html: "<h1>Portable export</h1><p>Same Rust document.</p>"};
   const expected = await convert(request);
   const compile = vi.spyOn(WebAssembly, "compile").mockRejectedValue(Error("Runtime compilation is unavailable"));
@@ -43,7 +46,7 @@ it.each(["docx", "pdf"] as const)("uses a precompiled module without runtime com
 });
 
 it("retries a failed module loader and cancels before loading", async () => {
-  const module = await WebAssembly.compile(Buffer.from(wasmBase64, "base64"));
+  const module = await WebAssembly.compile(wasmBytes);
   const unavailable = Error("Module temporarily unavailable");
   const loader = vi.fn<() => Promise<WebAssembly.Module>>().mockRejectedValueOnce(unavailable).mockResolvedValue(module);
   const convert = createConverter(loader);

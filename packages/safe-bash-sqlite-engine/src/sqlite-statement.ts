@@ -174,7 +174,21 @@ export async function withSqliteStatement<T>(module:SqliteBlobModule,options:{da
    statement=new DataView(module.HEAPU8.buffer).getInt32(out,true);result(code);
    const tail=new DataView(module.HEAPU8.buffer).getInt32(out+4,true);
    if(tail<sqlPointer||tail>sqlPointer+bytes.length)throw new RangeError('Invalid SQLite statement tail');
-   for(let position=tail;position<sqlPointer+bytes.length;position++)if(![9,10,11,12,13,32].includes(module.HEAPU8[position]!))throw new TypeError('Expected a single SQLite statement');
+   // Only whitespace/comments may follow the prepared statement. Match SQLite's
+   // non-nesting comments: LF ends --, and */ or end of input ends /*.
+   const end=sqlPointer+bytes.length;
+   for(let position=tail;position<end;){
+    const byte=module.HEAPU8[position]!;
+    if([9,10,11,12,13,32].includes(byte)){position++;continue;}
+    if(byte===45&&module.HEAPU8[position+1]===45){
+     position+=2;while(position<end&&module.HEAPU8[position]!==10)position++;
+    }else if(byte===47&&module.HEAPU8[position+1]===42&&position+2<end){
+     // SQLite tokenizes a bare /* at EOF as operators, not a comment.
+     position+=2;
+     while(position<end&&!(module.HEAPU8[position]===42&&module.HEAPU8[position+1]===47))position++;
+     position=Math.min(position+2,end);
+    }else throw new TypeError('Expected a single SQLite statement');
+   }
   }else{code=await prepare(database,sql,-1,out,0);statement=new DataView(module.HEAPU8.buffer).getInt32(out,true);}
   result(code);signal.throwIfAborted();if(!statement)throw new FsError('EIO',{message:'SQLite returned an empty statement'});
   value=await operation({rows,records,columns(){

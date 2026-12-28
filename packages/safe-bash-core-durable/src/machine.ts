@@ -3032,6 +3032,18 @@ export class DurableExecution {
           } else if (typeof name !== 'string' || !identifier(name)) {
             await this.#diagnostic(joinValues([builtin, ': `', name, "': not a valid identifier\n"])); frame.status = 1;
           } else {
+            let referenceRoot: string | undefined;
+            if (frame.namerefSet && !frame.namerefUnset && equals !== -1 && !frame.integer && !frame.retaining) {
+              const target = sliceValue(argument, equals + 1);
+              if (target.length) {
+                referenceRoot = typeof target === 'string' && identifier(target) ? target : this.#compileReference(target)?.name;
+                if (referenceRoot === undefined || referenceRoot === name && !frame.local) {
+                  await this.#diagnostic(referenceRoot === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target, "': invalid variable name for name reference\n"]));
+                  frame.status = 1; frame.index++; frame.phase = 'next'; continue;
+                }
+                if (referenceRoot === name) await this.#diagnostic(`${builtin}: warning: ${name}: circular name reference\n`);
+              }
+            }
             let temporary = !frame.global && Object.hasOwn(frame.assignments, name);
             if (builtin === 'readonly' && temporary && state.namerefs.includes(name)) { frame.index++; frame.phase = 'next'; continue; }
             const localReference = frame.local && Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name);
@@ -3090,11 +3102,12 @@ export class DurableExecution {
               }
               const target = equals === -1 ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task)
                 : joinValues([append ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : '', sliceValue(argument, equals + 1)]);
-              if (target !== undefined && (!identifier(target) && !this.#compileReference(target) || target === name && !frame.local)) {
-                await this.#diagnostic(target === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target, "': invalid variable name for name reference\n"]));
+              const targetRoot = target === undefined ? undefined : typeof target === 'string' && identifier(target) ? target : this.#compileReference(target)?.name;
+              if (target !== undefined && (targetRoot === undefined || targetRoot === name && !frame.local)) {
+                await this.#diagnostic(targetRoot === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target, target.length ? "': invalid variable name for name reference\n" : "': not a valid identifier\n"]));
                 frame.status = 1; frame.index++; frame.phase = 'next'; continue;
               }
-              if (target === name) await this.#diagnostic(`${builtin}: warning: ${name}: circular name reference\nwarning: ${name}: circular name reference\n`);
+              if (targetRoot === name) await this.#diagnostic(`${referenceRoot === name ? '' : `${builtin}: warning: ${name}: circular name reference\n`}warning: ${name}: circular name reference\n`);
             }
             const current = variables[name];
             if (!frame.integer && !frame.local && builtin !== 'readonly' && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom' || (current.kind === 'seconds' || current.kind === 'epoch-seconds' || current.kind === 'epoch-realtime'))) {

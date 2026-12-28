@@ -15757,3 +15757,30 @@ must reject before creating a local binding; self-referential indexed targets
 need the circular-reference warning, and empty operands have their own diagnostic.
 Recorded global/local, readonly and array cases are retained with the earlier
 readonly nameref diagnostic matrix for the next focused implementation.
+
+### Validate nameref declarations before changing local scope — 2026-12-28
+
+Invalid explicit nameref targets previously created a local binding before
+rejection, hiding the global. The initial reference matrix reproduced **132
+failures / 182 tests**. Target validation now precedes local creation and readonly
+rejection. Indexed self references receive the same circular warning as scalar
+self references; empty targets retain their distinct diagnostic. Inherited append
+assignments warn about the raw operand without falsely warning about the combined
+target. Snapshot format remains **323**.
+
+The final **248-test regression**, full **35,267 Node tests**, **3,001 focused Bun
+tests**, lint, source/test typechecks and build pass. Four four-process recoveries
+cover text/raw source and text/raw invalid targets: pause after expansion, restore,
+deliver a signal, restore at trap entry, and finish without repeating the target
+command. One- and three-byte diagnostic pipelines also restore at every boundary.
+
+Readonly-export local **e3514401ed245** is verified on remote main as
+**6c081fb9866813bcfada4d58e1c9b1effb15fc74**; root **52196397002** passed and
+publisher **52196397012** is pending. Hidden-export publisher **52195653142** is
+running. Integer-export **0.0.420** downloaded verification has passed **7,335 Node
+tests**; remaining artifact checks are still running. No consumer pins changed.
+
+The next recorded mismatch concerns incompatible integer/nameref declarations:
+failed assignments can still retain requested export and other attributes, while
+empty targets require their own diagnostic. The reference cases are retained for
+an independent regression and fix.

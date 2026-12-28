@@ -15,6 +15,8 @@ for (const args of [
   ["--", "--help"],
   ["-p", "valid", "--help"],
   ["--port", "valid"],
+  ["--por", "valid"],
+  ["--po", "valid"],
   ["--p", "valid"],
   ["--portability", "valid"],
   ["-pP", "valid"],
@@ -57,6 +59,36 @@ test("pathchk rejects unknown options before operands", async () => {
     exitCode: 1, stdout: "", stderr: "pathchk: unrecognized option '--unknown'\nTry 'pathchk --help' for more information.\n",
   });
 });
+
+// Recorded GNU coreutils 9.4 and 9.12 diagnostics use the canonical option name.
+for (const [arg, option] of [
+  ["--port=1", "--portability"],
+  ["--p=1", "--portability"],
+  ["--porta=", "--portability"],
+  ["--help=1", "--help"],
+  ["--h=1", "--help"],
+  ["--version=1", "--version"],
+  ["--v=1", "--version"],
+] as const) {
+  test(`pathchk rejects an attached value for ${arg}`, async () => {
+    assert.deepEqual(await run([arg, "abc"]), {
+      exitCode: 1, stdout: "",
+      stderr: `pathchk: option '${option}' doesn't allow an argument\nTry 'pathchk --help' for more information.\n`,
+    });
+    for (const args of [["abc", arg], ["--", arg]]) {
+      assert.deepEqual(await run(args), { exitCode: 0, stdout: "", stderr: "" });
+    }
+  });
+}
+
+for (const arg of ["--unknown=1", "--portabilityx=1", "--=1"]) {
+  test(`pathchk keeps ${arg} unrecognized`, async () => {
+    assert.deepEqual(await run([arg, "abc"]), {
+      exitCode: 1, stdout: "",
+      stderr: `pathchk: unrecognized option '${arg}'\nTry 'pathchk --help' for more information.\n`,
+    });
+  });
+}
 
 for (const env of [{}, { POSIXLY_CORRECT: "1" }]) {
   test(`pathchk diagnoses forbidden portability arguments with env ${JSON.stringify(env)}`, async () => {

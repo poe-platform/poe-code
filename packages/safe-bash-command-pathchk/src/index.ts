@@ -84,19 +84,24 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-          if (arg.startsWith("--portability=")) {
-            await writeText(stderr, "pathchk: option '--portability' doesn't allow an argument\nTry 'pathchk --help' for more information.\n");
+          const equals = arg.indexOf("=");
+          const name = equals === -1 ? arg : arg.slice(0, equals);
+          const option = name.length > 2
+            ? ["--help", "--version", "--portability"].find(candidate => candidate.startsWith(name))
+            : undefined;
+          if (option !== undefined && equals !== -1) {
+            await writeText(stderr, `pathchk: option '${option}' doesn't allow an argument\nTry 'pathchk --help' for more information.\n`);
             return { exitCode: 1 };
           }
-          if ("--help".startsWith(arg)) {
+          if (option === "--help") {
             await writeText(stdout, HELP_TEXT);
             return { exitCode: 0 };
           }
-          if ("--version".startsWith(arg)) {
+          if (option === "--version") {
             await writeText(stdout, VERSION_TEXT);
             return { exitCode: 0 };
           }
-          if ("--portability".startsWith(arg)) {
+          if (option === "--portability") {
             checkBasicPosix = true;
             checkExtraPosix = true;
             continue;

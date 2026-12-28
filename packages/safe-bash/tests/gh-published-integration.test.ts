@@ -190,6 +190,30 @@ test("bundled gh resolves workflow names and reruns jobs with debug logging", as
   }
 });
 
+test("bundled gh redirects API template pages without inserting newlines", async () => {
+  const { Shell, ghCommands } = await import("../src/index.js");
+  const fs = createMemoryFuseFileSystem();
+  const pages = ["[1]", "[]", "[2]"];
+  let requests = 0;
+  const shell = new Shell({ fs }).use(ghCommands({ http: async () => {
+    const body = pages[requests++];
+    assert.notEqual(body, undefined);
+    return { status: 200, body: new TextEncoder().encode(body), headers: requests < pages.length
+      ? { link: `<https://api.github.com/probe?page=${requests + 1}>; rel="next"` } : {} };
+  } }));
+  try {
+    const result = await shell.exec("gh api probe --paginate --template '{{range .}}{{.}}{{end}}' > /result");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/result")), "12");
+    assert.equal(requests, 3);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
+
 test("bundled gh downloads HTTP attestations into the shell filesystem", async () => {
   const { Shell, ghCommands } = await import("../src/index.js");
   const fs = createMemoryFuseFileSystem();

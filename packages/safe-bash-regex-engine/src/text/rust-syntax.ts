@@ -161,6 +161,10 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     enter(); skip();
     const negate = source[at] === "^"; if (negate) at++;
     const insensitive = flags.has("i"), unicode = flags.has("u");
+    const fold = (accepts: (char: string) => boolean): ((char: string) => boolean) => insensitive ? char => {
+      const lower = char.toLowerCase(), upper = char.toUpperCase();
+      return accepts(char) || accepts(simpleCaseFold(char)) || char !== "ı" && [...upper].length === 1 && accepts(upper) || [...lower].length === 1 && accepts(lower);
+    } : accepts;
     // Byte classes in Rust string Regex must contain only ASCII. Negation
     // includes invalid UTF-8 bytes, including in nested bracket expressions.
     if (!unicode && negate) fail("pattern can match invalid UTF-8");
@@ -178,7 +182,8 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           const negative = name.startsWith("^"), accepts = classes[negative ? name.slice(1) : name];
           if (end < 0 || !accepts) throw new ProgramError("invalid ASCII character class");
           if (!unicode && negative) fail("pattern can match invalid UTF-8");
-          const folded = dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
+          const folded = dialect === "rust-regex" ? fold(accepts)
+            : dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
           at = end + 2; return { accepts: negative ? c => !folded(c) : folded };
         }
         at++; const nested = bracket() as Extract<Node, { type: "character" }>; return { accepts: nested.accepts };
@@ -205,8 +210,9 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           at++; const end = token();
           if (end.scalar === undefined || start.scalar.codePointAt(0)! > end.scalar.codePointAt(0)!) fail("Regex error: error parsing pattern 0", at, true);
           const low = start.scalar.codePointAt(0)!, high = end.scalar.codePointAt(0)!;
-          terms.push(char => [...char].length === 1 && char.codePointAt(0)! >= low && char.codePointAt(0)! <= high);
-        } else terms.push(start.accepts);
+          const accepts = (char: string): boolean => [...char].length === 1 && char.codePointAt(0)! >= low && char.codePointAt(0)! <= high;
+          terms.push(dialect === "rust-regex" ? fold(accepts) : accepts);
+        } else terms.push(dialect === "rust-regex" && start.scalar !== undefined ? fold(start.accepts) : start.accepts);
       }
       return char => terms.some(accepts => accepts(char));
     };
@@ -220,10 +226,12 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if (source[at] !== "]") fail("Invalid character class", at);
     at++;
     depth--;
+    // Rust folds members before set operations and complements. Nested classes
+    // and escapes already include their own folding; do not fold them again.
+    const folded = dialect === "rust-regex" ? accepts : fold(accepts);
     return { type: "character", accepts: char => {
       if (!unicode && char.codePointAt(0)! > 127) return false;
-      const lower = char.toLowerCase(), upper = char.toUpperCase();
-      const found = accepts(char) || insensitive && (accepts(simpleCaseFold(char)) || char !== "ı" && [...upper].length === 1 && accepts(upper) || [...lower].length === 1 && accepts(lower));
+      const found = folded(char);
       return negate ? !found : found;
     } };
   };

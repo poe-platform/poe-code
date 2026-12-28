@@ -1,0 +1,325 @@
+[
+  {
+    "name": "plain",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "compound",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b += 1 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "relative",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b |= . + 1 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "root replacement",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | . = {\"new\": 3} | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"new\":3}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "identity",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence member",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .items[0].a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "items: [{a: {b: 1}}]\n",
+    "code": 0,
+    "stdout": "[{\"items\":[{\"a\":{\"b\":1}}]},{\"items\":[{\"a\":{\"b\":2}}]}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "selected subtree",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a as $old | .a.b.c = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: {c: 1}}\n",
+    "code": 0,
+    "stdout": "[{\"b\":{\"c\":1}},{\"a\":{\"b\":{\"c\":2}}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "selected alias",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".x as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: &a {b: 1}\nx: *a\n",
+    "code": 0,
+    "stdout": "[{\"b\":2},{\"a\":{\"b\":2},\"x\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "saved anchor",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: &a {b: 1}\nx: *a\n",
+    "code": 0,
+    "stdout": "[{\"b\":1},{\"a\":{\"b\":2},\"x\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias within saved root",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: &a {b: 1}\nx: *a\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1},\"x\":{\"b\":2}},{\"a\":{\"b\":2},\"x\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "edit through alias",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .x.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: &a {b: 1}\nx: *a\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1},\"x\":{\"b\":2}},{\"a\":{\"b\":2},\"x\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "edit saved variable",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | $old.a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":2}},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "selected parent",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a.b as $old | .a.b.c = 2 | [$old,($old | parent),.]",
+      "-"
+    ],
+    "input": "a: {b: {c: 1}}\n",
+    "code": 0,
+    "stdout": "[{\"c\":1},{\"b\":{\"c\":2}},{\"a\":{\"b\":{\"c\":2}}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "reduce",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".items[] as $item ireduce ([]; . + [$item] | .[-1].b += 10)",
+      "-"
+    ],
+    "input": "items: [{b: 1}, {b: 2}]\n",
+    "code": 0,
+    "stdout": "[{\"b\":11},{\"b\":12}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "metadata",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b style=\"double\" | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "comments",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1} # note\n\n# footer\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "selected subtree replacement",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a as $old | $old = {\"c\": 2} | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"c\":2},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "saved root replacement",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | $old = {\"c\": 2} | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"c\":2},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "saved root relative update",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | $old |= .a | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"b\":1},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "saved variable piping",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | $old | .a.b = 2 | .",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "{\"a\":{\"b\":2}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "tag and comments",
+    "args": [
+      "-o=yaml",
+      ". as $old | .a.b = 2 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: !num 1} # note\n",
+    "code": 0,
+    "stdout": "- a: {b: !num 1} # note\n- a: {b: !num 2} # note\n",
+    "stderr": ""
+  },
+  {
+    "name": "metadata isolation",
+    "args": [
+      "-o=yaml",
+      ". as $old | .a.b style=\"double\" | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "- a: {b: 1}\n- a: {b: \"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "document origin",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | .a.b += 1 | [($old | documentIndex), $old, .]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n---\na: {b: 2}\n",
+    "code": 0,
+    "stdout": "[0,{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n[1,{\"a\":{\"b\":2}},{\"a\":{\"b\":3}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "variable scoping",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | (.a as $old | $old.b = 2) | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":1}}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "recursive assignment",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $old | (.. | select(tag == \"!!int\")) += 1 | [$old,.]",
+      "-"
+    ],
+    "input": "a: {b: 1}\n",
+    "code": 0,
+    "stdout": "[{\"a\":{\"b\":1}},{\"a\":{\"b\":2}}]\n",
+    "stderr": ""
+  }
+]

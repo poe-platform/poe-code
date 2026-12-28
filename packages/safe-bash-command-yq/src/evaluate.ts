@@ -949,11 +949,38 @@ export class Evaluator {
       const output: Candidate[] = [];
       const scoped = new Map(variables);
       this.work.node(variables.size);
+      const bind = async (item: Candidate) => {
+        // Values own their children; cloned aliases still refer to the live source.
+        // Keep ancestry for parent/path, but detach writable source locations.
+        const saved = { ...item, node: await cloneNode(item.node, yaml, this.work), copiedChildren: true as const };
+        delete saved.parent;
+        delete saved.slot;
+        if (item.node === item.document.doc.contents) {
+          const original = item.document.doc;
+          this.work.node();
+          const doc = Object.create(Object.getPrototypeOf(original), Object.getOwnPropertyDescriptors(original)) as typeof original;
+          doc.contents = saved.node;
+          saved.document = { ...item.document, doc };
+          const header = this.work.documentContentComments.get(original);
+          if (header !== undefined) this.work.documentContentComments.set(doc, header);
+          const footer = this.work.documentFootCommentNodes.get(original);
+          if (footer && yaml.isCollection(item.node) && yaml.isCollection(saved.node)) {
+            for (let index = 0; index < item.node.items.length; index++) {
+              { const t = this.work.tick(); if (t) await t; }
+              if ((yaml.isMap(item.node) ? item.node.items[index]!.key : item.node.items[index]) === footer) {
+                this.work.documentFootCommentNodes.set(doc, (yaml.isMap(saved.node) ? saved.node.items[index]!.key : saved.node.items[index]) as Node);
+                break;
+              }
+            }
+          }
+        }
+        scoped.set(expression.name, [saved]);
+      };
       if (expression.kind === "reduce") {
         const items = await next(expression.source, inputs, false);
         let accumulator = await next(expression.initial, inputs.slice(0, 1), false);
         for (const item of items) {
-          scoped.set(expression.name, [{ ...item, copiedChildren: true }]);
+          await bind(item);
           accumulator = await this.run(expression.body, accumulator, create, depth + 1, omitMissing, scoped);
         }
         return accumulator;
@@ -961,7 +988,7 @@ export class Evaluator {
       const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
       for (const group of groups) {
         for (const item of await next(expression.source, group, false)) {
-          scoped.set(expression.name, [{ ...item, copiedChildren: true }]);
+          await bind(item);
           output.push(...await this.run(expression.body, group, create, depth + 1, omitMissing, scoped));
         }
       }

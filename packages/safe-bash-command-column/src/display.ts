@@ -68,11 +68,9 @@ async function cellSlow(text: string, budget: ColumnBudget): Promise<Cell> {
     const size = escaped ? utf8ByteLength(character) * 4 : character === "\t" ? 8 - width % 8 : widthOf(point);
     budget.check(size, budget.columnLimits.maxWidth - width, "display width");
     width += size;
-    if (escaped || character === "\t") {
+    if (escaped) {
       parts.push(text.slice(start, offset));
-      if (escaped) {
-        for (const byte of bytesFrom(character)) parts.push(`\\x${byte.toString(16).padStart(2, "0")}`);
-      } else parts.push(" ".repeat(size));
+      for (const byte of bytesFrom(character)) parts.push(`\\x${byte.toString(16).padStart(2, "0")}`);
       start = offset + character.length;
     }
     offset += character.length;

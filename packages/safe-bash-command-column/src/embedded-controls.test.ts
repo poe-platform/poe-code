@@ -23,6 +23,53 @@ async function run(args: readonly string[], input: string | Uint8Array, options:
   } finally { await fs.destroy(); }
 }
 
+// Recorded util-linux 2.39.3 results, LC_ALL=C.UTF-8. Tabs retained inside
+// fields remain literal bytes; their eight-column stops still determine layout.
+for (const [args, input, stdout] of [
+  [["-c", "0"], "a\tb\n", "a\tb\n"],
+  [["-t", "-s", ""], "a\tb\n", "a\tb\n"],
+  [["-t", "-s", ":"], "a\tb\n", "a\tb\n"],
+  [["-t", "-l", "1"], "a\tb\n", "a\tb\n"],
+  [["-c", "1"], "\tab\n", "\tab\n"],
+  [["-c", "80"], "ab\t\n", "ab\t\n"],
+  [["-t", "-s", ""], "a\tb\tc\n", "a\tb\tc\n"],
+  [["-c", "0"], "界\tb\n", "界\tb\n"],
+  [["-c", "32"], "界\tb\nx\n", "界\tb\tx\n"],
+  [["-t", "-s", ":"], "界\tb\n", "界\tb\n"],
+  [["-c", "0"], "a\tb\nx\ty\n", "a\tb\nx\ty\n"],
+  [["-c", "80"], "a\tb\nx\ty\n", "a\tb\tx\ty\n"],
+  [["-x", "-c", "40"], "a\tb\nx\ty\n", "a\tb\tx\ty\n"],
+  [["-t", "-s", ""], "a\tb\nx\ty\n", "a\tb\nx\ty\n"],
+  [["-t", "-s", ":"], "a\tb\nx\ty\n", "a\tb\nx\ty\n"],
+  [["-t"], "a\tb\n", "a  b\n"],
+  [["-t"], "a\tb\nx\ty\n", "a  b\nx  y\n"],
+  [["-t", "-s", ""], "a       b\n", "a       b\n"],
+  [["-J", "-s", "", "-N", "A"], "a\tb\n",
+    '{\n   "table": [\n      {\n         "a": "a\\tb"\n      }\n   ]\n}\n'],
+] as const) {
+  test(`column preserves input tabs: ${JSON.stringify({ args, input })}`, async () => {
+    assert.deepEqual(await run(args, input), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+for (const args of [["-c", "0"], ["-t", "-s", ""]]) {
+  test(`column accounts literal tab bytes separately from display width: ${args.join(" ")}`, async () => {
+    const limits = { maxWidth: 9, maxOutputBytes: 4 };
+    assert.deepEqual(await run(args, "a\tb\n", { limits }), {
+      exitCode: 0, stdout: "a\tb\n", stderr: "",
+    });
+    for (const [reduced, diagnostic] of [
+      [{ maxWidth: 8 }, "display width"],
+      [{ maxOutputBytes: 3 }, "output"],
+      [{ maxSteps: 1 }, "work"],
+    ] as const) {
+      const result = await run(args, "a\tb\n", { limits: { ...limits, ...reduced } });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes(diagnostic), result.stderr);
+    }
+  });
+}
+
 // Expected bytes follow util-linux 2.39.3's mbs_safe_encode_to_buffer/jsonwrt.
 const bellInput = Uint8Array.of(0x61, 0x07, 0x62, 0x20, 0x63, 0x0a);
 const bellJson = '{\n   "table": [\n      {\n         "a": "a\\u0007b",\n         "b": "c"\n      }\n   ]\n}\n';

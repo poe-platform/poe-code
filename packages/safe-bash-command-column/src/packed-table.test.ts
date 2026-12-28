@@ -27,12 +27,12 @@ test("simple tables preserve ragged, empty and Unicode rows across packed pages"
   assert.deepEqual(result, { exitCode: 0, stdout: expected.repeat(5000), stderr: "" });
 });
 
-test("simple tables retain long cells, normalized tabs and empty fields between chunks", async () => {
+test("simple tables retain long cells, literal tabs and empty fields between chunks", async () => {
   const wide = "界".repeat(33_000);
   const result = await run(`a\tb:${wide}:\n::\n::😀\n`, ["-t", "-s:", "-o|"]);
   assert.deepEqual(result, {
     exitCode: 0, stderr: "",
-    stdout: `a       b|${wide}|\n${" ".repeat(9)}|${" ".repeat(66_000)}|\n${" ".repeat(9)}|${" ".repeat(66_000)}|😀\n`,
+    stdout: `a\tb|${wide}|\n${" ".repeat(9)}|${" ".repeat(66_000)}|\n${" ".repeat(9)}|${" ".repeat(66_000)}|😀\n`,
   });
 });
 

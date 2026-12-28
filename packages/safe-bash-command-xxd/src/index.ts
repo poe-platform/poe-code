@@ -646,8 +646,9 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       },
       littleEndian ? 4 : binary ? 1 : 2,
     );
-    const octets = Math.min(group || columns, columns);
-    if (littleEndian && !Number.isInteger(Math.log2(octets))) {
+    let octets = group;
+    if (octets < 1 || octets > columns) octets = columns;
+    else if (littleEndian && !Number.isInteger(Math.log2(octets))) {
       throw new UsageError("number of octets per group must be a power of 2 with -e");
     }
     let skip = validatedOption(parsed, "s", text => {
@@ -832,18 +833,26 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
           }
           let data = "";
           let ascii = "";
-          for (let index = 0; index < row.length; index++) {
-            if (!plain && !littleEndian && group && index && index % group === 0) data += " ";
-            const byte = row[index]!;
-            if (!littleEndian) data += byteTable[byte]!;
-            if (!plain) ascii += charTable[byte]!;
-          }
           if (littleEndian) {
-            for (let start = 0; start < row.length; start += octets) {
-              if (start) data += " ";
-              for (let index = start + octets - 1; index >= start; index--) {
-                data += index < row.length ? byteTable[row[index]!]! : "  ";
-              }
+            const cells: string[] = Array(width + 2 + row.length).fill(" ");
+            for (let index = 0; index < row.length; index++) {
+              const byte = row[index]!;
+              // Match xxd's XOR placement, including overlap with the character
+              // column when an out-of-range group clamps to an odd row width.
+              const position = Math.floor((2 * octets + 1) * (index ^ (octets - 1)) / octets);
+              const pair = digits[byte]!;
+              cells[position] = color ? colorize(pair[0]!, byte) : pair[0]!;
+              cells[position + 1] = color ? colorize(pair[1]!, byte) : pair[1]!;
+              cells[width + 2 + index] = charTable[byte]!;
+            }
+            cells.length = width + 2 + row.length;
+            data = cells.join("");
+          } else {
+            for (let index = 0; index < row.length; index++) {
+              if (!plain && group && index && index % group === 0) data += " ";
+              const byte = row[index]!;
+              data += byteTable[byte]!;
+              if (!plain) ascii += charTable[byte]!;
             }
           }
           if (plain) outBuf += data + (columns ? "\n" : "");
@@ -852,7 +861,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
             const address = (offset < 0 ? BigInt.asUintN(64, BigInt(offset)) : offset)
               .toString(decimalAddress ? 10 : 16).padStart(8, "0");
             // Each colored byte adds an 11-character ANSI prefix/reset pair.
-            const formatted = `${address}: ${data.padEnd(width + (color ? row.length * 11 : 0))}  ${ascii}\n`;
+            const formatted = `${address}: ${littleEndian ? data : data.padEnd(width + (color ? row.length * 11 : 0)) + "  " + ascii}\n`;
             if (parsed.flags.has("a") && row.length === columns && row.every(byte => byte === 0)) {
               if (zeroRun === 0) outBuf += formatted;
               if (zeroRun === 1) zeroSecond = formatted;

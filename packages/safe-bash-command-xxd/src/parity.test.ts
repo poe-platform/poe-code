@@ -20,6 +20,72 @@ async function run(args: string[], input: string | Uint8Array = "", fs = createM
   return { ...result, bytes, stdout: bytes.toString(), stderr };
 }
 
+// Recorded from Vim xxd 2025-11-26 (v9.1.2000). Odd clamped groups use
+// XOR byte positions and can overwrite the beginning of the character column.
+for (const { args, rows } of [
+  ...[[], ["-g", "0"], ["-g", "4"], ["-g", "8"]].map(group => ({
+    args: ["-e", "-c", "3", ...group],
+    rows: [
+      ["", ""],
+      ["a", "00000000:     61  a\n"],
+      ["ab", "00000000:     61 62b\n"],
+      ["abc", "00000000: 63  61 62bc\n"],
+      ["abcdefgh", "00000000: 63  61 62bc\n00000003: 66  64 65ef\n00000006:     67 68h\n"],
+    ],
+  })),
+  {
+    args: ["-e", "-c", "7", "-g", "8"],
+    rows: [
+      ["", ""],
+      ["a", "00000000:             61  a\n"],
+      ["abc", "00000000:         63  61 62bc\n"],
+      ["abcdefg", "00000000: 67  6566636461 62bcdefg\n"],
+      ["abcdefgh", "00000000: 67  6566636461 62bcdefg\n00000007:             68  h\n"],
+    ],
+  },
+  {
+    args: ["-e", "-c", "2", "-g", "3"],
+    rows: [["abc", "00000000: 6261  ab\n00000002:   63  c\n"]],
+  },
+  {
+    args: ["-e", "-c", "4", "-g", "8"],
+    rows: [["abcdefg", "00000000: 64636261  abcd\n00000004:   676665  efg\n"]],
+  },
+]) {
+  for (const [input, expected] of rows) {
+    test(`clamped little-endian ${args.join(" ")} preserves ${input!.length} input bytes`, async () => {
+      const bytes = Buffer.from(input!);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", bytes);
+      for (const chunkSize of [1, 4, 16]) {
+        const result = await run(args, bytes, fs, { stdin: (async function* () {
+          for (let start = 0; start < bytes.length; start += chunkSize) yield bytes.subarray(start, start + chunkSize);
+        })() });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, expected);
+        assert.equal(bytes.toString(), input);
+      }
+      const result = await run([...args, "/input"], "", fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), input);
+    });
+  }
+}
+
+test("explicit in-range non-power-of-two little-endian groups remain invalid", async () => {
+  for (const columns of ["3", "8"]) {
+    for (const input of ["", "abc"]) {
+      const result = await run(["-e", "-c", columns, "-g", "3"], input);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, "xxd: number of octets per group must be a power of 2 with -e\n");
+    }
+  }
+});
+
 test("seek past EOF succeeds with empty output", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/data", Buffer.from("abc"));

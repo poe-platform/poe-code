@@ -723,6 +723,9 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
         throw new UsageError(`too many tee targets (limit ${maxTeeTargets})`);
       }
       const targets = new Set<FileOutput>();
+      // A closed stdout retires only this output; healthy files may still need input.
+      const stdout = createOutputOperation(context, context.stdout);
+      let stdoutActive = true;
       let exitCode = 0;
       try {
         for (const operand of parsed.operands) {
@@ -741,7 +744,20 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
         let chunks = 0;
         for await (const chunk of input(context)) {
           if (++chunks % 64 === 0) await yieldTurn(context.signal);
-          await output(context, chunk);
+          if (stdoutActive) {
+            try { await stdout.output.write(chunk); }
+            catch (error) {
+              context.signal.throwIfAborted();
+              stdoutActive = false;
+              const brokenPipe = error instanceof FsError && error.code === "EPIPE";
+              if (brokenPipe && errorMode === undefined) throw error;
+              if (!brokenPipe || errorMode === "warn" || errorMode === "exit") {
+                await diagnostic(context, error, "standard output");
+                exitCode = 1;
+                if (exitOnError) return { exitCode };
+              }
+            }
+          }
           for (const target of targets) {
             try { await target.sink.write(chunk); }
             catch (error) {
@@ -753,6 +769,7 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
               if (exitOnError) return { exitCode };
             }
           }
+          if (!stdoutActive && targets.size === 0) break;
         }
         for (const target of targets) {
           try { await target.finish(); }
@@ -769,6 +786,7 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
         throw error;
       } finally {
         await Promise.allSettled([...targets].map(target => target.abort(context.signal.aborted ? context.signal.reason : new FsError("ECANCELED"))));
+        await stdout.close();
       }
     }),
     define("tr", context => {
@@ -905,14 +923,22 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   const checkInput = async (name: ShellValue): Promise<void> => {
     if (outputEntry?.attr.type !== "file") return;
     const path = shellValueText(name) === "-" ? "/dev/stdin" : pathOf(context, name);
+    let same: boolean;
     if (typeof path === "string" && context.shellPredicates?.sameFile) {
-      if (await context.shellPredicates.sameFile(path, "/dev/stdout")) throw new PublicDiagnostic(`${streamName(name)}: input file is output file`);
-      return;
+      same = await context.shellPredicates.sameFile(path, "/dev/stdout");
+    } else {
+      const inputEntry = await resolveFusePath(context.fs, path, {signal:context.signal});
+      try {
+        same = await compareCopyIdentity(context.fs, inputEntry, outputEntry, { signal: context.signal }) === "same";
+      } finally { await inputEntry.forget(); }
     }
-    const inputEntry = await resolveFusePath(context.fs, path, {signal:context.signal});
-    try {
-      if (await compareCopyIdentity(context.fs, inputEntry, outputEntry, { signal: context.signal }) === "same") throw new PublicDiagnostic(`${streamName(name)}: input file is output file`);
-    } finally { await inputEntry.forget(); }
+    if (!same) return;
+    // Earlier operands may have grown the output since it was opened. An alias
+    // is harmless only when this input has no remaining bytes to copy.
+    const attr = await context.shellPredicates?.descriptorStat?.(1)
+      ?? await context.fs.getattr(outputEntry.ino, undefined, { signal: context.signal });
+    const position = shellValueText(name) === "-" ? context.stdinInput?.position ?? 0 : 0;
+    if (position < attr.size) throw new PublicDiagnostic(`${streamName(name)}: input file is output file`);
   };
   if (parsed.flags.has("A")) for (const flag of ["v", "E", "T"]) parsed.flags.add(flag);
   if (parsed.flags.has("e")) { parsed.flags.add("v"); parsed.flags.add("E"); }

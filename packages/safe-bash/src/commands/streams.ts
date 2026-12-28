@@ -1179,6 +1179,11 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
         if (!isSyncResolved(p)) await p;
       };
       for (const [index, name] of names.entries()) {
+        if (files0From === "-" && shellValueText(name) === "-") {
+          await diagnostic(context, new UsageError("when reading file names from stdin, no file name of '-' allowed"));
+          exitCode = 1;
+          continue;
+        }
         if (files0From !== undefined && index >= files0Start && shellValueText(name) === "") {
           await diagnostic(context, new UsageError(`${files0From}:${index - files0Start + 1}: invalid zero-length file name`));
           exitCode = 1;

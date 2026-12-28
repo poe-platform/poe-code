@@ -89,7 +89,7 @@ function isFunctionMethodName(property: string | number): property is FunctionMe
 }
 
 type FunctionMethodState = {
-  phase: "prototype" | "descriptor" | "length" | "name" | "name-read" | "create" | "length-number" | "items" | "call";
+  phase: "prototype" | "descriptor" | "length" | "name" | "name-read" | "create" | "length-number" | "items" | "item" | "call";
   property: PropertyOperationState; prototype?: object | null; raw?: SandboxValue; length?: number; name?: string;
   values?: SandboxValue[]; index?: number; conversion?: PrimitiveConversionState;
 };
@@ -218,11 +218,11 @@ export function callFunctionMethod(
         state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
         budget.allocateArrayLength(state.length); delete state.raw; delete state.conversion; state.phase = "items";
       }
-      if (state.phase === "items") {
+      if (state.phase === "items" || state.phase === "item") {
         while (state.index! < state.length!) {
-          budget.visitNode();
+          if (state.phase === "items") {budget.visitNode(); state.phase = "item";}
           state.values!.push(await read(applyArgs, String(state.index)));
-          state.property = {phase: "init"}; state.index!++;
+          state.property = {phase: "init"}; state.index!++; state.phase = "items";
         }
         state.phase = "call";
       }

@@ -2021,6 +2021,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (!absent(node.state) || record(reference(node.property, ["object"]).entries).proxy !== undefined &&
           record(reference(record(reference(node.property, ["object"]).entries).proxy, ["object"]).entries).ready === true)
         throw new TypeError("Invalid Proxy constructor lookup checkpoint.");
+    } else if (node.call === undefined && ["Function.apply", "Reflect.apply", "Reflect.construct"].includes(String(node.operation))) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      const items = progress.phase === "items" || progress.phase === "item";
+      fields(progress, ["phase", "property", "values", "index", ...(items ? ["length"] : [])],
+        progress.phase === "length-number" ? ["raw", "conversion"] : []);
+      if (!["length", "length-number", "items", "item"].includes(String(progress.phase))) throw new TypeError("Invalid argument preparation phase.");
+      reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) reference(progress.conversion, ["object"]);
+      const index = integer(progress.index);
+      if (array(reference(progress.values, ["array"]).items).length !== index ||
+          (items ? index >= integer(progress.length) : index !== 0)) throw new TypeError("Invalid argument preparation position.");
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

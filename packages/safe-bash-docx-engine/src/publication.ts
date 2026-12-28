@@ -6,7 +6,7 @@ import type { ArchiveSink, ArchiveWriteOptions } from "./archive-write.js";
 import { DocumentPackage } from "./package.js";
 import { parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { DocumentXmlEditor, UnsupportedEditError } from "./xml-write.js";
-import { writeDocumentArchive } from "./document-write.js";
+import { stageDocumentArchive } from "./document-serialization.js";
 import { readDocumentArchive } from "./admission.js";
 import { SemanticValidationError, validateDocumentArchive } from "./validation.js";
 import { MarkupCompatibility } from "./compatibility.js";
@@ -317,30 +317,28 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
     })) throw new PublicationError("unsupported-publication", "Original document bytes do not match the admitted publication archive.");
     assertDocumentEditable(authenticated, settings, controlSource);
   }
-  const chunks: Uint8Array[] = [];
+  let bytes: Uint8Array<ArrayBuffer>;
   let size = 0;
   let stagingFailure: unknown;
   try {
     if (original) {
+      bytes = original;
       cancelled(signal);
       const total = archive.members.reduce((sum, member) => sum + member.bytes.length, 0);
       if (total * 32 + 65536 > limits.maxRetainedBytes) throw new ResourceLimitError("Document validation retained byte limit exceeded.");
       const report = validateDocumentArchive(archive, { maxBytes: limits.maxTotalBytes, maxParts: limits.maxMembers, maxNodes: budget.limits.xmlNodes }, budget);
       if (!report.valid) throw new SemanticValidationError(report.diagnostics);
       if (!dryRun) budget.charge("serializedOutput", original.length);
-    } else await writeDocumentArchive(archive, { async write(bytes) {
+    } else bytes = await stageDocumentArchive(archive, { async write(bytes) {
     try {
       if (bytes.length > limits.maxArchiveBytes - size) throw new ResourceLimitError("Document output byte limit exceeded.");
-      budget.charge("retainedBytes", bytes.length * 2 + 64); chunks.push(new Uint8Array(bytes));
+      budget.charge("retainedBytes", bytes.length * 2 + 64);
       size += bytes.length;
     } catch (error) { stagingFailure = error; throw error; }
   } }, context.encoding, { ...context, budget });
   } catch (error) { throw stagingFailure ?? error; }
   if (original) size = original.length;
   if (!original) budget.charge("retainedBytes", size);
-  const bytes = original ?? new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   context = { ...context, budget };
   const publication = archiveSettings(context);
   if (bytes.length > publication.limits.maxArchiveBytes) throw new ResourceLimitError("Document output byte limit exceeded.");

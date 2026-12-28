@@ -109,6 +109,7 @@ const memberPatternOperators = ["#", "##", "%", "%%", "/", "//", "/#", "/%", "^"
 const indirectArrayTarget = Symbol("indirectArrayTarget");
 const writtenArrayParameter = Symbol("writtenArrayParameter");
 const scalarAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
+const indexedAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const scalarNamerefTransform = Symbol("scalarNamerefTransform");
 export const defaultParameterOperators = ["-", "+", "=", "?", ":-", ":+", ":=", ":?"];
 async function signedLong(argument: string, budget: Budget, signal: AbortSignal): Promise<bigint | "overflow" | undefined> {
@@ -12824,6 +12825,7 @@ export class Runtime {
     }
     copyArraySelector(part, resolved);
     setArraySelector(resolved, { kind: "element", index: { decimal: String(index) } });
+    if (binding && (part.operator === "=" || part.operator === ":=")) indexedAssignmentIndices.set(resolved, selector.index);
     return resolved;
   }
   private async valuePart(part: Exclude<WordPart, { kind: "text" }>, state: State, io: IO, hereString = false, split = false, hereDocument = false): Promise<ShellValue> {
@@ -12885,7 +12887,16 @@ export class Runtime {
               await this.valueWord(part.alternate!, state, operandIO, false, false, hereString, false, undefined, hereDocument || part.quoted);
               throw new ExpansionFailure(`${part[indirectArrayTarget]}: invalid variable name`, io.diagnosticLine ?? part.line);
             }
-            const elemAlt = part.quoted ? { ...part.alternate!, parts: part.alternate!.parts.map(p => ({ ...p, quoted: true })) } : part.alternate!;
+            let elemAlt = part.quoted ? { ...part.alternate!, parts: part.alternate!.parts.map(p => copyArraySelector(p, { ...p, quoted: true })) } : part.alternate!;
+            const indexedIndex = indexedAssignmentIndices.get(part);
+            if (indexedIndex) {
+              this.assertArrayWritable(state, part.name, "assignment");
+              const alternate = concatShellValues(await this.valueWord(elemAlt, state, operandIO, false, false, false, false, undefined, false, false, 0), io[valueScope]);
+              // Default assignment evaluates the original subscript again after its operand.
+              index = await this.arrayIndex(store.get(part.name), indexedIndex, state, operandIO, store.owner, true);
+              assignmentIndex = { decimal: String(index) };
+              elemAlt = { offset: elemAlt.offset, parts: [{ kind: "text", value: shellValueText(alternate), quoted: true, ...(typeof alternate === "string" ? {} : { byteValue: alternate }) }] };
+            }
             await this.arrayAssignment({ kind: "element", name: part.name, index: assignmentIndex, append: false, value: elemAlt }, state, operandIO);
             const assigned = store.get(part.name)!;
             const assignedIndex = assigned.associative ? await this.arrayIndex(assigned, element.index, state, io, store.owner) : index;

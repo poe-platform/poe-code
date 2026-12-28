@@ -166,7 +166,7 @@ for (const mode of ['inline', 'bash', 'sh'] as const) for (const [source, expect
   ['a=(keep); args "${a[2]:=init}" "${a[2]}" "${a[0]}"', ['init', 'init', 'keep']],
   ['declare -A m; m[k]=hello; args "${m[k]:1:3}" "${m[k]//l/L}" "${m[x]:-fallback}" "${m[x]:=init}" "${m[x]}"', ['ell', 'heLLo', 'fallback', 'init', 'init']],
   ['a=("" keep); args "${a[0]=ignored}" "${a[0]:=init}" "${a[0]}" "${a[2]=new}"', ['', 'init', 'init', 'new']],
-  ['i=0; a=(""); args "${a[i++]:=init}" "$i" "${a[0]}"', ['init', '1', 'init']],
+  ['i=0; a=(""); args "${a[i++]:=init}" "$i" "${a[0]}" "${a[1]}"', ['init', '2', '', 'init']],
   ['declare -A m; key=x; args "${m[$key]:=init}" "${m[x]}" "${m[x]#i}" "${m[x]:+alt}"', ['init', 'init', 'nit', 'alt']],
   ['a=([2]=two [5]=five [8]=eight); args "${a[@]:3:2}" "${a[@]: -2}"', ['five', 'eight', 'eight']],
   ['a=(foo.txt bar.txt); IFS=:; args "${a[*]%.txt}" "${a[@]%.txt}"', ['foo:bar', 'foo', 'bar']],

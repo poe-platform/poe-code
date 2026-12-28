@@ -1,3 +1,5 @@
+import {reflectionMethods} from "../reflection-frame.js";
+import {retainValues} from "../resources.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import type { HostCallJournal } from "../host-call.js";
 import type { Budget } from "../budget.js";
@@ -109,7 +111,20 @@ export function createDateGlobal(
       length: 1,
       call: async ([value], context) => {
         const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-        return parseDate(await sandboxString(value, budget, context), budget);
+        const frame = context?.reflectionFrame;
+        const state = (frame === undefined ? {phase: "convert", index: 0} : frame.state ??= {phase: "convert", index: 0}) as {
+          phase: string; index: number; value?: string;
+        };
+        const release = retainValues(budget, () => [state.value]);
+        try {
+          if (state.phase === "convert") {
+            state.value = await sandboxString(value, budget, context, new Set(),
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            if (frame !== undefined) delete frame.conversion;
+            state.phase = "parse";
+          }
+          return parseDate(state.value, budget, state);
+        } finally {release();}
       }
     }),
     UTC: createSandboxClosure({
@@ -123,6 +138,7 @@ export function createDateGlobal(
       }
     })
   };
+  reflectionMethods.set(staticProperties.parse, "Date.parse");
   const methods = new Map<PropertyKey, SandboxClosure>();
   for (const [name, method] of dateMethods)
     methods.set(

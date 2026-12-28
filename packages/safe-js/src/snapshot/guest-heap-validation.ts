@@ -2334,6 +2334,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "Date.parse") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date.parse frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["value"]);
+      const index = integer(progress.index);
+      if (progress.phase === "convert") {
+        if (index !== 0 || progress.value !== undefined || node.conversion === undefined)
+          throw new TypeError("Invalid Date.parse conversion.");
+      } else if (progress.phase !== "parse" || typeof progress.value !== "string" || progress.value.length > 4096 ||
+          index > progress.value.length || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid Date.parse position.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

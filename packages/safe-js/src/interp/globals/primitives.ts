@@ -140,16 +140,20 @@ export function createPrimitiveConstructor(
     registerBuiltinIdentities(realmBudget, { "%StringIteratorPrototype%": iteratorPrototype });
     reflectionMethods.set(iteratorPrototype.next as SandboxClosure, "StringIterator.next");
     registerIntrinsicObject(realmBudget, iteratorPrototype);
-    Object.defineProperty(prototype, Symbol.iterator, { value: createSandboxClosure({
+    const iterator = createSandboxClosure({
       guest: true, sandbox: true, name: "[Symbol.iterator]", length: 0,
       call: async (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || receiver === undefined) throw new TypeError("String iterator requires a receiver.");
-        const input = await sandboxString(receiver, budget, context);
+        const frame = context?.reflectionFrame;
+        const input = await sandboxString(receiver, budget, context, new Set(),
+          frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         return restoreSandboxStringIterator({ input, index: 0 }, createOrdinaryObject(iteratorPrototype));
       }
-    }), writable: true, configurable: true });
+    });
+    reflectionMethods.set(iterator, "String.iterator");
+    Object.defineProperty(prototype, Symbol.iterator, { value: iterator, writable: true, configurable: true });
   }
   installBoxedPrototype(realmBudget, prototype, constructor);
   return constructor;

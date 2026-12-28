@@ -219,9 +219,50 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
       if (tag === "br") await ast.push(inlines, await ast.tag("LineBreak"));
       else if (["code", "tt", "samp", "var"].includes(tag)) await ast.push(inlines, await ast.tag("Code", await ast.value([attrs, lit])));
       else if (tag === "img") await ast.push(inlines, await ast.tag("Image", await ast.value([await attributes(raw, tag, ["src", "alt", "title"]), await inlineText(await lookup(raw, "alt")), [await lookup(raw, "src"), await lookup(raw, "title")]])));
+      else if (tag === "span") {
+        let smallCaps = false;
+        const classes = await ast.array(), pairs = await ast.array();
+        for await (const item of ast.children((await ast.at(attrs, 1))!)) {
+          if (await same(item, "smallcaps")) smallCaps = true;
+          else await ast.push(classes, item);
+        }
+        for await (const pair of ast.children((await ast.at(attrs, 2))!)) {
+          const [key, source] = await entry(pair);
+          if (!await same(key!, "style")) {await ast.push(pairs, pair); continue;}
+          let matched = false, normalized = "", buffer = "", declaration = await ast.value("");
+          const remaining = await ast.value("");
+          const flush = async () => {if (buffer) {await ast.appendText(declaration, await ast.text.from([buffer])); buffer = "";}};
+          const finish = async () => {
+            await flush();
+            if (/^\s*font-variant\s*:\s*small-caps\s*$/i.test(normalized)) matched = true;
+            else if (normalized.trim()) {
+              if (await nonempty(remaining)) await ast.appendText(remaining, await ast.text.from([";"]));
+              await ast.appendText(remaining, await ast.range(declaration));
+            }
+            normalized = ""; declaration = await ast.value("");
+          };
+          // Keep authored CSS in caller storage; only the short recognition token
+          // and one text chunk stay resident, even for long declarations.
+          for await (const chunk of ast.text.chunks(await ast.range(source!))) for (const char of chunk) {
+            if (char === ";") {await finish(); continue;}
+            buffer += char;
+            if (buffer.length >= 4096) await flush();
+            if (normalized.length <= 32 && (!/\s/.test(char) || !normalized.endsWith(" "))) normalized += /\s/.test(char) ? " " : char;
+          }
+          await finish();
+          smallCaps ||= matched;
+          if (!matched) await ast.push(pairs, pair);
+          else if (await nonempty(remaining)) await ast.push(pairs, await ast.value([key!, remaining]));
+        }
+        if (smallCaps) {
+          const remaining = await ast.value([(await ast.at(attrs, 0))!, classes, pairs]);
+          const styled = await ast.tag("SmallCaps", content);
+          await ast.push(inlines, await hasAttrs(remaining) ? await ast.tag("Span", await ast.value([remaining, [styled]])) : styled);
+        } else await ast.push(inlines, await ast.tag("Span", await ast.value([attrs, content])));
+      }
       else if (Object.hasOwn(styles, tag)) {const styled = await ast.tag(styles[tag as keyof typeof styles], content); await ast.push(inlines, await hasAttrs(attrs) ? await ast.tag("Span", await ast.value([attrs, [styled]])) : styled);}
       else if (tag === "a" && await (async () => {for await (const pair of ast.children(raw)) if (await same((await entry(pair))[0]!, "href")) return true; return false;})()) await ast.push(inlines, await ast.tag("Link", await ast.value([await attributes(raw, tag, ["href", "title"]), content, [await lookup(raw, "href"), await lookup(raw, "title")]])));
-      else if (tag === "span" || tag === "a" || tag === "mark" || tag === "bdi" || tag === "bdo" || (!blocks.has(tag) || tag === "dt") && await hasAttrs(await directionAttrs(raw))) await ast.push(inlines, await ast.tag("Span", await ast.value([tag === "dt" ? await directionAttrs(raw) : attrs, content])));
+      else if (tag === "a" || tag === "mark" || tag === "bdi" || tag === "bdo" || (!blocks.has(tag) || tag === "dt") && await hasAttrs(await directionAttrs(raw))) await ast.push(inlines, await ast.tag("Span", await ast.value([tag === "dt" ? await directionAttrs(raw) : attrs, content])));
       else inlines = content;
       if (["details", "article", "footer", "nav"].includes(tag)) flow = await childFlow(p);
       else if (tag === "summary") await ast.push(flow, await ast.tag("Para", await trim(content)));

@@ -583,7 +583,27 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
         }
         const children = await inlines(node.childNodes);
         const style = Object.hasOwn(styles, tag) ? styles[tag] : undefined;
-        if (style) {
+        if (tag === "span") {
+          const attributes = attr(node);
+          let smallCaps = attributes[1].includes("smallcaps");
+          const pairs: [string, string][] = [];
+          for (const [name, source] of attributes[2]) {
+            if (name !== "style") {pairs.push([name, source]); continue;}
+            let matched = false;
+            const remaining = source.split(";").filter(declaration => {
+              if (!/^\s*font-variant\s*:\s*small-caps\s*$/i.test(declaration)) return true;
+              matched = true; return false;
+            }).filter(declaration => declaration.trim()).join(";");
+            smallCaps ||= matched;
+            if (!matched) pairs.push([name, source]);
+            else if (remaining) pairs.push([name, remaining]);
+          }
+          if (smallCaps) {
+            const remaining: Attr = [attributes[0], attributes[1].filter(name => name !== "smallcaps"), pairs];
+            const styled: Inline = {t: "SmallCaps", c: children};
+            result.push(remaining[0] || remaining[1].length || remaining[2].length ? {t: "Span", c: [remaining, [styled]]} : styled);
+          } else result.push({t: "Span", c: [attributes, children]});
+        } else if (style) {
           const styled: Inline = { t: style, c: children };
           const attributes = attr(node);
           result.push(
@@ -600,7 +620,7 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
               [value(node, "href"), value(node, "title")]
             ]
           });
-        else if (tag === "span" || tag === "a" || tag === "mark" || tag === "bdi" || tag === "bdo" || directionAttr(node)[2].length) {
+        else if (tag === "a" || tag === "mark" || tag === "bdi" || tag === "bdo" || directionAttr(node)[2].length) {
           let attributes = attr(node);
           if (tag === "bdi" || tag === "bdo") {
             let pairs = [...attributes[2]];

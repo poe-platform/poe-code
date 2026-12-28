@@ -59,7 +59,7 @@ function compileTrConfigSlow(args: readonly string[]): TrCompiledConfig {
   const translating = !deleting && parsed.operands.length === 2;
   if (parsed.operands.length < 1 || parsed.operands.length > 2 || !deleting && !squeezing && parsed.operands.length !== 2
     || deleting && !squeezing && parsed.operands.length !== 1 || deleting && squeezing && parsed.operands.length !== 2) throw new UsageError("invalid number of character sets");
-  const firstSet = characterSet(parsed.operands[0]!);
+  const firstSet = characterSet(parsed.operands[0]!, undefined, translating);
   let first = firstSet.bytes;
   let firstCaseOffsets = firstSet.caseOffsets;
   if (parsed.flags.has("c") || parsed.flags.has("C")) {
@@ -603,7 +603,7 @@ const TR_CHARACTER_CLASSES: Readonly<Record<string, number[]>> = (() => {
 })();
 const TR_CONTROLS: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92 };
 
-function characterSet(specification: string, repeatLength?: number, translatingSecond = false): { bytes: number[]; caseOffsets: Set<number>; endsWithClass: boolean } {
+function characterSet(specification: string, repeatLength?: number, translating = false): { bytes: number[]; caseOffsets: Set<number>; endsWithClass: boolean } {
   const classes = TR_CHARACTER_CLASSES;
   const tokens: { bytes: number[]; literal: boolean; repeat?: number; className?: string }[] = [];
   const readCharacter = (offset: number) => {
@@ -629,7 +629,7 @@ function characterSet(specification: string, repeatLength?: number, translatingS
       const name = specification.slice(offset + 2, classEnd);
       const bytes = Object.hasOwn(classes, name) ? classes[name] : undefined;
       if (!bytes) throw new UsageError(`unknown character class '${name}'`);
-      if (translatingSecond && name !== "upper" && name !== "lower") {
+      if (translating && repeatLength !== undefined && name !== "upper" && name !== "lower") {
         throw new PublicDiagnostic("when translating, the only character classes that may appear in string2 are 'upper' and 'lower'");
       }
       tokens.push({ bytes, literal: false, className: name }); offset = classEnd + 2; continue;
@@ -683,6 +683,8 @@ function characterSet(specification: string, repeatLength?: number, translatingS
   for (const token of expanded) {
     if (token.className === "upper" || token.className === "lower") caseOffsets.add(result.length);
     if (token.repeat === undefined) result.push(...token.bytes);
+    // Deletion and squeezing without translation only need membership.
+    else if (!translating) result.push(token.bytes[0]!);
     else for (let index = 0; index < (token.repeat || Math.max(0, (repeatLength ?? 0) - length)); index++) result.push(token.bytes[0]!);
   }
   const endsWithClass = expanded.length > 0 && expanded.at(-1)!.className !== undefined;

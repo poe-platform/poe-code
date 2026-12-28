@@ -16254,3 +16254,34 @@ c4f1d9a4979f68350902f9827e7d36a4b4426a50. Root 52221211261 passed; publisher
 was superseded; its changes are included in the active revision. Inheritance
 Pages 52220312649 passed. Directory-trimming publisher 52218488213 passed;
 downloaded-artifact verification is next. Sparse delivery checkouts were removed.
+
+### Eval retains its caller command and tested error context
+
+Recorded Bash comparisons reproduced DEBUG errors escaping conditionally tested
+eval calls, and eval unwinding leaving BASH_COMMAND at an inner command. The
+latter could reenter a DEBUG-triggered return during RETURN dispatch and produce
+an invalid continuation. Eval frames now retain their caller command text and
+restore it on normal completion or unwind. Error-context traversal carries a
+tested eval's suppression through nested traps. Synthetic DEBUG returns retain
+the interrupted status separately from their returned status.
+
+Checkpoint format is 330. The 231 new tests include raw caller bytes and rejection
+of malformed saved values before any RETURN effect. All 49,410 Node tests,
+2,115 focused Bun tests, build, lint and source/test typechecks pass. Two
+four-process recoveries cross eval entry, DEBUG selection, function unwind and
+RETURN dispatch with distinct prior/returned statuses and raw source bytes.
+The full Bun suite and one-byte streaming recovery in fresh processes at every
+event are running.
+
+All 1,325 bounded DEBUG composition cases now match Bash; all 1,080 broader
+control-flow compositions still match after the error-context changes. Both
+restore at every event. This establishes those tested cases, not universal Bash
+compatibility.
+
+Skipped negation is local a9016f4b1ff1a, verified on remote main as
+bdd1eacf2750bcc475d3d2574811ab92616c3e9f. Root 52221707423 and Pages 52221707326
+passed; publisher 52221707459 is queued behind fatal cleanup 52221211264.
+Fatal-cleanup Pages 52221211137 passed. Downloaded directory-trimming 0.0.433
+passed integrity/source/payload checks, fresh installation, 856 Node and 856 Bun
+tests, and four-process directory recovery. Its consumer and the sparse delivery
+checkouts were removed. The package remains unconnected.

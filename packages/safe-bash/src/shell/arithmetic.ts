@@ -355,7 +355,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
       try { left = { kind: "literal", value: integer(token) }; }
       catch (failure) {
         if (tc0 >= 48 && tc0 <= 57 && failure instanceof PublicDiagnostic) throw new ArithmeticConstantError(failure.message, start, token);
-        error("Invalid arithmetic operand");
+        throw new ShellSyntaxError("Invalid arithmetic operand", start);
       }
     }
     left!.start = start;

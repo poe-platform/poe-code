@@ -1386,6 +1386,8 @@ const DEFAULT_COLORS = ["0;90", "0;39", "0;39", "0;39", "0;32", "1;39", "1;39", 
 
 export interface JsonFormat {
   indent: string;
+  /** Defaults to nonempty indentation for existing callers. */
+  pretty?: boolean;
   ascii: boolean;
   color: boolean | readonly string[];
 }
@@ -1443,6 +1445,7 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
   budget.step();
   if (depth > budget.limits.maxDepth) throw new JqLimitError("maxDepth");
   const indent = typeof format === "boolean" ? format ? "  " : "" : format.indent;
+  const pretty = typeof format === "boolean" ? format : format.pretty ?? indent !== "";
   const ascii = typeof format !== "boolean" && format.ascii;
   const palette = typeof format !== "boolean" && format.color;
   const colors = typeof palette === "boolean" ? DEFAULT_COLORS : palette;
@@ -1480,7 +1483,7 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
     budget.step();
     budget.collection(count + 1);
     if (count++) yield { text: ",", bytes: 1 };
-    if (indent) {
+    if (pretty) {
       const bytes = 1 + indent.length * (depth + 1);
       budget.step(bytes);
       yield { text: `\n${indent.repeat(depth + 1)}`, bytes };
@@ -1492,13 +1495,13 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
       }
       yield* quotedFragments(String(key), budget, ascii);
       if (color) yield { text: "\x1b[0m" + color, bytes: 4 + utf8ByteLength(color) };
-      yield { text: indent ? ": " : ":", bytes: indent ? 2 : 1 };
+      yield { text: pretty ? ": " : ":", bytes: pretty ? 2 : 1 };
       if (color) yield { text: "\x1b[0m", bytes: 4 };
     }
     yield* jsonFragments((value as Record<string | number, Json>)[key]!, budget, format, depth + 1);
     if (color) yield { text: color, bytes: utf8ByteLength(color) };
   }
-  if (indent && count) {
+  if (pretty && count) {
     const bytes = 1 + indent.length * depth;
     budget.step(bytes);
     yield { text: `\n${indent.repeat(depth)}`, bytes };
@@ -1698,7 +1701,7 @@ export function tryStringifyCompactSync(
 export async function stringify(value: Json, budget: Budget, format: boolean | JsonFormat = false, maxBytes = budget.limits.maxValueBytes, limitName: "maxValueBytes" | "maxOutputBytes" = "maxValueBytes", asStringValue = false): Promise<string> {
   const p0 = budget.tickSync(0);
   if (p0) await p0;
-  const isCompactPlain = !asStringValue && (format === false || (typeof format === "object" && format.indent === "" && !format.ascii && !format.color));
+  const isCompactPlain = !asStringValue && (format === false || (typeof format === "object" && !(format.pretty ?? format.indent !== "") && !format.ascii && !format.color));
   if (isCompactPlain && value !== null && typeof value === "object" && !Array.isArray(value) && !isNumber(value) && budget.limits.maxDepth >= 1) {
     let fastOk = true;
     let out = "{";

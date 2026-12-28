@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, type CommandContext, type FuseFileHandle, type FuseFileSystem } from "safe-bash-contracts";
+import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { DEFAULT_ARCHIVE_LIMITS } from "safe-bash-io-engine/commands/archive/internal";
 import { createUnzipCommand } from "./index.js";
 import { parseArguments } from "./unzip/arguments.js";
@@ -59,14 +60,14 @@ for (const fixture of reference.cases) for (const width of [1, 7, 65536]) {
 
 test("environment expansion preserves raw password argument indices", () => {
   for (const args of [
-    ["-Z", "-P", Uint8Array.of(255), "sample.zip"],
-    [Uint8Array.of(45, 90, 80, 255), "sample.zip"],
+    ["-Z", "-P", shellValueFromBytes(Uint8Array.of(255)), "sample.zip"],
+    [shellValueFromBytes(Uint8Array.of(45, 90, 80, 255)), "sample.zip"],
   ]) {
     const argumentValues = createCommandArguments(args);
     assert.throws(() => parseArguments({ args: argumentValues.args, argumentValues, env: { ZIPINFO: "-1" } }, DEFAULT_ARCHIVE_LIMITS),
       /zipinfo mode cannot be combined with extraction or test options/);
   }
-  const argumentValues = createCommandArguments(["-P", Uint8Array.of(255), "sample.zip"]);
+  const argumentValues = createCommandArguments(["-P", shellValueFromBytes(Uint8Array.of(255)), "sample.zip"]);
   const parsed = parseArguments({ args: argumentValues.args, argumentValues, env: { UNZIP: "-q", ZIPINFO: "-1" } }, DEFAULT_ARCHIVE_LIMITS);
   assert.ok("password" in parsed);
   assert.deepEqual(parsed.password, Uint8Array.of(255));

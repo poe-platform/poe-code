@@ -747,6 +747,54 @@ test("bc wraps 2^100 at 18 digits when BC_LINE_LENGTH is 20", async () => {
   });
 });
 
+// Recorded GNU bc 1.07.1 output; no native calculator is needed by these tests.
+for (const [program, unwrapped, wrapped] of [
+  ['print "abcdefghijk"', "abcdefghijk", "abcdefgh\\\nijk"],
+  ['"abcdefghijk"', "abcdefghijk", "abcdefgh\\\nijk"],
+  ['print "abcd"; print "efghijk"', "abcdefghijk", "abcdefgh\\\nijk"],
+  ['"abcd"; "efghijk"', "abcdefghijk", "abcdefgh\\\nijk"],
+  ['print "abcd", "efghijk"', "abcdefghijk", "abcdefgh\\\nijk"],
+  ['print "abcd\\nefghijklmno"', "abcd\nefghijklmno", "abcd\nefghijkl\\\nmno"],
+  ['"abcd\nefghijklmno"', "abcd\nefghijklmno", "abcd\nefghijkl\\\nmno"],
+  ['print "abcdefghijk"; 12', "abcdefghijk12\n", "abcdefgh\\\nijk12\n"],
+  ['print 1234, "abcdefghijk"', "1234abcdefghijk", "1234abcd\\\nefghijk"],
+  ['print "abcdefgh\\nijklmnopq"', "abcdefgh\nijklmnopq", "abcdefgh\nijklmnop\\\nq"],
+  ['print "abcdefgh", "", "i"', "abcdefghi", "abcdefgh\\\ni"],
+  ['print "ab\\tcd"; 123456789', "ab\tcd123456789\n", "ab\tcd123\\\n456789\n"],
+  ['print "ab\\bcd"; 123456789', "ab\bcd123456789\n", "ab\bcd123\\\n456789\n"],
+  ['print "ab\\rcd"; 123456789', "ab\rcd123456789\n", "ab\rcd123\\\n456789\n"],
+] as const) {
+  for (const width of ["0", "10", "70"]) {
+    test(`bc wraps ASCII strings at width ${width}: ${JSON.stringify(program)}`, async () => {
+      assert.deepEqual(await evaluate(program + "\n", {}, [], { env: { BC_LINE_LENGTH: width } }), {
+        exitCode: 0, stdout: width === "10" ? wrapped : unwrapped, stderr: "",
+      });
+    });
+  }
+}
+
+for (const program of ['"abcdefghijk"', 'print "abcdefghijk"', 'print "abcdefgh\\tijk"']) {
+  test(`bc counts string continuations while retaining atomic output quotas: ${program}`, async () => {
+    const stdout = program.includes("\\t") ? "abcdefgh\\\n\tijk" : "abcdefgh\\\nijk";
+    const context = { env: { BC_LINE_LENGTH: "10" } };
+    assert.deepEqual(await evaluate(program, { maxOutputBytes: stdout.length }, [], context), {
+      exitCode: 0, stdout, stderr: "",
+    });
+    assert.deepEqual(await evaluate('print "ok\\n"; ' + program, { maxOutputBytes: stdout.length + 2 }, [], context), {
+      exitCode: 1, stdout: "ok\n", stderr: `bc: output exceeds maximum size (${stdout.length + 2} bytes)\n`,
+    });
+  });
+}
+
+test("bc wraps long strings at the default width and the minimum width", async () => {
+  assert.deepEqual(await evaluate('"' + "a".repeat(140) + '"'), {
+    exitCode: 0, stdout: ("a".repeat(68) + "\\\n").repeat(2) + "aaaa", stderr: "",
+  });
+  assert.deepEqual(await evaluate('print "abc\\nd"', {}, [], { env: { BC_LINE_LENGTH: "3" } }), {
+    exitCode: 0, stdout: "a\\\nb\\\nc\nd", stderr: "",
+  });
+});
+
 for (const [width, program, stdout] of [
   ["10", "12345678;123456789;1234567890", "12345678\n12345678\\\n9\n12345678\\\n90\n"],
   ["3", "123", "1\\\n2\\\n3\n"],

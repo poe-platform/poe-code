@@ -1042,6 +1042,36 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       outputColumn = newline < 0 ? outputColumn + text.length : text.length - newline - 1;
     };
 
+    const appendString = (text: string | Uint8Array): void => {
+      if (lineLength === 0) { appendOutput(text); return; }
+      let column = outputColumn;
+      let length = 0;
+      let offset = 0;
+      const continuations: number[] = [];
+      for (const char of text) {
+        const newline = char === "\n" || char === 10;
+        if (!newline && column >= lineLength - 2) {
+          length += 2;
+          continuations.push(offset);
+          column = 0;
+        }
+        const point = typeof char === "string" ? char.codePointAt(0)! : char;
+        length += typeof char === "number" || point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+        checkOutput(length);
+        const columns = typeof char === "string" ? char.length : 1;
+        column = newline ? 0 : column + columns;
+        offset += columns;
+      }
+      // Admit the entire string, including continuations, before emitting any of it.
+      let start = 0;
+      for (const end of continuations) {
+        appendOutput(text.slice(start, end));
+        appendOutput("\\\n");
+        start = end;
+      }
+      appendOutput(text.slice(start));
+    };
+
     const flushOutput = async (): Promise<void> => {
       context.signal.throwIfAborted();
       if (!bufferedBytes) return;
@@ -1498,7 +1528,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         case "print":
           for (const item of stmt.items) {
             if (item.kind === "str") {
-              if (!item.value.includes("\\")) { appendOutput(item.value); continue; }
+              if (!item.value.includes("\\")) { appendString(item.value); continue; }
               const bytes = encoder.encode(item.value);
               let end = 0;
               for (let i = 0; i < bytes.length; i++) {
@@ -1506,7 +1536,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
                 const escaped = printEscapes[bytes[++i]!];
                 if (escaped !== undefined) bytes[end++] = escaped;
               }
-              appendOutput(bytes.subarray(0, end));
+              appendString(bytes.subarray(0, end));
             } else {
               const v = await evalExpr(item);
               last = v;
@@ -1524,7 +1554,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         case "halt":
           throw new FlowSignal("halt");
         case "str":
-          appendOutput(stmt.value);
+          appendString(stmt.value);
           await flushOutput();
           return;
         case "expr": {

@@ -63,7 +63,7 @@ for (const width of [1, 37, 4095, 4096, 4097]) {
       buffer.fill(32);
       yield new Uint8Array();
     })();
-    assert.deepEqual(await evaluate(stdin), {
+    assert.deepEqual(await evaluate(stdin, [], { env: { BC_LINE_LENGTH: "0" } }), {
       exitCode: 0, stdout: padding + "😃é豚\ufeff�A�", stderr: "",
     });
   });

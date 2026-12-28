@@ -58,3 +58,27 @@ it("preserves harness switch resources while enforcing standard source grammar",
   expect(() => parseSourceModule(source)).toThrow(SyntaxError);
   expect(() => parseEvalScript(source)).toThrow(SyntaxError);
 });
+
+it.each([false,true].flatMap(strict=>[false,true].map(compactAst=>({strict,compactAst}))))(
+  'rejects resource bindings at script top level (strict=$strict, compact=$compactAst)',({strict,compactAst})=>{
+    expect(()=>parseEvalScript('using value = null;', {strict}, undefined, '<script>', {compactAst})).toThrow(SyntaxError);
+  });
+
+it.each([
+  '{using value = null;}',
+  'for(using value = null;false;){}',
+  'for(using value of []){}',
+  'function f(){using value = null;}',
+  'function* f(){using value = null;}',
+  'async function f(){using value = null;}',
+  'async function* f(){using value = null;}',
+  'class C {static {using value = null;}}'
+])('accepts script resource declarations inside their lexical boundaries: %s',source=>{
+  expect(()=>parseEvalScript(source)).not.toThrow();
+});
+
+it.each([false,true])('reports the location of a top-level script resource (compact=%s)',compactAst=>{
+  let failure;
+  try{parseEvalScript('\n  using value = null;',{},undefined,'<eval>',{compactAst});}catch(error){failure=error;}
+  expect(failure).toMatchObject({name:'SyntaxError',filename:'<eval>',span:{start:{line:2,column:3,offset:3}}});
+});

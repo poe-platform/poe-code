@@ -1469,6 +1469,8 @@ class Parser {
 
       const firstToken = this.currentToken();
       const statement = this.parseStatement();
+      if (start === undefined && statement.type === "VariableDeclaration" && statement.disposal !== undefined)
+        throw new SyntaxError(`Resource declarations are not allowed at the top level of a script at line ${statement.span.start.line}, column ${statement.span.start.column}.`);
       body.push(statement);
       if (directivePrologue && this.lexicalContext.grammar !== undefined) {
         directivePrologue = statement.type === "ExpressionStatement" &&

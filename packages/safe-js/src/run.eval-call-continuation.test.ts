@@ -14,7 +14,7 @@ it.each([
   {name: "sloppy var declaration", source: "const f=Function('mark',\"eval('var n=4;mark();n+=3');return n\");return f(mark);", expected: 7},
   {name: "strict eval declaration", source: "let n=1;const value=eval('var n=7;mark();n');return [value,n];", expected: [7,1]},
   {name: "finally completion", source: "let n=0;const value=eval('try{123}finally{mark();n++}');return [value,n];", expected: [123,1]},
-  {name: "disposal", source: "let n=0;const value=eval('using x={[Symbol.dispose](){n++}};mark();7');return [value,n];", expected: [7,1]},
+  {name: "disposal", source: "let n=0;const value=eval('{using x={[Symbol.dispose](){n++}};mark();7}');return [value,n];", expected: [7,1]},
   {name: "abrupt eval", source: "try{eval('mark();throw new TypeError(\"bad\")')}catch(e){return e.name}", expected: "TypeError"},
   {name: "captured new.target", source: "function C(){eval('mark();this.n=new.target===C')}return new C().n;", expected: true},
   {name: "private class scope", source: "class C{#n=7;read(){return eval('mark();this.#n')}}return new C().read();", expected: 7},

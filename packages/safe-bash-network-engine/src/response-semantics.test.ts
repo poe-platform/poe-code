@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
+import { deflateSync, gzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
@@ -10,6 +12,59 @@ import type { NetworkCommandsOptions } from "./types.js";
 
 // gzip("hello\n"): the encoded representation is 26 bytes, the decoded body is 6.
 const gzip = Uint8Array.from(Buffer.from("H4sIAAAAAAAAA8tIzcnJ5wIAIDA6NgYAAAA=", "base64"));
+
+for (const encodings of [[], ["gzip"], ["deflate"], ["gzip", "deflate"], ["deflate", "gzip"],
+  ["gzip", "gzip"], ["deflate", "deflate"], ["gzip", "deflate", "gzip"]]) {
+  test(`host Fetch decodes ${encodings.join(", ") || "plain"} responses to stdout and files`, async () => {
+    const decoded = Buffer.from("Résumé\nline two\n");
+    const encoded = encodings.reduce((bytes, encoding) => encoding === "gzip" ? gzipSync(bytes) : deflateSync(bytes), decoded);
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "Content-Length": String(encoded.length),
+        ...(encodings.length ? { "Content-Encoding": encodings.join(", ") } : {}),
+      }).end(encoded);
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/`;
+    try {
+      const response = await createFetchTransport()({ url, method: "GET", headers: [], signal: new AbortController().signal });
+      try {
+        assert.equal(response.contentDecoded, !("Bun" in globalThis) && encodings.length > 0);
+      } finally { await response.dispose(); }
+      for (const output of [undefined, "/response"]) {
+        const result = await run({ transport: createFetchTransport() }, {
+          urls: [url], compressed: true, writeOut: "size=%{size_download}", ...(output ? { output } : {}),
+        });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.deepEqual(result.stdout, Buffer.concat([...(output ? [] : [decoded]), Buffer.from(`size=${encoded.length}`)]));
+        if (output) assert.deepEqual(Buffer.from(result.file), decoded);
+      }
+      const raw = await run({ transport: createFetchTransport() }, { urls: [url], compressed: true, raw: true, output: "/response" });
+      if ("Bun" in globalThis || encodings.length === 0) {
+        assert.equal(raw.exitCode, 0, raw.stderr);
+        assert.deepEqual(Buffer.from(raw.file), encoded);
+      } else {
+        assert.equal(raw.exitCode, 61, raw.stderr);
+        assert.equal(new TextDecoder().decode(raw.file), "original");
+      }
+      if (encodings.length === 1) {
+        const transport = createFetchTransport({ contentDecoded: true });
+        const result = await run({ transport }, { urls: [url], compressed: true });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.deepEqual(result.stdout, decoded);
+        const raw = await run({ transport }, { urls: [url], raw: true, output: "/response" });
+        assert.equal(raw.exitCode, 61, raw.stderr);
+        assert.equal(new TextDecoder().decode(raw.file), "original");
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        server.closeAllConnections();
+      });
+    }
+  });
+}
 
 async function run(options: NetworkCommandsOptions, args: Partial<CurlArguments> = {}) {
   const fs = createMemoryFuseFileSystem();

@@ -7,7 +7,7 @@ import { withSignal } from "./shared.js";
 export interface FetchTransportOptions {
   /** Must honor RequestInit overrides, including credentials: "omit". */
   readonly fetch?: typeof globalThis.fetch;
-  /** Set false only for a host Fetch implementation that preserves encoded body bytes. */
+  /** Override the supplied Fetch implementation's decoding behavior. Native Bun defaults to encoded bytes. */
   readonly contentDecoded?: boolean;
 }
 
@@ -30,6 +30,9 @@ function requestBody(source: ByteSource | undefined, signal: AbortSignal): Reada
 export function createFetchTransport(options: FetchTransportOptions = {}): HttpTransport {
   const fetchRequest = options.fetch ?? globalThis.fetch;
   if (typeof fetchRequest !== "function") throw new TypeError("Fetch is unavailable");
+  // Bun leaves stacked encodings untouched. Request encoded bytes consistently
+  // so the engine can decode every layer without guessing from response headers.
+  const encodedBunFetch = !options.fetch && "Bun" in globalThis && options.contentDecoded !== true;
   const transport: HttpTransport = async input => {
     input.signal.throwIfAborted();
     if (input.connectTimeoutMs !== undefined) throw new CurlError(2, "Fetch transport cannot enforce exact connection timeout");
@@ -87,7 +90,7 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
       response = await withSignal(async () => {
         signal.throwIfAborted();
         // Bun 1.4.2 reports Request.credentials as "include" even when constructed with "omit".
-        const received = await fetchRequest(request, { credentials: "omit" });
+        const received = await fetchRequest(request, { credentials: "omit", ...(encodedBunFetch ? { decompress: false } : {}) });
         if (signal.aborted) {
           void received.body?.cancel().catch(() => undefined);
           signal.throwIfAborted();
@@ -114,7 +117,7 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
       statusText: response.statusText,
       headers: [...response.headers.entries()],
       body: responseBody,
-      contentDecoded: (options.contentDecoded ?? true) && (response.headers.get("content-encoding") ?? "")
+      contentDecoded: (options.contentDecoded ?? !encodedBunFetch) && (response.headers.get("content-encoding") ?? "")
         .split(",").some(encoding => encoding.trim() !== "" && encoding.trim().toLowerCase() !== "identity"),
       dispose,
     };

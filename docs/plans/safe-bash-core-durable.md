@@ -15727,3 +15727,33 @@ assignments must still apply the export attribute (**20 / 84 native mismatches**
 Readonly local nameref declarations must emit their circular-reference warning
 before rejection (**72 / 84 native mismatches**, with matching output values).
 The combined readonly/function cases are retained to check after both fixes.
+
+### Preserve export attributes after readonly assignment failure — 2026-12-28
+
+The 84-case reference matrix reproduced **40 failing tests / 168**. Export
+rejected the readonly assignment before applying its requested attribute. The
+assignment failure now rejoins the existing attribute path, preserving the value
+and failure status while applying export or export removal. Hidden destinations
+use their selected readonly attributes. The snapshot structure is unchanged.
+
+The final **172-test regression**, **1,842 surrounding Node tests**, full
+**35,019 Node tests**, **1,094 focused Bun tests**, lint, source/test typechecks
+and build pass. Both four-process recoveries pause after failure, deliver a
+signal, and observe status one and the original exported value from host commands;
+the diagnostic occurs once. One- and three-byte pipelines preserve the same
+observable state while streaming the diagnostic. A test-only optional-property
+type mismatch was corrected before the final maintained lint/typecheck pass.
+
+Hidden-export local **038e23a1e556e** is verified on remote main as
+**d71698ea87403d02f49760b348f080b33182e2a0**. Publisher **52195653142** and root
+**52195653204** are pending. Integer-export publisher **52194755746** passed;
+its exact published version and artifact checks are next. Downloaded **0.0.419**
+verification is complete: SHA-512/gitHead, 105-file payload, fresh installation,
+**6,543 tests in each of Node and Bun**, plus selected fresh-process recovery.
+Its temporary consumer was removed.
+
+The next validation audit also confirms that invalid explicit nameref targets
+must reject before creating a local binding; self-referential indexed targets
+need the circular-reference warning, and empty operands have their own diagnostic.
+Recorded global/local, readonly and array cases are retained with the earlier
+readonly nameref diagnostic matrix for the next focused implementation.

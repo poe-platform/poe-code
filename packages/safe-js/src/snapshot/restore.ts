@@ -1453,7 +1453,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   }
 
   if (serialized.kind === "scope-frame") throw new TypeError("Internal scopes cannot be guest data.");
-  if (serialized.kind === "guest-source" || serialized.kind === "guest-script") throw new TypeError("Internal source records cannot be guest data.");
+  if (serialized.kind === "guest-source" || serialized.kind === "guest-script" || serialized.kind === "builtin-source") throw new TypeError("Internal source records cannot be guest data.");
   if (serialized.kind === "construction-environment") throw new TypeError("Internal construction environments cannot be guest data.");
   if (serialized.kind === "thenable-state") throw new TypeError("Internal thenable states cannot be guest data.");
   if (serialized.kind === "guest-generator") {

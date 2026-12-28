@@ -7,6 +7,7 @@ import { wellKnownSymbols } from "../interp/symbols.js";
 import { types } from "#safe-js-platform";
 import type { Budget, CompileOwner } from "../interp/budget.js";
 import { createSourceModule, createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
+import {builtinSources} from "../parse/function-source.js";
 import { parseExecutableModule, parseSourceModule, type ParseResult } from "../parse/parser.js";
 import { validateGuestHeapSource } from "./guest-heap-source.js";
 import { ParseError } from "../parse/format-error.js";
@@ -302,7 +303,7 @@ function validateDumpReferences(
       fail("invalidValue", path, "Internal continuation records cannot be guest data");
     if ((heap[String(id)] as Record<string, unknown>).kind === "scope-frame" && !allowScopeReference)
       fail("invalidValue", path, "Internal scopes cannot be guest data");
-    if (["guest-source", "guest-script"].includes(String((heap[String(id)] as Record<string, unknown>).kind)) && !allowSourceReference)
+    if (["guest-source", "guest-script", "builtin-source"].includes(String((heap[String(id)] as Record<string, unknown>).kind)) && !allowSourceReference)
       fail("invalidValue", path, "Internal source records cannot be guest data");
     if ((heap[String(id)] as Record<string, unknown>).kind === "construction-environment" && !allowConstructionReference)
       fail("invalidValue", path, "Internal construction environments cannot be guest data");
@@ -561,6 +562,11 @@ export function validateInterpreterSnapshot(
   catch (error) { fail("invalidValue", "$.heap", String(error)); }
   for (const [key, value] of Object.entries(heap)) {
     const source = value as Record<string, unknown>;
+    if (source.kind === "builtin-source") {
+      const registered = builtinSources.get(String(source.name));
+      if (registered === undefined) fail("invalidValue", `$.heap${formatKey(key)}`, "Unknown built-in source revision.");
+      dynamicSources.set(Number(key), registered);
+    }
     if (source.kind === "guest-source" || source.kind === "guest-script") {
       try {
         const compiled = source.kind === "guest-script"

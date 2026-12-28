@@ -101,7 +101,7 @@ import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../
 import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
 import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
-import { dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
+import { builtinSourceNames, dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
 import {
   copySandboxArgumentPropertiesOperation,
   createSandboxArguments,
@@ -1453,6 +1453,7 @@ function measureSandboxDataWithSeen(
           break entry;
         }
         if (dynamicSourceRecords.has(value)) {
+          if (builtinSourceNames.has(value)) break entry;
           const source = value as DynamicSource;
           usage += source.body.length + source.nodes.size + (source.kind === "eval"
             ? 6 + source.context.privateNames.reduce((total, name) => total + name.length + 1, 0)

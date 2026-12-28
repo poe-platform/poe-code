@@ -1412,6 +1412,9 @@ async function invokeReactionClosure(
   context: SandboxCallContext | undefined, budget: Budget | undefined,
   continuation?: Extract<PromiseContinuation, {kind: "reaction"}>, getter?: true
 ): Promise<{value: SandboxValue | Promise<SandboxValue>}> {
+  // Async resumption transfers execution to the driver's saved frame. It does
+  // not need a second call frame retaining the same delivered value.
+  if (asyncFunctionHandlers.has(handler)) return {value: await handler.call(args, context)};
   const cleanup = promiseFinallyHandlers.get(handler);
   if (continuation?.call !== undefined && cleanup?.kind === "callback" && continuation.call.callee !== handler) {
     const frame = createReflectionFrame("Promise.finally");

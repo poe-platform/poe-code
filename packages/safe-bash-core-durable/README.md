@@ -582,6 +582,8 @@ flags on return; child scopes isolate the option and its changes. `export -n`
 can clear an automatically exported binding. A scalar assignment through
 `declare +x name=value` or `local +x name=value` under `set -a` exports the new
 value; bare `+x name` clears the flag.
+`export name=value` still exports a readonly variable when its assignment fails;
+the original value and failure status survive recovery.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.

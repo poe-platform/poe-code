@@ -21,6 +21,13 @@ export function numberFormatterOptions(formatter: Formatter): Options {
 }
 
 export function numberFormatterResult(formatter: Formatter, method: "format" | "formatToParts" | "formatRange" | "formatRangeToParts", values: Array<string | number | bigint>): SandboxValue {
+  values = values.map(value => {
+    if (typeof value !== "string") return value;
+    const text = value.trim(), prefix = text.slice(0, 2).toLowerCase();
+    // Native formatters can treat non-decimal strings as unbounded BigInts.
+    // Keep finite strings exact while applying the Number limit to overflow.
+    return ["0x", "0o", "0b"].includes(prefix) && Number(text) === Infinity ? Infinity : value;
+  });
   return portableFormatters.has(formatter) ? portableBackend.numberFormatterResult(formatter as PortableFormatter, method, values)
     : Reflect.apply(Reflect.get(formatter, method), formatter, values);
 }

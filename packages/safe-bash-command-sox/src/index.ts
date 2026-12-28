@@ -77,8 +77,8 @@ export async function readAudio(
 }
 
 function infoDuration(seconds: number): string {
-  const hundredths = Math.round(seconds * 100);
-  return `${String(Math.floor(hundredths / 360000)).padStart(2, "0")}:${String(Math.floor(hundredths / 6000) % 60).padStart(2, "0")}:${(hundredths % 6000 / 100).toFixed(2).padStart(5, "0")}`;
+  const minutes = Math.floor(seconds / 60);
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`;
 }
 function infoMetric(value: number): string {
   let unit = 0;

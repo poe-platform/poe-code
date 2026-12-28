@@ -53,21 +53,18 @@ describe("compile ownership drafts", () => {
     }
   });
 
-  it("preserves logical replay with enough work budget, not equal tight budgets", async () => {
+  it("restores a completed regex result without repeating compilation work", async () => {
     const source = "return /a/.source";
     const freshBudget = new Budget();
     const fresh = await run(source, { budget: freshBudget });
-    const restoredBudget = new Budget();
+    expect(freshBudget.stepsUsed).toBeGreaterThan(0);
+    expect(fresh.snapshot.execution).toBeDefined();
+    expect(fresh.snapshot.completed).toBe(true);
+    const restoredBudget = new Budget({ maxSteps: 1 });
     const restored = await run(source, { budget: restoredBudget, snapshot: fresh.snapshot });
     expect(restored).toMatchObject({ ok: true, returnValue: "a" });
     expect(restored.snapshot.promiseReplay?.steps).toBe(fresh.snapshot.promiseReplay?.steps);
-    expect(restoredBudget.stepsUsed).toBeGreaterThan(freshBudget.stepsUsed);
-    await expect(
-      run(source, {
-        budget: new Budget({ maxSteps: freshBudget.stepsUsed }),
-        snapshot: fresh.snapshot
-      })
-    ).rejects.toMatchObject({ code: "budgetExceeded", budget: "steps" });
+    expect(restoredBudget.stepsUsed).toBe(0);
   });
 
   it("rejects snapshot metadata at the caller string limit before reconstruction", () => {

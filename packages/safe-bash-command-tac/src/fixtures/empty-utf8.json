@@ -1,0 +1,266 @@
+[
+  {
+    "inputHex": "c3a9",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "a**",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "\\(a*\\)",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "\\(a*\\)\\1",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": ".*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": ".",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "c3a9",
+    "beforeHex": "c3a9"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "8796e6",
+    "beforeHex": "8796e6"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": "a**",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "8796e6",
+    "beforeHex": "8796e6"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": "\\(a*\\)",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "8796e6",
+    "beforeHex": "8796e6"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": "\\(a*\\)\\1",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "8796e6",
+    "beforeHex": "8796e6"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": ".*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "8796e6",
+    "beforeHex": "8796e6"
+  },
+  {
+    "inputHex": "e69687",
+    "separator": ".",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "e69687",
+    "beforeHex": "e69687"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff0",
+    "beforeHex": "80989ff0"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": "a**",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff0",
+    "beforeHex": "80989ff0"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": "\\(a*\\)",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff0",
+    "beforeHex": "80989ff0"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": "\\(a*\\)\\1",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff0",
+    "beforeHex": "80989ff0"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": ".*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff0",
+    "beforeHex": "80989ff0"
+  },
+  {
+    "inputHex": "f09f9880",
+    "separator": ".",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "f09f9880",
+    "beforeHex": "f09f9880"
+  },
+  {
+    "inputHex": "41c3a942",
+    "separator": ".*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a942c341",
+    "beforeHex": "42a9c341"
+  },
+  {
+    "inputHex": "c3a961",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "a961c3",
+    "beforeHex": "61a9c3"
+  },
+  {
+    "inputHex": "c3a961",
+    "separator": "\\(a*\\)\\1",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "61a9c3",
+    "beforeHex": "61a9c3"
+  },
+  {
+    "inputHex": "c3a9e69687f09f9880",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "80989ff08796e6a9c3",
+    "beforeHex": "80989ff08796e6a9c3"
+  },
+  {
+    "inputHex": "616263",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "636261",
+    "beforeHex": "636261"
+  },
+  {
+    "inputHex": "62616163",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "63616261",
+    "beforeHex": "63616162"
+  },
+  {
+    "inputHex": "",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "",
+    "beforeHex": ""
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "a*$",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "c3a9",
+    "beforeHex": "c3a9"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "\\B",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "c3a9",
+    "beforeHex": "c3a9"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "x",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "c3a9",
+    "beforeHex": "c3a9"
+  },
+  {
+    "inputHex": "58c3a93a5a",
+    "separator": "é",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "3a5a58c3a9",
+    "beforeHex": "c3a93a5a58"
+  },
+  {
+    "inputHex": "c3ff",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C.UTF-8",
+    "outputHex": "ffc3",
+    "beforeHex": "ffc3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": ".",
+    "regex": true,
+    "locale": "C",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "c3a9",
+    "separator": "a*",
+    "regex": true,
+    "locale": "C",
+    "outputHex": "a9c3",
+    "beforeHex": "a9c3"
+  },
+  {
+    "inputHex": "58c3a93a5a",
+    "separator": "é",
+    "regex": false,
+    "locale": "C.UTF-8",
+    "outputHex": "3a5a58c3a9",
+    "beforeHex": "c3a93a5a58"
+  }
+]

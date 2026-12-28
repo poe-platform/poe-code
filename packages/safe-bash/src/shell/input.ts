@@ -479,6 +479,7 @@ class InputCursor {
   declare private _identity: object | undefined;
   declare private readonly _iterator: AsyncIterator<Uint8Array>;
   declare readonly ownsChunks: boolean;
+  declare readonly ownsInitialChunk: boolean;
   declare private readonly _provenance: "regular" | "stream" | "unknown";
   declare private readonly _eof: "terminal" | "retryable";
   declare private readonly _poll: (() => InputReadiness) | undefined;
@@ -526,7 +527,8 @@ class InputCursor {
     this._pollReceiver = options;
     this._clock = clock === inputClock ? defaultFrozenInputClock : Object.freeze({ now: now.bind(clock), schedule: schedule.bind(clock) });
     this._iterator = source[Symbol.asyncIterator]();
-    this.ownsChunks = options.initialChunkOwned === true
+    this.ownsInitialChunk = options.initialChunkOwned === true;
+    this.ownsChunks = this.ownsInitialChunk
       || Boolean((this._iterator as { [ownedByteChunks]?: boolean })[ownedByteChunks]);
     this._readChunk = options.readChunk?.bind(options);
     this._budget = budget;
@@ -1091,9 +1093,9 @@ export class ShellInput implements ByteSource, CommandInput {
       const buffered = this._cursor.remainder !== undefined;
       const result = await this._cursor.take(signal, maxBytes);
       if (result.done) return result;
-      // Copy producer storage once; repeatedly copying a retained remainder makes
-      // line-at-a-time readers quadratic in the size of the producer chunk.
-      const bytes = buffered ? result.value : new Uint8Array(result.value);
+      // Inline input is already isolated from the caller. Snapshot other producer
+      // storage once, then reuse its retained remainder for line-at-a-time reads.
+      const bytes = buffered || this._cursor.ownsInitialChunk ? result.value : new Uint8Array(result.value);
       let count = Math.min(maxBytes, bytes.byteLength);
       if (delimiter !== undefined) {
         const fragment = bytes.subarray(0, count);
@@ -1130,7 +1132,7 @@ export class ShellInput implements ByteSource, CommandInput {
           }
           const result = await this._cursor.take(signal, maxBytes - length);
           if (result.done) break;
-          const bytes = new Uint8Array(result.value);
+          const bytes = this._cursor.ownsInitialChunk ? result.value : new Uint8Array(result.value);
           const count = Math.min(maxBytes - length, bytes.byteLength);
           if (count > this.budget.limits.maxInputBytes - length) {
             this._cursor.restore([bytes]);

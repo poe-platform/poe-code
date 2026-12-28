@@ -76,9 +76,26 @@ export async function readAudio(
   }
 }
 
+function infoSeconds(seconds: number, digits: number): string {
+  // Scale the exact binary64 fraction: multiplying the Number first can turn
+  // a value just below a decimal tie (such as .015) into an exact halfway value.
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, seconds);
+  const bits = view.getBigUint64(0);
+  const exponent = Number(bits >> 52n);
+  const mantissa = (bits & ((1n << 52n) - 1n)) | (exponent ? 1n << 52n : 0n);
+  const shift = (exponent || 1) - 1023 - 52;
+  const numerator = mantissa * 10n ** BigInt(digits) << BigInt(Math.max(0, shift));
+  const denominator = 1n << BigInt(Math.max(0, -shift));
+  let rounded = numerator / denominator;
+  const remainder = numerator % denominator;
+  if (2n * remainder > denominator || (2n * remainder === denominator && rounded % 2n === 1n)) rounded++;
+  const decimal = String(rounded).padStart(digits + 1, "0");
+  return `${decimal.slice(0, -digits)}.${decimal.slice(-digits)}`;
+}
 function infoDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:${infoSeconds(seconds - minutes * 60, 2).padStart(5, "0")}`;
 }
 function infoMetric(value: number): string {
   let unit = 0;
@@ -233,7 +250,7 @@ export async function audioInfo(
         c: String(s.channels),
         s: String(samples),
         d: duration,
-        D: seconds.toFixed(6),
+        D: infoSeconds(seconds, 6),
         b: String(bits),
         p: String(precision),
         B: infoMetric(bitrate),
@@ -281,7 +298,7 @@ export async function audioInfo(
         (flag === "s"
           ? totalSamples.toFixed(6)
           : flag === "D"
-            ? totalDuration.toFixed(6)
+            ? infoSeconds(totalDuration, 6)
             : infoDuration(totalDuration)) + "\n";
     else if (!flag && successfulFiles > 1 && totalDuration > 0)
       text += `Total Duration of ${successfulFiles} files: ${infoDuration(totalDuration)}\n`;

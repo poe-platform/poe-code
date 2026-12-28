@@ -853,7 +853,8 @@ function restoreConstructionEnvironment(value: SerializedSnapshotValue, state: R
         prototype === null || typeof prototype !== "object" || scope === undefined)
       throw new TypeError("Invalid restored construction state.");
     Object.assign(construction, {constructor, newTarget, prototype, thisScope: scope,
-      thisValue: deserializeValue(serialized.thisValue, state), initialized: serialized.initialized, activeCalls: 0});
+      thisValue: deserializeValue(serialized.thisValue, state), initialized: serialized.initialized, activeCalls: 0,
+      ...(serialized.fields === undefined ? {} : {fields: {index: serialized.fields.index, scope: state.guestScopes.get((serialized.fields.scope as SerializedReferenceValue).id)!}})});
     Object.assign(environment, createConstructionEnvironment(construction, {
       scope: origin.scope, budget: state.budget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
       signal: state.signal, callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
@@ -2371,6 +2372,7 @@ function restoreGuestGenerator(
     if (serialized.syncFrame?.callee !== undefined) origin.syncFrame!.callee = deserializeValue(serialized.syncFrame.callee, state) as SandboxClosure;
     if (serialized.syncFrame?.parameters !== undefined) origin.syncFrame!.parameters = {
       index: serialized.syncFrame.parameters.index,
+      ...(serialized.syncFrame.parameters.initialize ? {initialize: true as const} : {}),
       args: deserializeValue(serialized.syncFrame.parameters.args, state) as SandboxValue[],
       ...(serialized.syncFrame.parameters.rest === undefined ? {} : {rest: deserializeValue(serialized.syncFrame.parameters.rest, state) as SandboxValue[]})
     };
@@ -2394,6 +2396,10 @@ function restoreGuestGenerator(
     origin.finallyCompletions = completions;
     const expressions = new Map<number, import("../interp/generator-expression-state.js").GeneratorExpressionState>();
     for (const [id, expression] of Object.entries(serialized.expressionStates ?? {})) {
+      if (expression.kind === "field") {
+        expressions.set(Number(id), {kind: "field", value: deserializeValue(expression.value, state) as SandboxValue, frame: deserializeValue(expression.frame, state) as SandboxValue});
+        continue;
+      }
       if (expression.kind === "class") {
         const parent = deserializeValue(expression.parent, state) as SandboxValue;
         if (parent !== undefined && parent !== null && (!isSandboxClosure(parent) || parent.construct === undefined))
@@ -2536,7 +2542,7 @@ function restoreGuestGenerator(
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index }
         : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}), kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
-        : { ...(expression.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.sourceReference, state) as SandboxValue}),
+        : { ...(expression.fieldYield === undefined ? {} : {fieldYield: expression.fieldYield}), ...(expression.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.sourceReference, state) as SandboxValue}),
             ...(expression.tail ? {tail: true as const} : {}),
             ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),
             ...(expression.construction === undefined ? {} : {construction: restoreConstructionEnvironment(expression.construction, state) as unknown as SandboxValue}),

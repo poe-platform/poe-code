@@ -217,7 +217,7 @@ export function createClassConstructor(
     guest: true,
     sandbox: true,
     name: node.id?.name ?? context.inferredName ?? "",
-    length: constructorNode === undefined ? 0 : getFunctionLength(constructorNode.params),
+    length: getFunctionLength(constructorNode.params),
     sourceRange: functionSources.get(node),
     retainedValues: () => captureScopeDataRoots(scope, values => {
       appendCapturedValues(value => appendScopeDataRoot(values, value));
@@ -248,10 +248,6 @@ export function createClassConstructor(
             if (progress.selected !== null) setSandboxPrototype(state.thisValue, progress.selected as object, invocationContext.budget);
             progress.phase = "body";
           }
-        }
-        if (constructorNode === undefined) {
-          await initializeConstructionFields(state, invocationContext, evaluateNode);
-          return state.thisValue;
         }
         const result = await executeClosure(constructorNode, args, state.thisValue, {
           ...invocationContext,
@@ -293,9 +289,9 @@ export function createConstructionEnvironment(
   const derived = classOrigins.get(state.constructor)!.node.superClass !== undefined;
   const construction = {
     derived,
-    initialize: async (scope: Scope) => {
+    initialize: async (scope: Scope, execution: AsyncEvaluationContext) => {
       state.thisScope = scope;
-      if (!derived) await initializeConstructionFields(state, context, evaluateNode);
+      if (!derived) await initializeConstructionFields(state, execution, evaluateNode);
     },
     superConstructor: () => {
       // Resolve after evaluating arguments, and retain the selected constructor during its call.
@@ -304,17 +300,20 @@ export function createConstructionEnvironment(
         throw new TypeError("Super constructor is not a constructor.");
       return parent;
     },
-    initializeThis: async (receiver: SandboxValue) => {
-      state.activeCalls++;
+    initializeThis: async (receiver: SandboxValue, execution: AsyncEvaluationContext, resumed: boolean) => {
+      const represented = execution.checkpointRoot !== undefined && execution.generatorYield !== undefined;
+      if (!represented) state.activeCalls++;
       try {
-        if (state.initialized) throw new ReferenceError("Super constructor may only initialize this once.");
-        state.initialized = true;
-        state.thisValue = receiver;
-        state.thisScope?.declare("this", "const", receiver);
-        await initializeConstructionFields(state, context, evaluateNode);
+        if (!resumed) {
+          if (state.initialized) throw new ReferenceError("Super constructor may only initialize this once.");
+          state.initialized = true;
+          state.thisValue = receiver;
+          state.thisScope?.declare("this", "const", receiver);
+        }
+        await initializeConstructionFields(state, execution, evaluateNode);
         return receiver;
       } finally {
-        state.activeCalls--;
+        if (!represented) state.activeCalls--;
       }
     }
   };
@@ -324,9 +323,21 @@ export function createConstructionEnvironment(
 
 async function initializeConstructionFields(state: ConstructionState, context: AsyncEvaluationContext, evaluateNode: EvaluateAsyncNode): Promise<void> {
   const origin = classOrigins.get(state.constructor)!;
-  for (const [name, element] of origin.privateMethods) addPrivateElement(state.thisValue, name, element);
-  for (const field of origin.fields)
-    await initializeElement(field, state.thisValue, state.prototype, context, evaluateNode);
+  if (state.fields === undefined) {
+    for (const [name, element] of origin.privateMethods) addPrivateElement(state.thisValue, name, element);
+    state.fields = {index: 0};
+  }
+  const progress = state.fields;
+  try {
+    for (; progress.index < origin.fields.length; progress.index++) {
+      if (progress.scope === undefined) {
+        progress.scope = origin.scope.child({}, {functionBoundary: true});
+        progress.scope.declare("this", "const", state.thisValue);
+      }
+      await initializeElement(origin.fields[progress.index]!, state.thisValue, state.prototype, context, evaluateNode, progress.scope);
+      progress.scope = undefined;
+    }
+  } finally {delete state.fields;}
 }
 
 async function initializeElement(
@@ -335,17 +346,15 @@ async function initializeElement(
   homeObject: SandboxObject | SandboxClosure,
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode,
-  initializerScope?: Scope
+  scope: Scope
 ): Promise<void> {
-  const scope = initializerScope ?? context.scope.child({}, { functionBoundary: true });
-  if (initializerScope === undefined) scope.declare("this", "const", receiver);
   const element = definition.element;
   const initializer = element.type === "StaticBlock" ? element.body : element.value;
-  let value: SandboxValue;
-  if (initializer !== undefined) {
-    if (initializerScope === undefined && element.type === "StaticBlock") hoistVarDeclarations(element.body, scope);
-    const result = await evaluateNode(initializer, { ...context, checkpointRoot: initializerScope === undefined ? undefined : context.checkpointRoot,
-      activeExpressionRoot: initializerScope !== undefined && element.type !== "StaticBlock" ? context.checkpointRoot : undefined,
+  const restored = element.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(element.nodeId);
+  let value: SandboxValue = restored?.kind === "field" ? restored.value : undefined;
+  if (restored?.kind !== "field" && initializer !== undefined) {
+    const result = await evaluateNode(initializer, { ...context,
+      activeExpressionRoot: element.type !== "StaticBlock" ? context.checkpointRoot : undefined,
       scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
     if (result.kind === "error") throw result.error;
     if (result.kind === "throw") throw result.value;
@@ -353,6 +362,15 @@ async function initializeElement(
   }
   if ("key" in definition) {
     if (definition.privateName !== undefined) addPrivateElement(receiver, definition.privateName, { kind: "field", value });
-    else await defineDataProperty(receiver, definition.key, { value, configurable: true, writable: true, enumerable: true }, context.budget, createCoercionContext(context));
+    else {
+      const frame = (restored?.kind === "field" ? restored.frame as unknown as ReflectionFrame : undefined) ?? createReflectionFrame("Reflect.defineProperty");
+      const progress: GeneratorExpressionState = {kind: "field", value, frame: frame as unknown as SandboxValue};
+      const fieldContext = context.checkpointRoot === undefined || element.nodeId === undefined ? context : {...context, scope,
+        generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [element.nodeId, progress]])};
+      const callContext = {...createCoercionContext(fieldContext), ...(fieldContext.checkpointRoot === undefined ? {} :
+        createNativeCallContext(definition.element, frame, fieldContext, fieldContext.callStack))};
+      await defineDataProperty(receiver, definition.key, {value, configurable: true, writable: true, enumerable: true}, context.budget, callContext, true,
+        frame.property as import("./property-operation-state.js").PropertyOperationState);
+    }
   }
 }

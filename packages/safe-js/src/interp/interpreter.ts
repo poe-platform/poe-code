@@ -55,6 +55,7 @@ import type {
   BlockStatement,
   BooleanLiteral,
   CallExpression,
+  ClassElement,
   ConditionalExpression,
   ContinueStatement,
   DoWhileStatement,
@@ -759,7 +760,7 @@ export async function evaluateNode(
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
-    "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
+    "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
@@ -3939,6 +3940,20 @@ async function evaluateCallExpression(
     if (construction === undefined)
       throw new ReferenceError("Super constructor binding is unavailable.");
     const call = createCallContinuation(node, undefined, context, restored?.kind === "call" ? restored.thisValue : undefined);
+    const initialize = async (resumed: boolean) => {
+      const initialization = {...call.context,
+        ...(call.context.generatorResume === undefined || !resumed ? {} : {generatorResume: {...call.context.generatorResume, yieldNodeId: call.state.fieldYield!}}),
+        generatorYield: call.context.generatorYield === undefined ? undefined : async (value?: SandboxValue, yieldNodeId?: number, yieldedResult?: SandboxValue) => {
+          call.state.fieldYield = yieldNodeId;
+          const completion = await call.context.generatorYield!(value, node.nodeId, yieldedResult);
+          if (call.context.generatorResume !== undefined) call.context.generatorResume.completed = true;
+          return completion;
+        }};
+      try {return await construction.initializeThis(call.state.thisValue, initialization, resumed);}
+      finally {delete call.state.fieldYield;}
+    };
+    if (restored?.kind === "call" && restored.fieldYield !== undefined)
+      return {kind: "normal", hasValue: true, value: await initialize(true)};
     let args: {ok: true; value: SandboxValue[]} | {ok: false; result: EvaluationResult};
     if (implicitConstructorCalls.has(node)) {
       const original = context.scope.lookup("arguments");
@@ -3955,7 +3970,12 @@ async function evaluateCallExpression(
     const stack = [...context.callStack, formatStackFrame(node, callee.name ?? "super")];
     const receiver = await invokeSandboxClosure(callee, args.value, resolved.context, stack, node.span,
       resolved.state.thisValue, true, context.functionEnvironment?.newTarget, false, resolved.executeSyncFrame, resolved.state.frame, node, resolved.state);
-    return { kind: "normal", hasValue: true, value: await construction.initializeThis(receiver) };
+    call.state.callee = callee;
+    call.state.args = args.value;
+    call.state.index = node.arguments.length;
+    call.state.thisValue = receiver;
+    delete call.state.frame;
+    return { kind: "normal", hasValue: true, value: await initialize(false) };
   }
   if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
   if (node.callee.type === "MemberExpression") {
@@ -5411,7 +5431,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: ParseResult | ArrayPattern | SpreadElement,
+  callNode?: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5535,7 +5555,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: ParseResult | ArrayPattern | SpreadElement,
+  node: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5597,7 +5617,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: ParseResult | ArrayPattern | SpreadElement,
+  node: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

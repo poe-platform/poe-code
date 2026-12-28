@@ -83,7 +83,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       : functionNode.generator !== true || (functionNode.async === true) !== record.async))
     throw new TypeError("Invalid generator AST identity");
 
-  const parameters = (record.syncFrame as {parameters?: {index: number; rest?: unknown}} | undefined)?.parameters;
+  const fieldCalls = Object.entries((record.expressionStates ?? {}) as Record<string, {fieldYield?: number}>).filter(([, expression]) => expression.fieldYield !== undefined);
+  if (fieldCalls.length > 1 || fieldCalls.length === 1 && Number(fieldCalls[0]![0]) !== record.yieldNodeId)
+    throw new TypeError("Invalid field initialization owner.");
+  if (fieldCalls.length === 1) record = {...record, yieldNodeId: fieldCalls[0]![1].fieldYield};
+  const parameters = (record.syncFrame as {parameters?: {index: number; rest?: unknown; initialize?: true}} | undefined)?.parameters;
   if (record.returnResolution !== undefined) {
     if (parameters !== undefined || record.yieldNodeId !== (functionNode.body as {nodeId: number}).nodeId ||
         (record.suspendedScope as {id: number}).id !== (record.scope as {id: number}).id ||
@@ -92,15 +96,24 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       throw new TypeError("Invalid async return boundary.");
     return;
   }
-  if (parameters !== undefined && (!Array.isArray(functionNode.params) || parameters.index >= functionNode.params.length))
+  if (parameters !== undefined && !parameters.initialize && (!Array.isArray(functionNode.params) || parameters.index >= functionNode.params.length))
     throw new TypeError("Invalid function parameter continuation.");
 
-  if (parameters !== undefined && (((functionNode.params as Array<{type: string}>)[parameters.index].type === "RestElement") !== (parameters.rest !== undefined)))
+  if (parameters !== undefined && !parameters.initialize && (((functionNode.params as Array<{type: string}>)[parameters.index].type === "RestElement") !== (parameters.rest !== undefined)))
     throw new TypeError("Invalid rest parameter continuation.");
 
+  const constructionRef = (record.environment as {construction?: {id: number}} | undefined)?.construction;
+  const construction = constructionRef === undefined ? undefined : heap[String(constructionRef.id)] as {constructor: {id: number}; fields?: {index: number; scope: {id: number}}};
+  const constructionClass = construction === undefined ? undefined : resolveOrigin(heap[String(construction.constructor.id)] as Record<string, unknown>) as import("../parse.js").ClassNode;
+  const field = construction?.fields === undefined ? undefined : constructionClass?.body.body.filter(element => element.type === "PropertyDefinition" && !element.static)[construction.fields.index];
+  if (parameters?.initialize && (field?.type !== "PropertyDefinition" || constructionClass?.superClass !== undefined))
+    throw new TypeError("Invalid base field continuation.");
+  if (fieldCalls.length > 0 && (parameters?.initialize || field?.type !== "PropertyDefinition" || constructionClass?.superClass === undefined))
+    throw new TypeError("Invalid derived field continuation.");
+  const classEnclosingScope = parameters?.initialize || fieldCalls.length > 0 ? construction!.fields!.scope : record.scope;
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
+  type ExpressionPosition = {kind: "field"} | {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
     | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
@@ -118,12 +131,18 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; deleteMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
-    { value: record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
+    { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
     const frame = pending.pop()!;
     if (frame.value === null || typeof frame.value !== "object") continue;
     const node = frame.value as Record<string, unknown>;
+    if (node.type === "CallExpression" && fieldCalls[0]?.[0] === String(node.nodeId)) {
+      if ((node.callee as {type: string}).type !== "Super") throw new TypeError("Invalid field initialization call.");
+      pending.push({...frame, value: field?.type === "PropertyDefinition" ? field : undefined,
+        expressions: new Map([...frame.expressions, [node.nodeId as number, {kind: "call", index: (node.arguments as unknown[]).length, superCall: true}]])});
+      continue;
+    }
     let blocks = frame.blocks;
     if (node.type === "BlockStatement" && typeof node.nodeId === "number") blocks = new Set([...blocks, node.nodeId]);
     const cases = node.type === "SwitchStatement" ? node.cases as Array<{consequent:unknown[]}> : undefined;
@@ -159,6 +178,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       ((record.expressionStates as Record<string, {frame?: unknown; consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined ||
        (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined);
+    const fieldBoundary = node === field && (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "field";
     const classBoundary = (node.type === "ClassDeclaration" || node.type === "ClassExpression") &&
       (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     let classPosition: Extract<ExpressionPosition, {kind: "class"}> | undefined;
@@ -166,7 +186,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const staticField = classPosition?.kind === "class" && classPosition.phase === "static" &&
       classPosition.node.body.body.filter(element => element.type === "StaticBlock" || element.type === "PropertyDefinition" && element.static)[classPosition.index]?.type === "PropertyDefinition";
     const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
-      (expressionBody || staticField || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
+      (expressionBody || parameters?.initialize || fieldCalls.length > 0 || staticField || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
     const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "ArrayPattern" || node.type === "YieldExpression" && node.delegate === true) &&
       ((record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined ||
@@ -176,9 +196,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       ["next", "close", "read"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
-    if ((checkpoint ? checkpointBoundary || classBoundary || awaitBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || iteratorCall :
+    if ((checkpoint ? checkpointBoundary || fieldBoundary || classBoundary || awaitBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || iteratorCall :
         node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
-        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || classBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
+        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || fieldBoundary || classBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
           : record.awaitPhase === "return" ? node.type === "ReturnStatement"
@@ -251,6 +271,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", member: (node.callee as Record<string, unknown>).type === "MemberExpression", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
               directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
+      if (fieldBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "field"}]]);
       if (classBoundary) {
         const progress = (record.expressionStates as Record<string, {phase: "prototype" | "key"; index: number}>)[String(node.nodeId)]!;
         const classNode = node as unknown as import("../parse.js").ClassNode;
@@ -276,6 +297,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (iteratorBoundary && typeof node.nodeId === "number")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:node.await===true}]]);
+    }
+    if (node === field) {
+      pending.push({...frame, value: field.type === "PropertyDefinition" ? field.value : undefined});
+      continue;
     }
     if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String(node.type))) continue;
     if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && typeof node.nodeId === "number") {
@@ -447,9 +472,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         ancestors.add(String(current.id));
         current = (heap[String(current.id)] as {parent: {id?: number}}).parent;
       }
-      if (!ancestors.has(scopeId) || !ancestors.has(privateScopeId) || !ancestors.has(String((record.scope as {id: number}).id)))
+      if (!ancestors.has(scopeId) || !ancestors.has(privateScopeId) || !ancestors.has(String((classEnclosingScope as {id: number}).id)))
         throw new TypeError("Invalid class scope ancestry.");
-      const enclosing = expected.parentClassId === undefined ? record.scope
+      const enclosing = expected.parentClassId === undefined ? classEnclosingScope
         : (record.expressionStates as Record<string, {scope: unknown}>)[String(expected.parentClassId)]?.scope;
       const ordered = [...ancestors];
       if (enclosing === undefined || ordered.indexOf(String((enclosing as {id: number}).id)) <= ordered.indexOf(scopeId))
@@ -560,7 +585,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               (callee.promise as {id: number}).id !== progress.entries.promise.id)
             throw new TypeError("Invalid promise resolution frame owner.");
         }
-        if (!finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
+        if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
             !(invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate") && expression.frame !== undefined && child.kind === "reflection-frame" && child.operation === "Promise.resolve") &&
             !(invocation === rootInvocation && expected?.kind === "class" && child.kind === "reflection-frame" &&
               child.operation === (expected.phase === "prototype" ? "Class.heritage" : expected.phase === "key" ? "Class.key" : "")) &&
@@ -664,7 +689,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }
-      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "class" && expected?.kind !== "declaration" && expected?.kind !== "await" && expected?.kind !== "dynamic-import" && expected?.kind !== "binding" && expected?.kind !== "update" && expected?.kind !== "unary" && expected?.kind !== "identifier-assignment" && expected?.kind !== "member-assignment" && expected?.kind !== "binary" && expected?.kind !== "member" && expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "array-pattern" && expected?.kind !== "iterator-acquire") ||
+      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "field" && expected?.kind !== "class" && expected?.kind !== "declaration" && expected?.kind !== "await" && expected?.kind !== "dynamic-import" && expected?.kind !== "binding" && expected?.kind !== "update" && expected?.kind !== "unary" && expected?.kind !== "identifier-assignment" && expected?.kind !== "member-assignment" && expected?.kind !== "binary" && expected?.kind !== "member" && expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "array-pattern" && expected?.kind !== "iterator-acquire") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
             (invocation.tail !== true && !("conversion" in expected && expected.conversion === true) && !(expected.kind === "binary" && expected.operation === "instanceof") && expected.kind !== "class" && expected.kind !== "declaration" && expected.kind !== "await" && expected.kind !== "dynamic-import" && expected.kind !== "binding" && !(expected.kind === "identifier-assignment" && expected.operation === "Reflect.set") && expected.kind !== "call" && !(expected.kind === "new" && invocation !== rootInvocation) && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "array-pattern" && expected.kind !== "iterator-acquire") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
@@ -684,7 +709,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||
           expected.privateName !== expression.privateName || expected.superReceiver !== Object.hasOwn(expression, "superReceiver") ||
           expected.conversion !== (expression.frame === undefined))) ||
-        (expected.kind !== "await" && expected.kind !== "binding" && expected.kind !== "update" && expected.kind !== "unary" && expected.kind !== "iterator-acquire" && expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
+        (expected.kind !== "field" && expected.kind !== "await" && expected.kind !== "binding" && expected.kind !== "update" && expected.kind !== "unary" && expected.kind !== "iterator-acquire" && expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
         (expected.kind === "yield-delegate" && expected.async !== expression.async) ||
         (expected.kind === "class" && (expected.phase !== expression.phase || expected.keys !== (expression.keys as unknown[]).length)) ||
         (expected.kind === "switch" && (expected.phase !== expression.phase || expected.statementIndex !== expression.statementIndex)) ||

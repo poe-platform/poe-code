@@ -120,7 +120,7 @@ export type GuestHeapNode<T> =
   | { kind: "disposable-stack"; disposed: boolean; cleanup?: T; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
   | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
-  | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
+  | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean; fields?: {index: number; scope: T} }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
   | { kind: "promise-aggregate"; method: PromiseAggregateState["method"]; capability: {promise: T; resolve: T; reject: T}; values: T; remaining: number; size: number; iteration: PromiseAggregateState["iteration"] }
   | { kind: "aggregate-entry"; aggregate: T; index: number; called: boolean }
@@ -186,7 +186,7 @@ export type GuestHeapNode<T> =
       dynamicSource?: T;
       asyncFunction?: true;
       returnResolution?: {resolve:T;frame:T};
-      syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T}};
+      syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T; initialize?: true}};
       checkpoint?: true;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
@@ -396,7 +396,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       throw new TypeError("Active class construction environments cannot yet be serialized.");
     return {kind: "construction-environment", constructor: encode(construction.constructor),
       newTarget: encode(construction.newTarget), prototype: encode(construction.prototype),
-      thisValue: encode(construction.thisValue), thisScope: encode(construction.thisScope), initialized: construction.initialized};
+      thisValue: encode(construction.thisValue), thisScope: encode(construction.thisScope), initialized: construction.initialized,
+      ...(construction.fields === undefined ? {} : {fields: {index: construction.fields.index, scope: encode(construction.fields.scope!)}})};
   }
   const executor = isSandboxClosure(value) ? promiseCapabilityExecutors.get(value) : undefined;
   if (executor !== undefined)
@@ -749,7 +750,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
       ...(origin.returnResolution === undefined ? {} : {returnResolution: {
         resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
-      ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
+      ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.initialize ? {initialize: true as const} : {}), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
@@ -790,6 +791,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.classValue === undefined ? {} : {classValue: encode(expression.classValue)}),
               ...(expression.initializerScope === undefined ? {} : {initializerScope: encode(expression.initializerScope)}),
               ...(expression.privateScope === undefined ? {} : {privateScope: encode(expression.privateScope)}) }
+            : expression.kind === "field" ? {kind: "field", value: encode(expression.value), frame: encode(expression.frame)}
             : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
               ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),
@@ -889,7 +891,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "key") ? { key: encode(expression.key) } : {}) }
             : expression.kind === "array" ? { kind: "array", values: encode(expression.values), index: expression.index }
             : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
-            : { ...(expression.sourceReference === undefined ? {} : {sourceReference: encode(expression.sourceReference)}),
+            : { ...(expression.fieldYield === undefined ? {} : {fieldYield: expression.fieldYield}), ...(expression.sourceReference === undefined ? {} : {sourceReference: encode(expression.sourceReference)}),
                 ...(expression.tail ? {tail: true as const} : {}),
                 ...(expression.constructThis === undefined ? {} : {constructThis: encode(expression.constructThis)}),
                 ...(expression.construction === undefined ? {} : {construction: encode(expression.construction)}),

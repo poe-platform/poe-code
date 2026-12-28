@@ -4,10 +4,9 @@ import {dynamicNodeSources} from "./function-source.js";
 const implicitConstructors = new WeakMap<ClassNode, FunctionExpression>();
 export const implicitConstructorCalls = new WeakSet<CallExpression>();
 
-export function classConstructorNode(node: ClassNode): FunctionExpression | undefined {
+export function classConstructorNode(node: ClassNode): FunctionExpression {
   const explicit = node.body.body.find(element => element.type === "MethodDefinition" && element.kind === "constructor");
   if (explicit?.type === "MethodDefinition") return explicit.value;
-  if (node.superClass === undefined) return undefined;
   let constructor = implicitConstructors.get(node);
   if (constructor === undefined) {
     // Reuse the class/body identities without renumbering the source AST.
@@ -18,7 +17,7 @@ export function classConstructorNode(node: ClassNode): FunctionExpression | unde
     constructor = {type: "FunctionExpression", nodeId: node.nodeId, span: node.span,
       async: false, generator: false, method: true, params: [],
       body: {type: "BlockStatement", span: node.span,
-        body: [{type: "ExpressionStatement", span: node.span, expression: call}]}};
+        body: node.superClass === undefined ? [] : [{type: "ExpressionStatement", span: node.span, expression: call}]}};
     implicitConstructors.set(node, constructor);
     const source = dynamicNodeSources.get(node);
     if (source !== undefined) dynamicNodeSources.set(constructor, source);

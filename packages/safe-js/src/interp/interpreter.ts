@@ -1876,9 +1876,12 @@ async function setObjectReferenceValue(
   context: EvaluationContext, callContext: SandboxCallContext, frame: ReflectionFrame
 ): Promise<void> {
   if (frame.phase === "key") {
+    frame.operation = "Reflect.has"; frame.key = reference.name; frame.phase = "read";
+  }
+  if (frame.operation === "Reflect.has") {
     const stillExists = await sandboxHasProperty(reference.object, reference.name, context.budget, callContext, frame.property as PropertyOperationState);
     if (!stillExists && context.strict !== false) throw new ReferenceError(`Cannot assign to undeclared binding '${reference.name}'.`);
-    frame.phase = "read"; frame.property = {phase: "init"};
+    frame.operation = "Reflect.set"; frame.property = {phase: "init"};
   }
   await setSandboxProperty(reference.object, reference.name, value, context.budget, true, callContext, context.strict !== false,
     frame.property as PropertyOperationState);
@@ -3828,7 +3831,7 @@ async function finishUpdateExpression(
       state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
     }
     const frame = state.frame as unknown as ReflectionFrame;
-    if (state.property !== undefined && frame.phase === "key") {frame.key = state.property; frame.phase = "read";}
+    if (state.referenceKind === "member" && state.property !== undefined && frame.phase === "key") {frame.key = state.property; frame.phase = "read";}
     const callContext = {...createCoercionContext(context), reflectionFrame: frame,
       ...(continuable ? createNativeCallContext(node, frame, context, context.callStack) : {})};
     if (state.referenceKind === "binding") {

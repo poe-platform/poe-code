@@ -2388,7 +2388,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid private or super update reference.");
           if ((expression.frame !== undefined) !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid update write progress.");
           if (expression.frame !== undefined) {
-            if (reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set" || expression.call !== undefined || expression.conversion !== undefined)
+            if (!["Reflect.set", ...(expression.referenceKind === "object" ? ["Reflect.has"] : [])].includes(String(reference(expression.frame, ["reflection-frame"]).operation)) || expression.call !== undefined || expression.conversion !== undefined)
               throw new TypeError("Invalid update write frame.");
             for (const value of [expression.current, expression.value]) if (typeof value !== "number" &&
                 (value === null || typeof value !== "object" || !["number", "bigint"].includes(String(record(value).kind))))
@@ -2839,7 +2839,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "identifier-assignment") {
           fields(expression, ["kind", "current"], ["frame", "referenceKind", "referenceScope", "referenceObject", "phase", "right", "value", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase === "right") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid identifier assignment write progress.");
-          if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set") throw new TypeError("Invalid identifier write frame.");
+          if (expression.frame !== undefined && !["Reflect.set", ...(expression.referenceKind === "object" ? ["Reflect.has"] : [])].includes(String(reference(expression.frame, ["reflection-frame"]).operation))) throw new TypeError("Invalid identifier write frame.");
           if (expression.referenceKind !== undefined && !["binding", "object", "unresolvable"].includes(String(expression.referenceKind)))
             throw new TypeError("Invalid assignment reference kind.");
           if (Object.hasOwn(expression, "referenceScope") !== (expression.referenceKind === "binding") ||

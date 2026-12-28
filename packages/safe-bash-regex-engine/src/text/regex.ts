@@ -247,6 +247,22 @@ export const unicodeClasses: Record<string, (character: string) => boolean> = {
   punct: character => unicodeClasses.graph!(character) && !unicodeClasses.alnum!(character),
 };
 
+// jq uses Oniguruma's Unicode properties independently of the process locale.
+const jqClasses: Record<string, (character: string) => boolean> = {
+  ...classes,
+  alpha: character => /^\p{Alphabetic}$/u.test(character),
+  alnum: character => /^[\p{Alphabetic}\p{Nd}]$/u.test(character),
+  digit: character => /^\p{Nd}$/u.test(character),
+  lower: character => /^\p{Lowercase}$/u.test(character),
+  upper: character => /^\p{Uppercase}$/u.test(character),
+  space: character => /^\p{White_Space}$/u.test(character),
+  blank: character => /^[\p{Zs}\t]$/u.test(character),
+  cntrl: character => /^\p{Cc}$/u.test(character),
+  graph: character => /^[^\p{White_Space}\p{Cc}\p{Cn}\p{Cs}]$/u.test(character),
+  print: character => jqClasses.graph!(character) || /^\p{Zs}$/u.test(character),
+  punct: character => /^[\p{P}\p{S}]$/u.test(character),
+};
+
 function extendedSource(source: string): string {
   let result = "";
   let bracket = false;
@@ -564,7 +580,7 @@ export class Pattern {
         equivalence = new Intl.Collator(language, { sensitivity: "base" });
       } catch { throw new ProgramError(`unsupported collation locale ${collate}`); }
     }
-    const characterClasses = unicode && dialect === "sed" ? unicodeClasses : classes;
+    const characterClasses = dialect === "jq" ? jqClasses : unicode && dialect === "sed" ? unicodeClasses : classes;
     const wordChar = dialect === "jq" ? (character: string) => /^[\p{L}\p{M}\p{N}\p{Pc}]$/u.test(character) : (character: string) => character === "_" || characterClasses.alnum!(character);
     const shorthand = (reference: string): ((character: string) => boolean) => {
       const alphabet = reference.toLowerCase();

@@ -64,7 +64,7 @@ export class PdfMergeLabels {
     catch (error) { failed = true; throw error; }
     finally { const results = await Promise.allSettled([seen.close(), frames.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
   }
-  async appendSelected(document: PdfRetainedDocument, indices: AsyncIterable<number>, offset: number): Promise<void> {
+  async appendSelected(document: PdfRetainedDocument, indices: AsyncIterable<number>, offset: number, qpdf = false): Promise<void> {
     const backing = new PagedStorage({ ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), fs: this.storage.fs, cwd: this.storage.directory, env: {}, signal: this.signal });
     const ranges = new PdfMutableObjectStore(this.storage, { signal: this.signal });
     const sorted = new IntegerTable(backing), ordinals = new IntegerTable(backing);
@@ -92,14 +92,14 @@ export class PdfMergeLabels {
         await this.checkpoint();
         let low = 0, high = count;
         while (low < high) { const middle = Math.floor((low + high) / 2); if ((await range(middle)).index <= index) low = middle + 1; else high = middle; }
-        const selected = low ? await range(low - 1) : { index: 0, label: cosDict({ S: cosName("D") }) };
+        const selected = low ? await range(low - 1) : { index: 0, label: cosDict(qpdf ? { St: cosNumber(offset + position + 1) } : { S: cosName("D") }) };
         if (index !== previous + 1 || selected.index !== previousStart) {
           if (!this.count && offset) {
-            await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosArray([cosNumber(0), cosDict({ S: cosName("D") })]) });
+            await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosArray([cosNumber(0), cosDict(qpdf ? { St: cosNumber(1) } : { S: cosName("D") })]) });
           }
           const start = dictGet(selected.label, "St");
           if (dictGet(selected.label, "S")) dictSet(selected.label, "St", cosNumber((start?.kind === "number" ? start.value : 1) + index - selected.index));
-          else dictDelete(selected.label, "St");
+          else if (low || !qpdf) dictDelete(selected.label, "St");
           await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosArray([cosNumber(offset + position), selected.label]) });
         }
         previous = index; previousStart = selected.index; position++;

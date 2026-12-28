@@ -67,8 +67,9 @@ export interface CopyRetainedPageOptions {
   readonly includeAttachments?: boolean;
   /** Merge source page labels, offset by preceding copied pages; use with full-document selections. */
   readonly includePageLabels?: boolean;
-  /** Preserve labels of selected pages, including reordered and repeated ranges. */
-  readonly selectPageLabels?: boolean;
+  /** Preserve labels of selected pages, including reordered and repeated ranges.
+   * QPDF leaves missing source labels blank instead of numbering them. */
+  readonly selectPageLabels?: boolean | "qpdf";
   /** Preserve source outline hierarchies with full-document selection offsets. */
   readonly includeOutlines?: boolean;
   /** Preserve first-source output intents whose identifiers occur in later sources. */
@@ -474,7 +475,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
       }
       if (options.selectPageLabels && firstSelection) {
         async function* indices() { for await (const selection of selections()) yield selection.index; }
-        await labels!.appendSelected(document, indices(), pages.count);
+        await labels!.appendSelected(document, indices(), pages.count, options.selectPageLabels === "qpdf");
       }
       // Information-only selections need no page index. Catalog and form copying
       // still mark unselected page references so retained data cannot copy them.

@@ -305,7 +305,7 @@ test("WARC buffering rejects oversized responses and disposes the transport", as
   assert.equal(disposed, true);
 });
 
-test("mirror retains server timestamps and traverses cached HTML after a 304", async () => {
+for (const flags of ["-qm", "-qmk", "-qrk"]) test(`mirror retains server timestamps, including cached HTML and link conversion (${flags})`, async () => {
   const fs = createMemoryFuseFileSystem();
   const modified = "Wed, 01 Jan 2025 00:00:00 GMT";
   const requests: string[] = [];
@@ -315,7 +315,7 @@ test("mirror retains server timestamps and traverses cached HTML after a 304", a
     return { status: cached ? 304 : 200, statusText: "OK", headers: cached ? [] : [["Content-Type", "text/html"], ["Last-Modified", modified]],
       body: toByteSource(cached ? "" : url.endsWith("/docs/") ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
   } });
-  const args = createCommandArguments(["-qm", "https://example.test/docs/"]);
+  const args = createCommandArguments([flags, "https://example.test/docs/"]);
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await command.execute({ command: "wget", args: args.args, argumentValues: args, fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });

@@ -226,7 +226,6 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
         const { decodeHtml } = await import("./html.js");
         let finalUrl = "", contentType = "", responseStatus = 0;
         let resetRobots: (() => void) | undefined;
-        let modified: bigint | undefined;
         let archiveStarted = false;
         const archivePath = args.warcFile === undefined ? undefined : `${args.warcFile}.warc${args.warcCompression === false ? "" : ".gz"}`;
         if (archivePath) for (const value of args.urls) {
@@ -253,8 +252,6 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           responseStatus = response.status;
           finalUrl = request.url;
           contentType = header(response.headers, "content-type") ?? contentType;
-          const time = Date.parse(header(response.headers, "last-modified") ?? "");
-          if (Number.isFinite(time)) modified = BigInt(time) * 1_000_000n;
           if (!archivePath) return response;
           try {
             const headers = responseHeaders({ ...response, httpVersion: response.httpVersion ?? "1.1" }, limits.maxHeaderBytes);
@@ -351,11 +348,9 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
             if (policy.exitCode) { exitCode = exitCode ? Math.min(exitCode, policy.exitCode) : policy.exitCode; continue; }
             if (!await robotsAllowed(policy.text, item.url, signal)) continue;
           }
-          modified = undefined;
           if (args.timestamping) {
             try {
               const stat = await statFusePath(context.fs, pathOf(context, file), { signal });
-              modified = stat.mtimeNs;
               if (stat.mtimeNs !== undefined) current.headers = [...current.headers, ["If-Modified-Since", new Date(Number(stat.mtimeNs / 1_000_000n)).toUTCString()]];
             } catch (error) { if (!(error instanceof FsError && error.code === "ENOENT")) throw error; }
           }
@@ -364,13 +359,13 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           if (args.logFile !== undefined) args.appendLog = true;
           if (result.exitCode) { exitCode = exitCode ? Math.min(exitCode, result.exitCode) : result.exitCode; continue; }
           const page: SavedPage = { url: finalUrl, file, type: contentType.split(";")[0]!.trim().toLowerCase(), contentType };
-          if (args.timestamping && modified !== undefined) {
-            page.mtimeNs = modified;
-            await setattrFusePath(context.fs, pathOf(context, file), { mtimeNs: modified }, { signal });
-          }
           saved.set(item.url.href, page);
           saved.set(finalUrl, page);
           if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;
+          if (args.convertLinks) {
+            const stat = await statFusePath(context.fs, pathOf(context, file), { signal });
+            if (stat.mtimeNs !== undefined) page.mtimeNs = stat.mtimeNs;
+          }
           const bytes = await readFuseFile(context.fs, pathOf(context, file), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) });
           await links(page.type === "text/css" ? new TextDecoder().decode(bytes) : decodeHtml(bytes, page.contentType), page.type, finalUrl, context, (value, requisite) => {
             const url = httpUrl(value)!;

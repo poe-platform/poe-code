@@ -6,8 +6,44 @@ import test from "node:test";
 import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
+import { IndexedDocument } from "safe-bash-diff-engine/document";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createDiffCommand } from "./index.js";
 import { createBufferedDiffCommand } from "./helpers.test-support.js";
+import { comparisonSource } from "./indexed-normalization.js";
+import { flags } from "./diff-options.js";
+
+for (const option of ["-i", "-E"]) for (const failure of ["cancel", "work"]) test(`normalization emits bounded chunks without replay storage: ${option} ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  const controller = new AbortController();
+  const budget = new Budget({
+    command: "diff", args: [], cwd: "/", env: {}, fs,
+    signal: controller.signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write() {} },
+  }, { maxWork: failure === "work" ? 65536 + 16384 + 4096 : 1_000_000 });
+  t.after(() => budget.close());
+  const document = new IndexedDocument(budget);
+  t.after(() => document.close());
+  await document.load(toByteSource("A\t".repeat(32768)));
+  const remaining = budget.remainingWork;
+  let read = 0;
+  const range = document.range;
+  t.mock.method(document, "range", async function* (start: number, end: number) {
+    for await (const bytes of range.call(document, start, end)) { read += bytes.length; yield bytes; }
+  });
+  t.mock.method(PagedStorage.prototype, "append", async () => assert.fail("unneeded normalization replay storage"));
+  const source = comparisonSource(document, flags([option, "left", "right"]), true)[Symbol.asyncIterator]();
+  const first = await source.next();
+  assert.equal(first.done, false);
+  assert.ok(first.value!.length > 0 && first.value!.length <= 16384);
+  assert.ok(read < document.size, "normalization must respect downstream backpressure within a long line");
+  assert.equal(new TextDecoder().decode(first.value!), (option === "-i" ? "a\t" : "A       ").repeat(option === "-i" ? 2048 : 512));
+  assert.equal(remaining - budget.remainingWork, read + first.value!.length);
+  const reason = new Error("stop normalization");
+  if (failure === "cancel") controller.abort(reason);
+  await assert.rejects(source.next(), failure === "cancel" ? error => error === reason : /work limit exceeded/u);
+});
 
 for (const [flags, left, right] of [
   [["--strip-trailing-cr"], "binary\r\n\0", "binary\n\0"],

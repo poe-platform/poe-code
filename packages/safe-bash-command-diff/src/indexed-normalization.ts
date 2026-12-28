@@ -63,10 +63,10 @@ export async function* expandedSource(document: IndexedDocument, start: number, 
   if (pending) yield encodeBytes(pending, utf8 ? "utf8" : "latin1");
 }
 
-/** Stage each normalized line so trailing whitespace can be discarded without retaining it. */
+/** Stage only when trailing whitespace must be discarded; otherwise emit bounded chunks directly. */
 export async function* comparisonSource(document: IndexedDocument, options: DiffFlags, utf8: boolean): ByteSource {
-  const storage = new PagedStorage(document.budget.context);
-  document.budget.context.registerCleanup?.(() => storage.close());
+  const storage = options.ignoreTrailing || options.whitespace !== "exact" ? new PagedStorage(document.budget.context) : undefined;
+  if (storage) document.budget.context.registerCleanup?.(() => storage.close());
   const encoder = new TextEncoder();
   let position = 0;
   try {
@@ -78,9 +78,10 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
       const flush = async () => {
         if (!pending) return;
         const bytes = encoder.encode(pending);
-        await storage.append(bytes);
+        if (storage) await storage.append(bytes);
         position += bytes.length;
         pending = ""; pendingBytes = 0;
+        if (!storage) return bytes;
       };
       for await (const text of documentText(document, bounds.start, bounds.end - Number(terminated), utf8)) {
         for (const character of text) {
@@ -108,19 +109,18 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
             const code = value.codePointAt(0)!;
             pendingBytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
             if (!whitespace) lastNonWhitespace = position + pendingBytes;
-            if (pending.length >= 4096) await flush();
+            if (pending.length >= 4096) { const bytes = await flush(); if (bytes) yield bytes; }
           }
         }
       }
-      await flush();
-      const end = options.ignoreTrailing || options.whitespace !== "exact" ? lastNonWhitespace : position;
-      for (let offset = start; offset < end; offset += 16384) {
-        yield await storage.read(8 + offset, Math.min(16384, end - offset));
+      const bytes = await flush(); if (bytes) yield bytes;
+      if (storage) for (let offset = start; offset < lastNonWhitespace; offset += 16384) {
+        yield await storage.read(8 + offset, Math.min(16384, lastNonWhitespace - offset));
       }
       // Whitespace options ignore absent final LF; case folding alone does not.
       if (terminated || options.whitespace !== "exact" || options.ignoreTrailing || options.ignoreTabs) yield new Uint8Array([10]);
     }
-  } finally { await storage.close(); }
+  } finally { await storage?.close(); }
 }
 
 /** Ed compares a missing final LF as if it were present, after reporting it. */

@@ -34,6 +34,7 @@ export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   expressionStates?: AsyncEvaluationContext["generatorExpressionStates"];
 };
 const generatorOrigins = new WeakMap<object, GeneratorOrigin>();
+export const generatorExecutionContexts = new WeakMap<SandboxGenerator, AsyncEvaluationContext>();
 // Retention accounting must not depend on mutable exported origin metadata.
 const generatorSourceReferences = new WeakMap<object, NonNullable<AsyncEvaluationContext["sourceReference"]>>();
 const readSourceReference: typeof generatorSourceReferences.get = WeakMap.prototype.get.bind(generatorSourceReferences);
@@ -62,6 +63,7 @@ export function registerGeneratorOrigin(generator: SandboxGenerator, node: Gener
     ...(generator.async === true && "generator" in node && node.generator && node.async
       ? {resultPrototype: getSandboxPrototype({}, context.budget)} : {}) };
   generatorOrigins.set(generator, origin);
+  generatorExecutionContexts.set(generator, context);
   if (context.sourceReference !== undefined) saveSourceReference(generator, context.sourceReference);
   const source = dynamicNodeSources.get(node);
   if (source !== undefined) dynamicValueSources.set(generator, source);

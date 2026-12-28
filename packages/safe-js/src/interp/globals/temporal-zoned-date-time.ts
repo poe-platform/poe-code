@@ -1,3 +1,4 @@
+import { rejectNonIanaTimeZone } from "../time-zone-identifier.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
@@ -44,6 +45,7 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
         if (typeof timeZone !== "string") throw new TypeError("ZonedDateTime time zone must be a string.");
         budget.visitNode(timeZone.length);
         // Validate the identifier before inspecting the calendar argument.
+        rejectNonIanaTimeZone(timeZone);
         const validated = new Backend.ZonedDateTime(epochNanoseconds, timeZone);
         const calendar = args[2] === undefined ? "iso8601" : args[2];
         if (typeof calendar !== "string") throw new TypeError("ZonedDateTime calendar must be a string.");

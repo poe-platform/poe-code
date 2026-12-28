@@ -1,3 +1,4 @@
+import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
 import { validateTemporalOffset } from "./temporal-offset-validation.js";
 
@@ -64,14 +65,14 @@ function clockBody(text: string, allowZ: boolean): { offset?: string; z?: boolea
 // syntactic identifier; callers must still resolve names against IANA data.
 // It does not impose Temporal value range limits on the date used as syntax.
 export function parseTemporalTimeZoneString(input: string): string {
-  if (namedZone(input)) return input;
+  if (namedZone(input)) { rejectNonIanaTimeZone(input); return input; }
   try {
     const offset = canonicalizeIntlOffsetZone(input);
     if (offset !== undefined) return offset;
   } catch (error) { if (!(error instanceof RangeError)) throw error; }
 
   const parsed = parseTemporalIsoString(input);
-  if (parsed.zone !== undefined) return parsed.zone;
+  if (parsed.zone !== undefined) { rejectNonIanaTimeZone(parsed.zone); return parsed.zone; }
   if (parsed.z) return "UTC";
   if (parsed.offset !== undefined) return canonicalizeIntlOffsetZone(parsed.offset)!;
   throw new RangeError("Temporal string has no time zone.");

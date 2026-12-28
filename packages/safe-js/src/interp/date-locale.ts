@@ -1,3 +1,4 @@
+import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import type { Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
@@ -7,14 +8,6 @@ import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./s
 import type { SandboxCallContext, SandboxValue } from "./values.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
-// ICU's icuzones supplements IANA with Java-era aliases and removed links.
-// ECMA-402 only accepts identifiers in the IANA database.
-const nonIanaZones = new Set([
-  "ACT", "AET", "AGT", "ART", "AST", "BET", "BST", "CAT", "CNT", "CST", "CTT", "EAT", "ECT",
-  "IET", "IST", "JST", "MIT", "NET", "NST", "PLT", "PNT", "PRT", "PST", "SST", "VST",
-  "US/PACIFIC-NEW", "CANADA/EAST-SASKATCHEWAN"
-]);
-
 // ECMA-402 CreateDateTimeFormat: resolution options, zone, components, styles.
 // Read and validate each property before touching the next guest property.
 export const dateTimeOptions: ReadonlyArray<readonly [string, IntlOptionType | "number" | "zone"]> = [
@@ -88,9 +81,7 @@ export async function readDateTimeFormatOptions(
           // host ICU support for fixed-offset identifiers.
           const offset = canonicalizeIntlOffsetZone(text);
           if (offset === undefined) {
-            const identifier = text.toUpperCase();
-            if (nonIanaZones.has(identifier) || identifier.startsWith("SYSTEMV/"))
-              throw new RangeError(`Invalid time zone specified: ${text}`);
+            rejectNonIanaTimeZone(text);
             new NativeDateTimeFormat("en", { timeZone: text });
           }
           state.options[key] = offset ?? text;

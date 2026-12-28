@@ -1,3 +1,4 @@
+import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import { types } from "#safe-js-platform";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { SandboxObject } from "./values.js";
@@ -61,6 +62,7 @@ export function createSandboxTemporalZonedDateTime(input: ZonedInput): SandboxTe
     throw new TypeError("ZonedDateTime calendar must be a string data property.");
   // The constructor accepts identifiers, not the full time-zone-like string
   // grammar used by conversion methods. It also enforces the instant range.
+  rejectNonIanaTimeZone(zone.value);
   const validated = new Backend.ZonedDateTime(epoch.value, zone.value, calendar === undefined ? "iso8601" : calendar.value);
   const fields = Object.freeze(Object.assign(Object.create(null), {
     epochNanoseconds: validated.epochNanoseconds,

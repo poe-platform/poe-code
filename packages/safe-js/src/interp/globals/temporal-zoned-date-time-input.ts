@@ -45,6 +45,7 @@ export async function readTemporalZonedDateTime(input: SandboxValue, options: Sa
       }
       // Validate grammar/identifiers first, without rejecting a representable
       // grammar date for epoch limits or an offset policy chosen by options.
+      parseTemporalTimeZoneString(source);
       Backend.ZonedDateTime.from(source, { offset: "ignore", disambiguation: "compatible" });
     } else {
       if (input === null || typeof input !== "object") throw new TypeError("ZonedDateTime input must be a string or object.");

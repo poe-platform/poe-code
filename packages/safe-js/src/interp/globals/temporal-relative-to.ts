@@ -82,6 +82,7 @@ export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget
         relative = Backend.PlainDate.from(input);
       }
     } else relative = input.timeZone === undefined ? Backend.PlainDate.from(input) : Backend.ZonedDateTime.from(input);
+    if (typeof input === "string" && relative instanceof Backend.ZonedDateTime) parseTemporalTimeZoneString(input);
     return relative;
   } finally { release(); }
 }

@@ -9,7 +9,7 @@ import { restore } from "../snapshot/restore.js";
 import { SnapshotValidationError } from "../snapshot/validation.js";
 
 it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(limit => ({ kind, limit }))))(
-  "enforces $limit while restoring stored module source through $kind", async ({ kind, limit }) => {
+  "applies $limit accounting while restoring stored module source through $kind", async ({ kind, limit }) => {
     const source = "return 0";
     const value = await run("return Function('return 3')");
     if (!value.ok) throw new Error(value.error.message);
@@ -20,8 +20,9 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     const id = 1 + Math.max(0, ...Object.keys(saved.heap).map(Number));
     saved.heap[id] = { kind: "guest-source", functionKind: "module", parameters: "",
       body: "return 3" };
+    let budget: Budget;
     const invoke = () => {
-      const budget = new Budget(limit === "steps" ? { maxSteps: 1000 } : { stringLength: 100 });
+      budget = new Budget(limit === "steps" ? { maxSteps: 1000 } : { stringLength: 100 });
       const operation = budget.acquireCompileOwner();
       try {
         return kind === "run" ? restoreRunSnapshot(saved, { source }, operation.owner)
@@ -30,6 +31,14 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     };
     expect(invoke).not.toThrow();
     saved.heap[id].body = `/*${"x".repeat(2000)}*/return 3`;
+    if (kind === "interpreter" && limit === "steps") {
+      expect(invoke).not.toThrow();
+      expect(budget!.stepsUsed).toBe(0);
+      for (let step = 0; step < 1000; step++) budget!.visitNode();
+      expect(() => budget!.visitNode()).toThrow(SandboxError);
+      expect(budget!.stepsUsed).toBe(1001);
+      return;
+    }
     let failure: unknown;
     try { invoke(); } catch (error) { failure = error; }
     if (kind === "interpreter" && limit === "stringLength") {

@@ -14,11 +14,14 @@ export function blockSize(value: string, allowZero = false): Format {
   if (grouping) value = value.slice(1);
   if (value === "human-readable") return { unit: 1n, suffix: "", human: 1024, grouping };
   if (value === "si") return { unit: 1n, suffix: "", human: 1000, grouping };
-  const match = /^(\d*)([kKmMGTPEZYRQ]?)(iB|B)?$/u.exec(value);
+  const match = /^(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)?([kKmMGTPEZYRQ]?)(iB|B)?$/u.exec(value);
   if (!match || (!match[1] && !match[2]) || (match[3] && !match[2])) throw new UsageError(`invalid block size '${value}'`);
-  const digits = match[1]!.replace(/^0+/u, "");
-  if (digits.length > 20) throw new UsageError(`block size exceeds unsigned 64-bit range '${value}'`);
-  const multiplier = match[1] ? BigInt(digits || "0") : 1n;
+  const number = match[1] ?? "1";
+  const hex = number.startsWith("0x") || number.startsWith("0X");
+  const octal = !hex && number.startsWith("0");
+  const digits = number.slice(hex ? 2 : octal ? 1 : 0).replace(/^0+/u, "");
+  if (digits.length > (hex ? 16 : octal ? 22 : 20)) throw new UsageError(`block size exceeds unsigned 64-bit range '${value}'`);
+  const multiplier = BigInt((hex ? "0x" : octal ? "0o" : "") + (digits || "0"));
   const power = match[2] ? "KMGTPEZYRQ".indexOf(match[2].toUpperCase()) + 1 : 0;
   const unit = multiplier * BigInt(match[3] === "B" ? 1000 : 1024) ** BigInt(power);
   if (unit < (allowZero ? 0n : 1n) || unit > 0xffffffffffffffffn) throw new UsageError(`invalid or overflowing block size '${value}'`);

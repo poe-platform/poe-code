@@ -1,15 +1,16 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import {TailCallHandoff} from "../tail-call.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { callFunctionMethod } from "../methods/function.js";
-import { completeIntrinsicObjectInitialization, createIntrinsicObject, getSandboxPrototype, installFunctionPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { completeIntrinsicObjectInitialization, createIntrinsicObject, getSandboxPrototype, installFunctionPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { ordinaryHasInstance } from "../instanceof.js";
 import { sandboxString } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
-import type { DynamicFunctionKind } from "../../parse/parser.js";
+import type { DynamicFunctionKind, DynamicFunctionProgress } from "../../parse/parser.js";
 import { asyncFunctionPrototypes, generatorPrototypes } from "../generator-prototypes.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { accessorAdapter } from "../accessors.js";
@@ -80,28 +81,45 @@ export function installDynamicFunctionConstructors(budget: Budget, functionConst
   }
 }
 
-function createDynamicConstructor(realmBudget: Budget, kind: DynamicFunctionKind, name: string, prototype: SandboxObject | SandboxClosure): SandboxClosure {
+function createDynamicConstructor(realmBudget: Budget, kind: DynamicFunctionKind, name: "Function" | "AsyncFunction" | "GeneratorFunction" | "AsyncGeneratorFunction", prototype: SandboxObject | SandboxClosure): SandboxClosure {
   const invoke = async (args: readonly SandboxValue[], context?: SandboxCallContext) => {
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (context?.createDynamicFunction === undefined) throw new TypeError("Dynamic functions require a guest execution context.");
-    const strings: string[] = [];
-    let closure: SandboxClosure | undefined;
-    let body = "";
-    const release = retainValues(budget, () => [...args, ...strings, body, closure]);
+    const frame = context.reflectionFrame;
+    const progress = (frame?.state ?? {phase: "arguments", strings: [], compilation: {index: 0}}) as {
+      phase: "arguments" | "compile" | "prototype"; strings?: string[]; parameters?: string; body?: string; compilation: DynamicFunctionProgress; closure?: SandboxClosure
+    };
+    if (frame !== undefined) frame.state = progress;
+    const release = retainValues(budget, () => [...args, progress]);
     try {
-      for (const value of args) strings.push(await sandboxString(value, budget, context));
-      body = strings.pop() ?? "";
-      closure = context.createDynamicFunction(kind, strings.join(","), body, constructor, context.sourceReference);
+      if (progress.phase === "arguments") {
+        const strings = progress.strings!;
+        while (strings.length < args.length) {
+          strings.push(await sandboxString(args[strings.length], budget, context, new Set(),
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+          if (frame !== undefined) {delete frame.conversion; frame.property = {phase: "init"};}
+        }
+        progress.body = strings.pop() ?? "";
+        progress.parameters = strings.join(",");
+        delete progress.strings;
+        progress.phase = "compile";
+      }
+      if (progress.phase === "compile") {
+        progress.closure = context.createDynamicFunction(kind, progress.parameters!, progress.body!, constructor, context.sourceReference, progress.compilation);
+        progress.phase = "prototype";
+      }
       const target = context.newTarget ?? constructor;
       const targetPrototype = context.getProperty === undefined
         ? materializeFunctionProperties(target).prototype
-        : await context.getProperty(target, "prototype");
-      setSandboxPrototype(closure, typeof targetPrototype === "object" && targetPrototype !== null ? targetPrototype
-        : getFunctionRealmPrototype(target, name, prototype), budget);
-      return closure;
+        : await context.getProperty(target, "prototype", context.sourceReference, frame?.property as PropertyOperationState);
+      // The fresh closure cannot occur in its selected prototype chain.
+      storePrototype(progress.closure!, typeof targetPrototype === "object" && targetPrototype !== null ? targetPrototype
+        : getFunctionRealmPrototype(target, name, prototype));
+      return progress.closure!;
     } finally { release(); }
   };
   const constructor = createSandboxClosure({guest: true, sandbox: true, name, length: 1, call: invoke, construct: invoke});
+  reflectionMethods.set(constructor, `${name}.create`);
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", {value: prototype, writable: false});
   Object.defineProperty(isSandboxClosure(prototype) ? materializeFunctionProperties(prototype) : prototype, "constructor", {
     value: constructor, writable: kind === "normal", configurable: true

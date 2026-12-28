@@ -847,11 +847,14 @@ export function parseEvalScript(
 
 export type DynamicFunctionKind = "normal" | "generator" | "async" | "async-generator";
 
+export type DynamicFunctionProgress = {index: number; parsing?: boolean};
+
 export function parseDynamicFunction(
   kind: DynamicFunctionKind,
   parameters: string,
   body: string,
-  owner?: CompileOwner
+  owner?: CompileOwner,
+  progress?: DynamicFunctionProgress
 ): FunctionExpression {
   const compilation = new CompileScope(owner);
   const prefix = `${kind === "async" || kind === "async-generator" ? "async " : ""}function${kind === "generator" || kind === "async-generator" ? "*" : ""}`;
@@ -860,7 +863,11 @@ export function parseDynamicFunction(
     const limit = owner?.budget.limits.stringLength;
     if (limit !== undefined && length > limit)
       throw new SandboxError({budget: "stringLength", current: length, limit});
-    if (owner !== undefined) for (let index = 0; index < length; index++) owner.budget.visitNode();
+    if (owner !== undefined) for (let index = progress?.index ?? 0; index < length; index++) {
+      owner.budget.visitNode();
+      if (progress !== undefined) progress.index = index + 1;
+    }
+    if (progress !== undefined) progress.parsing = true;
     const parameterSource = `(${parameters}\n)`;
     const bodySource = `{\n${body}\n}`;
     const source = `${prefix} anonymous(${parameters}\n) ${bodySource}`;

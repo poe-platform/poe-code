@@ -107,3 +107,28 @@ it.each(kinds.flatMap(kind => contextualCases.map(([params, body]) => ({kind, pa
     else expect(compile, `${kind}: ${params}; ${body}`).toThrow(SyntaxError);
   }
 );
+
+it("retains each paid dynamic-source step across compilation slices", () => {
+  const expected = new Budget();
+  const reference = expected.acquireCompileOwner(false);
+  try {parser.parseDynamicFunction("normal", "x", "return x", reference.owner)}
+  finally {reference.release()}
+  const progress: parser.DynamicFunctionProgress = {index: 0};
+  let completed = false;
+  for (let slice = 0; slice < expected.stepsUsed + 1; slice++) {
+    const budget = new Budget({maxSteps: 1});
+    const operation = budget.acquireCompileOwner(false);
+    const before = progress.index;
+    try {
+      expect(parser.parseDynamicFunction("normal", "x", "return x", operation.owner, progress).type).toBe("FunctionExpression");
+      completed = true;
+      break;
+    } catch (error) {
+      expect(error).toMatchObject({budget: "steps"});
+      expect(progress.index).toBe(before + 1);
+      expect(progress.parsing).toBeUndefined();
+    } finally {operation.release()}
+  }
+  expect(completed).toBe(true);
+  expect(progress).toEqual({index: expected.stepsUsed, parsing: true});
+});

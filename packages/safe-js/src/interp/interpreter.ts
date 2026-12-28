@@ -5029,7 +5029,7 @@ function applyBinaryOperator(
   }
 }
 
-function compileGuestDynamicFunction(context: EvaluationContext, kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure): SandboxClosure {
+function compileGuestDynamicFunction(context: EvaluationContext, kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, progress?: import("../parse/parser.js").DynamicFunctionProgress): SandboxClosure {
   if (intrinsic !== undefined) {
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
@@ -5038,7 +5038,7 @@ function compileGuestDynamicFunction(context: EvaluationContext, kind: import(".
       context = {...inheritExecution(owner, context), sourceReference: context.sourceReference ??
         (context.scope.lookupModuleEnvironment() === undefined ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()}))};
   }
-  return compileDynamicFunction(context, evaluateNode, kind, parameters, body);
+  return compileDynamicFunction(context, evaluateNode, kind, parameters, body, progress);
 }
 
 export function createCoercionContext(context: EvaluationContext): SandboxCallContext {
@@ -5046,7 +5046,7 @@ export function createCoercionContext(context: EvaluationContext): SandboxCallCo
     execution: context,
     sourceReference: context.sourceReference,
     evaluateEval: (source, realm, sourceReference) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, false, realm),
-    createDynamicFunction: (kind, parameters, body, realm, sourceReference) => compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm),
+    createDynamicFunction: (kind, parameters, body, realm, sourceReference, progress) => compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress),
     stack: context.callStack,
     thisValue: undefined,
     compilation: context.compilation,
@@ -5809,8 +5809,8 @@ async function invokeSandboxClosure(
             shouldCheckpoint: context.shouldCheckpoint,
             newTarget: constructing ? newTarget ?? callee : undefined,
             evaluateEval: (source: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame),
-            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
-              compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm),
+            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"], progress?: import("../parse/parser.js").DynamicFunctionProgress) =>
+              compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress),
             compilation: context.compilation,
             getProperty: (value: SandboxValue, property: PropertyKey, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
               getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}),
@@ -5844,6 +5844,9 @@ async function invokeSandboxClosure(
                 (reflectionMethod !== "Proxy.construct" || ((nativeFrame as unknown as ReflectionFrame).property as PropertyOperationState).proxy?.ready !== true) &&
                 (!["Function.apply", "Reflect.apply", "Reflect.construct"].includes(reflectionMethod ?? "") ||
                   ["length", "length-number", "items", "item"].includes(((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase ?? "")) &&
+                (!["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(reflectionMethod ?? "") ||
+                  ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string; compilation?: {parsing?: boolean}})?.phase !== "compile" ||
+                  ((nativeFrame as unknown as ReflectionFrame).state as {compilation?: {parsing?: boolean}})?.compilation?.parsing !== true) &&
                 (reflectionMethod !== "Class.construct" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
               await suspendBudgetFailure(error, callNode, context);
             throw error;

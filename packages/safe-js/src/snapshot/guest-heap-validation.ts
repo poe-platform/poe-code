@@ -2033,6 +2033,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
+    if (["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(String(node.operation))) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "compilation", ...(progress.phase === "arguments" ? ["strings"] : ["parameters", "body"])], ["closure"]);
+      if (!["arguments", "compile", "prototype"].includes(String(progress.phase))) throw new TypeError("Invalid dynamic function phase.");
+      if (progress.phase === "arguments") {
+        for (const value of array(reference(progress.strings, ["array"]).items))
+          if (typeof value !== "string") throw new TypeError("Invalid dynamic function argument.");
+      } else if (typeof progress.parameters !== "string" || typeof progress.body !== "string")
+        throw new TypeError("Invalid dynamic function source.");
+      const compilation = record(reference(progress.compilation, ["object"]).entries);
+      fields(compilation, ["index"], ["parsing"]);
+      integer(compilation.index);
+      if (progress.phase === "prototype") {
+        reference(progress.closure, ["guest-function"]);
+        if (compilation.parsing !== true || node.conversion !== undefined) throw new TypeError("Invalid compiled dynamic function.");
+      } else if (progress.closure !== undefined || compilation.parsing !== undefined ||
+          progress.phase === "arguments" && compilation.index !== 0 || progress.phase === "compile" && node.conversion !== undefined)
+        throw new TypeError("Invalid dynamic function compilation progress.");
+    }
     if (node.operation === "BigInt.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", ...(progress.phase === "cost" ? ["value", "index"] : [])]);

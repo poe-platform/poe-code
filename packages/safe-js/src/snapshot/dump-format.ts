@@ -151,6 +151,7 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
     const bridge = adoption === undefined ? undefined : promiseAdoptionBridges.get(adoption);
     if (bridge !== undefined) pending.push(bridge.source);
     const thenable = thenableContinuations.get(current);
+    if (thenable?.resolutionTarget !== undefined) pending.push(thenable.resolutionTarget);
     if (isSandboxPromise(thenable?.source)) pending.push(thenable.source);
     if (isSandboxPromise(thenable?.settlement?.value)) pending.push(thenable.settlement.value);
   }

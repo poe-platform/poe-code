@@ -456,7 +456,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.proxy !== null) reference(node.proxy, ["guest-proxy"]);
     state(node.state);
   } else if (node.kind === "thenable-state") {
-    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued", "call", "order", "importGroup"]);
+    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued", "call", "order", "importGroup", "resolutionTarget"]);
+    if (node.resolutionTarget !== undefined) reference(node.resolutionTarget, ["pending-promise", "guest-promise", "promise-reaction"]);
     if (node.call !== undefined) {
       if (node.queued!==undefined || node.completed!==false) throw new TypeError("Invalid active thenable invocation.");
       integer(node.order);

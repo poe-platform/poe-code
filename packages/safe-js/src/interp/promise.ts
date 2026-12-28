@@ -1,3 +1,4 @@
+import {generatorExecutionContexts} from "./closure-origin.js";
 import {createReflectionFrame, reflectionMethods} from "./reflection-frame.js";
 import {invokeJobCall} from "./interpreter.js";
 import {createPromiseThenFrame,promiseThenMethods} from "./promise-then-frame.js";
@@ -13,7 +14,7 @@ import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
-import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
+import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
@@ -47,6 +48,7 @@ export type PromiseGlobals = {
 type PromiseResolutionOptions = {
   budget?: Budget;
   self?: SandboxPromise;
+  resolutionTarget?: SandboxPromise;
   context?: SandboxCallContext;
   onSynchronousPrefix?: (prefix: Promise<undefined>) => void;
 };
@@ -1098,11 +1100,14 @@ function resolveSandboxValueNow(
     );
   }
 
-  if (isSelfResolution(value, options.self)) {
+  if (isSelfResolution(value, options.self) || isSelfResolution(value, options.resolutionTarget)) {
+    const generator = options.resolutionTarget === undefined ? undefined : asyncFunctionResultOwners.get(options.resolutionTarget)?.generator;
+    const realmBudget = generator === undefined ? undefined : generatorExecutionContexts.get(generator)?.budget;
+    const budget = realmBudget?.forExecution(options.budget ?? realmBudget) ?? options.budget;
     return Promise.reject(
-      options.budget === undefined
+      budget === undefined
         ? new TypeError("Promise cannot resolve to itself.")
-        : createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", [], options.budget)
+        : createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", [], budget)
     );
   }
 
@@ -1111,7 +1116,7 @@ function resolveSandboxValueNow(
     !hasCustomPromiseThen(value, options.budget)
   ) {
     if (options.budget !== undefined) {
-      return resolvePromiseResult(value, options.budget, options.self, options.context);
+      return resolvePromiseResult(value, options.budget, options.self, options.context, options.resolutionTarget);
     }
     observeSandboxPromise(value);
     return value.promise.then(
@@ -1155,13 +1160,13 @@ function resolveSandboxValueNow(
 function resolveThenable(
   value: SandboxValue,
   then: SandboxClosure,
-  options: { budget?: Budget; self?: SandboxPromise; context?: SandboxCallContext }
+  options: { budget?: Budget; self?: SandboxPromise; resolutionTarget?: SandboxPromise; context?: SandboxCallContext }
 ): Promise<SandboxValue> {
   if (typeof value !== "object" || value === null) {
     return Promise.resolve(budgetIfNeeded(value, options.budget));
   }
 
-  const state: ThenableContinuation = {source: value, owner: options.self,
+  const state: ThenableContinuation = {source: value, owner: options.self, resolutionTarget: options.resolutionTarget,
     settlement: undefined, completed: false, invocationPending: true};
   const bridge = createThenableBridge(state, options);
   enqueueThenableInvocation(then, bridge, options);
@@ -1218,7 +1223,7 @@ export function createThenableBridge(
         if (state.settlement.state === "fulfilled") {
           resolve(
             requiresPromiseResolution(state.settlement.value, options.budget)
-              ? resolveSandboxValueNow(state.settlement.value, {...options, self: state.owner})
+              ? resolveSandboxValueNow(state.settlement.value, {...options, self: state.owner, resolutionTarget: state.resolutionTarget})
               : budgetIfNeeded(state.settlement.value, options.budget)
           );
         } else {
@@ -1238,7 +1243,7 @@ export function createThenableBridge(
     const resolvers = (["fulfilled", "rejected"] as const).map(action => {
       const resolver = createSandboxClosure({
         sandbox: true, guest: true, name: "", length: 1,
-        retainedValues: () => [state.source, state.owner, state.settlement?.value, state.queued?.then],
+        retainedValues: () => [state.source, state.owner, state.resolutionTarget, state.settlement?.value, state.queued?.then],
         call: ([settledValue]) => {
           recordSettlement(action, settledValue);
           return undefined;
@@ -1522,23 +1527,22 @@ function resolvePromiseResult(
   result: SandboxValue | Promise<SandboxValue> | PromiseLike<SandboxValue>,
   budget: Budget,
   self: SandboxPromise | undefined,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  resolutionTarget?: SandboxPromise
 ): Promise<SandboxValue> {
   if (isPromiseLike(result)) {
     if (self !== undefined) unrepresentedPromiseContinuations.add(self);
-    return Promise.resolve(result).then((resolved) => resolvePromiseResult(resolved, budget, self, context));
+    return Promise.resolve(result).then((resolved) => resolvePromiseResult(resolved, budget, self, context, resolutionTarget));
   }
-  if (isSelfResolution(result, self)) {
-    return Promise.reject(
-      createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", [], budget)
-    );
+  if (isSelfResolution(result, self) || isSelfResolution(result, resolutionTarget)) {
+    return resolveSandboxValueNow(result, {budget, self, context, resolutionTarget});
   }
   if (!isSandboxPromise(result) || hasCustomPromiseThen(result, budget)) {
-    return resolveSandboxValue(result, { budget, self, context });
+    return resolveSandboxValue(result, { budget, self, context, resolutionTarget });
   }
   const then = getSandboxPropertyDescriptor(result, "then", budget)?.value ?? getPromiseMember("then", budget);
   if (!isSandboxClosure(then)) return Promise.resolve(result);
-  return resolveThenable(result, then, {budget, self, context});
+  return resolveThenable(result, then, {budget, self, context, resolutionTarget});
 }
 
 function isSelfResolution(result: SandboxValue, self: SandboxPromise | undefined): boolean {

@@ -10,7 +10,7 @@ import { createThrowCompletion } from "./exceptions.js";
 import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseFulfillers, pendingPromiseRejectors, requiresPromiseResolution } from "./promise.js";
 import { onFatalPromiseRejection, withFatalPromiseCleanup } from "./promise-tracker.js";
-import { linkPromiseAggregateProducer } from "./promise-continuations.js";
+import { linkPromiseAggregateProducer, thenableContinuations } from "./promise-continuations.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import { retainValues } from "./resources.js";
 import { createSandboxClosure, isSandboxPromise, type SandboxCallContext, type SandboxClosure, type SandboxGenerator, type SandboxPromise, type SandboxValue } from "./values.js";
@@ -174,7 +174,13 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       record = false;
     }
     const returnPrepared = result.done && origin?.returnResolution !== undefined;
-    if (returnPrepared) delete origin!.returnResolution;
+    if (returnPrepared) {
+      delete origin!.returnResolution;
+      if (isSandboxPromise(result.value)) {
+        const thenable = thenableContinuations.get(result.value);
+        if (thenable !== undefined) thenable.resolutionTarget = driver.capability.promise;
+      }
+    }
     if (result.done) {
       generator.state = "done";
       if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {

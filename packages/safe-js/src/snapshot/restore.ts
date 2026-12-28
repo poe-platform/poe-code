@@ -804,6 +804,11 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
       bridge.state.invocationPending = true;
     }
     if (owner !== undefined && !isSandboxPromise(owner)) throw new TypeError("Invalid thenable owner.");
+    if (serialized.resolutionTarget !== undefined) {
+      const target = deserializeValue(serialized.resolutionTarget, state);
+      if (!isSandboxPromise(target)) throw new TypeError("Invalid thenable resolution target.");
+      bridge.state.resolutionTarget = target;
+    }
     Object.assign(bridge.state, {source, owner, settlement: serialized.settlement === undefined ? undefined : {
       state: serialized.settlement.state, value: deserializeValue(serialized.settlement.value, state)
     }});

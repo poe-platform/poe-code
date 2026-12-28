@@ -3,6 +3,7 @@ import type { SandboxClosure, SandboxObject, SandboxPromise, SandboxValue } from
 export type ThenableContinuation = {
   source: SandboxValue;
   owner: SandboxPromise | undefined;
+  resolutionTarget?: SandboxPromise;
   settlement: {state: "fulfilled" | "rejected"; value: SandboxValue} | undefined;
   completed: boolean;
   invocationPending: boolean;

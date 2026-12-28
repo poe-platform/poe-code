@@ -905,7 +905,7 @@ export class Capture implements ByteSink {
         this._scratchLen = 0;
       }
     }
-    if (!this._chunks && !this._first && chunk.byteLength <= 4096) {
+    if (!this._chunks && !this._first) {
       this._first = new Uint8Array(chunk);
       this.length = chunk.byteLength;
       return true;

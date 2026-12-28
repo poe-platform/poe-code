@@ -32,7 +32,8 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-svg-engine"
   },
   "dependencies": {
-    "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz"
+    "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz",
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3"
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",

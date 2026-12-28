@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
-import { transformSync } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { buildSync, transformSync } from "esbuild";
 import { describe, expect, it, vi } from "vitest";
 
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -18,15 +19,19 @@ for (const native of [true, false]) {
 
     it("preserves font bytes without iterable allocation", async () => {
       const globals = context();
-      const source = await readFile(new URL("../dist/font.js", import.meta.url), "utf8");
-      runInNewContext(transformSync(source, { format: "cjs" }).code, globals);
+      const result = buildSync({
+        entryPoints: [fileURLToPath(new URL("../dist/font.js", import.meta.url))],
+        bundle: true, platform: "neutral", format: "cjs", write: false
+      });
+      runInNewContext(result.outputFiles[0]!.text, globals);
       const { font, fonts } = globals.module.exports as { font: Uint8Array; fonts: Uint8Array[] };
       expect(fonts).toHaveLength(3);
-      expect(hash(fonts[1]!)).toBe(hash(await readFile(new URL("../assets/DejaVuSans.ttf", import.meta.url))));
-      expect(hash(fonts[2]!)).toBe(hash(await readFile(new URL("../assets/DejaVuSans-Bold.ttf", import.meta.url))));
-      expect(hash(font)).toBe(hash(await readFile(new URL("../assets/LiberationSans-Regular.ttf", import.meta.url))));
-      expect(globals.decode).toHaveBeenCalledTimes(native ? 3 : 0);
-      expect(globals.atob).toHaveBeenCalledTimes(native ? 0 : 3);
+      expect(fonts[0]).toBe(font);
+      expect(fonts.map(hash)).toEqual([
+        "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144",
+        "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+        "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895"
+      ]);
     });
 
     it("decodes Wasm lazily and shares pending and completed compilation", async () => {

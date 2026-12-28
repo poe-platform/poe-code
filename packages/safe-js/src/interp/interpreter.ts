@@ -4024,8 +4024,8 @@ function getPropertyValue(
     }
   }
   let proxyBoundary: object | undefined;
-  const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; }, undefined,
-    progress === undefined ? undefined : progress.lookup ??= {});
+  const lookup: {value?: SandboxValue; depth?: number} = progress === undefined ? {} : progress.lookup ??= {};
+  const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; }, undefined, lookup);
   if (progress !== undefined) delete progress.lookup;
   if (proxyBoundary !== undefined)
     return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, services,undefined,progress);
@@ -4038,6 +4038,8 @@ function getPropertyValue(
       }
     }, true);
   }
+  // Continue synthetic SDK fallbacks at the end of the completed descriptor walk.
+  target = lookup.value ?? target;
   if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
   if (typeof property === "symbol") return undefined;
   if (typeof target === "string") return getStringMember(target, property, context.budget);

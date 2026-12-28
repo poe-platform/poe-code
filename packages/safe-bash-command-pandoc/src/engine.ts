@@ -452,13 +452,21 @@ class Session extends ExecutionContext {
       serialized.kind === "binary" ? serialized.bytes.byteLength : serialized.text.length * 2
     );
     if (serialized.kind === "text" && this.eol === "crlf") {
-      const parts: string[] = []; let length = 0;
-      for (const ch of serialized.text) {
+      const text = serialized.text;
+      const parts: string[] = []; let length = 0, start = 0, end = 0;
+      // Keep per-character admission without retaining an array entry for each character.
+      for (const ch of text) {
         { const p = this.cooperateFast(); if (p) await p; }
         const part = ch === "\n" ? "\r\n" : ch;
         length += part.length; this.bound("outputBytes", length);
-        this.charge("retainedBytes", part.length * 2); this.charge("references", 1); parts.push(part);
+        this.charge("retainedBytes", part.length * 2); this.charge("references", 1);
+        end += ch.length;
+        if (end - start >= 4096) {
+          parts.push(text.slice(start, end).replaceAll("\n", "\r\n"));
+          start = end;
+        }
       }
+      if (start < end) parts.push(text.slice(start, end).replaceAll("\n", "\r\n"));
       this.charge("retainedBytes", length * 2);
       serialized = {...serialized, text: parts.join("")};
     }

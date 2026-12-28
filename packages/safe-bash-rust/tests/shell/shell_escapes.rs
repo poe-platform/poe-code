@@ -1,6 +1,45 @@
+use safe_bash_byte_codec_engine::escapes::{Options, decode};
 use safe_bash_rust::{
     CancellationToken, ExecOptions, Shell, ShellLimits, vfs::stream_string_to_bytes,
 };
+
+#[test]
+fn escape_character_decoding_preserves_shell_and_external_echo_dialects() {
+    // Recorded Bash output: both spellings emit ESC in shell escape contexts.
+    for script in [
+        r"printf %s $'\E|\e'",
+        r#"value='\E|\e'; printf %s "${value@E}""#,
+        r"printf '\E|\e'",
+        r"printf %b '\E|\e'",
+        r"echo -ne '\E|\e'",
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(script).unwrap();
+        assert_eq!(
+            stream_string_to_bytes(&result.stdout),
+            [27, 124, 27],
+            "{script}"
+        );
+        assert_eq!(result.stderr, "", "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+    }
+
+    // Recorded GNU /usr/bin/echo -ne output: only lowercase \e emits ESC.
+    let external = decode(
+        br"\E|\e",
+        usize::MAX,
+        Options {
+            zero_octal: true,
+            bare_octal: true,
+            external_echo: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(external.bytes, [92, 69, 124, 27]);
+    assert!(external.warnings.is_empty());
+    assert!(!external.stop);
+}
 
 #[test]
 fn quoted_literal_newlines_stay_in_one_parse_unit() {

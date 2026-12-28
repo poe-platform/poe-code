@@ -430,6 +430,7 @@ fn decode_c_escapes_inner(
             bare_octal: true,
             unicode: Some(!byte_locale),
             literal: !leading_zero_octal && shell.is_none(),
+            external_echo: false,
             shell,
         },
     );

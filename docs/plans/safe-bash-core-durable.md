@@ -16210,3 +16210,27 @@ Build, lint and source/test typechecks also passed. Two four-process recoveries
 pause inside DEBUG and nested function returns, preserving command invocation
 counts and running the inherited RETURN handler exactly once after DEBUG ends.
 The second recovery uses a raw-byte function name.
+
+### Fatal DEBUG unwinds preserve suppression through EXIT
+
+Fatal errors in a DEBUG handler discarded its active context before EXIT ran.
+The resulting DEBUG reentry could skip the EXIT body entirely. Fatal cleanup
+frames now retain that context; function inheritance and DEBUG dispatch consult
+it together with active frames. EXIT retains suppression through explicit
+subshells too, matching the separately recorded reference cases.
+
+Checkpoint format is now 329. Invalid cleanup context values reject restoration
+before command dispatch. The 249 new tests, all 48,831 Node tests, and 1,515
+focused Bun tests pass. Build, lint and source/test typechecks pass. Two
+four-process recoveries cross DEBUG entry, removal of its trap frame and EXIT
+entry; the failure and EXIT effect each execute once, including with a raw-byte
+handler name.
+
+The inheritance fix is local 189fe94570b83, verified on remote main as
+b904f28b407de77c89c4d5db6bd3d4d4c5e84ec1. Root 52220312701 passed; Pages
+52220312649 and publisher 52220312764 remain under observation. Its sparse
+delivery checkout was removed. Directory-trimming publication remains running.
+The 1,325 bounded composition cases now have 39 differences, narrowed to skipped
+negation and DEBUG handling inside tested eval calls. Separate recorded tests
+reproduce both; native programs that do not terminate are excluded, not counted
+as passes. The package remains standalone and unconnected.

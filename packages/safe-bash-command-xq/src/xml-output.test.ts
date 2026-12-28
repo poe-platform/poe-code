@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, parseXml } from "@poe-code/safe-fs/core";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createXqCommand } from "./index.js";
@@ -75,12 +75,52 @@ test("xq emits multiple results with escaped text and namespaces", async () => {
   });
 });
 
+// Recorded xq 3.4.3 / xmltodict namespace declarations and expanded names.
+for (const [namespaces, child, declarations, rootUri, childUri] of [
+  [{ "": "urn:r" }, "value", 'xmlns="urn:r"', "urn:r", "urn:r"],
+  [{ p: "urn:p" }, "p:value", 'xmlns:p="urn:p"', "", "urn:p"],
+  [{ "": "urn:r", p: "urn:p" }, "p:value", 'xmlns="urn:r" xmlns:p="urn:p"', "urn:r", "urn:p"],
+  [{ π: "urn:pi" }, "π:value", 'xmlns:π="urn:pi"', "", "urn:pi"],
+  [{ p: "urn:p?a=1&b=2" }, "p:value", 'xmlns:p="urn:p?a=1&amp;b=2"', "", "urn:p?a=1&b=2"],
+] as const) for (const map of [true, false]) for (const flag of ["-x", "-xi"]) {
+  test(`xq ${flag} expands ${JSON.stringify(namespaces)} (${map ? "map" : "string attributes"})`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/a.xml", new TextEncoder().encode("<r/>"));
+      const attributes = map ? { "@xmlns": namespaces } : Object.fromEntries(
+        Object.entries(namespaces).map(([prefix, uri]) => [prefix ? `@xmlns:${prefix}` : "@xmlns", uri]),
+      );
+      const result = await run([flag, JSON.stringify({ r: { ...attributes, [child]: "ok" } }), "/a.xml"], "", fs);
+      const expected = `<r ${declarations}>\n  <${child}>ok</${child}>\n</r>\n`;
+      const file = new TextDecoder().decode(await readFuseFile(fs, "/a.xml"));
+      assert.deepEqual(result, { exitCode: 0, stdout: flag === "-xi" ? "" : expected, stderr: "" });
+      assert.equal(file, flag === "-xi" ? expected : "<r/>");
+      const root = parseXml(flag === "-xi" ? file : result.stdout);
+      assert.equal(root.namespace, rootUri);
+      assert.equal(root.localName, "r");
+      const element = root.children.find(node => node.kind === "element");
+      assert.ok(element?.kind === "element");
+      assert.equal(element.namespace, childUri);
+      assert.equal(element.localName, "value");
+    } finally { await fs.destroy(); }
+  });
+}
+
+test("xq emits no attributes for an empty namespace map", async () => {
+  assert.deepEqual(await run(["-x", '{r: {"@xmlns": {}, "@id": "ok"}}'], "<r/>", undefined,
+    { maxAttributes: 1, maxAttributesPerElement: 1, maxNamespaces: 1 }),
+  { exitCode: 0, stdout: '<r id="ok"></r>\n', stderr: "" });
+});
+
 for (const [filter, limits, expected] of [
   ['{r: {x: "a"}}', { maxDepth: 1 }, "maxDepth"],
   ['{r: {x: "a"}}', { maxNodes: 1 }, "maxNodes"],
   ['{r: {"@a": "1", "@b": "2"}}', { maxAttributes: 1 }, "maxAttributes"],
   ['{r: {"@a": "1", "@b": "2"}}', { maxAttributesPerElement: 1 }, "maxAttributesPerElement"],
   ['{r: {"@xmlns:a": "urn:a", "@xmlns:b": "urn:b"}}', { maxNamespaces: 2 }, "maxNamespaces"],
+  ['{r: {"@xmlns": {a: "urn:a", b: "urn:b"}}}', { maxAttributes: 1 }, "maxAttributes"],
+  ['{r: {"@xmlns": {a: "urn:a", b: "urn:b"}}}', { maxAttributesPerElement: 1 }, "maxAttributesPerElement"],
+  ['{r: {"@xmlns": {a: "urn:a", b: "urn:b"}}}', { maxNamespaces: 2 }, "maxNamespaces"],
   ['{r: "&&&&&&&&&&"}', { maxOutputBytes: 30 }, "maxOutputBytes"],
 ] as const) test(`xq enforces ${expected} on generated XML`, async () => {
   const fs = createMemoryFuseFileSystem();

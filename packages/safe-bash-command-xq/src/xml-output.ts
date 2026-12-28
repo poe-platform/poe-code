@@ -64,17 +64,22 @@ async function* xmlText(value: Json, root: string | undefined, budget: XmlBudget
       await budget.tick();
       if (key === "#text") text = item;
       else if (key.startsWith("@")) {
-        if (++attributes > budget.limits.maxAttributes) throw new XmlQueryLimitError("maxAttributes");
-        if (++elementAttributes > budget.limits.maxAttributesPerElement) throw new XmlQueryLimitError("maxAttributesPerElement");
-        if (key === "@xmlns" || key.startsWith("@xmlns:")) {
-          const prefix = key === "@xmlns" ? "" : key.slice(7);
-          if (!scope.has(prefix)) scope = new Set([...scope, prefix]);
-          if (scope.size > budget.limits.maxNamespaces) throw new XmlQueryLimitError("maxNamespaces");
+        const namespaceMap = key === "@xmlns" && item !== null && typeof item === "object" && !Array.isArray(item) && !isNumber(item);
+        const declarations: [string, Json][] = namespaceMap ? Object.entries(item) : [[key.slice(1), item]];
+        for (const [key, item] of declarations) {
+          const attribute = namespaceMap ? key ? "xmlns:" + key : "xmlns" : key;
+          if (++attributes > budget.limits.maxAttributes) throw new XmlQueryLimitError("maxAttributes");
+          if (++elementAttributes > budget.limits.maxAttributesPerElement) throw new XmlQueryLimitError("maxAttributesPerElement");
+          if (attribute === "xmlns" || attribute.startsWith("xmlns:")) {
+            const prefix = attribute === "xmlns" ? "" : attribute.slice(6);
+            if (!scope.has(prefix)) scope = new Set([...scope, prefix]);
+            if (scope.size > budget.limits.maxNamespaces) throw new XmlQueryLimitError("maxNamespaces");
+          }
+          await name(attribute);
+          yield " " + attribute + '="';
+          yield* escaped(isNumber(item) ? numberText(item) : String(item), true);
+          yield '"';
         }
-        await name(key.slice(1));
-        yield " " + key.slice(1) + '="';
-        yield* escaped(isNumber(item) ? numberText(item) : String(item), true);
-        yield '"';
       } else children.push([key, item]);
     }
     yield children.length ? ">\n" : ">";

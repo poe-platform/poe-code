@@ -15586,3 +15586,75 @@ the shared queue. Bracket **0.0.415** verification completed with **5,632 Node /
 5,632 Bun tests**, SHA-512/gitHead validation and selected fresh-process recovery;
 its temporary consumer was removed. Quoted compound declarations remain the next
 confirmed behavior gap, with grammar and attribute reference matrices retained.
+
+
+### Quoted compound declarations — 2026-12-28
+
+The initial 119-case reference matrix reproduced **188 failures / 238 tests**:
+quoted array operands were stored as literal values. Declarations now compile the
+selected compound operand into retained AST frames. Replacement arrays retain
+pending values until publication; associative appends expose completed entries to
+later expansions. Rejected unkeyed entries never execute their expansions.
+Malformed compound grammar retains its diagnostic and fails before body effects.
+
+Snapshot format **320** binds each compiled operand to its declaration argument,
+selected destination, pending replacement and array continuation. Translation uses
+the existing catalogue reader and retains its selected array kind; source ownership
+and translation receipts remain independently validated. Forged argument/source
+pointers, array pointers and unrelated pending variables reject. Required-parameter
+errors retain the compound-assignment status of one through recovery.
+
+The expanded **494-test regression**, full **33,835 Node tests**, **1,327 focused
+Bun tests**, lint, source/test typechecks and build pass. Eight four-process
+recoveries cover declare/export/readonly/local with text and raw byte input,
+pause after a completed value command, deliver a signal and resume without
+repeating effects. One- and three-byte streaming pipelines retain ownership.
+The scope audit covers global integer/case attributes, hidden globals and namerefs;
+export/readonly need explicit array flags for quoted parsing and preserve their
+separate global assignment and visible-binding attributes.
+
+Parser-budget local **430077bcd03dc** is verified on remote main as
+**80fc5cbf7d5d883c6e9826bd5fab1d9d3926e933**. Publisher **52189969562** is running;
+root **52189969638** was cancelled by the shared queue. Expanded-index publisher
+**52188932846** passed with **0.0.417**; root **52188932783** was cancelled.
+Downloaded **0.0.416** and **0.0.417** verify SHA-512/gitHead and their 105-file
+payloads, pass respectively **5,788 / 6,034 tests in each of Node and Bun**, plus
+selected fresh-process recovery. Both temporary consumers were removed.
+
+A separate 32-case audit confirms **16 ordinary associative replacement mismatches**:
+`a=([key]=3 [key]+=2)` must read an append base from the previous array rather
+than the new first entry. Quoted compounds now preserve that behavior; the
+ordinary-assignment follow-up remains separately queued with recorded evidence.
+
+### Preserve associative replacement append bases — 2026-12-28
+
+The initial 32-case recorded reference matrix reproduced **32 failing tests**
+across straight-through and every-event restoration. Replacement element appends
+were reading a new earlier entry instead of the previous array. Ordinary and
+scoped associative replacements now retain pending entries in their AST frame
+until publication. Repeated assignments in one command use the previous completed
+assignment, while whole-array appends retain their incremental behavior.
+
+Snapshot format **321** binds pending replacements to the selected array,
+destination and continuation phase. Missing state, unrelated destinations,
+wrong array kinds and invalid byte values reject. The **378-test regression**
+covers locals, global destinations, namerefs, repeated assignments, integer
+side effects and failures, text/raw values, signal interruption and bounded
+pipelines. The full suite passed **34,119 Node tests** before the final 94
+regression additions; the final focused run passed all **378 tests**, and
+**1,118 surrounding Bun tests** pass. Lint, source/test typechecks and build pass.
+Twelve four-process recoveries cover assignment/declare/export/readonly/local/
+global modes in text and bytes without repeating completed calls.
+
+Quoted-compound local **1624189a2636d** is verified on remote main as
+**f1a207448d6f7d062acfeb4aa4204406914eca55**. Publisher **52192544821** is running;
+root **52192545080** remains pending. Parser-budget publisher **52189969562**
+passed with **0.0.418**; its downloaded package has passed **6,049 Node and
+6,049 Bun tests**, with fresh-process checks still running. The earlier root
+run **52189969638** was cancelled, not passed.
+
+A separate prefix audit confirms that promoting an integer temporary binding
+through export bypasses arithmetic conversion. The recorded 54-case audit has
+27 mismatches, including scalar/indexed/associative variables, side effects and
+fatal arithmetic. It also explains the two integer-prefix cases from the scope
+audit; this remains the next separate change.

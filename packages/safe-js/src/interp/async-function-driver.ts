@@ -2,7 +2,8 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
 import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import { promiseStates } from "./promise-state.js";
-import { getGeneratorOrigin } from "./closure-origin.js";
+import { generatorExecutionContexts, getGeneratorOrigin } from "./closure-origin.js";
+import { createCoercionContext } from "./interpreter.js";
 import { hasPromiseCancellation } from "./cancel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { createThrowCompletion } from "./exceptions.js";
@@ -139,6 +140,13 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
   try {
     const generator = driver.generator;
     if (generator === undefined) throw new TypeError("Missing async function frame.");
+    if (context === undefined) {
+      const execution = generatorExecutionContexts.get(generator);
+      if (execution !== undefined) {
+        budget = execution.budget.forExecution(budget);
+        context = createCoercionContext(execution);
+      }
+    }
     let result: GeneratorChannelResult;
     const origin = getGeneratorOrigin(generator);
     let record = origin === undefined;

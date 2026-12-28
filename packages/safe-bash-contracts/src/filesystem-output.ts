@@ -154,7 +154,10 @@ export async function openFileOutput(context: FileOutputContext, target: string 
         try {
           check();
           for (let offset = 0; offset < chunk.byteLength;) {
-            const end = Math.min(offset + 4 * 1024 * 1024, chunk.byteLength);
+            const sliceEnd = Math.min(offset + 4 * 1024 * 1024, chunk.byteLength);
+            // Admission needs the complete record even when its physical write
+            // is smaller. The descriptor refunds bytes its write did not accept.
+            const end = recordEnds?.find(boundary => boundary >= sliceEnd) ?? sliceEnd;
             const bytes = chunk.subarray(offset, end);
             if (++writeSteps % 64 === 0 || bytesSinceYield + bytes.byteLength > 4 * 1024 * 1024) {
               await yieldTurn(signal);

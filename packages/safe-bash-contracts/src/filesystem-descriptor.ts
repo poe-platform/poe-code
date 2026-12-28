@@ -196,16 +196,23 @@ export async function openCommandFile(
         if (access === "read") throw new FsError("EBADF", { syscall: "write", path });
         if (!fs.write) throw new FsError("ENOTSUP", { syscall: "write", path });
         bytes = admittedRecords(bytes, forwarded.recordEnds);
+        const chunk = forwarded.recordEnds?.length ? bytes.subarray(0, 4 * 1024 * 1024) : bytes;
         return writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes,
-          () => fs.write!(held.ino, held.fh, offset, bytes, controls));
+          async () => {
+            const count = await fs.write!(held.ino, held.fh, offset, chunk, controls);
+            if (count > chunk.byteLength) throw new FsError("EIO", { syscall: "write", message: "invalid byte count" });
+            return count;
+          });
       }, true),
       append: (bytes, forwarded = {}) => run(forwarded, async (held, controls) => {
         if (access === "read") throw new FsError("EBADF", { syscall: "append", path });
         if (!fs.append) throw new FsError("ENOTSUP", { syscall: "append", path });
         bytes = admittedRecords(bytes, forwarded.recordEnds);
+        const chunk = forwarded.recordEnds?.length ? bytes.subarray(0, 4 * 1024 * 1024) : bytes;
         let receipt!: FuseAppendResult;
         await writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes, async () => {
-          receipt = await fs.append!(held.ino, held.fh, bytes, controls);
+          receipt = await fs.append!(held.ino, held.fh, chunk, controls);
+          if (receipt.count > chunk.byteLength) throw new FsError("EIO", { syscall: "write", message: "invalid byte count" });
           return receipt.count;
         });
         return receipt;

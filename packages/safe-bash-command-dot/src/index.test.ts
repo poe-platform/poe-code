@@ -107,3 +107,19 @@ test("the pinned engine rejects excessive record nesting without output", async 
     exitCode: 1, stdout: "", stderr: "dot: Record nesting exceeds 256\n"
   });
 });
+
+test.each(["dot_json", "xdot_json", "json0", "json"])(
+  "the pinned engine retains contained cluster edges in %s",
+  async format => {
+    const result = await run("digraph { subgraph cluster_s { a; b; } a -> b; }", [`-T${format}`]);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      objects: [
+        { name: "cluster_s", _gvid: 0, nodes: [1, 2], edges: [0] },
+        { name: "a", _gvid: 1 },
+        { name: "b", _gvid: 2 }
+      ],
+      edges: [{ _gvid: 0, tail: 1, head: 2 }]
+    });
+  }
+);

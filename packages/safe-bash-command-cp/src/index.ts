@@ -88,7 +88,7 @@ async function copy(
   const linkEntry = await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
   const retained = new Set<ResolvedFusePath>([linkEntry]);
   let failed = false;
-  const createdParents: { path: string; metadata: FuseStat; entry: FuseDirectoryCreation }[] = [];
+  const preservedParents: { path: string; metadata: FuseStat; entry?: FuseDirectoryCreation }[] = [];
   try {
   const link = linkEntry.attr;
   const preserveLink = link.type === "symlink" && (flags.has("P") || flags.has("H") && !top);
@@ -99,28 +99,36 @@ async function copy(
   const mask = settings.umask;
   if (top && flags.has("parents")) {
     await admitFilesystemModes(context, "cp", ["parents"]);
-    const missing: { path: string; metadata: FuseStat }[] = [];
+    const parents: { path: string; metadata: FuseStat }[] = [];
     let parentSource = dirname(source), parentTarget = dirname(target);
+    let parentOperand = dirname(displaySource);
     let destination = await maybeStat(context, parentTarget);
-    while (!destination) {
+    const missingDescendant = !destination;
+    // GNU cp preserves existing components too when the full parent is missing,
+    // but stops at the destination directory outside the source operand.
+    while (!destination || missingDescendant && preserve.size > 0 && parentOperand !== "." && parentOperand !== "/") {
+      if (destination && destination.type !== "directory") throw new FsError("ENOTDIR", { path: parentTarget });
       // Dot components become traversable once their preceding directory exists.
       // Keep the spelling so source and destination symlinks resolve normally.
       if (basename(parentTarget) !== "." && basename(parentTarget) !== "..") {
         const metadata = await statFusePath(context.fs, parentSource, { signal: context.signal });
-        missing.push({ path: parentTarget, metadata });
+        parents.push({ path: parentTarget, metadata });
       }
       parentSource = dirname(parentSource);
+      parentOperand = dirname(parentOperand);
       const next = dirname(parentTarget);
       if (next === parentTarget) throw new FsError("ENOENT", { path: target });
       parentTarget = next;
       destination = await maybeStat(context, parentTarget);
     }
     if (destination.type !== "directory") throw new FsError("ENOTDIR", { path: parentTarget });
-    for (const { path, metadata } of missing.reverse()) {
+    for (const { path, metadata } of parents.reverse()) {
       // A prior creation can also satisfy a later spelling such as tree/../tree.
       const existing = await maybeStat(context, path);
       if (existing) {
         if (existing.type !== "directory") throw new FsError("ENOTDIR", { path });
+        await admitCopyPreservation(context, preserve, metadata, path, existing, existing);
+        if (!preflight) preservedParents.push({ path, metadata });
         destination = existing;
         continue;
       }
@@ -135,7 +143,7 @@ async function copy(
           const entry = await context.fs.mkdir!(parent.ino, parent.name, mode === undefined ? 0o777 : mode | 0o700, {
             ...temporaryMode ? { restoreMode: mode! } : {}, signal: context.signal,
           });
-          createdParents.push({ path, metadata, entry });
+          preservedParents.push({ path, metadata, entry });
           if (temporaryMode && !entry.modeRestore) throw new FsError("ENOTSUP", { path, message: "directory creation requires owned mode restoration" });
           destination = entry.attr;
           // Ownership changes are unavailable: reject mismatches before copying contents.
@@ -493,13 +501,13 @@ async function copy(
   } catch (error) { failed = true; throw error; }
   finally {
     let parentFailure: unknown;
-    for (const parent of createdParents.reverse()) {
+    for (const parent of preservedParents.reverse()) {
       try {
-        await parent.entry.modeRestore?.restore();
+        await parent.entry?.modeRestore?.restore();
         await preserveCopyMetadata(context, settings.preserve, parent.metadata, parent.path);
       } catch (error) { parentFailure ??= error; }
       finally {
-        try { await context.fs.forget(parent.entry.ino, 1); }
+        try { if (parent.entry) await context.fs.forget(parent.entry.ino, 1); }
         catch (error) { parentFailure ??= error; }
       }
     }

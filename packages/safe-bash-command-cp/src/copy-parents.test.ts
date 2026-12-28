@@ -149,7 +149,7 @@ test("cp help advertises --parents", async () => {
 });
 
 // Recorded GNU cp: new ancestors retain these modes and nanosecond timestamps
-// with -p/-a; an existing destination ancestor keeps its own metadata.
+// with -p/-a.
 for (const option of ["-p", "-a"]) {
   test(`cp --parents ${option} preserves new ancestors after copying their contents`, async () => {
     const fs = await fixture();
@@ -175,7 +175,7 @@ for (const option of ["-p", "-a"]) {
 
 test("cp --parents -p leaves existing ancestor metadata alone", async () => {
   const fs = await fixture();
-  await mkdirFusePath(fs, "/work/d/a");
+  await mkdirFusePath(fs, "/work/d/a/b", { recursive: true });
   await setattrFusePath(fs, "/work/a", { mode: 0o750, atimeNs: 1000000000n, mtimeNs: 2000000000n });
   await setattrFusePath(fs, "/work/d/a", { mode: 0o711, atimeNs: 5000000000n });
   assert.deepEqual(await run(fs, ["--parents", "-p", "a/b/f", "d"]), { exitCode: 0, stdout: "", stderr: "" });
@@ -185,6 +185,47 @@ test("cp --parents -p leaves existing ancestor metadata alone", async () => {
   assert.notEqual(existing.mtimeNs, 2000000000n);
   assert.deepEqual(await readFuseFile(fs, "/work/d/a/b/f"), new TextEncoder().encode("1\n"));
 });
+
+for (const options of [["-p"], ["--preserve=mode"], [], ["-p", "--no-preserve=mode"]]) {
+  for (const deepestExists of [false, true]) {
+    test(`cp --parents ${options.join(" ")} with ${deepestExists ? "existing" : "missing"} deepest parent`, async () => {
+      const fs = await fixture();
+      Object.defineProperty(fs, creationUmask, { value: 0o027 });
+      await mkdirFusePath(fs, deepestExists ? "/work/d/a/b" : "/work/d/a", { recursive: true });
+      await setattrFusePath(fs, "/work/a", { mode: 0o750 });
+      await setattrFusePath(fs, "/work/a/b", { mode: 0o751 });
+      await setattrFusePath(fs, "/work/d/a", { mode: 0o711 });
+      if (deepestExists) await setattrFusePath(fs, "/work/d/a/b", { mode: 0o710 });
+      const result = await run(fs, ["--parents", ...options, "a/b/f", "d"]);
+      assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+      const preserveMode = options.length === 1;
+      assert.equal((await statFusePath(fs, "/work/d/a")).mode! & 0o7777, !deepestExists && preserveMode ? 0o750 : 0o711);
+      assert.equal((await statFusePath(fs, "/work/d/a/b")).mode! & 0o7777, deepestExists ? 0o710 : preserveMode ? 0o751 : 0o750);
+      assert.deepEqual(await readFuseFile(fs, "/work/d/a/b/f"), new TextEncoder().encode("1\n"));
+    });
+  }
+}
+
+for (const source of ["a/b/c/f", "./a/b/c/f", "/work/a/b/c/f"]) {
+  test(`cp --parents preserves all existing ancestors inside the operand: ${source}`, async () => {
+    const fs = await fixture();
+    await mkdirFusePath(fs, "/work/a/b/c");
+    await writeFuseFile(fs, "/work/a/b/c/f", new TextEncoder().encode("nested\n"));
+    const target = source.startsWith("/") ? "/work/d/work" : "/work/d";
+    await mkdirFusePath(fs, `${target}/a/b`, { recursive: true });
+    await setattrFusePath(fs, "/work", { mode: 0o750 });
+    await setattrFusePath(fs, "/work/d", { mode: 0o711 });
+    for (const [path, mode] of [["a", 0o751], ["a/b", 0o750]] as const) {
+      await setattrFusePath(fs, `/work/${path}`, { mode });
+      await setattrFusePath(fs, `${target}/${path}`, { mode: 0o711 });
+    }
+    assert.deepEqual(await run(fs, ["--parents", "--preserve=mode", source, "d"]), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, `${target}/a`)).mode! & 0o7777, 0o751);
+    assert.equal((await statFusePath(fs, `${target}/a/b`)).mode! & 0o7777, 0o750);
+    assert.equal((await statFusePath(fs, "/work/d")).mode! & 0o7777, 0o711);
+    assert.deepEqual(await readFuseFile(fs, `${target}/a/b/c/f`), new TextEncoder().encode("nested\n"));
+  });
+}
 
 test("cp --parents applies umask when mode preservation is disabled", async () => {
   const fs = await fixture();

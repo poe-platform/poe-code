@@ -44,14 +44,14 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
   context.signal.throwIfAborted();
   context.checkBudget?.();
   if (state.stopped) return { kind: "done", exitCode: state.exitCode };
-  const incoming = getCommandArguments(context);
-  const arguments_ = incoming.args[0] === "--" ? incoming.slice(1) : incoming;
+  const arguments_ = getCommandArguments(context);
   const args = arguments_.args;
-  requireOperands(args);
-  const format = args[0]!;
-  if (format.startsWith("-v") && incoming.args[0] !== "--") throw new UsageError("-v requires shell variable assignment support");
-  if (format.startsWith("-") && format !== "-" && incoming.args[0] !== "--") throw new UsageError(`invalid option '${format}'`);
-  const rawFormat = typeof arguments_.values[0] === "string" ? undefined : arguments_.bytes(0)!;
+  const formatIndex = args[0] === "--" ? 1 : 0;
+  requireOperands(args, formatIndex + 1);
+  const format = args[formatIndex]!;
+  if (format.startsWith("-v") && formatIndex === 0) throw new UsageError("-v requires shell variable assignment support");
+  if (format.startsWith("-") && format !== "-" && formatIndex === 0) throw new UsageError(`invalid option '${format}'`);
+  const rawFormat = typeof arguments_.values[formatIndex] === "string" ? undefined : arguments_.bytes(formatIndex)!;
   const formatLength = rawFormat?.length ?? format.length;
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
   const numeric = resolveNumericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
@@ -73,7 +73,7 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
   context = { ...context, stdout: { async write(bytes) { await stdout.write(bytes); count += bytes.byteLength; } } };
   try {
     if (offset === formatLength) {
-      if (argument === passStart || argument >= args.length) {
+      if (argument === passStart || argument + formatIndex >= args.length) {
         stopped = true;
         return { kind: "done", exitCode };
       }
@@ -95,7 +95,7 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
     offset = directive.end;
     let flags = directive.flags;
     const dynamic = async (): Promise<number> => {
-      const index = argument++;
+      const index = formatIndex + argument++;
       const token = args[index] ?? "0";
       const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedOperand(index)) : token;
       const parsed = printfInteger(numericOperand, false);
@@ -121,7 +121,7 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
     const specifier = codec !== "ascii" && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
       ? directive.specifier.toUpperCase() : directive.specifier;
     if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
-    const suppliedIndex = argument++;
+    const suppliedIndex = formatIndex + argument++;
     const supplied = args[suppliedIndex] ?? "";
     if ("fFeEgGaA".includes(specifier)) {
       const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
@@ -235,6 +235,9 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
 }
 
 export async function formatPrintf(context: CommandContext, shellStartedAt = (context as CommandContext & { shellStartedAt?: number }).shellStartedAt ?? Date.now(), assignCount?: (name: string, count: number) => Promise<void>, limits: PrintfLimits = defaultLimits): Promise<CommandResult> {
+  context.signal.throwIfAborted();
+  context.checkBudget?.();
+  const argumentValues = getCommandArguments(context);
   const state: PrintfState = { offset: 0, argument: 1, passStart: 1, count: 0, exitCode: 0, stopped: false };
   const original = context;
   const chunkSize = 16_384;
@@ -260,6 +263,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
     pendingBytes = 0;
   };
   context = { ...context,
+    args: argumentValues.args, argumentValues,
     stdout: { async write(bytes) {
       if (!bytes.length) return;
       // Retain the original fragment's admission boundary when it cannot fit

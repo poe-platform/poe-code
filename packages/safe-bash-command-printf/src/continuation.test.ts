@@ -58,6 +58,10 @@ for (const [name, args, env] of [
   ['raw format and operand', [Uint8Array.of(0xff, 37, 115, 37, 110), Uint8Array.of(0xfe), 'n'], {}],
   ['embedded nul', ['a%c%nz', '', 'n'], {}],
   ['option terminator', ['--', '-%s%n', 'x', 'n'], {}],
+  ['option terminator without format', ['--'], {}],
+  ['option-like format', ['--', '-v%s%n', 'x', 'n'], {}],
+  ['dynamic fields after option terminator', ['--', '%*.*s%n', '-5', '2', 'abcd', 'n', '3', '-1', 'z', 'm'], {}],
+  ['raw bytes after option terminator', ['--', Uint8Array.of(0xff, 37, 115, 37, 110), Uint8Array.of(0xfe), 'n'], {}],
 ] as const) test(`stepped formatting preserves ${name}`, async () => {
   const args_ = [...args], env_ = { ...env };
   assert.deepEqual(await run(args_, true, env_), await run(args_, false, env_));

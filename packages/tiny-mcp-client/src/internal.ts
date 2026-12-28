@@ -140,9 +140,11 @@ export interface McpClientOptions {
   requestTimeoutMs?: number;
   maxConcurrentRequests?: number;
   /** Maximum incoming JSON-RPC line size in UTF-8 bytes, excluding LF. Defaults to 16 MiB.
-   * A callback is re-evaluated for each input fragment, including fragments of unterminated lines.
+   * A callback receives the methods awaiting peer replies and is re-evaluated for each input fragment,
+   * including fragments of unterminated lines. Settled or cancelled requests are excluded immediately.
+   * If that lowers the bound, a late reply exceeding it terminates the connection.
    * Transport-specific limits still apply. */
-  maxMessageBytes?: number | (() => number);
+  maxMessageBytes?: number | ((pendingMethods: readonly string[]) => number);
   /** Opt into terminal failure for malformed input, framing errors, or unmatched replies.
    * Called after pending requests are rejected, without including peer data in the error.
    * The callback owns transport cleanup (for example, call client.close()).
@@ -3720,6 +3722,7 @@ function validateRequestTimer(value: number, name: string): void {
 }
 
 interface PendingRequest {
+  method: string;
   resolve: (result: unknown) => void;
   reject: (error: unknown) => void;
 }
@@ -3789,13 +3792,13 @@ export class JsonRpcMessageLayer {
     requestTimeoutMs = 30_000,
     inputClosedReason?: Promise<Error>,
     private readonly maxConcurrentRequests = 128,
-    private readonly maxMessageBytes: number | (() => number) = 16 * 1024 * 1024,
+    private readonly maxMessageBytes: number | ((pendingMethods: readonly string[]) => number) = 16 * 1024 * 1024,
     private readonly onProtocolError?: (error: Error) => void
   ) {
     validateRequestTimer(requestTimeoutMs, "requestTimeoutMs");
     if (!Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests < 1)
       throw new Error("maxConcurrentRequests must be a positive safe integer");
-    const initialLimit = typeof maxMessageBytes === "function" ? maxMessageBytes() : maxMessageBytes;
+    const initialLimit = typeof maxMessageBytes === "function" ? maxMessageBytes([]) : maxMessageBytes;
     if (!Number.isSafeInteger(initialLimit) || initialLimit < 1)
       throw new Error("maxMessageBytes must be a positive safe integer");
 
@@ -4016,7 +4019,7 @@ export class JsonRpcMessageLayer {
     }
 
     return new Promise((resolve, reject) => {
-      this.pendingRequests.set(id, { resolve, reject });
+      this.pendingRequests.set(id, { method, resolve, reject });
 
       try {
         this.output.write(serializeJsonRpcMessage(message));
@@ -4057,7 +4060,9 @@ export class JsonRpcMessageLayer {
 
   private async consumeInput(): Promise<void> {
     try {
-      for await (const line of readLines(this.input, this.maxMessageBytes)) {
+      for await (const line of readLines(this.input, () => typeof this.maxMessageBytes === "function"
+        ? this.maxMessageBytes(Array.from(this.pendingRequests.values(), request => request.method))
+        : this.maxMessageBytes)) {
         if (this.disposedError !== undefined) {
           break;
         }

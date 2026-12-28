@@ -166,3 +166,85 @@ it("keeps the public client getter live after initialization", async () => {
     await expect(client.listTools()).rejects.toThrow("byte limit");
   } finally { await client.close(); server.dispose(); clientTransport.dispose(); }
 });
+
+it.each([
+  ["result", "partial"], ["error", "partial"], ["result", "complete"], ["error", "complete"],
+])("restores the idle limit after a %s before a coalesced %s line", async (kind, tail) => {
+  const input = new PassThrough(), output = new PassThrough();
+  const methods: string[][] = [], writes: string[] = [];
+  output.on("data", bytes => writes.push(bytes.toString()));
+  const failure = Promise.withResolvers<Error>();
+  const layer = new JsonRpcMessageLayer(input, output, 30_000, undefined, 128, (pending = []) => {
+    methods.push([...pending]);
+    return pending.includes("automations/lifecycle") ? 1024 : 64;
+  }, failure.resolve);
+  try {
+    const first = layer.sendRequest("automations/lifecycle");
+    input.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "x".repeat(300) }) + "\n");
+    await expect(first).resolves.toHaveLength(300);
+    const second = layer.sendRequest("automations/lifecycle").catch(() => undefined);
+    const reply = kind === "result" ? { result: {} } : { error: { code: -32602, message: "bad" } };
+    const next = tail === "partial" ? "x".repeat(65) : JSON.stringify({ jsonrpc: "2.0", method: "notifications/message", params: "x".repeat(300) }) + "\n";
+    input.write(JSON.stringify({ jsonrpc: "2.0", id: 2, ...reply }) + "\n" + next);
+    await expect(failure.promise).resolves.toMatchObject({ message: "JSON-RPC peer protocol error" });
+    await second;
+    expect(methods).toContainEqual(["automations/lifecycle"]);
+    expect(methods.at(-1)).toEqual([]);
+    expect(writes).toHaveLength(2);
+    expect(() => layer.sendRequest("ping")).toThrow("peer protocol error");
+  } finally { layer.dispose(); input.destroy(); output.destroy(); }
+});
+
+it("keeps the larger bound until the last matching concurrent request settles", async () => {
+  const input = new PassThrough(), output = new PassThrough(), methods: string[][] = [];
+  const layer = new JsonRpcMessageLayer(input, output, 30_000, undefined, 128, (pending = []) => {
+    methods.push([...pending]);
+    return pending.includes("large") ? 1024 : 64;
+  });
+  try {
+    const requests = [layer.sendRequest("large"), layer.sendRequest("ping"), layer.sendRequest("large")];
+    input.write('{"jsonrpc":"2.0","id":1,"result":{}}\n{"jsonrpc":"2.0","id":2,"result":{}}\n' + JSON.stringify({ jsonrpc: "2.0", id: 3, result: "x".repeat(300) }) + "\n");
+    expect((await Promise.all(requests))[2]).toHaveLength(300);
+    expect(methods).toContainEqual(["large", "ping", "large"]);
+    expect(methods).toContainEqual(["ping", "large"]);
+    expect(methods).toContainEqual(["large"]);
+  } finally { layer.dispose(); input.destroy(); output.destroy(); }
+});
+
+it("removes a cancelled request before evaluating the next fragment limit", async () => {
+  const input = new PassThrough(), output = new PassThrough(), controller = new AbortController();
+  const failure = Promise.withResolvers<Error>();
+  const methods: string[][] = [];
+  const layer = new JsonRpcMessageLayer(input, output, 30_000, undefined, 128, (pending = []) => {
+    methods.push([...pending]);
+    return pending.includes("large") ? 1024 : 64;
+  }, failure.resolve);
+  try {
+    const cancelled = layer.sendRequest("large", {}, { signal: controller.signal }).catch(error => error);
+    input.write("x".repeat(32));
+    await new Promise(resolve => setImmediate(resolve));
+    expect(methods).toContainEqual(["large"]);
+    controller.abort(Error("cancelled")); expect(await cancelled).toMatchObject({ message: "cancelled" });
+    input.write("x".repeat(33));
+    await expect(failure.promise).resolves.toMatchObject({ message: "JSON-RPC peer protocol error" });
+    expect(methods.at(-1)).toEqual([]);
+  } finally { layer.dispose(); input.destroy(); output.destroy(); }
+});
+
+it("exposes pending methods to the public client byte-limit callback", async () => {
+  const { clientTransport, serverTransport } = createInMemoryTransportPair();
+  const server = new JsonRpcMessageLayer(serverTransport.readable, serverTransport.writable);
+  server.onRequest("initialize", () => ({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "test", version: "1" }, instructions: "x".repeat(300) }));
+  server.onRequest("tools/list", () => ({ tools: [] }));
+  const methods: string[][] = [];
+  const client = new McpClient({ clientInfo: { name: "test", version: "1" }, maxMessageBytes: (pending = []) => {
+    methods.push([...pending]);
+    return pending.includes("initialize") ? 1024 : 128;
+  } });
+  try {
+    await client.connect(clientTransport);
+    await expect(client.listTools()).resolves.toEqual({ tools: [] });
+    expect(methods).toContainEqual(["initialize"]);
+    expect(methods).toContainEqual(["tools/list"]);
+  } finally { await client.close(); server.dispose(); clientTransport.dispose(); }
+});

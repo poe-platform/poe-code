@@ -5646,6 +5646,10 @@ async function invokeSandboxClosure(
         } catch (error) {
             if (nativeBudgetFrame && nativeFrame !== undefined && callNode !== undefined &&
                 (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
+                (reflectionMethod !== "Promise.prototype.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "invoke") &&
+                (reflectionMethod !== "Promise.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase === "then") &&
+                (reflectionMethod !== "Promise.create" || ((nativeFrame as unknown as ReflectionFrame).state as {promise?: unknown})?.promise === undefined) &&
+                (reflectionMethod !== "Proxy.construct" || ((nativeFrame as unknown as ReflectionFrame).property as PropertyOperationState).proxy?.ready !== true) &&
                 (reflectionMethod !== "Class.construct" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
               await suspendBudgetFailure(error, callNode, context);
             throw error;

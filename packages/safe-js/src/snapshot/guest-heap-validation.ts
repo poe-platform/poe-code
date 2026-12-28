@@ -755,7 +755,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid cleanup callback frame owner.");
           const handler = record(callee.handler);
           const progress = record(reference(frame.state, ["object"]).entries);
-          const child = record(frame.call);
+          const child = frame.call === undefined ? {} : record(frame.call);
           if (child.tail !== true && (progress.phase === "callback" && reference(child.callee) !== reference(handler.callback) ||
               progress.phase === "resolve" && reference(child.thisValue) !== reference(handler.constructor)))
             throw new TypeError("Invalid cleanup continuation owner.");
@@ -1814,6 +1814,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(progress, ["phase", ...(progress.phase === "callback" ? [] : ["result"]),
         ...(["then", "invoke"].includes(String(progress.phase)) ? ["pending"] : []),
         ...(progress.phase === "invoke" ? ["then", "handler"] : [])]);
+      if (node.call === undefined) {
+        if (progress.phase !== "then") throw new TypeError("Invalid cleanup lookup checkpoint.");
+      } else {
       const child = record(node.call);
       const args = array(reference(child.args, ["array"]).items);
       if (child.construct !== undefined || (child.getter === true) !== (progress.phase === "then"))
@@ -1859,6 +1862,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             reference(child.thisValue) !== reference(progress.pending) || args.length !== 1 ||
             reference(args[0]) !== reference(progress.handler)))
           throw new TypeError("Invalid cleanup completion invocation.");
+      }
       }
     }
     if (node.operation === "Promise.aggregate") {
@@ -1952,9 +1956,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Invalid collection constructor callback owner.");
       }
     }
+    if (node.operation === "Promise.prototype.finally") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"], ["constructor", "then", "handlers"]);
+      if (!["constructor", "species", "then", "invoke"].includes(String(progress.phase))) throw new TypeError("Invalid Promise.finally preparation.");
+      if (progress.phase === "then" || progress.phase === "invoke") callable(progress.constructor);
+      const child = node.call === undefined ? undefined : record(node.call);
+      if (progress.phase === "invoke") {
+        callable(progress.then);
+        if (child === undefined || child.getter === true) throw new TypeError("Missing Promise.finally invocation.");
+        const handlers = array(reference(progress.handlers, ["array"]).items);
+        const args = array(reference(child.args, ["array"]).items);
+        if (handlers.length !== 2) throw new TypeError("Invalid Promise.finally handlers.");
+        if (child.tail !== true && (reference(child.callee) !== reference(progress.then) ||
+            JSON.stringify(handlers) !== JSON.stringify(args))) throw new TypeError("Invalid Promise.finally invocation owner.");
+      } else if (progress.then !== undefined || progress.handlers !== undefined || child !== undefined && child.getter !== true)
+        throw new TypeError("Unexpected Promise.finally invocation.");
+    }
     if (node.operation === "Promise.create") {
       const progress = record(reference(node.state, ["object"]).entries);
-      if ((Object.keys(progress).length === 0) !== (record(node.call).getter === true))
+      if ((Object.keys(progress).length === 0) !== (node.call === undefined || record(node.call).getter === true))
         throw new TypeError("Invalid Promise constructor phase.");
       if (Object.keys(progress).length !== 0) {
         fields(progress, ["promise", "resolve", "reject"]);
@@ -1983,7 +2004,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
         (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid reflection key conversion.");
     }
-    if (node.call === undefined && node.operation === "StringIterator.next") {
+    if (node.call === undefined && node.operation === "Proxy.construct") {
+      if (!absent(node.state) || record(reference(node.property, ["object"]).entries).proxy !== undefined &&
+          record(reference(record(reference(node.property, ["object"]).entries).proxy, ["object"]).entries).ready === true)
+        throw new TypeError("Invalid Proxy constructor lookup checkpoint.");
+    } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {
       if (!absent(node.state) || node.phase === "key" && !absent(node.key)) throw new TypeError("Invalid promise catch lookup continuation.");
@@ -2012,7 +2037,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined) reference(call.proxyTarget,objectKinds);
     }
   } else if (node.kind === "promise-then-frame") {
-    fields(node,["kind","phase","receiver","constructor","executor"],["call"]);
+    fields(node,["kind","phase","receiver","constructor","executor"],["call","property"]);
+    if (node.property !== undefined) {
+      if (node.phase === "capability") throw new TypeError("Unexpected Promise.then property lookup.");
+      reference(node.property, ["object", "guest-object"]);
+    }
     if (!["constructor","species","capability"].includes(String(node.phase))) throw new TypeError("Invalid Promise.then phase.");
     reference(node.receiver,["pending-promise","promise-reaction","guest-promise"]);
     if (!absent(node.executor)) reference(node.executor,["capability-executor"]);

@@ -11,8 +11,7 @@ export async function constructGuestProxy(
 ): Promise<SandboxValue> {
   if (!isSandboxClosure(proxy) || proxy.construct === undefined)
     throw new TypeError("Proxy target is not a constructor.");
-  if (progress.proxy === undefined) requireActiveGuestProxy(proxy);
-  budget.visitNode();
+  if (progress.proxy === undefined) {requireActiveGuestProxy(proxy); budget.visitNode();}
   let argumentsList: SandboxValue[] | undefined;
   const release = retainValues(budget, () => [proxy, newTarget, ...args, argumentsList]);
   try {

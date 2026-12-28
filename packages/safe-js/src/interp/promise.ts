@@ -18,7 +18,7 @@ import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
-import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
+import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype, storePrototype } from "./object-model.js";
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
@@ -224,13 +224,13 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       const prototypeValue = context?.newTarget === undefined ? prototype
         : context.getProperty === undefined
           ? getSandboxDataProperty(context.newTarget, "prototype", budget)
-          : context.getProperty(context.newTarget, "prototype");
+          : context.getProperty(context.newTarget, "prototype", context.sourceReference, frame?.property as PropertyOperationState);
       const candidate = prototypeValue instanceof Promise ? await prototypeValue : prototypeValue;
       const targetPrototype = candidate !== null && typeof candidate === "object" ? candidate
         : getFunctionRealmPrototype(context?.newTarget, "Promise", prototype);
       const capability = createPendingPromiseCapability(budget, context);
       if (typeof targetPrototype === "object" && targetPrototype !== null && targetPrototype !== prototype)
-        setSandboxPrototype(capability.promise, targetPrototype, budget);
+        storePrototype(capability.promise, targetPrototype);
       progress.promise = capability.promise;
       progress.resolve = capability.resolve;
       progress.reject = capability.reject;
@@ -600,19 +600,21 @@ function getPromisePrototype(budget: Budget): SandboxObject {
         const finishSpecies=(species:SandboxValue)=>{
           const constructor=species===undefined || species===null ? intrinsicPromiseConstructors.get(budget.realm)! : species;
           if (!isSandboxClosure(constructor) || constructor.construct===undefined) throw new TypeError("Promise species must be a constructor.");
+          delete frame.property;
           frame.constructor=constructor;frame.phase="capability";
           return finish(constructor);
         };
         const readSpecies=(constructor:SandboxValue):SandboxValue|Promise<SandboxValue>=>{
+          if (frame.phase === "constructor") delete frame.property;
           frame.constructor=constructor;frame.phase="species";
           if (constructor===undefined) return finishSpecies(undefined);
           if (constructor===null || typeof constructor!=="object") throw new TypeError("Promise constructor must be an object.");
-          const species=readPromiseProperty(constructor,Symbol.species,prototype,budget,context);
+          const species=readPromiseProperty(constructor,Symbol.species,prototype,budget,context, (frame.property ??= {phase:"init"}) as PropertyOperationState);
           return species instanceof Promise ? species.then(finishSpecies) : finishSpecies(species);
         };
         if (frame.phase==="capability") return finish(frame.constructor as SandboxClosure);
         if (frame.phase==="species") return readSpecies(frame.constructor);
-        const constructor=readPromiseProperty(target,"constructor",prototype,budget,context);
+        const constructor=readPromiseProperty(target,"constructor",prototype,budget,context, (frame.property ??= {phase:"init"}) as PropertyOperationState);
         return constructor instanceof Promise ? constructor.then(readSpecies) : readSpecies(constructor);
       },
       guest: true, name: "then", length: 2
@@ -638,35 +640,45 @@ function getPromisePrototype(budget: Budget): SandboxObject {
     }),
     finally: createSandboxClosure({
       sandbox: true,
-      call: ([onFinally], context) => {
+      call: async ([onFinally], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const target = context?.thisValue;
-        if (typeof target !== "object" || target === null) {
+        if (typeof target !== "object" || target === null)
           throw new TypeError("Promise.finally requires an object receiver.");
+        const frame = context?.reflectionFrame?.operation === "Promise.prototype.finally" ? context.reflectionFrame : undefined;
+        const progress = (frame?.state ?? {phase: "constructor"}) as {
+          phase: "constructor" | "species" | "then" | "invoke";
+          constructor?: SandboxValue; then?: SandboxValue; handlers?: SandboxValue[];
+        };
+        if (frame !== undefined) frame.state = progress;
+        if (progress.phase === "constructor") {
+          progress.constructor = await readPromiseProperty(target, "constructor", prototype, budget, context, frame?.property as PropertyOperationState);
+          if (frame !== undefined) frame.property = {phase: "init"};
+          progress.phase = "species";
         }
-        const invoke = (then: SandboxValue, constructor: SandboxClosure) => {
-          if (!isSandboxClosure(then))
-            throw new TypeError("Promise.finally requires a callable then.");
-          const handlers = isSandboxClosure(onFinally)
-            ? (["fulfilled", "rejected"] as const).map(action =>
-                createPromiseFinallyHandler({kind: "callback", action, callback: onFinally, constructor, prototype}, budget, context))
+        if (progress.phase === "species") {
+          const constructor = progress.constructor;
+          if (constructor !== undefined && (constructor === null || typeof constructor !== "object"))
+            throw new TypeError("Promise constructor property must be an object.");
+          const species = constructor === undefined ? undefined
+            : await readPromiseProperty(constructor, Symbol.species, prototype, budget, context, frame?.property as PropertyOperationState);
+          const selected = species === undefined || species === null ? intrinsicPromiseConstructors.get(budget.realm)! : species;
+          if (!isSandboxClosure(selected) || selected.construct === undefined) throw new TypeError("Promise species must be a constructor.");
+          progress.constructor = selected;
+          if (frame !== undefined) frame.property = {phase: "init"};
+          progress.phase = "then";
+        }
+        if (progress.phase === "then") {
+          progress.then = await readPromiseProperty(target, "then", prototype, budget, context, frame?.property as PropertyOperationState);
+          if (!isSandboxClosure(progress.then)) throw new TypeError("Promise.finally requires a callable then.");
+          progress.handlers = isSandboxClosure(onFinally)
+            ? (["fulfilled", "rejected"] as const).map(action => createPromiseFinallyHandler({kind: "callback", action,
+                callback: onFinally, constructor: progress.constructor as SandboxClosure, prototype}, budget, context))
             : [onFinally, onFinally];
-          if (guestProxyStates.has(then)) return prepareGuestProxyCall(then, handlers, budget, context, target);
-          return invokeRawClosure(then, handlers, {
-            ...context,
-            stack: context?.stack ?? [],
-            thisValue: target,
-            newTarget: undefined
-          });
-        };
-        const finish = (constructor: SandboxClosure) => {
-          const descriptor = getSandboxPropertyDescriptor(target, "then", budget);
-          const then = descriptor === undefined
-            ? readPromiseReceiverProperty(target, "then", prototype, context)
-            : readPropertyDescriptor(descriptor, target, context, true);
-          return then instanceof Promise ? then.then(method => invoke(method, constructor)) : invoke(then, constructor);
-        };
-        const constructor = getPromiseSpeciesConstructor(target, prototype, budget, context);
-        return constructor instanceof Promise ? constructor.then(finish) : finish(constructor);
+          if (frame !== undefined) frame.property = {phase: "init"};
+          progress.phase = "invoke";
+        }
+        return invokeBuiltinClosure(progress.then as SandboxClosure, progress.handlers!, budget, context, target);
       },
       guest: true, name: "finally", length: 1
     })
@@ -675,6 +687,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
   intrinsicPromiseThenMethods.add(prototype.then as SandboxClosure);
   promiseThenMethods.add(prototype.then as SandboxClosure);
   reflectionMethods.set(prototype.catch as SandboxClosure, "Promise.catch");
+  reflectionMethods.set(prototype.finally as SandboxClosure, "Promise.prototype.finally");
   for (const name of Object.keys(prototype)) {
     Object.defineProperty(prototype, name, { enumerable: false });
   }
@@ -714,7 +727,7 @@ export function createPromiseFinallyHandler(state: PromiseFinallyHandler, budget
             progress.phase = "then";
           }
           if (progress.phase === "then") {
-            const then = await readPromiseProperty(progress.pending, "then", state.prototype, executionBudget, callContext);
+            const then = await readPromiseProperty(progress.pending, "then", state.prototype, executionBudget, callContext, frame?.property as PropertyOperationState);
             if (!isSandboxClosure(then)) throw new TypeError("Promise cleanup requires a callable then.");
             progress.then = then;
             progress.handler = createPromiseFinallyHandler({kind: "value", action: state.action, value}, budget);
@@ -750,38 +763,15 @@ function readPromiseReceiverProperty(
     : undefined;
 }
 
-function getPromiseSpeciesConstructor(
-  receiver: SandboxValue,
-  prototype: SandboxObject,
-  budget: Budget,
-  context?: SandboxCallContext
-): SandboxClosure | Promise<SandboxClosure> {
-  const defaultConstructor = intrinsicPromiseConstructors.get(budget.realm)!;
-  const validate = (constructor: SandboxValue): SandboxClosure | Promise<SandboxClosure> => {
-    if (constructor === undefined) return defaultConstructor;
-    if (typeof constructor !== "object" || constructor === null)
-      throw new TypeError("Promise constructor property must be an object.");
-    const finish = (species: SandboxValue): SandboxClosure => {
-      if (species === undefined || species === null) return defaultConstructor;
-      if (!isSandboxClosure(species) || species.construct === undefined)
-        throw new TypeError("Promise species must be a constructor.");
-      return species;
-    };
-    const species = readPromiseProperty(constructor, Symbol.species, prototype, budget, context);
-    return species instanceof Promise ? species.then(finish) : finish(species);
-  };
-  const constructor = readPromiseProperty(receiver, "constructor", prototype, budget, context);
-  return constructor instanceof Promise ? constructor.then(validate) : validate(constructor);
-}
-
 function readPromiseProperty(
   receiver: SandboxValue,
   property: string | symbol,
   prototype: SandboxObject,
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> {
-  if (context?.getProperty !== undefined) return context.getProperty(receiver,property);
+  if (context?.getProperty !== undefined) return context.getProperty(receiver,property,context.sourceReference,progress);
   let proxy: object | undefined;
   const descriptor = getSandboxPropertyDescriptor(receiver, property, budget, boundary => { proxy = boundary; });
   if (proxy !== undefined)

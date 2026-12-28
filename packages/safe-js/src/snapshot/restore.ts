@@ -2091,7 +2091,6 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         }
         if (serialized.privateMethods !== undefined)
           classOrigins.get(constructor)!.privateMethods = restorePrivateElements(serialized.privateMethods, entry => deserializeValue(entry, state) as SandboxValue);
-        classOrigins.get(constructor)!.initialized = true;
       });
     } else if (serialized.kind === "guest-function") {
       valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
@@ -2399,10 +2398,12 @@ function restoreGuestGenerator(
         const parent = deserializeValue(expression.parent, state) as SandboxValue;
         if (parent !== undefined && parent !== null && (!isSandboxClosure(parent) || parent.construct === undefined))
           throw new TypeError("Invalid non-constructible class heritage.");
-        expressions.set(Number(id), { ...expression, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
+        expressions.set(Number(id), {kind: "class", phase: expression.phase, index: expression.index, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
           parent, prototypeParent: deserializeValue(expression.prototypeParent, state) as SandboxValue,
           keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue),
-          ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}) });
+          ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
+          ...(expression.classValue === undefined ? {} : {classValue: deserializeValue(expression.classValue, state) as SandboxValue}),
+          ...(expression.initializerScope === undefined ? {} : {initializerScope: state.guestScopes.get((expression.initializerScope as SerializedReferenceValue).id)!}) });
         continue;
       }
       expressions.set(Number(id), expression.kind === "binding"

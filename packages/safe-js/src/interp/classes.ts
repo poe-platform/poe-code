@@ -77,7 +77,7 @@ export async function evaluateClass(
     }
     // Computed keys are the suspension points of class definition. Keep their
     // values and lexical environment before assembling the inaccessible class.
-    for (; progress.index < node.body.body.length; progress.index++) {
+    for (; progress.phase !== "static" && progress.index < node.body.body.length; progress.index++) {
       const element = node.body.body[progress.index]!;
       context.budget.visitNode();
       if (element.type === "StaticBlock" || !element.computed) continue;
@@ -97,14 +97,16 @@ export async function evaluateClass(
       delete progress.frame;
       progress.phase = "keys";
     }
-    constructor = createClassConstructor(node, { ...classContext, inferredName: context.inferredName }, evaluateNode, fields);
+    constructor = progress.classValue as SandboxClosure | undefined ?? createClassConstructor(node, { ...classContext, inferredName: context.inferredName }, evaluateNode, fields);
     const instancePrivate = classOrigins.get(constructor)!.privateMethods;
     const staticPrivate = new Map<PrivateName, PrivateElement>();
     const properties = materializeFunctionProperties(constructor);
     const prototype = properties.prototype as SandboxObject;
-    Object.defineProperty(properties, "prototype", { writable: false });
-    if (derived) setSandboxPrototype(prototype, prototypeParent as object | null, context.budget);
-    if (isSandboxClosure(parent)) setSandboxPrototype(constructor, parent, context.budget);
+    if (progress.phase !== "static") {
+      Object.defineProperty(properties, "prototype", { writable: false });
+      if (derived) setSandboxPrototype(prototype, prototypeParent as object | null, context.budget);
+      if (isSandboxClosure(parent)) setSandboxPrototype(constructor, parent, context.budget);
+    }
 
     let keyIndex = 0;
     for (const element of node.body.body) {
@@ -123,7 +125,7 @@ export async function evaluateClass(
       if (typeof key === "string") context.budget.allocateString(key);
       if (element.type === "PropertyDefinition") {
         (element.static ? statics : fields).push({ element, key, ...(privateName === undefined ? {} : { privateName }) });
-      } else {
+      } else if (progress.phase !== "static") {
         const home = element.static ? constructor : prototype;
         const accessor = element.kind === "get" || element.kind === "set" ? element.kind : undefined;
         const name = accessor === undefined ? propertyFunctionName(key) : `${accessor} ${propertyFunctionName(key)}`;
@@ -150,10 +152,23 @@ export async function evaluateClass(
         );
       }
     }
-    if (node.id !== undefined) scope.declare(node.id.name, "const", constructor);
-    for (const [name, element] of staticPrivate) addPrivateElement(constructor, name, element);
-    for (const element of statics) await initializeElement(element, constructor, constructor, classContext, evaluateNode);
-    classOrigins.get(constructor)!.initialized = true;
+    if (progress.phase !== "static") {
+      if (node.id !== undefined) scope.declare(node.id.name, "const", constructor);
+      for (const [name, element] of staticPrivate) addPrivateElement(constructor, name, element);
+      progress.classValue = constructor;
+      progress.phase = "static";
+      progress.index = 0;
+    }
+    for (; progress.index < statics.length; progress.index++) {
+      const definition = statics[progress.index]!;
+      if (progress.initializerScope === undefined) {
+        progress.initializerScope = scope.child({}, {functionBoundary: true});
+        progress.initializerScope.declare("this", "const", constructor);
+        if (definition.element.type === "StaticBlock") hoistVarDeclarations(definition.element.body, progress.initializerScope);
+      }
+      await initializeElement(definition, constructor, constructor, classContext, evaluateNode, progress.initializerScope);
+      delete progress.initializerScope;
+    }
     if (node.type === "ClassDeclaration") {
       context.scope.declare(node.id.name, "let", constructor);
       return { kind: "normal", hasValue: false, value: undefined };
@@ -164,7 +179,7 @@ export async function evaluateClass(
   }
 }
 
-export type ClassOrigin = { node: ClassNode; scope: Scope; fields: Field[]; initialized: boolean; privateMethods: Map<PrivateName, PrivateElement>; sourceReference?: AsyncEvaluationContext["sourceReference"] };
+export type ClassOrigin = { node: ClassNode; scope: Scope; fields: Field[]; privateMethods: Map<PrivateName, PrivateElement>; sourceReference?: AsyncEvaluationContext["sourceReference"] };
 export const classOrigins = new WeakMap<object, ClassOrigin>();
 
 export function createClassConstructor(
@@ -259,7 +274,7 @@ export function createClassConstructor(
     visitScopeDataRoots(scope, append);
     appendCapturedValues(append);
   });
-  classOrigins.set(constructor, { node, scope, fields, initialized: false, privateMethods: new Map(), sourceReference: classContext.sourceReference });
+  classOrigins.set(constructor, { node, scope, fields, privateMethods: new Map(), sourceReference: classContext.sourceReference });
   registerFunctionRealm(constructor, context.budget);
   const dynamicSource = dynamicNodeSources.get(node);
   if (dynamicSource !== undefined) dynamicValueSources.set(constructor, dynamicSource);
@@ -315,16 +330,19 @@ async function initializeElement(
   receiver: SandboxValue,
   homeObject: SandboxObject | SandboxClosure,
   context: AsyncEvaluationContext,
-  evaluateNode: EvaluateAsyncNode
+  evaluateNode: EvaluateAsyncNode,
+  initializerScope?: Scope
 ): Promise<void> {
-  const scope = context.scope.child({}, { functionBoundary: true });
-  scope.declare("this", "const", receiver);
+  const scope = initializerScope ?? context.scope.child({}, { functionBoundary: true });
+  if (initializerScope === undefined) scope.declare("this", "const", receiver);
   const element = definition.element;
   const initializer = element.type === "StaticBlock" ? element.body : element.value;
   let value: SandboxValue;
   if (initializer !== undefined) {
-    if (element.type === "StaticBlock") hoistVarDeclarations(element.body, scope);
-    const result = await evaluateNode(initializer, { ...context, checkpointRoot: undefined, scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
+    if (initializerScope === undefined && element.type === "StaticBlock") hoistVarDeclarations(element.body, scope);
+    const result = await evaluateNode(initializer, { ...context, checkpointRoot: initializerScope === undefined ? undefined : context.checkpointRoot,
+      activeExpressionRoot: initializerScope !== undefined && element.type !== "StaticBlock" ? context.checkpointRoot : undefined,
+      scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
     if (result.kind === "error") throw result.error;
     if (result.kind === "throw") throw result.value;
     value = result.hasValue ? result.value : undefined;

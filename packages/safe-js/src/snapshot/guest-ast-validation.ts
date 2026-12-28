@@ -102,7 +102,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   let yieldFinalizers: ReadonlySet<number> | undefined;
   type ExpressionPosition = {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
-    | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
+    | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
     | { kind: "for"; phase: string }
     | { kind: "for-in"; phase: string }
@@ -161,8 +161,12 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
        (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined);
     const classBoundary = (node.type === "ClassDeclaration" || node.type === "ClassExpression") &&
       (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
+    let classPosition: Extract<ExpressionPosition, {kind: "class"}> | undefined;
+    for (const position of frame.expressions.values()) if (position.kind === "class" && position.phase === "static") classPosition = position;
+    const staticField = classPosition?.kind === "class" && classPosition.phase === "static" &&
+      classPosition.node.body.body.filter(element => element.type === "StaticBlock" || element.type === "PropertyDefinition" && element.static)[classPosition.index]?.type === "PropertyDefinition";
     const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
-      (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
+      (expressionBody || staticField || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
     const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "ArrayPattern" || node.type === "YieldExpression" && node.delegate === true) &&
       ((record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined ||
@@ -287,6 +291,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         pending.push({value: element.key, blocks, finalizers: frame.finalizers,
           expressions: new Map([...frame.expressions, [id, {kind: "class", phase: "keys", index, keys: keys++, node: node as unknown as import("../parse.js").ClassNode, parentClassId}]])});
       });
+      ((node.body as Record<string, unknown>).body as Array<Record<string, unknown>>)
+        .filter(element => element.type === "StaticBlock" || element.type === "PropertyDefinition" && element.static === true)
+        .forEach((element, index) => pending.push({value: element.type === "StaticBlock" ? element.body : element.value,
+          blocks, finalizers: frame.finalizers, expressions: new Map([...frame.expressions,
+            [id, {kind: "class", phase: "static", index, keys, node: node as unknown as import("../parse.js").ClassNode, parentClassId}]])}));
       continue;
     }
     for (const [key, value] of Object.entries(node)) {
@@ -410,15 +419,15 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (expected?.kind === "class") {
       const parentAbsent = (expression.parent as {kind?: string} | null)?.kind === "undefined";
       const prototypeAbsent = (expression.prototypeParent as {kind?: string} | null)?.kind === "undefined";
-      if ((expected.phase === "keys" || expected.phase === "key") && (expected.node.superClass !== undefined ? parentAbsent || prototypeAbsent : !parentAbsent || !prototypeAbsent))
+      if ((expected.phase === "keys" || expected.phase === "key" || expected.phase === "static") && (expected.node.superClass !== undefined ? parentAbsent || prototypeAbsent : !parentAbsent || !prototypeAbsent))
         throw new TypeError("Invalid class continuation heritage.");
       const scopeId = String((expression.scope as {id: number}).id);
       const scope = heap[scopeId] as Record<string, unknown>;
       const bindings = scope.bindings as Array<[string, number]>;
-      const cells = scope.cells as Array<{kind: string; initialized: boolean}>;
+      const cells = scope.cells as Array<{kind: string; initialized: boolean; value?: {id: number}}>;
       const name = expected.node.id?.name;
       if (scope.functionBoundary !== false || ["globalEnvironment", "moduleEnvironment", "objectEnvironment", "withObject", "simpleCatchParameter", "resourceState"].some(key => Object.hasOwn(scope, key)) || bindings.length !== (name === undefined ? 0 : 1) ||
-          (name !== undefined && (bindings[0]![0] !== name || cells[bindings[0]![1]]!.kind !== "const" || cells[bindings[0]![1]]!.initialized)))
+          (name !== undefined && (bindings[0]![0] !== name || cells[bindings[0]![1]]!.kind !== "const" || (cells[bindings[0]![1]]!.initialized !== (expected.phase === "static")))))
         throw new TypeError("Invalid class lexical binding.");
       const privateNames = new Set(expected.phase === "heritage" || expected.phase === "prototype" ? [] : expected.node.body.body.flatMap(element =>
         element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier" ? [element.key.name] : []));
@@ -438,8 +447,22 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const ordered = [...ancestors];
       if (enclosing === undefined || ordered.indexOf(String((enclosing as {id: number}).id)) <= ordered.indexOf(scopeId))
         throw new TypeError("Invalid class scope order.");
+      if (expected.phase === "static") {
+        const classValue = expression.classValue as {id: number};
+        const constructor = heap[String(classValue.id)] as {scope: {id: number}; astNodeId: number; dynamicSource?: {id: number}};
+        const initializerId = String((expression.initializerScope as {id: number}).id);
+        const initializer = heap[initializerId] as {parent: {id: number}; functionBoundary: boolean; bindings: Array<[string, number]>; cells: Array<{kind: string; initialized: boolean; value?: {id: number}}>};
+        const thisBinding = initializer.bindings.find(([name]) => name === "this");
+        const thisCell = thisBinding === undefined ? undefined : initializer.cells[thisBinding[1]];
+        if (constructor.scope.id !== Number(scopeId) || constructor.astNodeId !== Number(id) ||
+            constructor.dynamicSource?.id !== (record.dynamicSource as {id: number} | undefined)?.id ||
+            (name !== undefined && cells[bindings[0]![1]]!.value?.id !== classValue.id) ||
+            !ancestors.has(initializerId) || initializer.parent.id !== Number(scopeId) || !initializer.functionBoundary ||
+            thisCell?.kind !== "const" || !thisCell.initialized || thisCell.value?.id !== classValue.id)
+          throw new TypeError("Invalid class initializer ownership.");
+      }
       let keyIndex = 0;
-      for (const element of expected.node.body.body.slice(0, expected.index)) {
+      for (const element of expected.node.body.body.slice(0, expected.phase === "static" ? undefined : expected.index)) {
         if (element.type === "StaticBlock" || !element.computed) continue;
         if ((expression.keys as unknown[])[keyIndex++] === "prototype" && element.static)
           throw new TypeError("Invalid completed static class key.");

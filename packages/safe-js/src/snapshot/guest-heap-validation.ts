@@ -2265,11 +2265,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.phase === undefined && (expression.value !== undefined || expression.conversion !== undefined || expression.call !== undefined))
             throw new TypeError("Unexpected binary conversion progress.");
         } else if (expression.kind === "class") {
-          fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"], ["frame"]);
-          if (!["heritage", "prototype", "keys", "key"].includes(String(expression.phase))) throw new TypeError("Invalid class phase.");
+          fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"], ["frame", "classValue", "initializerScope"]);
+          if (!["heritage", "prototype", "keys", "key", "static"].includes(String(expression.phase))) throw new TypeError("Invalid class phase.");
           if ((expression.phase === "prototype" || expression.phase === "key") !== (expression.frame !== undefined)) throw new TypeError("Invalid class operation frame.");
           if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== (expression.phase === "prototype" ? "Class.heritage" : "Class.key")) throw new TypeError("Invalid class operation.");
           if (expression.phase === "prototype" && (absent(expression.parent) || expression.parent === null || !absent(expression.prototypeParent) || expression.index !== 0 || array(expression.keys).length !== 0)) throw new TypeError("Invalid pending class heritage.");
+          if (expression.phase === "static") {
+            reference(expression.classValue, ["guest-class"]);
+            reference(expression.initializerScope, ["scope-frame"]);
+          } else if (expression.classValue !== undefined || expression.initializerScope !== undefined) throw new TypeError("Unexpected class initializer.");
           reference(expression.scope, ["scope-frame"]);
           integer(expression.index);
           for (const key of array(expression.keys)) if (typeof key !== "string") reference(key, ["symbol"]);

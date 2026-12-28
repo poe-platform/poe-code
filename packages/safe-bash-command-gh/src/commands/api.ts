@@ -92,9 +92,17 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
       if (isLast) {
         arr.push(value);
       } else {
-        const nextContainer: Record<string, unknown> = {};
-        arr.push(nextContainer);
+        const nextKey = segments[++i]!;
+        const last = arr.at(-1);
+        // Siblings and array values share the last object; a repeated scalar
+        // or map field starts the next object, matching gh's field grouping.
+        const reuseLast = last !== null && typeof last === "object" && !Array.isArray(last)
+          && (!Object.hasOwn(last, nextKey) || Array.isArray((last as Record<string, unknown>)[nextKey]));
+        const nextContainer: Record<string, unknown> = reuseLast ? last as Record<string, unknown> : {};
+        if (!reuseLast) arr.push(nextContainer);
         cursor = nextContainer;
+        currentKey = nextKey;
+        if (i === segments.length - 1) nextContainer[currentKey] = value;
       }
     } else {
       if (!Object.hasOwn(obj, currentKey)) {

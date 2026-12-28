@@ -90,11 +90,12 @@ export class Printer {
     for (const match of pieces) {
       const separator = selected ? this.args.fieldMatchSeparator : this.args.fieldContextSeparator;
       const onlyMatch = this.args.onlyMatching ? match : undefined;
-      if (multiline && match) {
-        for (let index = expandedCursor; index < match.start; index++) {
+      const positionedMatch = multiline ? match : onlyMatch;
+      if (positionedMatch) {
+        if (multiline) for (let index = expandedCursor; index < positionedMatch.start; index++) {
           if (line.content[index] === (this.args.nullData ? 0 : 10)) expandedLine++;
         }
-        expandedOffset += match.start - expandedCursor;
+        expandedOffset += positionedMatch.start - expandedCursor;
       }
       let content = onlyMatch ? line.content.subarray(onlyMatch.start, onlyMatch.end) : line.content;
       let spans: readonly Match[] = onlyMatch ? [{ start: 0, end: content.length }] : match ? [match] : matches;
@@ -109,8 +110,8 @@ export class Printer {
         let chunk = content.subarray(start, delimiter < 0 ? content.length : delimiter);
         let prefix = filename && !this.args.heading ? this.styled(this.path(label), "path") + (this.args.nullPath ? "\0" : separator) : "";
         if (this.args.lineNumber) prefix += this.styled(String(number), "line") + separator;
-        if (this.args.column && matches.length) prefix += this.styled(String((multiline && match ? expandedOffset : (match ?? matches[0])!.start) + 1), "column") + separator;
-        if (this.args.byteOffset) prefix += this.styled(String(line.offset + (multiline && match ? expandedOffset : onlyMatch?.start ?? start)), "column") + separator;
+        if (this.args.column && matches.length) prefix += this.styled(String((positionedMatch ? expandedOffset : (match ?? matches[0])!.start) + 1), "column") + separator;
+        if (this.args.byteOffset) prefix += this.styled(String(line.offset + (positionedMatch ? expandedOffset : start)), "column") + separator;
         let chunkOffset = start;
         let highlightLength = chunk.length;
         if (this.args.trim) {
@@ -160,8 +161,8 @@ export class Printer {
         start = delimiter + 1;
         number++;
       } while (start < content.length);
-      if (multiline && match) {
-        expandedCursor = match.end;
+      if (positionedMatch) {
+        expandedCursor = positionedMatch.end;
         expandedOffset += content.length;
         expandedLine = number;
       }

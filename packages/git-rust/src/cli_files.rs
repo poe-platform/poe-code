@@ -86,6 +86,37 @@ impl Default for DiffOptions {
     }
 }
 
+fn quote_path(path: &str, quote_high_bytes: bool) -> String {
+    if !path.chars().any(|c| {
+        c <= '\u{1f}' || c == '\u{7f}' || c == '"' || c == '\\'
+            || (quote_high_bytes && !c.is_ascii())
+    }) {
+        return path.to_string();
+    }
+    let mut out = String::from("\"");
+    for c in path.chars() {
+        match c {
+            '\u{7}' => out.push_str("\\a"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{b}' => out.push_str("\\v"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c <= '\u{1f}' || c == '\u{7f}' || (quote_high_bytes && !c.is_ascii()) => {
+                for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                    out.push_str(&format!("\\{byte:03o}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 pub fn diff(
     fs: &MemoryFs,
     root: &str,
@@ -99,6 +130,9 @@ pub fn diff(
     let old = snapshot(fs, root, gitdir, before, paths)?;
     let new = snapshot(fs, root, gitdir, after, paths)?;
     let names: BTreeSet<_> = old.keys().chain(new.keys()).collect();
+    let quote_high_bytes = crate::commands::plumbing::get_config(fs, gitdir, "core.quotePath")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
     let mut out = String::new();
     let mut changed = false;
     let mut stats = Vec::new();
@@ -115,7 +149,7 @@ pub fn diff(
         }
         match options.mode {
             DiffMode::Names => {
-                out.push_str(&format!("{p}\n"));
+                out.push_str(&format!("{}\n", quote_path(p, quote_high_bytes)));
                 continue;
             }
             DiffMode::Status => {
@@ -126,7 +160,7 @@ pub fn diff(
                 } else {
                     'M'
                 };
-                out.push_str(&format!("{status}\t{p}\n"));
+                out.push_str(&format!("{status}\t{}\n", quote_path(p, quote_high_bytes)));
                 continue;
             }
             _ => {}
@@ -157,7 +191,9 @@ pub fn diff(
             ));
             continue;
         }
-        out.push_str(&format!("diff --git a/{p} b/{p}\n"));
+        let old_path = quote_path(&format!("a/{p}"), quote_high_bytes);
+        let new_path = quote_path(&format!("b/{p}"), quote_high_bytes);
+        out.push_str(&format!("diff --git {old_path} {new_path}\n"));
         match (old.get(p), new.get(p)) {
             (None, Some((mode, _))) => out.push_str(&format!("new file mode {mode}\n")),
             (Some((mode, _)), None) => out.push_str(&format!("deleted file mode {mode}\n")),
@@ -185,20 +221,21 @@ pub fn diff(
             continue;
         }
         if left.contains(&0) || right.contains(&0) {
-            out.push_str(&format!("Binary files a/{p} and b/{p} differ\n"));
+            out.push_str(&format!("Binary files {old_path} and {new_path} differ\n"));
             continue;
         }
         let a = String::from_utf8_lossy(left);
         let b = String::from_utf8_lossy(right);
+        let delimiter = if p.contains(' ') { "\t" } else { "" };
         out.push_str(&format!(
             "--- {}\n+++ {}\n",
             if old.contains_key(p) {
-                format!("a/{p}")
+                format!("{old_path}{delimiter}")
             } else {
                 "/dev/null".into()
             },
             if new.contains_key(p) {
-                format!("b/{p}")
+                format!("{new_path}{delimiter}")
             } else {
                 "/dev/null".into()
             }
@@ -223,6 +260,7 @@ pub fn diff(
     }
     if matches!(options.mode, DiffMode::NumStat) {
         for (path, a, d, binary, _, _) in &stats {
+            let path = quote_path(path, quote_high_bytes);
             if *binary {
                 out.push_str(&format!("-\t-\t{path}\n"));
             } else {
@@ -259,7 +297,10 @@ pub fn diff(
         }
     }
     if matches!(options.mode, DiffMode::Stat) && !stats.is_empty() {
-        let width = stats.iter().map(|s| s.0.len()).max().unwrap_or(0);
+        for stat in &mut stats {
+            stat.0 = quote_path(&stat.0, quote_high_bytes);
+        }
+        let width = stats.iter().map(|s| s.0.chars().count()).max().unwrap_or(0);
         let count_width = stats
             .iter()
             .filter(|s| !s.3)

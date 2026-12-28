@@ -38,7 +38,7 @@ function offsetText(offset: number, colons: number, unknownZone: boolean): { val
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-// GNU date and Bash/glibc strftime have distinct year defaults, including in locale patterns.
+// GNU date and Bash/glibc strftime have distinct direct year defaults.
 export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): string;
 export function formatDate(format: Uint8Array, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): Uint8Array;
 export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory, yearFormat?: "date" | "strftime"): string | Uint8Array;
@@ -50,11 +50,11 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
     locale: ReturnType<typeof dateLocale>;
     era: ReturnType<typeof dateEra>;
   } | undefined;
-  return render(format, memory);
+  return render(format, memory, yearFormat);
 
-  function render(format: string, memory: DateFormatMemory | undefined): string;
-  function render(format: string | Uint8Array | undefined, memory: DateFormatMemory | undefined): string | Uint8Array;
-  function render(format: string | Uint8Array | undefined, memory: DateFormatMemory | undefined): string | Uint8Array {
+  function render(format: string, memory: DateFormatMemory | undefined, yearFormat: "date" | "strftime"): string;
+  function render(format: string | Uint8Array | undefined, memory: DateFormatMemory | undefined, yearFormat: "date" | "strftime"): string | Uint8Array;
+  function render(format: string | Uint8Array | undefined, memory: DateFormatMemory | undefined, yearFormat: "date" | "strftime"): string | Uint8Array {
     checkBudget?.();
     using temporary = memory?.budget ? new DateFormatMemory(memory.budget) : undefined;
     // UTF-16 workspace for bounded numeric fields, nano/time strings, and locale lookup.
@@ -73,7 +73,8 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
     const expand = (pattern: string, token: DateFormatMemory | undefined): string => {
       context ??= { fields, locale, era };
       using nested = temporary ? new DateFormatMemory(memory?.budget) : undefined;
-      const value = render(pattern, nested);
+      // GNU date delegates locale patterns to libc, including their year fields.
+      const value = render(pattern, nested, "strftime");
       // The slice and subsequent case/sign transforms can overlap the nested result.
       token?.reserve(value.length * 2 * 4 * 3);
       return value.slice(0, -1);
@@ -176,14 +177,14 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
           ?? locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
         case "B": value = (modifier === "O" ? locale?.alt_mon?.[fields.month - 1] : undefined)
           ?? locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
-        case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${number(fields.year, yearFormat === "strftime" ? 1 : 4)}`; break;
+        case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${fields.year}`; break;
         case "C":
           value = yearFormat === "strftime" ? String(Math.floor(fields.year / 100))
             : `${fields.year < 0 ? "-" : ""}${Math.floor(Math.abs(fields.year) / 100)}`;
           defaultWidth = yearFormat === "strftime" ? 1 : 2; break;
         case "d": case "e": value = String(fields.day); defaultWidth = 2; if (code === "e") defaultPadding = " "; break;
         case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(shortYear, 2, padding ?? "0")}`; break;
-        case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt, token) : `${number(fields.month)}/${number(fields.day)}/${number(shortYear)}`; break;
+        case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt, token) : `${number(fields.month)}/${number(fields.day)}/${number((fields.year % 100 + 100) % 100)}`; break;
         case "F": {
           if (yearFormat === "strftime") { value = `${fields.year}-${number(fields.month)}-${number(fields.day)}`; break; }
           const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);

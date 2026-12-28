@@ -1,14 +1,15 @@
 import type { Budget } from "../budget.js";
 import { reflectionMethods } from "../reflection-frame.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty } from "../intl-options.js";
+import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxPluralRules, selectPlural, pluralRulesState } from "../intl-pluralrules.js";
 import { numberFormatValue, type NumberFormatValueState } from "../intl-numberformat.js";
-import { readIntlDigitOptions } from "../intl-digit-options.js";
+import { readIntlDigitOptions, type IntlDigitOptionsState } from "../intl-digit-options.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.PluralRules.supportedLocalesOf;
 const optionTypes = [
@@ -25,29 +26,58 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
     call: () => { throw new TypeError("Constructor PluralRules requires 'new'."); },
     construct: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const target = context?.newTarget;
-      let selected = target === undefined || target === constructor ? prototype
-        : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
-        : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? { value: undefined }, target, context);
-      if (selected === null || typeof selected !== "object")
-        selected = getFunctionRealmPrototype(target, "Intl.PluralRules", prototype);
-      let locales: string[] = [];
-      const converted: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [selected, locales, converted]);
+      const frame = context?.reflectionFrame;
+      const state = (frame === undefined ? {phase: "prototype"} : frame.state ??= {phase: "prototype"}) as {
+        phase: string; prototype?: SandboxValue; property?: PropertyOperationState; locales?: LocaleListState;
+        options?: {
+          phase: string; index: number; input: SandboxValue; options: Record<string, string | number | boolean>;
+          current?: SandboxValue; property?: PropertyOperationState; option?: IntlOptionState; digits?: IntlDigitOptionsState;
+        };
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      const release = retainValues(budget, () => [state]);
       try {
-        locales = await canonicalizeGuestLocales(input, budget, context);
-        const source = intlOptionsObject(options, budget);
-        for (const [key, type] of optionTypes) {
-          const raw = await readIntlProperty(source, key, budget, context);
-          if (raw !== undefined) converted[key] = await convertIntlOption(raw, key, type, budget, context) as string;
+        if (state.phase === "prototype") {
+          const target = context?.newTarget;
+          const selected = target === undefined || target === constructor ? prototype
+            : context?.getProperty !== undefined ? await context.getProperty(target, "prototype", context.sourceReference, state.property ??= {phase: "init"})
+            : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? {value: undefined}, target, context);
+          state.prototype = selected !== null && typeof selected === "object" ? selected
+            : getFunctionRealmPrototype(target, "Intl.PluralRules", prototype);
+          delete state.property; state.phase = "locales";
         }
-        Object.assign(converted, await readIntlDigitOptions(source, { minimum: 0, maximum: 3, notation: converted.notation as string ?? "standard" }, budget, context));
-        const value = createSandboxPluralRules(locales, converted);
-        setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
-        return allocateProducedSandboxValue(value, budget);
+        if (state.phase === "locales") {
+          await canonicalizeGuestLocales(input, budget, context,
+            state.locales ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0});
+          state.phase = "options";
+        }
+        if (state.phase === "options") {
+          state.options ??= {phase: "step", index: 0, input: intlOptionsObject(options, budget), options: Object.create(null)};
+          const progress = state.options;
+          while (progress.index < optionTypes.length) {
+            const [key, type] = optionTypes[progress.index];
+            if (progress.phase === "step") {budget.visitNode(); progress.phase = "get";}
+            if (progress.phase === "get") {
+              progress.current = await readIntlProperty(progress.input, key, budget, context, progress.property ??= {phase: "init"});
+              delete progress.property; progress.phase = "convert";
+            }
+            if (progress.current !== undefined) progress.options[key] = await convertIntlOption(progress.current, key, type, budget, context,
+              undefined, progress.option ??= {cursor: 0});
+            delete progress.current; delete progress.option; progress.index++; progress.phase = "step";
+          }
+          progress.phase = "digits";
+          Object.assign(progress.options, await readIntlDigitOptions(progress.input,
+            {minimum: 0, maximum: 3, notation: progress.options.notation as string ?? "standard"}, budget, context,
+            progress.digits ??= {phase: "step", index: 0, options: Object.create(null), digits: Object.create(null)}));
+          state.result = createSandboxPluralRules(state.locales!.locales, progress.options);
+          delete state.locales; delete state.options; state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, state.prototype as object, budget, true, state.lookup ??= {});
+        return allocateProducedSandboxValue(state.result!, budget);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "Intl.PluralRules.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false, configurable: false });
   Object.defineProperty(properties, "supportedLocalesOf", {value: createIntlSupportedLocalesOf(realmBudget, "Intl.PluralRules.supportedLocalesOf", supportedLocalesOf), writable: true, configurable: true});

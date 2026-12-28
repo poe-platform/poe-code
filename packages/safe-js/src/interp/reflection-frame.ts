@@ -8,6 +8,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "Intl.PluralRules.select": ["Intl", "PluralRules", "prototype", "select"],
   "Intl.PluralRules.selectRange": ["Intl", "PluralRules", "prototype", "selectRange"],
+  "Intl.PluralRules.create": ["Intl", "PluralRules"],
   "Intl.NumberFormat.format": ["%NumberFormatFormat%"],
   "Intl.NumberFormat.formatToParts": ["Intl", "NumberFormat", "prototype", "formatToParts"],
   "Intl.NumberFormat.formatRange": ["Intl", "NumberFormat", "prototype", "formatRange"],
@@ -230,6 +231,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
   "Intl.PluralRules.select", "Intl.PluralRules.selectRange",
+  "Intl.PluralRules.create",
   "Number.toLocaleString", "BigInt.toLocaleString",
   "Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision", "BigInt.toString",
   "Intl.NumberFormat.create",

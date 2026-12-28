@@ -14,6 +14,27 @@ function context(args: readonly string[]): CommandContext {
   };
 }
 
+for (const option of ["--he", "--ver"]) {
+  test(`expr checks argument limits before dispatching ${option}`, async () => {
+    let stderr = "";
+    const result = await createExprCommand({ limits: { maxArgumentBytes: 1 } }).execute({
+      ...context([option]),
+      stdout: { async write() { assert.fail("rejected expr wrote stdout"); } },
+      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
+    });
+    assert.deepEqual({ ...result, stderr }, { exitCode: 3, stderr: "expr: aggregate argument bytes limit exceeded\n" });
+  });
+
+  test(`expr preserves cancellation before dispatching ${option}`, async () => {
+    const reason = new Error("cancelled expr");
+    await assert.rejects(async () => createExprCommand().execute({
+      ...context([option]), signal: AbortSignal.abort(reason),
+      stdout: { async write() { assert.fail("cancelled expr wrote stdout"); } },
+      stderr: { async write() { assert.fail("cancelled expr wrote stderr"); } },
+    }), error => error === reason);
+  });
+}
+
 for (const count of [8, 16]) {
   for (const owned of [false, true]) {
     test(`expr rejects ${count} ${owned ? "owned" : "raw"} arguments before reading operands`, () => {

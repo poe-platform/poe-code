@@ -22,6 +22,8 @@ for (const maxOutputBytes of [1, 8]) {
     ["result", ["x".repeat(maxOutputBytes)]],
     ["division-by-zero diagnostic", ["1", "/", "0"]],
     ["help", ["--help"]],
+    ["abbreviated help", ["--he"]],
+    ["abbreviated version", ["--ver"]],
   ] as const) {
     test(`expr bounds ${name} overflow diagnostics to ${maxOutputBytes} bytes`, async () => {
       const result = await run([...args], maxOutputBytes);

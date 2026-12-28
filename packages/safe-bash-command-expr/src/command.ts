@@ -23,8 +23,9 @@ export function createExprCommandWithExecutor(executor: RegexExecutor, options: 
       let exitCode = 0;
       try {
         budget.arguments();
-        if (context.args.length === 1 && ["--help", "--version"].includes(context.args[0]!)) {
-          const text = context.args[0] === "--help" ? help : "expr (virtual-bash)\n";
+        const option = context.args.length === 1 ? context.args[0]! : "";
+        if (option.startsWith("--") && option.length > 2 && ("--help".startsWith(option) || "--version".startsWith(option))) {
+          const text = "--help".startsWith(option) ? help : "expr (virtual-bash)\n";
           budget.check(utf8ByteLength(text), limits.maxOutputBytes, "output bytes");
           output = budget.encode(text);
         } else {

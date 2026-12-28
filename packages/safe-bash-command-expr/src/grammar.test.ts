@@ -76,3 +76,24 @@ test("help and version identify virtual-bash, not a fabricated GNU build", async
   assert.match((await run(["--help"])).stdout, /^Usage: expr/u);
   assert.equal((await run(["--version"])).stdout, "expr (virtual-bash)\n");
 });
+
+for (const [canonical, options] of [
+  ["--help", ["--h", "--he", "--hel", "--help"]],
+  ["--version", ["--v", "--ve", "--ver", "--vers", "--versi", "--versio", "--version"]],
+] as const) {
+  for (const option of options) {
+    test(`expr recognizes sole standard option ${option}`, async () => {
+      assert.deepEqual(await run([option]), await run([canonical]));
+    });
+    test(`expr preserves ${option} as an expression operand`, async () => {
+      assert.deepEqual(await run(["--", option]), { exitCode: 0, stdout: `${option}\n`, stderr: "" });
+      assert.deepEqual(await run([option, "=", option]), { exitCode: 0, stdout: "1\n", stderr: "" });
+    });
+  }
+}
+
+for (const option of ["--he=x", "--help=", "--ver=x", "--version=x", "--unknown", "--helper", "--versions", "-h", "-v"]) {
+  test(`expr preserves unrecognized option ${option}`, async () => {
+    assert.deepEqual(await run([option]), { exitCode: 0, stdout: `${option}\n`, stderr: "" });
+  });
+}

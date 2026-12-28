@@ -43,7 +43,7 @@ export async function evaluateJqExpression(
       // Reserve each result's trailing newline before formatting or retaining it.
       const maxBytes = remainingBytes - 1;
       if (maxBytes < 0) throw new Error("gh output byte limit exceeded");
-      const line = typeof value === "string" ? value : await session.ownedWork.stringifyJson(value, {
+      const line = value === null ? "" : typeof value === "string" ? value : await session.ownedWork.stringifyJson(value, {
         pretty: false,
         maxBytes,
         limitName: "maxOutputBytes",
@@ -548,6 +548,7 @@ export async function formatCommandOutput(options: {
 function evalSimpleJqSync(data: unknown, expr: string): string | undefined {
   const trimmed = expr.trim();
   if (trimmed === ".") {
+    if (data == null) return "\n";
     return typeof data === "string" ? `${data}\n` : `${JSON.stringify(data, null, 2)}\n`;
   }
   if (trimmed === "length") {
@@ -562,7 +563,7 @@ function evalSimpleJqSync(data: unknown, expr: string): string | undefined {
       data
         .map((item) => {
           const val = item && typeof item === "object" ? (item as Record<string, unknown>)[key] : null;
-          return typeof val === "string" ? val : JSON.stringify(val ?? null);
+          return val == null ? "" : typeof val === "string" ? val : JSON.stringify(val);
         })
         .join("\n") + (data.length > 0 ? "\n" : "")
     );
@@ -571,17 +572,18 @@ function evalSimpleJqSync(data: unknown, expr: string): string | undefined {
   if (mIdxField && Array.isArray(data)) {
     const idx = Number.parseInt(mIdxField[1]!, 10);
     const elem = data[idx];
-    if (elem === undefined) return "null\n";
+    if (elem == null) return "\n";
     if (!mIdxField[2]) {
       return typeof elem === "string" ? `${elem}\n` : `${JSON.stringify(elem, null, 2)}\n`;
     }
     const val = elem && typeof elem === "object" ? (elem as Record<string, unknown>)[mIdxField[2]] : null;
-    return typeof val === "string" ? `${val}\n` : `${JSON.stringify(val ?? null)}\n`;
+    if (val == null) return "\n";
+    return typeof val === "string" ? `${val}\n` : `${JSON.stringify(val)}\n`;
   }
   const mField = /^\.([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)$/u.exec(trimmed);
   if (mField && data && typeof data === "object" && !Array.isArray(data)) {
     const val = resolvePathValue(data, trimmed);
-    if (val === undefined) return "null\n";
+    if (val == null) return "\n";
     return typeof val === "string" ? `${val}\n` : `${JSON.stringify(val)}\n`;
   }
   return undefined;

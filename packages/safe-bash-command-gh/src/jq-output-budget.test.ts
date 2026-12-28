@@ -31,7 +31,8 @@ async function observeSession(t: TestContext, values: Value[]) {
 for (const { name, values, output } of [
   { name: "strings", values: ["abcd", "ef"], output: "abcd\nef\n" },
   { name: "objects", values: [{ a: 1 }, { b: 2 }], output: '{"a":1}\n{"b":2}\n' },
-  { name: "mixed values", values: ["x", { a: 1 }, null, false, 42], output: 'x\n{"a":1}\nnull\nfalse\n42\n' },
+  { name: "mixed values", values: ["x", { a: 1 }, null, false, 42], output: 'x\n{"a":1}\n\nfalse\n42\n' },
+  { name: "nulls", values: [null, null], output: "\n\n" },
   { name: "UTF-8", values: ["é", "😀", { x: "界" }], output: 'é\n😀\n{"x":"界"}\n' },
   { name: "raw UTF-8 strings", values: ["é", "😀"], output: "é\n😀\n" },
   { name: "empty strings", values: ["", ""], output: "\n\n" },

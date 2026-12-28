@@ -344,8 +344,7 @@ export async function handleApiCommand(
     const prefix = includeHeaders ? [`HTTP/2.0 ${status}`, ...Object.entries(responseHeaders).map(([name, value]) => `${name}: ${value}`), "", ""].join("\r\n") : "";
     if (jqFlag) await writeOut(prefix + await evaluateJqExpression(data, jqFlag, context.signal, limits.maxOutputBytes));
     else if (templateFlag) {
-      const output = evaluateGoTemplate(data, templateFlag);
-      await writeOut(prefix + (output.endsWith("\n") ? output : `${output}\n`));
+      await writeOut(prefix + evaluateGoTemplate(data, templateFlag));
     } else if (paginate && !isGraphQl && !slurp && !includeHeaders && Array.isArray(data)) {
       // Preserve raw JSON tokens while joining only the outer page boundaries.
       const separator = !arrayStarted ? "[" : arrayHasItems && data.length > 0 ? "," : "";

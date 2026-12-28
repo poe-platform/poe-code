@@ -58,7 +58,7 @@ test("formatting errors and output limits reach the command result", async () =>
   } });
   try {
     for (const [template, output, error] of [
-      ['{{printf "%s|%s" .title (timefmt "2006-01-02" .date)}}', 'Fix|2024-02-03\n', ''],
+      ['{{printf "%s|%s" .title (timefmt "2006-01-02" .date)}}', 'Fix|2024-02-03', ''],
       ['{{unsupported .title}}', '', 'not defined'],
       ['{{printf "%80s" .title}}', '', 'output byte limit'],
       ['{{printf "%1000000000s" .title}}', '', 'width or precision exceeds limit'],

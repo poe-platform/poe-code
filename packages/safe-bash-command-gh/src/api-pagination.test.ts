@@ -63,11 +63,41 @@ test("API slurp preserves empty and singleton page arrays", async () => {
   assert.deepEqual(JSON.parse(result.stdout), [[1], [], [2], []]);
 });
 
-for (const flags of [["--jq", ".[0]"], ["--template", "{{range .}}{{.}}{{end}}"]]) {
+for (const { flags, expected } of [
+  { flags: ["--jq", ".[0]"], expected: "1\n2\n" },
+  { flags: ["--template", "{{range .}}{{.}}{{end}}"], expected: "12" },
+]) {
   test(`API ${flags[0]} still renders each page separately`, async () => {
     const result = await harness(["[1]", "[2]"]).run(flags);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "1\n2\n");
+    assert.equal(result.stdout, expected);
+  });
+}
+
+for (const { pages, template, expected, flags = [] } of [
+  { pages: ["[1]", "[]", "[2]"], template: "{{range .}}{{.}}{{end}}", expected: "12" },
+  { pages: ["[]", "[]"], template: "{{range .}}{{.}}{{end}}", expected: "" },
+  { pages: ["[1]", "[]", "[2]"], template: "{{range .}}{{.}}\n{{end}}", expected: "1\n2\n" },
+  { pages: ["[1]", "[]", "[2]"], template: "{{range .}}{{.}}{{end}}\n\n", expected: "1\n\n\n\n2\n\n" },
+  { pages: ["[1]", "[]", "[2]"], template: "{{range .}}{{range .}}{{.}}{{end}}{{end}}", expected: "12", flags: ["--slurp"] },
+]) {
+  test(`API template pagination preserves bytes: ${JSON.stringify({ pages, template, flags })}`, async () => {
+    const h = harness(pages);
+    const result = await h.run(["--template", template, ...flags]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.equal(h.requests, pages.length);
+  });
+}
+
+for (const maxOutputBytes of [5, 6]) {
+  test(`API template pagination counts only rendered UTF-8 bytes with budget ${maxOutputBytes}`, async () => {
+    const h = harness(['["é"]', "[]", '["😀"]'], { limits: { maxOutputBytes } });
+    const result = await h.run(["--template", "{{range .}}{{.}}{{end}}"]);
+    assert.equal(result.exitCode, maxOutputBytes === 6 ? 0 : 1, result.stderr);
+    assert.equal(result.stdout, maxOutputBytes === 6 ? "é😀" : "é");
+    if (maxOutputBytes === 5) assert.match(result.stderr, /output byte limit/u);
+    assert.equal(h.requests, 3);
   });
 }
 

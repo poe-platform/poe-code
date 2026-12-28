@@ -28,6 +28,24 @@ function harness(reply: (request: GhHttpRequest) => GhHttpResponse | Promise<GhH
 const repo = { id: 9, node_id: "R_live", name: "repo", full_name: "owner/repo", owner: { login: "owner" }, default_branch: "live-branch", html_url: "https://github.com/owner/repo", description: "Live repository", private: true };
 const pull = { id: 10, node_id: "PR_live", number: 123, title: "Live PR", body: "From GitHub", state: "open", draft: false, html_url: "https://github.com/owner/repo/pull/123", user: { login: "human" }, head: { ref: "feature", sha: "head-sha", repo }, base: { ref: "live-branch", sha: "base-sha", repo }, labels: [], assignees: [] };
 
+for (const [template, expected] of [
+  ["{{.title}}", "Release"],
+  ["{{if .missing}}x{{end}}", ""],
+  ["{{range .items}}{{.}}{{end}}", ""],
+  ["{{.title}}\n", "Release\n"],
+  ["{{.title}}\n\n", "Release\n\n"],
+  ['{{printf "%s\\n\\n" .title}}', "Release\n\n"],
+]) {
+  test(`API templates preserve exact rendered bytes: ${JSON.stringify(template)}`, async () => {
+    const h = harness(() => json({ title: "Release", items: [] }));
+    const result = await h.run(["api", "probe", "--template", template!]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.equal(result.stderr, "");
+    assert.equal(h.requests.length, 1);
+  });
+}
+
 test("HTTP repo metadata and JSON projection use the response without creating offline repositories", async () => {
   const h = harness(() => json(repo));
   const result = await h.run(["repo", "view", "owner/repo", "--json", "defaultBranchRef,nameWithOwner"]);

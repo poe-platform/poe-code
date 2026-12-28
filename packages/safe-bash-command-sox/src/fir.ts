@@ -39,7 +39,7 @@ export function firAudio(
     }
   }
   // SoX treats zero/one operand as stdin/a coefficient file, not inline taps.
-  if (args.length < 2) throw new Error("fir requires inline coefficients or a coefficient file; stdin is unsupported");
+  if (args.length < 2) throw new Error("Missing fir coefficients");
   return convolve(pcm, args.length, (tap) => numeric(args[tap], "fir coefficient"), check, charge, signal, memory);
 }
 

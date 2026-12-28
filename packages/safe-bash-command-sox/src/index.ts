@@ -734,8 +734,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             let end = position + 1;
             while (end < effectArgs.length && !effects.has(effectArgs[end]!) &&
               ![":", "newfile", "restart"].includes(effectArgs[end]!)) end++;
-            if (end - position !== 2) continue;
-            if (effectArgs[position + 1] === "-") throw new Error("fir stdin coefficients are unsupported");
+            if (end - position > 2) continue;
           }
           const next = effectArgs[position + 1];
           const name = next && !effects.has(next) && ![":", "newfile", "restart"].includes(next)

@@ -28,7 +28,9 @@ async function fixture(text = "0.25\n0.50\n0.25\n") {
 
 it.each(reference.cases)("matches recorded native FIR samples, rate and channels: $name", async (row) => {
   const { context, stderr } = await fixture();
-  const result = await createSoxCommand().execute({ ...context, args: row.args });
+  const result = await createSoxCommand().execute({ ...context, args: row.args,
+    stdin: (async function* () { yield Uint8Array.from(Buffer.from(row.stdin, "hex")); })()
+  });
   expect(result.exitCode, Buffer.concat(stderr).toString()).toBe(0);
   expect(decodePcm(await readFuseFile(context.fs, "/output.wav"))).toEqual({
     sampleRate: 8000, channels: [Float64Array.from(row.expected, sample => sample / 32768)]

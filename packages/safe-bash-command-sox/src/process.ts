@@ -440,7 +440,7 @@ function* processAudioSteps(
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
         const values = effectArgs();
-        pcm = firAudio(pcm, values.length === 1 ? options.firFiles?.get(values[0]!) ?? values : values,
+        pcm = firAudio(pcm, values.length < 2 ? options.firFiles?.get(values[0] ?? "-") ?? values : values,
           bound, charge, options.signal, memory);
       } else if (effect === "noisered") {
         const values = effectArgs();

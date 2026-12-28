@@ -59,7 +59,7 @@ it.each([
 });
 
 it.each([[], ["-"], ["0", "NaN"], ["0", "Infinity"], ["0", ""]])(
-  "rejects unsupported stdin forms and invalid coefficients: %j", async (...args) => {
+  "rejects empty stdin and invalid coefficients: %j", async (...args) => {
     const result = await run(["fir", ...args]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("fir");

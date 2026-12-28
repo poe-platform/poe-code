@@ -6,6 +6,7 @@ import { sandboxIsExtensible } from "./guest-proxy-extensibility.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { objectProperties, propertyDescriptor } from "./globals/object-array.js";
 import { retainValues } from "./resources.js";
+import { markDescriptorObject } from "./object-model.js";
 
 export function sandboxGetOwnPropertyDescriptor(
   value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}
@@ -26,6 +27,7 @@ export function sandboxGetOwnPropertyDescriptor(
       if(progress.phase==="target") {
         const descriptor=await sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
         progress.descriptor=Object.create(null);
+        markDescriptorObject(progress.descriptor!);
         if(descriptor!==undefined)Object.defineProperty(progress.descriptor,"property",descriptor);
         delete progress.child;progress.phase="extensible";
       }

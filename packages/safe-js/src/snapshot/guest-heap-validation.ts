@@ -2125,6 +2125,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["index"]);
       integer(progress.index);
+    } else if (node.call === undefined && ["Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid own-key continuation.");
+      reference(node.property, ["object"]);
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

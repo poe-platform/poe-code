@@ -176,20 +176,21 @@ export function createObjectArrayGlobals(options: {
           call: ([value], context) => {
             const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
             const frame=context?.reflectionFrame;
-            const state=(frame===undefined?{}:frame.state ??= {}) as {descriptors?:SandboxObject;keys?:Array<string|symbol>;index?:number};
+            const state=(frame===undefined?{}:frame.state ??= {}) as {descriptors?:SandboxObject;keys?:Array<string|symbol>;index?:number;property?:PropertyOperationState};
             const descriptors=state.descriptors ??= Object.create(null) as SandboxObject;
             const prototype=getSandboxPrototype(descriptors,budget);
             if(prototype!==null)setSandboxPrototype(descriptors,prototype,budget);
             const properties=reflectionProperties(value);
             if(typeof value==="object" && value!==null && guestProxyStates.has(value))return (async()=>{
-              const release=retainValues(budget,()=>[value,descriptors,state.keys]);
+              const release=retainValues(budget,()=>[value,descriptors,state.keys,state.property]);
               try {
                 state.keys ??= await sandboxOwnKeys(value,budget,context,frame?.property as PropertyOperationState|undefined);
                 if(state.index===undefined){state.index=0;if(frame!==undefined)frame.property={phase:"init"};}
                 for(;state.index<state.keys.length;state.index++) {
-                  budget.visitNode();const key=state.keys[state.index];
-                  const descriptor=await sandboxGetOwnPropertyDescriptor(value,key,budget,context,frame?.property as PropertyOperationState|undefined);
-                  if(frame!==undefined)frame.property={phase:"init"};
+                  if(state.property===undefined)budget.visitNode();
+                  const key=state.keys[state.index];
+                  const descriptor=await sandboxGetOwnPropertyDescriptor(value,key,budget,context,state.property ??= {phase:"init"});
+                  delete state.property;
                   if(descriptor!==undefined)defineOwnDataProperty(descriptors,key,exposePropertyDescriptor(descriptor,budget));
                 }
                 return allocateProducedSandboxValue(descriptors,budget);

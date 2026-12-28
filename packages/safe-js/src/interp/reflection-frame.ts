@@ -109,6 +109,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Object.keys", "Object.values", "Object.entries",
   "Eval.parse",
+  "Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols", "Object.getOwnPropertyDescriptors",
   "Function.apply", "Reflect.apply", "Reflect.construct",
   "Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create",
   "Promise.create", "Proxy.construct", "Proxy.apply",

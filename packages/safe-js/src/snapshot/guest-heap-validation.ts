@@ -2336,11 +2336,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
-    if (node.operation === "Intl.getCanonicalLocales" || dateLocale && record(reference(node.state, ["object"]).entries).phase === "locales") {
+    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || dateTimeConstructor) && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
       const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+      const progress = dateLocale || dateTimeConstructor ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
       fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
       const locales = array(reference(progress.locales, ["array"]).items);
       const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -2374,18 +2375,36 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Intl locales child call.");
     }
-    if (dateLocale) {
+    if (dateLocale || dateTimeConstructor) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
-      fields(progress, ["phase", "time"], ["locales", "options"]);
-      if (!["step", "locales", "options"].includes(phase) ||
-          !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
-            typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
-        throw new TypeError("Invalid Date locale progress.");
-      if (phase === "step") {
-        if (progress.locales !== undefined || progress.options !== undefined || node.call !== undefined)
-          throw new TypeError("Unexpected Date locale state.");
+      if (dateTimeConstructor) {
+        fields(progress, ["phase"], ["prototype", "property", "locales", "options", "result", "lookup"]);
+        if (!["prototype", "locales", "options", "install"].includes(phase)) throw new TypeError("Invalid DateTimeFormat construction phase.");
+        if (phase === "prototype") {
+          reference(progress.property, ["object"]);
+          if (progress.prototype !== undefined || progress.locales !== undefined) throw new TypeError("Unexpected DateTimeFormat prototype.");
+        } else {
+          reference(progress.prototype, objectKinds);
+          if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
+        }
+        if (phase === "install") {
+          reference(progress.result, ["guest-datetimeformat"]);
+          const lookup = record(reference(progress.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+          if (progress.locales !== undefined || node.call !== undefined) throw new TypeError("Unexpected DateTimeFormat installation state.");
+        } else if (progress.result !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected DateTimeFormat result.");
       } else {
+        fields(progress, ["phase", "time"], ["locales", "options"]);
+        if (!["step", "locales", "options"].includes(phase) ||
+            !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
+              typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
+          throw new TypeError("Invalid Date locale progress.");
+        if (phase === "step" && (progress.locales !== undefined || node.call !== undefined)) throw new TypeError("Unexpected Date locale state.");
+      }
+      if (phase === "locales" || phase === "options") {
         const locales = record(reference(progress.locales, ["object"]).entries);
         if (array(reference(locales.locales, ["array"]).items).some(value => typeof value !== "string"))
           throw new TypeError("Invalid Date locale list.");

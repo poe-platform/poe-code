@@ -33,7 +33,7 @@ export const dateTimeOptions: ReadonlyArray<readonly [string, IntlOptionType | "
   ["timeStyle", ["full", "long", "medium", "short"]]
 ];
 
-type DateTimeOptionsState = {
+export type DateTimeOptionsState = {
   phase: string; index: number; options: Record<string, string | number | boolean>;
   input?: SandboxValue; current?: SandboxValue; property?: PropertyOperationState;
   conversion?: PrimitiveConversionState; option?: IntlOptionState;

@@ -301,10 +301,18 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
   let years = 0n, months = 0n, days = 0n, nanoseconds = 0n;
   for (const item of value.matchAll(relative)) {
     checkBudget?.();
-    absolute.push(value.slice(end, item.index));
+    const prefix = value.slice(end, item.index);
+    absolute.push(prefix);
     end = item.index + item[0].length;
     const keyword = item[3]?.toLowerCase();
-    const ordinal = item[1]?.toLowerCase();
+    let ordinal = item[1]?.toLowerCase();
+    // A signed integer immediately after HH:MM[:SS] belongs to the clock's
+    // timezone. The following relative unit then has its default amount of one.
+    if (ordinal && /^[+-]\s*\d+$/.test(ordinal)
+      && /(?:^|[Tt\s])\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?$/.test(prefix.trimEnd())) {
+      absolute.push(ordinal.replace(/\s+/g, ""));
+      ordinal = undefined;
+    }
     const rawAmount = keyword ? (keyword === "yesterday" ? "-1" : keyword === "tomorrow" ? "1" : "0")
       : ordinal === "last" ? "-1" : ordinal === "this" ? "0" : ordinal === "next" || ordinal === undefined ? "1" : ordinal.replace(/\s+/g, "");
     const unit = item[2]?.toLowerCase() ?? "day";

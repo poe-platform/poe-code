@@ -92,6 +92,11 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
       // GNU seq uses x87 long-double %La on x86_64 Linux/glibc.
       numerator *= 8n;
       binaryExponent -= 3;
+      // Subnormal fields retain the x87 minimum exponent instead of normalizing.
+      if (binaryExponent < -16385) {
+        denominator <<= BigInt(-16385 - binaryExponent);
+        binaryExponent = -16385;
+      }
     }
     // Four leading bits plus fifteen fractional hex digits retain all 64 bits.
     const digits = precision < 0 ? 15 : precision;

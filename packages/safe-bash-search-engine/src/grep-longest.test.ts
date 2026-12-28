@@ -29,3 +29,22 @@ for (const kind of ["grep", "rg"] as const) test(`${kind} ordered syntax retains
   if (prepared.mode !== "vm") return;
   assert.deepEqual(prepared.vm.matchBytes(Buffer.from("AB"), true), [{ start: 0, end: 1 }]);
 });
+
+for (const [pattern, expected] of [
+  ["a|ab", ["a", "a", "a"]],
+  ["(a|ab)", ["a", "a", "a"]],
+  ["(?:a|ab)", ["a", "a", "a"]],
+  ["a(b|bc)", ["ab", "ab"]],
+  ["x|a|ab", ["a", "a", "a"]],
+  ["ab|a", ["ab", "ab", "a"]],
+  ["(?:a|ab)c", ["abc"]],
+] as const) test(`Perl alternatives retain branch priority without forcing the VM: ${pattern}`, () => {
+  const prepared = prepareErgonomicRegex([pattern], {
+    kind: "grep", perl: true, fixed: false, extended: true,
+    caseMode: "sensitive", whole: false, word: false, nullData: false,
+  });
+  assert.equal(prepared.mode, "vm");
+  if (prepared.mode !== "vm") return;
+  const bytes = Buffer.from("abc ab a");
+  assert.deepEqual(prepared.vm.matchBytes(bytes, true).map(match => bytes.subarray(match.start, match.end).toString()), expected);
+});

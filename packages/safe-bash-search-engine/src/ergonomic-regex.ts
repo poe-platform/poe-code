@@ -1770,7 +1770,8 @@ export function prepareErgonomicRegex(
 
   const translated: string[] = [];
   const branches: AstNode[] = [];
-  let anyNeedsVm = Boolean(config.captures || config.binaryText || config.forceVm || unicodeCase);
+  // Delegated ERE matching chooses the longest branch; Perl preserves branch order.
+  let anyNeedsVm = Boolean(config.perl || config.captures || config.binaryText || config.forceVm || unicodeCase);
   let anyCrossLine = false;
   let captureCount = 0;
   const captureNames = new Map<string, number>();

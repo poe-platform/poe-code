@@ -1157,7 +1157,10 @@ export class Evaluator {
         const targets = await next(lhs, inputs, true);
         const compound = ["+=", "-="].includes(operator) || operator.startsWith("*=");
         const updates = compound || operator === "|=" ? undefined : await next(expression.right, inputs, false, true);
-        for (const target of targets) {
+        // Update children before parents, as yq does: replacing a parent can
+        // otherwise detach the descendants still waiting to be updated.
+        for (let index = 0; index < targets.length; index++) {
+          const target = targets[operator === "|=" && !attribute ? targets.length - 1 - index : index]!;
           if (compound) {
             // Earlier RHS expressions may have replaced a later target's value.
             if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]!.value : target.parent.items[target.slot!]) as Node;

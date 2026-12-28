@@ -1,4 +1,5 @@
 import type { Budget } from "../budget.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, arrayBufferPrototypes, isSandboxArrayBuffer } from "../array-buffer.js";
 import { accessorAdapter } from "../accessors.js";
@@ -22,46 +23,71 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
     call: () => { throw new TypeError("ArrayBuffer requires new."); },
     construct: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let selected: SandboxValue;
-      let current: SandboxValue;
+      const frame = context?.reflectionFrame;
+      const initial = {phase: "length"};
+      const state = (frame === undefined ? initial : frame.state ??= initial) as {
+        phase: string; length?: number; maximum?: number; current?: SandboxValue; prototype?: SandboxValue; result?: ArrayBuffer;
+        conversion?: PrimitiveConversionState; property?: PropertyOperationState; lookup?: {value?: SandboxValue; depth?: number};
+      };
       const callerContext: SandboxCallContext = {
         ...context, stack: context?.stack ?? [], thisValue: undefined,
-        getProperty: context?.getProperty ?? ((value, key) => sandboxGetProperty(value, key, value, budget, bridge))
+        getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))
       };
       const bridge: SandboxCallContext = {
         ...callerContext,
         invokeClosure: context?.invokeClosure ?? ((callee, values, receiver, construct, newTarget) =>
           invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, newTarget))
       };
-      const release = retainValues(budget, () => [selected, current, ...args]);
+      const release = retainValues(budget, () => [state as unknown as SandboxValue, ...args]);
       try {
-        const number = await sandboxNumber(args[0], budget, bridge);
-        const length = Number.isNaN(number) ? 0 : Math.trunc(number);
-        if (length < 0 || !Number.isSafeInteger(length)) throw new RangeError("Invalid ArrayBuffer length.");
-        let maxByteLength: number | undefined;
-        if (args[1] !== null && typeof args[1] === "object") {
-          current = await bridge.getProperty!(args[1], "maxByteLength");
-          if (current !== undefined) {
-            const maximum = await sandboxNumber(current, budget, bridge);
-            maxByteLength = Number.isNaN(maximum) ? 0 : Math.trunc(maximum);
-            if (!Number.isSafeInteger(maxByteLength) || maxByteLength < length)
+        if (state.phase === "length") {
+          const number = await sandboxNumber(args[0], budget, bridge, false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          state.length = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+          if (state.length < 0 || !Number.isSafeInteger(state.length)) throw new RangeError("Invalid ArrayBuffer length.");
+          delete state.conversion;
+          state.phase = "options";
+        }
+        if (state.phase === "options") {
+          if (args[1] !== null && typeof args[1] === "object")
+            state.current = await bridge.getProperty!(args[1], "maxByteLength", undefined, state.property ??= {phase: "init"});
+          delete state.property;
+          state.phase = "maximum";
+        }
+        if (state.phase === "maximum") {
+          if (state.current !== undefined) {
+            const number = await sandboxNumber(state.current, budget, bridge, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            state.maximum = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+            if (!Number.isSafeInteger(state.maximum) || state.maximum < state.length!)
               throw new RangeError("Invalid ArrayBuffer maximum length.");
           }
+          delete state.conversion;
+          delete state.current;
+          state.phase = "prototype";
         }
-        const target = context?.newTarget ?? constructor;
-        selected = await bridge.getProperty!(target, "prototype");
-        if (selected === null || typeof selected !== "object")
-          selected = getFunctionRealmPrototype(target, "ArrayBuffer", prototype);
-        if (maxByteLength !== undefined && resizeBuffer === undefined)
-          throw new TypeError("Resizable ArrayBuffer requires host runtime support.");
-        budget.allocateArrayLength(maxByteLength ?? length);
-        budget.provisionDataUsage(length + 1)();
-        const result = Reflect.construct(ArrayBuffer, [length, maxByteLength === undefined ? undefined : { maxByteLength }]) as ArrayBuffer;
-        setSandboxPrototype(result, selected, budget);
-        return result;
+        if (state.phase === "prototype") {
+          const target = context?.newTarget ?? constructor;
+          state.prototype = await bridge.getProperty!(target, "prototype", undefined, state.property ??= {phase: "init"});
+          if (state.prototype === null || typeof state.prototype !== "object")
+            state.prototype = getFunctionRealmPrototype(target, "ArrayBuffer", prototype);
+          delete state.property;
+          state.phase = "allocate";
+        }
+        if (state.phase === "allocate") {
+          if (state.maximum !== undefined && resizeBuffer === undefined)
+            throw new TypeError("Resizable ArrayBuffer requires host runtime support.");
+          budget.allocateArrayLength(state.maximum ?? state.length!);
+          budget.provisionDataUsage(state.length! + 1)();
+          state.result = Reflect.construct(ArrayBuffer, [state.length!, state.maximum === undefined ? undefined : {maxByteLength: state.maximum}]) as ArrayBuffer;
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});
+        return state.result!;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "ArrayBuffer.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
   Object.defineProperty(materializeFunctionProperties(constructor), "isView", {
     writable: true, configurable: true,

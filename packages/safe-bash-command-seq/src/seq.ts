@@ -197,9 +197,10 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
     if (outside) {
       if (typeof current === "number") break;
       if (text === previous) break;
+      // GNU accepts leading field padding, but trailing padding rejects correction.
+      if (text.endsWith(" ")) break;
       // This is our bounded formatted output, not another user operand.
-      const output = text.trim();
-      const value = decimal(numeric.thousands ? output.replaceAll(numeric.thousands, "") : output, numeric);
+      const value = decimal(numeric.thousands ? text.replaceAll(numeric.thousands, "") : text, numeric);
       const endpoint = binaryDecimal(value.coefficient, value.scale);
       if (endpoint.coefficient * 10n ** BigInt(lastDecimal.scale) !== lastDecimal.coefficient * 10n ** BigInt(endpoint.scale)) break;
     }

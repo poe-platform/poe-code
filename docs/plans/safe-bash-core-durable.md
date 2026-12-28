@@ -16046,3 +16046,30 @@ main as **cffadbc4d271680e5f3e513d50630758faa42fe0**. Root **52207521570**,
 Pages **52207521466** and publisher **52207521548** passed. Downloaded **0.0.427**
 passed hash/gitHead/payload checks, fresh installation, **618 Node and 618 Bun
 tests**, and fresh-process recovery; its consumer was removed.
+
+### Literal builtin destinations and wait reference handling
+
+Reproduced failures in `getopts`, `wait -p`, required-parameter errors and repeated
+readonly declarations through literal local references. `getopts` now accepts
+its selected literal binding, retaining integer evaluation and readonly status.
+Required-value diagnostics retain the supplied alias; readonly diagnostics retain
+the original destination bytes without leaking internal keys.
+
+Wait clearing and publication resolve whole-variable references independently.
+Clearing uses normal local-scope removal, preserving the local binding and
+removing its attributes; references to ordinary elements are removed as aliases,
+without evaluating their subscript. Circular lookup diagnostics retain Bash's
+order. A signal between clearing and publication can retarget the alias.
+
+**90 recorded Bash cases**, continuous and restored, plus six signal tests pass
+(**186 tests**). The full **39,321 Node tests** and **2,094 focused Bun tests** pass;
+build, lint and source/test typechecks pass. Six four-process scenarios verify
+getopts destination selection and both wait phases with escaped/raw-byte input.
+Snapshot format stays **326**: these fixes use the existing frame state.
+
+The prior raw-name change, local **0fd20f1ea5c14**, is verified on remote main as
+**492f48235b9fb2489a0814b058b991049474af42**. Pages **52210477199** passed; root
+**52210477132** and publisher **52210477279** remain under observation. The
+package is unconnected. Next concrete findings: forwarding a command's byte-named
+environment into another execution drops its raw entries, and NUL-containing
+host environment names can collide with internal raw-name keys.

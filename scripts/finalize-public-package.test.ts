@@ -5,6 +5,37 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("removes build-only files and qualified fixtures at every dependency depth", () => {
+    const root = "/package";
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
+    const removed: string[] = [];
+    for (const parent of [root + "/dist/node_modules", root + "/dist/node_modules/bundle/dist/node_modules", root + "/dist/node_modules/parser/node_modules"]) {
+      const library = parent + "/entities";
+      vol.fromJSON({
+        [library + "/package.json"]: JSON.stringify({ name: "entities", version: parent, exports: "./dist/index.js" }),
+        [library + "/dist/index.js"]: "runtime",
+        [library + "/dist/index.d.ts"]: "declarations",
+        [library + "/LICENSE"]: "license",
+        [library + "/README.md"]: "usage and notices",
+        [library + "/templates/.github/workflows/ci.yml"]: "runtime template",
+        [library + "/data/CHANGELOG.md"]: "runtime data",
+        [library + "/lib/test/index.js"]: "runtime test library"
+      });
+      removed.push(...["src/decode.ts", "src/__fixtures__/entities.json", "dist/tsconfig.tsbuildinfo",
+        "dist/public.compile-check.js", "dist/public.compile-check.d.ts", ".github/workflows/ci.yml",
+        ".npmignore", ".gitattributes", ".editorconfig", "CHANGELOG.md", "History.md", "CONTRIBUTING.md"]
+        .map(file => library + "/" + file));
+    }
+    const retained = vol.toJSON();
+    vol.fromJSON(Object.fromEntries(removed.map(file => [file, "build-only payload"])));
+    removeDevelopmentArtifacts(root);
+    for (const filename of removed) expect(fs.existsSync(filename), filename).toBe(false);
+    for (const [filename, contents] of Object.entries(retained)) expect(fs.readFileSync(filename, "utf8")).toBe(contents);
+    const once = vol.toJSON();
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(once);
+  });
   it("omits Node's Rust build image while retaining its JavaScript runtime", () => {
     const root = "/package", command = root + "/dist/node_modules/safe-bash-command-node";
     vol.reset();
@@ -215,7 +246,6 @@ describe("standalone public npm artifacts", () => {
       [modules + "/tldts/dist/es6/index.js"]: "ES module runtime",
       [modules + "/tldts/dist/es6/src/data/trie.js"]: "public suffix runtime data",
       [modules + "/tldts/dist/types/index.d.ts"]: "public declarations",
-      [modules + "/tldts/src/data/trie.ts"]: "original source",
       [modules + "/tldts/LICENSE"]: "MIT license" };
     for (const manifest of packages) Object.assign(retained, {
       [modules + "/" + manifest.name + "/package.json"]: JSON.stringify(manifest),
@@ -225,7 +255,7 @@ describe("standalone public npm artifacts", () => {
     vol.reset(); vol.fromJSON(retained);
     for (const file of ["pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
       "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js",
-      "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js"]) {
+      "tldts/dist/index.cjs.min.js", "tldts/dist/index.esm.min.js", "tldts/dist/index.umd.min.js", "tldts/src/data/trie.ts"]) {
       vol.fromJSON({ [modules + "/" + file]: "unused standalone bundle" });
     }
     removeDevelopmentArtifacts(root);

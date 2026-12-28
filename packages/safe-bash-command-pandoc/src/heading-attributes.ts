@@ -36,11 +36,12 @@ export function headingText(inlines: readonly import("./ast-types.js").Inline[],
 export function headingIdentifier(inlines: readonly import("./ast-types.js").Inline[], context: AdapterContext, gfm = false): string {
   const text = headingText(inlines, context);
   let id = "", started = false;
-  for (const char of text.toLowerCase()) {
+  // Pandoc's Text.toLower maps each code point without contextual final sigma.
+  for (const scalar of text) for (const char of scalar.toLowerCase()) {
     context.checkpoint();
     if (!gfm && !started) {if (!/\p{L}/u.test(char)) continue; started = true;}
     if (/^[\p{L}\p{N}_-]$/u.test(char) || (gfm ? /\p{M}/u.test(char) : char === ".")) id += char;
-    else if (char === " " || char === "\n") id += "-";
+    else if (/[\p{Zs}\t-\r]/u.test(char)) id += "-";
   }
   return gfm ? id : id || "section";
 }

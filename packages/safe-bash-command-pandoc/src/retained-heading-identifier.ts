@@ -26,15 +26,15 @@ export async function retainedHeadingIdentifier(ast: RetainedRtfAst, inlines: Rt
 
 export async function retainedTextIdentifier(backing: BackedText, text: TextRange, context: AdapterContext, gfm = false) {
   context.charge("retainedBytes", text.units * 4);
-  const lower = await backing.lower(text);
   let started = false;
   const id = await backing.from((async function* () {
-    for await (const chunk of backing.unicodeChunks(lower)) {
+    for await (const chunk of backing.unicodeChunks(text)) {
       let output = "";
-      for (const char of chunk) {
+      // Match Pandoc's non-contextual casing, retaining expansions such as İ.
+      for (const scalar of chunk) for (const char of scalar.toLowerCase()) {
         if (!gfm && !started) {if (!/\p{L}/u.test(char)) continue; started = true;}
         if (/^[\p{L}\p{N}_-]$/u.test(char) || (gfm ? /\p{M}/u.test(char) : char === ".")) output += char;
-        else if (char === " " || char === "\n") output += "-";
+        else if (/[\p{Zs}\t-\r]/u.test(char)) output += "-";
       }
       if (output) yield output;
     }

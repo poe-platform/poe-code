@@ -4,6 +4,7 @@ import { accessorAdapter } from "../accessors.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
+import {reflectionMethods} from "../reflection-frame.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
@@ -72,9 +73,11 @@ export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosur
         const receiver=context?.thisValue;
         if (!isSandboxSharedArrayBuffer(receiver)||!sharedArrayBufferStorage(receiver).growable||growStorage===undefined)
           throw new TypeError("Shared buffer growth requires growable storage.");
-        const release=retainValues(budget,()=>[receiver,...args]);
+        const frame=context?.reflectionFrame;
+        const conversion=frame===undefined?undefined:frame.conversion??={phase:"exotic-get",index:0,hook:undefined};
+        const release=retainValues(budget,()=>[receiver,conversion?.hook,conversion?.property,...args]);
         try {
-          const value=await sandboxNumber(args[0],budget,context);
+          const value=await sandboxNumber(args[0],budget,context,false,conversion);
           const length=Number.isNaN(value)?0:Math.trunc(value);
           const storage=sharedArrayBufferStorage(receiver);
           if (!Number.isSafeInteger(length)||length<storage.byteLength||length>storage.maxByteLength)
@@ -85,6 +88,7 @@ export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosur
           return undefined;
         } finally { release(); }
       }})});
+  reflectionMethods.set(prototype.grow as SandboxClosure,"SharedArrayBuffer.grow");
   Object.defineProperty(prototype,"slice",{writable:true,configurable:true,
     value:createSandboxClosure({guest:true,sandbox:true,name:"slice",length:2,
       call:async (args,context)=>{

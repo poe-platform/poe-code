@@ -2272,6 +2272,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (progress.writable !== undefined && (progress.writable !== false || node.operation !== "Object.freeze" || progress.phase !== "define"))
         throw new TypeError("Invalid object integrity descriptor.");
+    } else if (node.call === undefined && (node.operation === "ArrayBuffer.resize" || node.operation === "SharedArrayBuffer.grow")) {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion === undefined)
+        throw new TypeError("Invalid buffer resize frame.");
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

@@ -213,13 +213,18 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
       call: async (args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
+        const frame = context?.reflectionFrame;
         if (resizeBuffer === undefined || !isSandboxArrayBuffer(receiver) || arrayBufferOptions(receiver) === undefined)
           throw new TypeError("ArrayBuffer resize requires a resizable buffer receiver.");
-        const release = retainValues(budget, () => [receiver, ...args]);
+        const conversion = frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+        const release = retainValues(budget, () => [receiver, conversion?.hook, conversion?.property, ...args]);
         try {
-          const number = await sandboxNumber(args[0], budget, context);
+          const number = await sandboxNumber(args[0], budget, context, false, conversion);
           const length = Number.isNaN(number) ? 0 : Math.trunc(number);
-          if (!Number.isSafeInteger(length) || length < 0 || length > arrayBufferOptions(receiver)!.maxByteLength)
+          if (!Number.isSafeInteger(length) || length < 0)
+            throw new RangeError("Invalid ArrayBuffer resize length.");
+          if (arrayBufferDetached(receiver)) throw new TypeError("Cannot resize a detached ArrayBuffer.");
+          if (length > arrayBufferOptions(receiver)!.maxByteLength)
             throw new RangeError("Invalid ArrayBuffer resize length.");
           budget.allocateArrayLength(length);
           budget.provisionDataUsage(Math.max(length - arrayBufferLength(receiver), 0))();
@@ -229,6 +234,7 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
       }
     })
   });
+  reflectionMethods.set(prototype.resize as SandboxClosure, "ArrayBuffer.resize");
   for (const key of ["byteLength", "maxByteLength", "resizable", "detached"] as const) {
     const getter = createSandboxClosure({ guest: true, sandbox: true, name: `get ${key}`, length: 0,
       call: (_args, context) => {

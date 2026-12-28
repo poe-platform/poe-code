@@ -5071,16 +5071,18 @@ export function createCoercionContext(context: EvaluationContext): SandboxCallCo
   return {
     execution: context,
     sourceReference: context.sourceReference,
-    evaluateEval: (source, realm, sourceReference) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, false, realm),
-    createDynamicFunction: (kind, parameters, body, realm, sourceReference, progress) => compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress),
+    evaluateEval(source, realm, sourceReference) { return evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, false, realm); },
+    createDynamicFunction(kind, parameters, body, realm, sourceReference, progress) { return compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress); },
     stack: context.callStack,
     thisValue: undefined,
     compilation: context.compilation,
-    getProperty: (value, property, sourceReference) =>
-      getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}),
-    reconcileData: value => reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
-    invokeClosure: (closure, args, thisValue, construct, newTarget) =>
-      invokeSandboxClosure(closure, args, context, context.callStack, undefined, thisValue, construct, newTarget)
+    getProperty(value, property, sourceReference) {
+      return getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference});
+    },
+    reconcileData(value) { return reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent); },
+    invokeClosure(closure, args, thisValue, construct, newTarget) {
+      return invokeSandboxClosure(closure, args, context, context.callStack, undefined, thisValue, construct, newTarget);
+    }
   };
 }
 

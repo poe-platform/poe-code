@@ -202,12 +202,13 @@ export class RetainedCommonMarkBlocks {
     }
     this.context.charge("retainedBytes", (range.end - range.start) * 2 + (await this.node(row)).lineCount * 32); return row;
   }
-  async parse(range: SourceRange): Promise<void> {
+  async parse(range: SourceRange, readYamlMetadata?: (start: number) => Promise<number | undefined>): Promise<void> {
     const context = this.context, source = this.source, extensions = this.extensions;
     context.checkpoint(0); context.charge("text", range.end - range.start); context.charge("retainedBytes", (range.end - range.start) * 2);
     this.root = await this.create("root"); this.buckets = this.tape.allocate(256 * 8); await this.tape.write(this.buckets, new Uint8Array(256 * 8));
     // Stack records: previous, next, node, kind, indent, list, blank, empty.
     let firstStack = 0, lastStack = 0, depth = 0, leaf: Leaf | undefined, cursor = range.start, number = 0;
+    let previousBlank = true;
     const containers = async function* (parser: RetainedCommonMarkBlocks) {for (let position = firstStack; position;) {const fields = await parser.get(position, 8); yield {position, fields}; position = fields[1]!;}};
     const parent = async () => {
       if (!lastStack) return this.root;
@@ -265,6 +266,8 @@ export class RetainedCommonMarkBlocks {
       if (begin === range.end) cursor++;
       if (cursor < range.end) {ending = await source.unit(cursor++); if (ending === "\r" && await source.unit(cursor) === "\n" && cursor < range.end) {ending += "\n"; cursor++;}}
       const line = await RetainedCommonMarkLine.create(source, raw, ++number, ending, context);
+      const afterBlank = previousBlank;
+      previousBlank = await line.spaces(0) === line.length;
       let offset = 0, matched = 0, matchedStack = 0, failed: number[] | undefined;
       for await (const container of containers(this)) {
         context.checkpoint(); const fields = container.fields, kind = kinds[fields[3]!]!;
@@ -323,6 +326,19 @@ export class RetainedCommonMarkBlocks {
           await literal(leaf.node, line, offset + 4, {raw, ending}); leaf.blanks = await this.create("row"); await end(leaf.node, line); continue;
         }
         await finish();
+      }
+      if (readYamlMetadata && afterBlank && !offset && await source.starts(raw, "---") && await line.spaces(3) === line.length - 3 &&
+          (!depth || depth === 1 && kinds[(await this.get(lastStack, 4))[3]!] === "list")) {
+        const end = await readYamlMetadata(begin);
+        if (end !== undefined) {
+          await finish(); await truncate(0, 0);
+          for (; cursor < end; cursor++) {
+            const char = await source.unit(cursor);
+            if (char === "\n" || char === "\r" && await source.unit(cursor + 1) !== "\n") number++;
+            await context.cooperate();
+          }
+          continue;
+        }
       }
       if (extensions.native_divs && await line.spaces(offset) <= 3 && await line.at(offset + await line.spaces(offset)) === "<") {
         const tag = await this.trim(await line.rawFrom(offset));

@@ -111,26 +111,29 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
     if (authors.length) metadata.author = {t: "MetaList", c: authors};
     text = rawText.slice(end);
   }
-  const fmMatch = /^---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
-  if (fmMatch && extensions.yaml_metadata_block !== false) {
+  const yamlBlock = /---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/y;
+  const pending = await parseCommonMarkBlocks(text, context, base, extensions, extensions.yaml_metadata_block === false ? undefined : async start => {
+    yamlBlock.lastIndex = start;
+    const match = yamlBlock.exec(text);
+    if (!match) return;
     const strings: {text: string; value: {t: "MetaInlines"; c: readonly Inline[]} | {t: "MetaBlocks"; c: readonly Block[]}}[] = [];
-    if (parseCommonMarkMetadata(fmMatch[1]!, metadata, text => {
+    const parsed = parseCommonMarkMetadata(match[1]!, metadata, text => {
       // Pandoc uses the decoded trailing newline, including YAML chomping,
       // to distinguish block-valued scalars from ordinary inline strings.
       const value: typeof strings[number]["value"] = {t: /\n[ \t]*$/.test(text) ? "MetaBlocks" : "MetaInlines", c: []};
       strings.push({text, value}); return value;
-    })) text = text.slice(fmMatch[0].length);
+    });
     for (const entry of strings) {
       if (entry.value.t === "MetaBlocks") entry.value.c = (await parseCommonMarkSource(entry.text, base, context,
         {...extensions, yaml_metadata_block: false, pandoc_title_block: false})).blocks;
       else entry.value.c = await parseCommonMarkInlines({kind: "pendingInline",
         lines: entry.text.split("\n").map((text, index) => ({text: text.trim(), start: {line: index + 1, column: 1}}))}, [], context, extensions);
     }
-  }
+    return parsed ? start + match[0].length : undefined;
+  });
   extensions = {...extensions, citations: extensions.citations ?? (metadata.bibliography !== undefined || metadata.references !== undefined)};
   const identifiers = new Set<string>();
   const gfmIdentifiers = new Map<string, number>();
-  const pending = await parseCommonMarkBlocks(text, context, base, extensions);
   const notes = new Map<string, Extract<PendingBlock, {kind: "footnote"}>>();
   function collect(blocks: readonly PendingBlock[], depth: number) {
     context.bound("depth", depth);

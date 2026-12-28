@@ -7,7 +7,7 @@ import {BackedTextSet} from "./backed-text-set.js";
 import {RetainedOrigins} from "./retained-origins.js";
 import {AstError} from "./ast.js";
 import {PandocError} from "./errors.js";
-import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText, type SourceRange} from "./retained-source-text.js";
 import {RetainedRtfAst} from "./retained-rtf-ast.js";
 import {expandPandocTabs} from "./commonmark.js";
@@ -20,9 +20,9 @@ import {retainInput} from "./retained-input.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource, WorkingStorageOptions} from "./types.js";
 
-/** Delimit candidate YAML frontmatter; the YAML parser validates its contents.
+/** Delimit a candidate YAML block; the YAML parser validates its contents.
  * Ordinary Markdown, including arbitrarily long first lines, stays backed. */
-async function frontmatter(source: RetainedSourceText, range: SourceRange, context: ExecutionContext): Promise<{yaml: SourceRange; end: number} | undefined> {
+async function yamlMetadataEnvelope(source: RetainedSourceText, range: SourceRange, context: ExecutionContext): Promise<{yaml: SourceRange; end: number} | undefined> {
   const line = async (start: number) => {
     const end = await source.find({start, end: range.end}, "\n");
     return end < 0 ? undefined : {start, end};
@@ -49,7 +49,7 @@ async function frontmatter(source: RetainedSourceText, range: SourceRange, conte
   return;
 }
 
-/** Markdown source, YAML frontmatter and joined operands use caller storage. */
+/** Markdown source, YAML metadata and joined operands use caller storage. */
 export async function readRetainedCommonMark(inputs: readonly InputSource[], context: ExecutionContext, working: WorkingStorageOptions,
   extensions: Readonly<Record<string, boolean>>, fileScope = false, onReaderError?: (error: PandocError) => void) {
   const cache = working.cacheBytes;
@@ -153,46 +153,82 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
           else await ast.push(title, await ast.value([name, entry]));
         }), end: range.end};
         if (await ast.count(authors)) await ast.push(title, await ast.value(["author", await ast.tag("MetaList", authors)]));
-        const envelope = extensions.yaml_metadata_block === false ? undefined : await frontmatter(source, range, context);
-        const metadata = await readRetainedYamlMetadata(source, envelope?.yaml, tape, wireStore, units => context.cooperate(units), async (chunks, target) => {
-          const value = await source.append(chunks);
-          let end = value.end;
-          while (end > value.start && [" ", "\t"].includes(await source.unit(end - 1))) {end--; await context.cooperate();}
-          if (end > value.start && await source.unit(end - 1) === "\n") {
-            const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
-            await parser.parse(value);
-            const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, extensions);
-            await normalize(blocks);
-            await ast.write(await ast.tag("MetaBlocks", blocks), target);
-            return;
+        await normalize(title);
+        const wire = new BackedJson(wireStore, units => context.cooperate(units));
+        await ast.write(title, wire);
+        const keys = new BackedTextSet(tape, new BackedText(tape, units => context.cooperate(units)));
+        // Later documents replace whole fields. Index their backed values once,
+        // without copying the accumulated metadata for every block.
+        const values = new IntegerTable(tape), order = new IntegerTable(tape);
+        let keyCount = 0;
+        const identity = (key: number) => keys.intern(() => wire.scalarChunks(key));
+        const merge = async (root: number) => {
+          const end = (await wire.describe(root)).end;
+          for (let key = root + 32; key < end;) {
+            const value = (await wire.describe(key)).end, id = BigInt(await identity(key));
+            if (await values.get(id) === undefined) await order.set(BigInt(keyCount++), BigInt(key));
+            await values.set(id, BigInt(value));
+            key = (await wire.describe(value)).end;
           }
-          const range = await source.trim(value);
-          const inlines = await parseRetainedCommonMarkInlines(new RetainedCommonMarkSyntax(source, range, context), tape, ast, context, extensions);
-          await normalize(inlines);
-          await ast.write(await ast.tag("MetaInlines", inlines), target);
-        });
-        if (envelope && metadata.parsed) range = {start: envelope.end, end: range.end};
-        const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions); await parser.parse(range);
-        const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, {...extensions,
-          citations: extensions.citations ?? (await metadata.tree.property(metadata.tree.rootPosition, "bibliography") !== undefined || await metadata.tree.property(metadata.tree.rootPosition, "references") !== undefined)}, async (target, line) => {await astOrigins.seed(target.position, await sourceAt(line) + 1);});
-        if (envelope) {
+        };
+        await merge(wire.rootPosition);
+        const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
+        await parser.parse(range, extensions.yaml_metadata_block === false ? undefined : async start => {
+          const envelope = await yamlMetadataEnvelope(source, {start, end: range.end}, context);
+          if (!envelope) return;
+          const metadata = await readRetainedYamlMetadata(source, envelope.yaml, tape, wireStore, units => context.cooperate(units), async (chunks, target) => {
+            const value = await source.append(chunks);
+            let end = value.end;
+            while (end > value.start && [" ", "\t"].includes(await source.unit(end - 1))) {end--; await context.cooperate();}
+            if (end > value.start && await source.unit(end - 1) === "\n") {
+              const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
+              await parser.parse(value);
+              const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, extensions);
+              await normalize(blocks);
+              await ast.write(await ast.tag("MetaBlocks", blocks), target);
+              return;
+            }
+            const range = await source.trim(value);
+            const inlines = await parseRetainedCommonMarkInlines(new RetainedCommonMarkSyntax(source, range, context), tape, ast, context, extensions);
+            await normalize(inlines);
+            await ast.write(await ast.tag("MetaInlines", inlines), target);
+          });
           try {await metadata.validate();}
           catch (error) {if (error instanceof AstError) throw new PandocError(error.code, "convert", error.message, undefined, error.path); throw error;}
-        }
-        await normalize(title);
+          await merge(metadata.tree.rootPosition);
+          return metadata.parsed ? envelope.end : undefined;
+        });
+        const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, {...extensions,
+          citations: extensions.citations ?? (await keys.has("bibliography") || await keys.has("references"))}, async (target, line) => {await astOrigins.seed(target.position, await sourceAt(line) + 1);});
         await normalize(blocks);
-        let document = await readRetainedJson(async tree => {
+        return await readRetainedJson(async tree => {
+          const copy = async (root: number) => {
+            let position = root, closing = false;
+            for (;;) {
+              const header = await wire.describe(position);
+              if (!closing) {
+                await tree.begin(header.kind);
+                if (header.kind === "object" || header.kind === "array") {
+                  if (header.children) {position += 32; continue;}
+                } else for await (const chunk of wire.scalarChunks(position)) await tree.text(chunk);
+              }
+              await tree.end();
+              if (position === root) break;
+              const parent = await wire.describe(header.parent);
+              closing = header.end === parent.end;
+              position = closing ? header.parent : header.end;
+            }
+          };
           await tree.begin("object"); await tree.key("pandoc-api-version"); await tree.value([1, 23, 1, 2]);
-          await tree.key("meta"); if (await ast.count(title)) await ast.write(title, tree); else await metadata.write(tree); await tree.key("blocks"); await ast.write(blocks, tree, async (value, position) => {const source = await astOrigins.source(value.position); if (source) await origins.seed(position, source);}); await tree.end();
+          await tree.key("meta"); await tree.begin("object");
+          for (let index = 0; index < keyCount; index++) {
+            const key = Number((await order.get(BigInt(index)))!);
+            await copy(key);
+            await copy(Number((await values.get(BigInt(await identity(key))))!));
+          }
+          await tree.end();
+          await tree.key("blocks"); await ast.write(blocks, tree, async (value, position) => {const source = await astOrigins.source(value.position); if (source) await origins.seed(position, source);}); await tree.end();
         }, context, working, false);
-        if (envelope && metadata.parsed && await ast.count(title)) {
-          const yaml = new BackedJson(wireStore, units => context.cooperate(units));
-          await metadata.write(yaml);
-          const merged = await mergeRetainedMetadata(document, {tree: yaml, root: yaml.rootPosition, typed: true}, context, working);
-          await origins.transfer(document.tree, merged.tree);
-          await document.close(); document = merged;
-        }
-        return document;
       } catch (error) {
         if (error instanceof PandocError && error.code !== "E_IO" && error.code !== "E_CANCELLED") {
           const parts = error.location?.split(":") ?? [], line = Number(parts[0]);

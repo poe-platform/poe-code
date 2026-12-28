@@ -239,7 +239,7 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
 }
 
 const internalContinuationReferences: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "reflection-frame": {aggregate: "promise-aggregate"},
+  "reflection-frame": {aggregate: "promise-aggregate", state: "async-cleanup"},
   "disposable-stack": {cleanup: "reflection-frame"},
   "aggregate-entry": { aggregate: "promise-aggregate" },
   "aggregate-handler": { entry: "aggregate-entry" },
@@ -249,6 +249,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "guest-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver" },
   "pending-promise": { resolution: "reflection-frame", generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver", adoption: "promise-adoption" },
   "async-cleanup-handler": { cleanup: "async-cleanup" },
+  "async-cleanup": {frame: "reflection-frame"},
   "adoption-resolver": { bridge: "promise-adoption" }
 };
 const internalContinuationKinds = new Set([...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);

@@ -724,6 +724,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise callback frame owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Proxy.apply") {
           if (callee.kind !== "guest-proxy") throw new TypeError("Invalid promise Proxy callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "AsyncCleanup") {
+          const cleanup = reference(frame.state, ["async-cleanup"]);
+          if (callee.kind !== "async-cleanup-handler" || reference(callee.cleanup) !== cleanup ||
+              callee.generation !== integer(cleanup.generation) - (cleanup.preparation === undefined ? 0 : 1))
+            throw new TypeError("Invalid async cleanup callback owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.finally") {
           if (callee.kind !== "finally-handler" || record(callee.handler).kind !== "callback")
             throw new TypeError("Invalid cleanup callback frame owner.");
@@ -1294,15 +1299,31 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     state(node.state);
   } else if (node.kind === "async-disposable-stack" || node.kind === "async-cleanup") {
     fields(node, node.kind === "async-disposable-stack" ? ["kind", "disposed", "resources", "state"] :
-      ["kind", "resources", "capability", "phase", "failed", "failure", "needsAwait", "hasAwaited", "generation"]);
+      ["kind", "resources", "capability", "phase", "failed", "failure", "needsAwait", "hasAwaited", "generation"], node.kind === "async-cleanup" ? ["current", "preparation", "frame"] : []);
     disposableResources(node.resources, true);
     if (node.kind === "async-disposable-stack") {
       if (typeof node.disposed !== "boolean") throw new TypeError("Invalid async stack state.");
       state(node.state);
     } else {
-      if (!["waiting", "done"].includes(String(node.phase)) || typeof node.failed !== "boolean" ||
+      if (!["running", "waiting", "done"].includes(String(node.phase)) || typeof node.failed !== "boolean" ||
           typeof node.needsAwait !== "boolean" || typeof node.hasAwaited !== "boolean" || (!node.failed && !absent(node.failure)))
         throw new TypeError("Invalid async cleanup state.");
+      if (node.current !== undefined) {
+        const current = record(reference(node.current, ["object"]).entries);
+        disposableResources([{...current, args: Array.isArray(current.args) ? current.args : reference(current.args, ["array"]).items}], true);
+        if (node.phase !== "running" || absent(current.method) || node.preparation !== undefined) throw new TypeError("Invalid active cleanup resource.");
+      }
+      if (node.preparation !== undefined) {
+        const preparation = record(reference(node.preparation, ["object"]).entries);
+        fields(preparation, ["method", "value"]);
+        reference(preparation.method, ["promise-resolver"]);
+        if (node.phase !== "waiting") throw new TypeError("Invalid cleanup preparation.");
+      }
+      if (node.frame !== undefined) {
+        const frame = reference(node.frame, ["reflection-frame"]);
+        if (!["AsyncDisposableStack.disposeAsync", "AsyncCleanup"].includes(String(frame.operation)) || reference(frame.state) !== node || frame.call === undefined ||
+            (node.current === undefined && node.preparation === undefined)) throw new TypeError("Invalid active cleanup frame.");
+      } else if (node.phase === "running" || node.current !== undefined || node.preparation !== undefined) throw new TypeError("Missing active cleanup frame.");
       integer(node.generation);
       const capability = record(node.capability);
       fields(capability, ["promise", "resolve", "reject"]);
@@ -1575,9 +1596,31 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state,["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" ? ["async-cleanup"] : ["object","guest-object"]);
+    if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync") {
+      const cleanup = reference(node.state, ["async-cleanup"]);
+      if (reference(cleanup.frame, ["reflection-frame"]) !== node) throw new TypeError("Invalid cleanup frame ownership.");
+      const call = record(node.call);
+      if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid async cleanup call.");
+      const preparation = cleanup.preparation === undefined ? undefined : record(reference(cleanup.preparation, ["object"]).entries);
+      if (preparation !== undefined && call.tail === true) throw new TypeError("Invalid cleanup preparation tail call.");
+      const current = preparation === undefined ? record(reference(cleanup.current, ["object"]).entries) : undefined;
+      const expected = preparation === undefined
+        ? [current!.method, current!.receiver, ...array(Array.isArray(current!.args) ? current!.args : reference(current!.args, ["array"]).items)]
+        : [preparation.method, {kind: "undefined"}, preparation.value];
+      if (call.tail !== true) {
+        const actual = [call.callee, call.thisValue, ...array(reference(call.args, ["array"]).items)];
+        if (actual.length !== expected.length || expected.some((value, index) => {
+          const candidate = actual[index];
+          if (Object.is(candidate, value)) return false;
+          if (value === null || candidate === null || typeof value !== "object" || typeof candidate !== "object") return true;
+          return Object.keys(candidate).length !== Object.keys(value).length ||
+            Object.entries(value).some(([key, entry]) => !Object.is(record(candidate)[key], entry));
+        })) throw new TypeError("Invalid async cleanup target.");
+      }
+    }
     if (node.operation === "DisposableStack.use" || node.operation === "AsyncDisposableStack.use") {
       const async = node.operation === "AsyncDisposableStack.use";
       const progress = record(reference(node.state, ["object"]).entries);

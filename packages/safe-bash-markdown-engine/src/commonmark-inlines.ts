@@ -173,6 +173,33 @@ function html(text: string, start: number, context: AdapterContext): number | un
   }
 }
 
+export async function scanMarkdownAttributes(
+  start: number, char: (position: number) => string | undefined | Promise<string | undefined>, context: AdapterContext
+) {
+  if (await char(start) !== "{") return;
+  let text = "{", quote: string | undefined;
+  for (let end = start + 1;; end++) {
+    context.checkpoint();
+    const unit = await char(end);
+    if (unit === undefined) return;
+    context.bound("text", text.length + 1);
+    context.charge("retainedBytes", 2);
+    const previous = text.at(-1);
+    text += unit;
+    if (quote) {
+      if (unit === "\\") {
+        const escaped = await char(++end);
+        if (escaped === undefined) return;
+        context.bound("text", text.length + 1); context.charge("retainedBytes", 2);
+        text += escaped;
+      } else if (unit === quote) quote = undefined;
+    } else if (unit === "}") {
+      const attributes = fencedDivAttributes(text, context);
+      return attributes ? {attributes, end: end + 1} : undefined;
+    } else if ((unit === '"' || unit === "'") && previous === "=") quote = unit;
+  }
+}
+
 /** Linked delimiter/bracket algorithm. Every scan charges work; all retained
  * stacks, nodes and strings reserve capacity, and AST nesting is bounded before
  * recursive materialization. Definitions have already been discovered globally. */
@@ -180,7 +207,8 @@ export async function parseCommonMarkInlines(
   pending: PendingInline, definitions: readonly BlockDefinition[], context: AdapterContext,
   extensions: Readonly<Record<string, boolean>> = {},
   footnote?: (label: string) => Promise<Inline | undefined>,
-  citationsState = {note: 0}
+  citationsState = {note: 0},
+  headerAttributes?: (attributes: Attr) => void
 ): Promise<Inline[]> {
   context.checkpoint(0);
   const size = pending.lines.reduce((n, line) => n + line.text.length + 1, -1);
@@ -203,6 +231,7 @@ export async function parseCommonMarkInlines(
   let delimiterCount = 0;
   let serial = 0;
   let inlineMathEnd = text.length, displayMathEnd = text.length;
+  let heading = false;
   const append = (value: Inline | string, children: Node | null = null): Node => {
     context.charge("nodes", 1);
     context.charge("retainedBytes", 128 + (typeof value === "string" ? value.length * 2 : 0));
@@ -304,6 +333,12 @@ export async function parseCommonMarkInlines(
   for (let i = 0; i < text.length;) {
     if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
     const char = text[i]!;
+    if (char === "{" && headerAttributes) {
+      const suffix = await scanMarkdownAttributes(i, position => text[position], context);
+      if (suffix && !text.slice(suffix.end).trim()) {
+        headerAttributes(suffix.attributes); heading = true; break;
+      }
+    }
     const textualCitation = extensions.citations && (char === "@" || char === "-" && text[i + 1] === "@") && (i === 0 || !letter(text[i - 1]) && !digit(text[i - 1]) && !"_".includes(text[i - 1]!));
     if ((char === "[" || textualCitation) && extensions.citations) {
       let end = i + Number(!textualCitation);
@@ -355,7 +390,11 @@ export async function parseCommonMarkInlines(
       if (rawEnd !== undefined) {
         append({t: "RawInline", c: [text.slice(i + 2, rawEnd - 1), literal]});
         i = rawEnd;
-      } else append({ t: "Code", c: [attr(), literal] });
+      } else {
+        const code = extensions.inline_code_attributes ? await scanMarkdownAttributes(i, position => text[position], context) : undefined;
+        append({t: "Code", c: [code?.attributes ?? attr(), literal]});
+        if (code) i = code.end;
+      }
       continue;
     }
     if (char === "$" && extensions.tex_math_dollars) {
@@ -616,7 +655,7 @@ export async function parseCommonMarkInlines(
       continue;
     }
     const begin = i++;
-    while (i < text.length && !"\\`*_~^[]!<& \t\n".includes(text[i]!) && !(extensions.smart && "'\"-.".includes(text[i]!)) && !(extensions.tex_math_dollars && text[i] === "$") && !(extensions.citations && (text[i] === "@" || text[i] === "-" && text[i + 1] === "@")) && !(extensions.autolink_bare_uris && (text.startsWith("https://", i) || text.startsWith("http://", i) || text.startsWith("ftp://", i) || text.startsWith("www.", i) || (letter(text[i]) || digit(text[i])) && !letter(text[i - 1]) && !digit(text[i - 1]) && !".-_+".includes(text[i - 1] ?? "")))) { context.checkpoint(); i++; }
+    while (i < text.length && !"\\`*_~^[]!<& \t\n".includes(text[i]!) && !(headerAttributes && text[i] === "{") && !(extensions.smart && "'\"-.".includes(text[i]!)) && !(extensions.tex_math_dollars && text[i] === "$") && !(extensions.citations && (text[i] === "@" || text[i] === "-" && text[i + 1] === "@")) && !(extensions.autolink_bare_uris && (text.startsWith("https://", i) || text.startsWith("http://", i) || text.startsWith("ftp://", i) || text.startsWith("www.", i) || (letter(text[i]) || digit(text[i])) && !letter(text[i - 1]) && !digit(text[i - 1]) && !".-_+".includes(text[i - 1] ?? "")))) { context.checkpoint(); i++; }
     append(text.slice(begin, i));
   }
   await emphasis(null);
@@ -677,5 +716,7 @@ export async function parseCommonMarkInlines(
     flush();
     return result;
   }
-  return materialize(root.next, 1);
+  const result = await materialize(root.next, 1);
+  if (heading) while (["Space", "SoftBreak", "LineBreak"].includes(result.at(-1)?.t ?? "")) result.pop();
+  return result;
 }

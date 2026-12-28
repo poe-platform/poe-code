@@ -1,3 +1,4 @@
+import { reflectionMethods } from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -82,6 +83,7 @@ export function installCollectionIteratorPrototypes(realmBudget: Budget): void {
         return nextCollectionIterator(receiver, budget);
       }
     });
+    reflectionMethods.set(next, `${name}Iterator.next`);
     setSandboxPrototype(iteratorPrototype, resolveIntrinsicIdentity(realmBudget, '["%IteratorPrototype%"]'));
     Object.defineProperties(iteratorPrototype, {
       next: { value: next, writable: true, configurable: true },

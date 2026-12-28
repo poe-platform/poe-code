@@ -473,7 +473,21 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                       }
                     }
                     const checkpoint = work.charge(size);
-                    if (checkpoint) await checkpoint;
+                    if (checkpoint) {
+                      await checkpoint;
+                      if (byteSelection && !complement && cursor === ranges.length) {
+                        // This byte checkpoint leaves no residual work. The suffix
+                        // cannot emit anything, so preserve its checkpoints in blocks.
+                        offset++;
+                        while (offset < recordLength) {
+                          const length = Math.min(4096, recordLength - offset);
+                          const suffixCheckpoint = work.charge(length);
+                          if (suffixCheckpoint) await suffixCheckpoint;
+                          offset += length;
+                        }
+                        break;
+                      }
+                    }
                     const range = selected(++index);
                     if (range !== previousRange && start >= 0) { await writer.writeRange(lineBytes, start, offset); start = -1; }
                     if (range >= 0 && start < 0) {

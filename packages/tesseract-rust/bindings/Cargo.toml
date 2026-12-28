@@ -21,6 +21,7 @@ napi-build = "=2.4.3"
 resolver = "3"
 
 [profile.release]
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = "symbols"

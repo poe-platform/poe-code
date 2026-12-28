@@ -3316,6 +3316,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.operation === "Date.now") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.call !== undefined || node.conversion !== undefined)
         throw new TypeError("Invalid Date.now clock frame.");
+    } else if (node.call === undefined && node.operation === "String.iterator") {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion === undefined)
+        throw new TypeError("Invalid string iterator conversion.");
     } else if (node.call === undefined && ["StringIterator.next", "MapIterator.next", "SetIterator.next"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

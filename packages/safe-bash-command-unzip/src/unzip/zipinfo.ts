@@ -73,8 +73,11 @@ export function zipinfoEntry(entry: ZipEntry, name: string, format: ZipInfoForma
     const kind = (entry.internalAttributes ?? 0) & 1 ? "t" : "b";
     const extra = (entry.centralExtra?.length ?? 0) > 0;
     const indicator = flags & 8 ? extra ? "X" : "l" : extra ? "x" : "-";
-    const ratio = entry.size ? Math.round(100 * (entry.size - compressed + (flags & 1 ? 12 : 0)) / entry.size) : 0;
-    const size = format === "m" ? ` ${String(ratio).padStart(2)}%` : format === "l" ? ` ${String(compressed).padStart(8)}` : "";
+    const saved = entry.size - compressed + (flags & 1 ? 12 : 0);
+    const denominator = entry.size > 2000000 ? Math.trunc(entry.size / 1000) : entry.size;
+    // Info-ZIP rounds to tenths first, then truncates (tenths + 5) / 10.
+    const tenths = denominator ? Math.sign(saved) * Math.trunc(((entry.size > 2000000 ? 1 : 1000) * Math.abs(saved) + Math.floor(denominator / 2)) / denominator) : 0;
+    const size = format === "m" ? `${String(Math.trunc((tenths + 5) / 10)).padStart(3)}%` : format === "l" ? ` ${String(compressed).padStart(8)}` : "";
     const compression = entry.method === 8 || entry.method === 9 ? `${method![0]}${"NXFS"[(flags >>> 1) & 3]}` : method?.[0] ?? `u${String(entry.method).padStart(3, "0")}`;
     return `${mode} ${version.padStart(4)} ${host?.[0] ?? "???"} ${String(entry.size).padStart(8)} ${flags & 1 ? kind.toUpperCase() : kind}${indicator}${size} ${compression} ${stamp} ${name}\n`;
   }

@@ -11,9 +11,13 @@ export const unzipUsage = "usage: unzip [-l|-v] [-C] [-u|-f] [-p|-c] [-t] [-z] [
 export type ZipInfoFormat = "1" | "2" | "s" | "m" | "l" | "v" | "none";
 
 export function parseArguments(context: Pick<CommandContext, "args" | "argumentValues" | "env">, limits: ArchiveLimits) {
-  const args = context.args[0]?.startsWith("-Z") ? context.args : zipEnvironmentArguments({
-    ZIPOPT: context.env.UNZIP ?? "", ZIP_OPTS: context.env.UNZIPOPT ?? "",
+  const zipinfoMode = context.args[0]?.startsWith("-Z");
+  const expanded = zipEnvironmentArguments({
+    ZIPOPT: (zipinfoMode ? context.env.ZIPINFO : context.env.UNZIP) ?? "",
+    ZIP_OPTS: (zipinfoMode ? context.env.ZIPINFOOPT : context.env.UNZIPOPT) ?? "",
   }, context.args, limits);
+  // Keep dispatch ahead of defaults and the original CLI token (including -Zl).
+  const args = zipinfoMode && expanded !== context.args ? ["-Z", ...expanded] : expanded;
   const prefixLength = args.length - context.args.length;
   const rawArguments = context.argumentValues ? getCommandArguments(context) : undefined;
   const passwordArguments = new Set<number>();
@@ -41,8 +45,8 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
   const exclusions: string[] = [];
   let zipinfo = false;
   let zipinfoFormat: ZipInfoFormat | undefined;
-  let zipinfoHeader = false;
-  let zipinfoTotals = false;
+  let zipinfoHeader: boolean | undefined;
+  let zipinfoTotals: boolean | undefined;
   let zipinfoComment = false;
   let zipinfoTime = false;
   let help = false;
@@ -83,12 +87,12 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
           const raw = index >= prefixLength ? rawArguments?.bytes(index - prefixLength) : undefined;
           password = raw ? new Uint8Array(raw.subarray(attached ? offset + 1 : 0)) : encodeBytes(value);
           break;
-        } else if (flag === "Z" && index === 0 && offset === 1) zipinfo = true;
-        else if (zipinfo && (flag === "1" || flag === "2" || flag === "s" || flag === "m" || flag === "l" || flag === "v")) zipinfoFormat = flag;
-        else if (zipinfo && flag === "h") zipinfoHeader = true;
-        else if (zipinfo && flag === "t") zipinfoTotals = true;
-        else if (zipinfo && flag === "z") zipinfoComment = true;
-        else if (zipinfo && flag === "T") zipinfoTime = true;
+        } else if (flag === "Z" && (index === 0 || zipinfoMode && index === prefixLength) && offset === 1) zipinfo = true;
+        else if (zipinfo && (flag === "1" || flag === "2" || flag === "s" || flag === "m" || flag === "l" || flag === "v")) zipinfoFormat = enabled ? flag : "s";
+        else if (zipinfo && flag === "h") { zipinfoHeader = enabled; if (enabled) zipinfoFormat ??= "none"; }
+        else if (zipinfo && flag === "t") { zipinfoTotals = enabled; if (enabled) zipinfoFormat ??= "none"; }
+        else if (zipinfo && flag === "z") zipinfoComment = enabled;
+        else if (zipinfo && flag === "T") zipinfoTime = enabled;
         else if (flag === "h") help = enabled;
         else if (flag === "z") archiveComment = enabled;
         else if (flag === "t") test = enabled;
@@ -137,11 +141,15 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
   if (help || archive === undefined && (verbose || zipinfo)) return { information: verbose ? "version" : zipinfo ? "zipinfo" : "help" } as const;
   if (archive === undefined) throw new UsageError(unzipUsage);
   checkPath(archive, limits);
-  zipinfoFormat ??= zipinfoHeader || zipinfoTotals ? "none" : "s";
+  zipinfoFormat ??= "s";
+  if (zipinfoFormat === "none" && (patterns.length || exclusions.length)) zipinfoFormat = "s";
   if (zipinfoFormat === "1") zipinfoHeader = zipinfoTotals = zipinfoComment = false;
   else if ((zipinfoFormat === "s" || zipinfoFormat === "m" || zipinfoFormat === "l") && !patterns.length && !exclusions.length) {
-    zipinfoHeader = zipinfoTotals = true;
-  } else if (zipinfoFormat === "v") zipinfoHeader = zipinfoComment = true;
+    zipinfoHeader ??= true;
+    zipinfoTotals ??= true;
+  } else if (zipinfoFormat === "v") { zipinfoHeader ??= true; zipinfoComment = true; }
+  zipinfoHeader ??= false;
+  zipinfoTotals ??= false;
   if (archiveComment && (list || test || pipe || overwrite || destination !== undefined)) throw new UsageError("archive comment mode cannot be combined with extraction, listing or test options");
   if (test && (list || pipe || destination !== undefined)) throw new UsageError("unzip test mode cannot be combined with listing, pipe or destination");
   if (timestamp && (list || test || pipe || zipinfo || archiveComment || destination !== undefined)) throw new UsageError("archive timestamp mode cannot be combined with other operations");

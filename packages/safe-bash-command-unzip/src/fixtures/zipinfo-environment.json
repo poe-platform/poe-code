@@ -1,0 +1,362 @@
+{
+  "reference": "Info-ZIP UnZip 6.00 / ZipInfo 3.00, Unix, TZ=UTC",
+  "archive": "UEsDBBQAAAAAAIMYIlgqs0rHBgAAAAYAAAAJAAAAZmlyc3QudHh0Zmlyc3QKUEsDBBQAAAAIAIMYIlh+wA8GCQAAAAcAAAAKAAAAc2Vjb25kLnR4dCtOTc7PS+ECAFBLAQIUAxQAAAAAAIMYIlgqs0rHBgAAAAYAAAAJAAAAAAAAAAEAAACkgQAAAABmaXJzdC50eHRQSwECFAMUAAAACACDGCJYfsAPBgkAAAAHAAAACgAAAAAAAAABAAAApIEtAAAAc2Vjb25kLnR4dFBLBQYAAAAAAgACAG8AAABeAAAAAAA=",
+  "outputs": [
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t- defN 24-Jan-02 03:04 second.txt\n2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "first.txt\nsecond.txt\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t-  0% stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t--28% defN 24-Jan-02 03:04 second.txt\n2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t-        6 stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t-        9 defN 24-Jan-02 03:04 second.txt\n2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 20240102.030406 first.txt\n-rw-r--r--  2.0 unx        7 t- defN 20240102.030406 second.txt\n2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t- defN 24-Jan-02 03:04 second.txt\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n",
+    "2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "first\nsecond\n",
+    "",
+    "-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t- defN 24-Jan-02 03:04 second.txt\n2 files, 13 bytes uncompressed, 15 bytes compressed:  -15.4%\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t-        6 stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t-        9 defN 24-Jan-02 03:04 second.txt\n",
+    "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 first.txt\n",
+    "-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 first.txt\n-rw-r--r--  2.0 unx        7 t- defN 24-Jan-02 03:04 second.txt\n",
+    "No errors detected in compressed data of sample.zip.\n"
+  ],
+  "cases": [
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {},
+      "output": 0
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-1"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFOOPT": "-1"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-2"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-m"
+      },
+      "output": 2
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-l"
+      },
+      "output": 3
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-T"
+      },
+      "output": 4
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "--t"
+      },
+      "output": 5
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-h"
+      },
+      "output": 6
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-t"
+      },
+      "output": 7
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-1",
+        "ZIPINFOOPT": "-l"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-l",
+        "ZIPINFOOPT": "-1"
+      },
+      "output": 3
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "",
+        "ZIPINFOOPT": "-1"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Zl",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-1"
+      },
+      "output": 3
+    },
+    {
+      "args": [
+        "-Z1",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-l"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "-1",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-l"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z1",
+        "sample.zip"
+      ],
+      "env": {
+        "UNZIP": "-qq"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-1",
+        "UNZIP": "-qq"
+      },
+      "output": 1
+    },
+    {
+      "args": [
+        "-Z1",
+        "sample.zip"
+      ],
+      "env": {},
+      "output": 1
+    },
+    {
+      "args": [
+        "-Zl",
+        "sample.zip"
+      ],
+      "env": {},
+      "output": 3
+    },
+    {
+      "args": [
+        "-p",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-1"
+      },
+      "output": 8
+    },
+    {
+      "args": [
+        "-Z",
+        "--T",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-T"
+      },
+      "output": 0
+    },
+    {
+      "args": [
+        "-Z",
+        "-t",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "--t"
+      },
+      "output": 7
+    },
+    {
+      "args": [
+        "-Z",
+        "--h",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-h"
+      },
+      "output": 9
+    },
+    {
+      "args": [
+        "-Z",
+        "--t",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-t"
+      },
+      "output": 9
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "--h"
+      },
+      "output": 10
+    },
+    {
+      "args": [
+        "-Zl",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "--t"
+      },
+      "output": 11
+    },
+    {
+      "args": [
+        "-Z",
+        "--l",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-l"
+      },
+      "output": 0
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip",
+        "first.txt"
+      ],
+      "env": {
+        "ZIPINFO": "-h"
+      },
+      "output": 12
+    },
+    {
+      "args": [
+        "-Z",
+        "-s",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-h"
+      },
+      "output": 0
+    },
+    {
+      "args": [
+        "-Z",
+        "sample.zip"
+      ],
+      "env": {
+        "ZIPINFO": "-s -h --h --t"
+      },
+      "output": 13
+    },
+    {
+      "args": [
+        "-t",
+        "sample.zip"
+      ],
+      "env": {
+        "UNZIP": "-q",
+        "UNZIPOPT": "-qq",
+        "ZIPINFO": "-1"
+      },
+      "output": 14
+    },
+    {
+      "args": [
+        "-t",
+        "sample.zip"
+      ],
+      "env": {
+        "UNZIPOPT": "-qq",
+        "ZIPINFOOPT": "-l"
+      },
+      "output": 9
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { defaultPythonAsyncio } from './default-asyncio.js';
 export const defaultPythonWorkerSource = String.raw`
 const { parentPort, workerData: start } = require('node:worker_threads');
 const { readFileSync } = require('node:fs');
+const { brotliDecompressSync } = require('node:zlib');
 const { posix } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -379,7 +380,7 @@ const { pathToFileURL } = require('node:url');
   };
   let module = start.module;
   if (!module) {
-    module = await WebAssembly.compile(boundPythonWasm(readFileSync(new URL(start.wasm))));
+    module = await WebAssembly.compile(boundPythonWasm(brotliDecompressSync(readFileSync(new URL(start.wasm)))));
     parentPort.postMessage({ type: 'module', module });
   }
   const instance = await WebAssembly.instantiate(module, {

@@ -2153,6 +2153,24 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-command-python#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!**/*.schema-test.ts",
+        "$TURBO_ROOT$/scripts/strip-wasm-debug.mjs"
+      ]
+    },
+    "safe-bash-command-csvkit#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!**/*.schema-test.ts",
+        "$TURBO_ROOT$/scripts/strip-wasm-debug.mjs"
+      ]
     }
   }
 }

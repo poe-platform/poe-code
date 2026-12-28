@@ -733,7 +733,7 @@
           "portable": true
         },
         "safe-bash-command-pandoc": {
-          "version": "0.0.91",
+          "version": "0.0.92",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",
             "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.42",
@@ -755,7 +755,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.93",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-            "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.49",
+            "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.51",
             "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.43",
             "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.61",
             "saxes": "6.0.0",
@@ -1526,7 +1526,7 @@
           "portable": true
         },
         "safe-bash-markdown-engine": {
-          "version": "0.0.49",
+          "version": "0.0.51",
           "dependencies": {
             "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.0"
           },
@@ -4972,7 +4972,7 @@
     "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.78",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
     "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.48",
-    "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.49",
+    "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.51",
     "safe-bash-command-getconf": "npm:@poe-platform/safe-bash-command-getconf@0.0.58",
     "safe-bash-command-diff3": "npm:@poe-platform/safe-bash-command-diff3@0.0.51",
     "safe-bash-command-factor": "npm:@poe-platform/safe-bash-command-factor@0.0.40",
@@ -5019,7 +5019,7 @@
     "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.58",
     "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.61",
     "safe-bash-command-sponge": "npm:@poe-platform/safe-bash-command-sponge@0.0.44",
-    "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.91",
+    "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.92",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.71",
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.48",

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { McpClient, JsonRpcMessageLayer, createInMemoryTransportPair, serializeJsonRpcMessage } from "./internal.js";
 
 let deep: unknown = "leaf";
@@ -50,14 +50,16 @@ it("passes large arguments through the public client", async () => {
 });
 
 it("releases request capacity after native JSON serialization fails", async () => {
-  let params: unknown = "leaf";
-  for (let i = 0; i < 12000; i++) params = { next: params };
   const { clientTransport, serverTransport } = createInMemoryTransportPair();
   const client = new JsonRpcMessageLayer(clientTransport.readable, clientTransport.writable, 1000, undefined, 1);
   const server = new JsonRpcMessageLayer(serverTransport.readable, serverTransport.writable);
   server.onRequest("echo", value => value);
+  const error = new RangeError("fixture serialization failure");
+  const stringify = vi.spyOn(JSON, "stringify").mockImplementationOnce(() => { throw error; });
   try {
-    await expect(client.sendRequest("echo", params)).rejects.toThrow();
+    const failed = client.sendRequest("echo", { first: true });
+    stringify.mockRestore();
+    await expect(failed).rejects.toBe(error);
     await expect(client.sendRequest("echo", { ok: true })).resolves.toEqual({ ok: true });
-  } finally { client.dispose(); server.dispose(); clientTransport.dispose(); }
+  } finally { stringify.mockRestore(); client.dispose(); server.dispose(); clientTransport.dispose(); }
 });

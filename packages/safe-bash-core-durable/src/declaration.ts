@@ -23,15 +23,15 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: CaseAttribute | null = null): Value {
+export function formatDeclaration(name: Value, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: CaseAttribute | null = null): Value {
   work(name.length + 1);
   if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined)) return '';
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && format === 'declaration') sampleDynamic(variable, environment);
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '') + (caseAttribute ?? '');
-  const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
-  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
+  const prefix = format === 'declaration' ? joinValues([`declare -${attributes || '-'} `, name]) : name;
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? joinValues([prefix, '\n']) : '';
   if (!array) {
     const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
     const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
@@ -42,15 +42,15 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);
 }
 
-export function formatAssignmentTransform(name: string, values: Value[], declaration: { attributes: string; vector: boolean; keys?: Value[] }, unicode: boolean, work: (amount: number) => void): Value[] {
+export function formatAssignmentTransform(name: Value, values: Value[], declaration: { attributes: string; vector: boolean; keys?: Value[] }, unicode: boolean, work: (amount: number) => void): Value[] {
   const { attributes, vector, keys } = declaration;
   if (name === '@' || name === '*') return ['set --', ...values.map(value => transformParameter(value, '@Q', unicode, work))];
-  const prefix = attributes ? `declare -${attributes} ${name}` : name;
+  const prefix = attributes ? joinValues([`declare -${attributes} `, name]) : name;
   work(prefix.length + values.length + 1);
   if (keys) {
     const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
     const line = formatDeclaration(name, variable, attributes.includes('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'), undefined, attributes.includes('l') ? 'l' : attributes.includes('u') ? 'u' : attributes.includes('c') ? 'c' : null);
-    return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
+    return [joinValues([prefix, '=']), sliceValue(line, prefix.length + 1, -1)];
   }
   if (vector) return [prefix];
   return [values.length ? joinValues([prefix, '=', transformParameter(values[0]!, '@Q', unicode, work)]) : attributes ? prefix : ''];

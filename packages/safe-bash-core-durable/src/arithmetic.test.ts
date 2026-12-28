@@ -26,7 +26,7 @@ test("arithmetic ASTs preserve precedence, integer bases, int64 wrapping and ope
 test("arithmetic assignments and increments pause before mutation and never repeat completed writes", async () => {
   const fs = createMemoryFuseFileSystem();
   const rows: string[][] = [];
-  const writes: [string, string][] = [];
+  const writes: [string | number[], string][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const source = 'x=3; record "$((x++ + ++x))" "$x"; record "$((a=b=5, a+=3, a*=2, a/=4, a%=3, a<<=2, a>>=1, a|=4, a^=1, a&=6, a-=1, a))" "$a" "$b"; record "$((--x + x--))" "$x"';
   try {

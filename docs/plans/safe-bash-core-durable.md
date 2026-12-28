@@ -16020,3 +16020,29 @@ passed hash/gitHead/payload checks, fresh installation, **602 Node and 602 Bun
 tests**, and fresh-process recovery. Downloaded **0.0.425**, revision
 **4fa38512341c157dbf8bda1fbd593d3a112259da**, passed the same artifact checks plus
 **1,172 Node and 1,172 Bun tests**. Both consumers were removed after verification.
+
+### Literal local names preserve invalid UTF-8 bytes
+
+The recorded invalid-byte gap is now covered by lossless record keys, with the
+original name bytes retained in references, declarations, diagnostics, boundary
+events and exported environment entries. Distinct invalid sequences and the
+UTF-8 replacement character remain distinct. Snapshot format **326** validates
+canonical byte keys against compiled references before execution. Local scope
+cleanup, integer/case/readonly attributes and selected element destinations
+survive recovery. Locale namerefs also follow byte-named local bindings.
+
+**190 recorded Bash cases** cover scalar/indexed/associative operations, errors,
+listings and locale behavior. With text/raw input and continuous/restored runs,
+plus public events, exports, malformed snapshots and one-/three-byte streaming
+pipes, **772 byte-name tests** pass. Another **48 text-name tests** cover
+incompatible array conversions, including the supplied alias and builtin in
+diagnostics. The full **39,135 Node tests** and **2,160 focused Bun tests** pass. Build, lint and source/test typechecks pass. Ten four-process recoveries
+cover scalar, printf, read, unset and arithmetic writes with escaped and actual
+raw-byte source; a signal retargets the alias without redirecting the saved
+operation. The package remains unconnected.
+
+The prior literal-local change, local **c77a781467fb9**, is verified on remote
+main as **cffadbc4d271680e5f3e513d50630758faa42fe0**. Root **52207521570**,
+Pages **52207521466** and publisher **52207521548** passed. Downloaded **0.0.427**
+passed hash/gitHead/payload checks, fresh installation, **618 Node and 618 Bun
+tests**, and fresh-process recovery; its consumer was removed.

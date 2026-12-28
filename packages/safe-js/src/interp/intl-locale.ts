@@ -5,24 +5,30 @@ import type { SandboxCallContext, SandboxObject, SandboxValue } from "./values.j
 
 const NativeLocale = Intl.Locale;
 const nativeCanonicalLocales = Intl.getCanonicalLocales;
-const nativeToString = NativeLocale.prototype.toString;
 const nativeDescriptors = Object.getOwnPropertyDescriptors(NativeLocale.prototype);
-const locales = new WeakMap<object, Intl.Locale>();
+const locales = new WeakMap<object, {native: Intl.Locale; tag: string}>();
+const localeKeys: Readonly<Record<string, string>> = {
+  calendar: "ca", collation: "co", firstDayOfWeek: "fw", hourCycle: "hc", caseFirst: "kf", numberingSystem: "nu"
+};
+const localeListKeys: Readonly<Record<string, string>> = {
+  getCalendars: "ca", getCollations: "co", getHourCycles: "hc", getNumberingSystems: "nu"
+};
 
 export function isSandboxLocale(value: unknown): value is SandboxObject {
   return typeof value === "object" && value !== null && locales.has(value);
 }
 
 export function createSandboxLocale(tag: string): SandboxObject {
-  const native = new NativeLocale(tag);
+  const canonical = canonicalizeLocaleTag(tag);
+  const native = new NativeLocale(canonical);
   const value = Object.create(null) as SandboxObject;
-  locales.set(value, native);
+  locales.set(value, {native, tag: canonical});
   return value;
 }
 
 export function localeTag(value: unknown): string {
   if (!isSandboxLocale(value)) throw new TypeError("Intl.Locale requires a Locale receiver.");
-  return Reflect.apply(nativeToString, locales.get(value), []);
+  return locales.get(value)!.tag;
 }
 
 export function localeVariants(tag: string): string | undefined {
@@ -36,12 +42,18 @@ export function localeMember(value: unknown, name: string): SandboxValue {
   const tag = localeTag(value);
   if (name === "language") return tag.split("-", 1)[0];
   if (name === "variants") return localeVariants(tag);
-  if (name === "firstDayOfWeek") return unicodeKeywords(tag).keywords.get("fw");
-  const native = locales.get(value as object)!;
+  const keywords = unicodeKeywords(tag).keywords;
+  if (Object.hasOwn(localeKeys, name)) return keywords.get(localeKeys[name]);
+  if (name === "numeric") return keywords.get("kn") === "" || keywords.get("kn") === "true";
+  if (Object.hasOwn(localeListKeys, name)) {
+    const keyword = keywords.get(localeListKeys[name]);
+    if (keyword !== undefined) return [keyword];
+  }
+  const native = locales.get(value as object)!.native;
   const descriptor = nativeDescriptors[name] ?? nativeDescriptors[name.slice(3, 4).toLowerCase() + name.slice(4)];
   const result = Reflect.apply(descriptor.get ?? descriptor.value, native, []);
   if (name === "maximize" || name === "minimize")
-    return Reflect.apply(nativeToString, result, []);
+    return (result as Intl.Locale).baseName + tag.slice(native.baseName.length);
   if (name === "getWeekInfo") {
     const info = result as { firstDay: number; weekend: number[] };
     return { firstDay: info.firstDay, weekend: info.weekend };
@@ -96,8 +108,8 @@ export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxV
   const tag = isSandboxLocale(input) ? localeTag(input) : await sandboxString(input, budget, context);
   const options = intlOptionsObject(optionsInput, budget);
   budget.visitNode(tag.length);
-  const native = new NativeLocale(tag);
-  const canonical = Reflect.apply(nativeToString, native, []) as string;
+  const canonical = canonicalizeLocaleTag(tag);
+  const native = new NativeLocale(canonical);
   const base: Record<string, string | undefined> = {
     language: canonical.split("-", 1)[0], script: native.script, region: native.region, variants: localeVariants(canonical)
   };
@@ -142,6 +154,5 @@ export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxV
     for (const [key, value] of keywords) sequence.push(key, ...value.split("-").filter(Boolean));
     parts.splice(start === -1 ? end : start, start === -1 ? 0 : end - start, ...sequence);
   }
-  const result = new NativeLocale(parts.join("-"));
-  return budget.allocateString(Reflect.apply(nativeToString, result, []));
+  return budget.allocateString(canonicalizeLocaleTag(parts.join("-")));
 }

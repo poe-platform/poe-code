@@ -111,55 +111,102 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (!isSandboxArrayBuffer(receiver)) throw new TypeError("ArrayBuffer slice requires a buffer receiver.");
-        // A zero-length view validates detachment even on hosts without .detached.
-        new Uint8Array(receiver, 0, 0);
-        const length = arrayBufferLength(receiver);
-        let candidate: SandboxValue;
-        let result: SandboxValue;
+        const frame = context?.reflectionFrame;
+        const initial = {phase: "init", index: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; index: number; length?: number; start?: number; size?: number; count?: number;
+          candidate?: SandboxValue; result?: SandboxValue; property?: PropertyOperationState;
+          conversion?: PrimitiveConversionState; lookup?: {value?: SandboxValue; depth?: number};
+        };
         const callerContext: SandboxCallContext = {
           ...context, stack: context?.stack ?? [], thisValue: receiver,
-          getProperty: context?.getProperty ?? ((value, key) => sandboxGetProperty(value, key, value, budget, bridge))
+          getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))
         };
         const bridge: SandboxCallContext = {
           ...callerContext,
           invokeClosure: context?.invokeClosure ?? ((callee, values, thisValue, construct, newTarget) =>
             invokeBuiltinClosure(callee, values, budget, callerContext, thisValue, construct, newTarget))
         };
-        const release = retainValues(budget, () => [receiver, candidate, result, ...args]);
+        const release = retainValues(budget, () => [receiver, state as unknown as SandboxValue, ...args]);
         const clamp = (number: number) => {
-          const integer = Number.isNaN(number) ? 0 : Math.trunc(number);
-          return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
+          const integer = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+          return integer < 0 ? Math.max(state.length! + integer, 0) : Math.min(integer, state.length!);
         };
         try {
-          const start = clamp(await sandboxNumber(args[0], budget, bridge));
-          const end = args[1] === undefined ? length : clamp(await sandboxNumber(args[1], budget, bridge));
-          const size = Math.max(end - start, 0);
-          candidate = await bridge.getProperty!(receiver, "constructor");
-          if (candidate !== undefined) {
-            if (candidate === null || typeof candidate !== "object")
-              throw new TypeError("ArrayBuffer constructor must be an object.");
-            candidate = await bridge.getProperty!(candidate, Symbol.species);
-            if (candidate !== undefined && candidate !== null &&
-                (!isSandboxClosure(candidate) || candidate.construct === undefined))
-              throw new TypeError("ArrayBuffer species must be a constructor.");
+          if (state.phase === "init") {
+            new Uint8Array(receiver, 0, 0);
+            state.length = arrayBufferLength(receiver);
+            state.phase = "start";
           }
-          if (candidate === undefined || candidate === null || candidate === constructor) {
-            budget.allocateArrayLength(size);
-            budget.provisionDataUsage(size + 1)();
-            result = new ArrayBuffer(size);
-            setSandboxPrototype(result, prototype, budget);
-          } else result = await invokeBuiltinClosure(candidate as SandboxClosure, [size], budget, bridge, undefined, true);
-          if (!isSandboxArrayBuffer(result) || result === receiver || arrayBufferLength(result) < size)
-            throw new TypeError("ArrayBuffer species must return distinct sufficient buffer storage.");
-          new Uint8Array(result, 0, 0);
-          new Uint8Array(receiver, 0, 0);
-          const count = Math.min(size, Math.max(arrayBufferLength(receiver) - start, 0));
-          if (count > 0) new Uint8Array(result, 0, count).set(new Uint8Array(receiver, start, count));
-          return result;
+          if (state.phase === "start") {
+            state.start = clamp(await sandboxNumber(args[0], budget, bridge, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+            delete state.conversion;
+            state.phase = "end";
+          }
+          if (state.phase === "end") {
+            const end = args[1] === undefined ? state.length! : clamp(await sandboxNumber(args[1], budget, bridge, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+            state.size = Math.max(end - state.start!, 0);
+            delete state.conversion;
+            state.phase = "constructor";
+          }
+          if (state.phase === "constructor") {
+            state.candidate = await bridge.getProperty!(receiver, "constructor", undefined, state.property ??= {phase: "init"});
+            delete state.property;
+            state.phase = "species";
+          }
+          if (state.phase === "species") {
+            if (state.candidate !== undefined) {
+              if (state.candidate === null || typeof state.candidate !== "object")
+                throw new TypeError("ArrayBuffer constructor must be an object.");
+              state.candidate = await bridge.getProperty!(state.candidate, Symbol.species, undefined, state.property ??= {phase: "init"});
+              if (state.candidate !== undefined && state.candidate !== null &&
+                  (!isSandboxClosure(state.candidate) || state.candidate.construct === undefined))
+                throw new TypeError("ArrayBuffer species must be a constructor.");
+            }
+            delete state.property;
+            state.phase = "allocate";
+          }
+          if (state.phase === "allocate") {
+            if (state.candidate === undefined || state.candidate === null || state.candidate === constructor) {
+              budget.allocateArrayLength(state.size!);
+              budget.provisionDataUsage(state.size! + 1)();
+              state.result = new ArrayBuffer(state.size!);
+              state.phase = "install";
+            } else {
+              state.result = await invokeBuiltinClosure(state.candidate as SandboxClosure, [state.size!], budget, bridge, undefined, true);
+              state.phase = "validate";
+            }
+          }
+          if (state.phase === "install") {
+            setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+            delete state.lookup;
+            state.phase = "validate";
+          }
+          if (state.phase === "validate") {
+            if (!isSandboxArrayBuffer(state.result) || state.result === receiver || arrayBufferLength(state.result) < state.size!)
+              throw new TypeError("ArrayBuffer species must return distinct sufficient buffer storage.");
+            new Uint8Array(state.result, 0, 0);
+            new Uint8Array(receiver, 0, 0);
+            state.count = Math.min(state.size!, Math.max(arrayBufferLength(receiver) - state.start!, 0));
+            state.phase = "copy";
+          }
+          if (state.count! > 0) {
+            const from = new Uint8Array(receiver, state.start!, state.count!);
+            const to = new Uint8Array(state.result as ArrayBuffer, 0, state.count!);
+            while (state.index < state.count!) {
+              budget.visitNode();
+              to[state.index] = from[state.index]!;
+              state.index++;
+            }
+          }
+          return state.result;
         } finally { release(); }
       }
     })
   });
+  reflectionMethods.set(prototype.slice as SandboxClosure, "ArrayBuffer.slice");
   for (const key of ["transfer", "transferToFixedLength"] as const) {
     const transfer = createSandboxClosure({ guest: true, sandbox: true, name: key, length: 0,
       call: async (args, context) => {

@@ -731,7 +731,21 @@ export class Interpreter {
           }
           return;
         }
-        if (operator === ",") { yield* this.run(ast.left, input); yield* this.run(ast.right, input); return; }
+        if (operator === ",") {
+          const pending = [ast.right, ast.left];
+          while (pending.length) {
+            const next = pending.pop()!;
+            if (next.kind === "binary" && next.operator === ",") {
+              // Charge each comma in traversal order without nesting generators.
+              const p = this.budget.tickSync();
+              if (p) await p;
+              pending.push(next.right, next.left);
+            } else {
+              yield* this.run(next, input);
+            }
+          }
+          return;
+        }
         if (operator === "//") {
           let found = false;
           for await (const value of this.run(ast.left, input)) if (truth(value)) { found = true; yield value; }

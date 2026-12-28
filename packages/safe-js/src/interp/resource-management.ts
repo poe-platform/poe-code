@@ -1,6 +1,6 @@
 import { readPropertyDescriptor } from "./accessors.js";
 import type { ParseResult } from "../parse.js";
-import { suspendAsyncFunctionValue, type AsyncSuspensionContext } from "./async.js";
+import { suspendAsyncFunctionValue, type AsyncEvaluationContext } from "./async.js";
 import { advanceAsyncCleanup, asyncCleanupStates, type AsyncCleanupState, type AsyncDisposableResource } from "./async-disposable-stack.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { awaitSandboxValue } from "./cancel.js";
@@ -11,6 +11,8 @@ import { suspendJob } from "./jobs.js";
 import { getSandboxPropertyDescriptor } from "./object-model.js";
 import { createPendingPromiseCapability } from "./promise.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
+import { createCoercionContext, createNativeCallContext } from "./interpreter.js";
+import { createReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
 import type { Scope } from "./scope.js";
 import { wellKnownSymbols } from "./symbols.js";
@@ -22,11 +24,25 @@ export type ResourceScopeState = {
   completion?: Omit<CompletionResult, "stackFrames" | "tailCall"> & {stackFrames?: string[]};
 };
 
-export function resourceSuspension(context: AsyncSuspensionContext, node: ParseResult): {awaitResource?: (value: SandboxValue) => Promise<SandboxValue>; resumeResource?: boolean} {
-  return context.asyncFunction || context.asyncGeneratorFrame !== undefined ? {
-    awaitResource: value => suspendAsyncFunctionValue(value, node, context),
-    resumeResource: context.generatorResume?.completed !== true && context.generatorResume?.yieldNodeId === node.nodeId
-  } : {};
+export function resourceSuspension(context: AsyncEvaluationContext, node: ParseResult): {
+  awaitResource?: (value: SandboxValue) => Promise<SandboxValue>; resumeResource?: boolean;
+  disposeResources: (cleanup: AsyncCleanupState) => Promise<void>;
+} {
+  return {
+    ...(context.asyncFunction || context.asyncGeneratorFrame !== undefined ? {
+      awaitResource: (value: SandboxValue) => suspendAsyncFunctionValue(value, node, context),
+      resumeResource: context.generatorResume?.checkpoint !== true && context.generatorResume?.completed !== true && context.generatorResume?.yieldNodeId === node.nodeId
+    } : {}),
+    disposeResources: async cleanup => {
+      const frame = cleanup.frame ?? createReflectionFrame("Scope.dispose");
+      frame.state = cleanup;
+      cleanup.frame = frame;
+      try {
+        await advanceAsyncCleanup(cleanup, context.budget, {...createCoercionContext(context), reflectionFrame: frame,
+          ...createNativeCallContext(node, frame, context, context.callStack)});
+      } finally {if (cleanup.frame === frame) delete cleanup.frame;}
+    }
+  };
 }
 
 export function assertResourceScopeState(value: unknown): asserts value is ResourceScopeState {
@@ -86,7 +102,7 @@ export async function registerScopeResource(scope: Scope, value: SandboxValue, h
   createDataCheckpoint(budget, context)(state, 0, true);
 }
 
-export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget, context: (SandboxCallContext & {onSuspend?: () => void; signal?: AbortSignal; awaitResource?: (value: SandboxValue) => Promise<SandboxValue>; resumeResource?: boolean}) | undefined,
+export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget, context: (SandboxCallContext & {onSuspend?: () => void; signal?: AbortSignal; awaitResource?: (value: SandboxValue) => Promise<SandboxValue>; resumeResource?: boolean; disposeResources?: (cleanup: AsyncCleanupState) => Promise<void>}) | undefined,
   body: () => Promise<EvaluationResult<TError>>): Promise<EvaluationResult<TError>> {
   let completion: EvaluationResult<TError>;
   try {
@@ -112,9 +128,12 @@ export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget
       state.resources = [];
       state.cleanup = cleanup;
       asyncCleanupStates.set(cleanup, cleanup);
-      await advanceAsyncCleanup(cleanup, budget, context);
     }
     const cleanup = state.cleanup;
+    if (cleanup.phase === "running" || cleanup.preparation !== undefined) {
+      if (context?.disposeResources !== undefined) await context.disposeResources(cleanup);
+      else await advanceAsyncCleanup(cleanup, budget, context);
+    }
     try {
       if (context?.awaitResource !== undefined) {
         if (cleanup.phase !== "done" || context.resumeResource) await context.awaitResource(cleanup.capability.promise);

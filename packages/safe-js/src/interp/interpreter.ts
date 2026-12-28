@@ -754,7 +754,11 @@ export async function evaluateNode(
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  const resumingCall = resumedExpression !== undefined && (
+  const resourceScope = (node.nodeId === undefined ? undefined : context.restoredGeneratorBlockScopes?.get(node.nodeId)) ??
+    (resumedExpression?.kind === "for" ? resumedExpression.loopScope :
+      resumedExpression !== undefined && "scope" in resumedExpression ? resumedExpression.scope as Scope : context.scope);
+  const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
+  const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
@@ -2300,10 +2304,10 @@ async function evaluateSwitchStatement(
 
     for (let caseIndex = startIndex; caseIndex < node.cases.length; caseIndex += 1) {
       progress.phase = "body";
-      progress.index = caseIndex;
       const statements = node.cases[caseIndex]!.consequent;
       for (let statementIndex = saved?.phase === "body" && caseIndex === saved.index ? saved.statementIndex : 0;
         statementIndex < statements.length; statementIndex++) {
+        progress.index = caseIndex;
         progress.statementIndex = statementIndex;
         const statement = statements[statementIndex]!;
         const evaluated = await evaluateNode(statement, switchContext);
@@ -5408,7 +5412,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  callNode?: ParseResult | ArrayPattern | SpreadElement,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5532,7 +5536,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: ParseResult | ArrayPattern | SpreadElement,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -5594,7 +5598,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: VariableDeclaration | AwaitExpression | ReturnStatement | Identifier | CallExpression | NewExpression | TaggedTemplateExpression | MemberExpression | BinaryExpression | UnaryExpression | UpdateExpression | AssignmentExpression | ForOfStatement | YieldExpression | SpreadElement | ArrayPattern | ImportExpression,
+  node: ParseResult | ArrayPattern | SpreadElement,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

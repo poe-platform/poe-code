@@ -1321,7 +1321,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.frame !== undefined) {
         const frame = reference(node.frame, ["reflection-frame"]);
-        if (!["AsyncDisposableStack.disposeAsync", "AsyncCleanup"].includes(String(frame.operation)) || reference(frame.state) !== node || frame.call === undefined ||
+        if (!["AsyncDisposableStack.disposeAsync", "AsyncCleanup", "Scope.dispose"].includes(String(frame.operation)) || reference(frame.state) !== node || frame.call === undefined ||
             (node.current === undefined && node.preparation === undefined)) throw new TypeError("Invalid active cleanup frame.");
       } else if (node.phase === "running" || node.current !== undefined || node.preparation !== undefined) throw new TypeError("Missing active cleanup frame.");
       integer(node.generation);
@@ -1596,10 +1596,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "Scope.dispose") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" ? ["async-cleanup"] : ["object","guest-object"]);
-    if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync") {
+    if(!absent(node.state))reference(node.state, node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);
       if (reference(cleanup.frame, ["reflection-frame"]) !== node) throw new TypeError("Invalid cleanup frame ownership.");
       const call = record(node.call);
@@ -2921,6 +2921,18 @@ export function validateGuestHeapGraphs(
     }
     if (node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") synchronousFrames.add(id);
     if (node.kind !== "guest-generator") continue;
+    if (node.suspendedScope !== undefined) {
+      const scope = record(heap[String(record(node.suspendedScope).id)]);
+      const resourceState = scope.resourceState === undefined ? undefined : record(record(heap[String(record(scope.resourceState).id)]).entries);
+      const cleanup = resourceState?.cleanup === undefined ? undefined : record(heap[String(record(resourceState.cleanup).id)]);
+      if (cleanup?.frame !== undefined) {
+        const child = String(record(cleanup.frame).id);
+        if (record(heap[child]).operation === "Scope.dispose") {
+          if (callParents.has(child)) throw new TypeError("Shared scope cleanup frame.");
+          callParents.set(child, id);
+        }
+      }
+    }
     if (node.returnResolution !== undefined) {
       const child = String(record(record(node.returnResolution).frame).id);
       if (callParents.has(child)) throw new TypeError("Shared async return resolution.");

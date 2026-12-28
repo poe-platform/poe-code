@@ -68,6 +68,12 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const checkpoint = record.checkpoint === true || (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true;
   const expressionBody = record.executionRoot === undefined && (functionNode.body as {type?: string} | undefined)?.type !== "BlockStatement";
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
+  const suspendedScope = heap?.[String((record.suspendedScope as {id?: number} | undefined)?.id)] as {resourceState?: {id: number}} | undefined;
+  const resources = heap?.[String(suspendedScope?.resourceState?.id)] as {entries?: {cleanup?: {id: number}}} | undefined;
+  const cleanup = heap?.[String(resources?.entries?.cleanup?.id)] as {frame?: {id: number}} | undefined;
+  const cleanupFrame = heap?.[String(cleanup?.frame?.id)] as {operation?: string} | undefined;
+  const disposing = (checkpoint || record.syncFrame !== undefined) && cleanupFrame?.operation === "Scope.dispose";
+
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
       ? (functionNode.generator === true
         ? record.asyncFunction !== undefined || (record.syncFrame as {callee?: unknown}).callee === undefined
@@ -121,12 +127,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     let blocks = frame.blocks;
     if (node.type === "BlockStatement" && typeof node.nodeId === "number") blocks = new Set([...blocks, node.nodeId]);
     const cases = node.type === "SwitchStatement" ? node.cases as Array<{consequent:unknown[]}> : undefined;
-    const resourceBoundary = representedAsync && (
-      (record.executionRoot !== undefined && node === functionNode && asyncResourceDeclaration(node)) ||
-      (node.type === "BlockStatement" && Array.isArray(node.body) && node.body.some(asyncResourceDeclaration)) ||
-      (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
-      (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
-      (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
+    const resourceDeclaration = (value: unknown) => disposing && value !== null && typeof value === "object"
+      ? (value as {type?: string; disposal?: string}).type === "VariableDeclaration" && (value as {disposal?: string}).disposal !== undefined : asyncResourceDeclaration(value);
+    const resourceBoundary = (representedAsync || disposing) && (
+      (record.executionRoot !== undefined && node === functionNode && resourceDeclaration(node)) ||
+      (node.type === "BlockStatement" && Array.isArray(node.body) && node.body.some(resourceDeclaration)) ||
+      (node.type === "ForOfStatement" && resourceDeclaration(node.left)) ||
+      (node.type === "ForStatement" && resourceDeclaration(node.init)) ||
+      (cases !== undefined && cases.some(entry => entry.consequent.some(resourceDeclaration))));
     const awaitBoundary = (representedAsync && node.type === "AwaitExpression" || record.async === true && record.driver !== undefined &&
       (node.type === "ReturnStatement" && node.argument !== undefined || node.type === "YieldExpression" && node.delegate !== true)) &&
       (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "await";
@@ -171,7 +179,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           : node.type === "YieldExpression" && (record.awaitPhase === "resume-return" || node.delegate !== true);
         if (!valid) throw new TypeError("Invalid async generator await source position.");
       }
-      yieldBlocks = checkpointBoundary ? frame.blocks : blocks;
+      yieldBlocks = checkpointBoundary && !(disposing && resourceBoundary) ? frame.blocks : blocks;
       yieldFinalizers = frame.finalizers;
       yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
@@ -237,7 +245,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", member: (node.callee as Record<string, unknown>).type === "MemberExpression", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
               directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
-      if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
+      if (resourceBoundary && (!checkpointBoundary || disposing) && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
         if (cases !== undefined) {

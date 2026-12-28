@@ -124,7 +124,8 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "jpeg-js": "0.4.4",
     "esbuild": "0.28.1",
-    "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz"
+    "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3"
   },
   "poeCode": {
     "bundle": {

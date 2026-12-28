@@ -981,7 +981,7 @@
           ]
         },
         "safe-bash-command-csvkit": {
-          "version": "0.0.82",
+          "version": "0.0.83",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.41",
@@ -4982,7 +4982,7 @@
     "@noble/hashes": "2.4.0",
     "safe-bash-command-date": "npm:@poe-platform/safe-bash-command-date@0.0.65",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.58",
-    "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.82",
+    "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.83",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
     "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.48",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.53",
@@ -5149,7 +5149,7 @@
     "safe-bash-command-mkdir": "npm:@poe-platform/safe-bash-command-mkdir@0.0.0",
     "safe-bash-command-rm": "npm:@poe-platform/safe-bash-command-rm@0.0.0",
     "terser": "https://registry.npmjs.org/terser/-/terser-5.51.4.tgz",
-    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3"
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.5"
   },
   "main": "./dist/index.js",
   "imports": {

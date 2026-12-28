@@ -1,3 +1,4 @@
+import {decompress} from "brotli/decompress";
 import {unzipSync} from "fflate";
 import {codecLibrary} from "./python/codecs.js";
 import {rawReaderLibrary, readerLibrary} from "./python/readers.js";
@@ -42,7 +43,7 @@ async function run(start: Start, send: (message: unknown) => void): Promise<void
   try {
     const wasm = await inflate(PYTHON_WASM);
     const site = new Directory(new Map());
-    for (const wheel of start.codec ? [] : PYTHON_WHEELS) for (const [path, data] of Object.entries(unzipSync(decode(wheel)))) {
+    for (const wheel of start.codec ? [] : PYTHON_WHEELS) for (const [path, data] of Object.entries(unzipSync(decompress(decode(wheel))))) {
       if (path.endsWith("/")) continue;
       const parts = path.split('/'); let directory = site;
       for (const name of parts.slice(0, -1)) {

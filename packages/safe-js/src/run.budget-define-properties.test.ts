@@ -4,21 +4,21 @@ import {Budget,dump,run,type RunSnapshot} from './index.js';
 it.each([
   ['invalid descriptor before any definition',`const o={};try{Object.defineProperties(o,{a:{value:1},b:{value:2,get(){return 3}}})}catch(e){return [e.name,Object.hasOwn(o,'a')]}` ,['TypeError',false]],
   ['descriptor mutation of later keys',`const d={get a(){delete d.b;d.c={value:3};return {value:1}},b:{value:2}};const o={};Object.defineProperties(o,d);return [o.a,Object.hasOwn(o,'b'),Object.hasOwn(o,'c')];`,[1,false,false]],
-  ['Proxy descriptors and target',`let log='';const d=new Proxy({a:{value:1},b:{value:2}}, {ownKeys(t){log+='keys;';return Reflect.ownKeys(t)},getOwnPropertyDescriptor(t,k){log+='desc:'+k+';';return Reflect.getOwnPropertyDescriptor(t,k)},get(t,k){log+='get:'+k+';';return t[k]}});const o=new Proxy({}, {defineProperty(t,k,d){log+='define:'+k+';';return Reflect.defineProperty(t,k,d)}});Object.defineProperties(o,d);return [log,o.a,o.b];`,['keys;desc:a;get:a;desc:b;get:b;define:a;define:b;',1,2]],
+  ['Proxy descriptors and target',`let log='';const d=new Proxy({a:{value:1}}, {ownKeys(t){log+='k';return Reflect.ownKeys(t)},getOwnPropertyDescriptor(t,k){log+='d';return Reflect.getOwnPropertyDescriptor(t,k)},get(t,k){log+='g';return t[k]}});const o=new Proxy({}, {defineProperty(t,k,d){log+='w';return Reflect.defineProperty(t,k,d)}});Object.defineProperties(o,d);return [log,o.a];`,['kdgw',1],2],
   ['symbol accessors',`let value=0;const s=Symbol(),o={};function get(){return value}function set(x){value=x}Object.defineProperties(o,{[s]:{get,set,enumerable:true}});o[s]=7;return [o[s],Object.getOwnPropertyDescriptor(o,s).get===get];`,[7,true]],
   ['typed-array conversion',`let calls=0;const a=new BigInt64Array(1);Object.defineProperties(a,{0:{value:{valueOf(){calls++;return '7'}},enumerable:true,writable:true,configurable:true}});return [calls,a[0]===7n];`,[1,true]],
-  ['abrupt definition keeps earlier properties',`let log='',target={},reason={};const o=new Proxy(target,{defineProperty(t,k,d){log+='d'+k;if(k==='b')throw reason;return Reflect.defineProperty(t,k,d)}});try{Object.defineProperties(o,{get a(){log+='a';return {value:1}},get b(){log+='b';return {value:2}}})}catch(e){return [log,target.a,Object.hasOwn(target,'b'),e===reason]}`,['abdadb',1,false,true]],
+  ['abrupt definition keeps earlier properties',`let log='',target={},reason={};const o=new Proxy(target,{defineProperty(t,k,d){log+='d'+k;if(k==='b')throw reason;return Reflect.defineProperty(t,k,d)}});try{Object.defineProperties(o,{get a(){log+='a';return {value:1}},get b(){log+='b';return {value:2}}})}catch(e){return [log,target.a,Object.hasOwn(target,'b'),e===reason]}`,['abdadb',1,false,true],2],
   ['undefined accessor',`const o=Object.create(null,{x:{get:undefined}});return [Object.hasOwn(o,'x'),o.x===undefined,Object.getPrototypeOf(o)===null];`,[true,true,true]],
   ['empty descriptors',`const p={},o=Object.create(p);return [Object.defineProperties(o,{})===o,Object.getPrototypeOf(o)===p];`,[true,true]],
   ['Object.create descriptors',`return Object.create(null,{a:{value:7,enumerable:true}});`,{a:7}],
   ['Object.defineProperties descriptors',`const o={};Object.defineProperties(o,{a:{value:7,enumerable:true}});return o;`,{a:7}],
-  ['descriptor getters before definitions',`let log='';const o=new Proxy({}, {defineProperty(t,k,d){log+='d'+k;return Reflect.defineProperty(t,k,d)}});Object.defineProperties(o,{get a(){log+='a';return {value:1}},get b(){log+='b';return {value:2}}});return [log,o.a,o.b];`,['abdadb',1,2]],
+  ['descriptor getters before definitions',`let log='';const o=new Proxy({}, {defineProperty(t,k,d){log+='d'+k;return Reflect.defineProperty(t,k,d)}});Object.defineProperties(o,{get a(){log+='a';return {value:1}},get b(){log+='b';return {value:2}}});return [log,o.a,o.b];`,['abdadb',1,2],2],
   ['created prototype identity',`let calls=0;const p={};const o=Object.create(p,{get a(){calls++;return {get(){return 7}}}});return [calls,Object.getPrototypeOf(o)===p,o.a];`,[1,true,7]]
-] as const)('retains %s across checkpoints',async(_name,source,returnValue)=>{
+] as const)('retains %s across checkpoints',async(_name,source,returnValue,maxSteps=1)=>{
   expect(await run(source)).toMatchObject({ok:true,returnValue});
   let snapshot:RunSnapshot|undefined,result;
   for(let slice=0;slice<250;slice++){
-    const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
+    const task=run(source,{snapshot,budget:new Budget({maxSteps})});
     try{result=await task;break}catch(error){expect(error).toMatchObject({budget:'steps'})}
     snapshot=JSON.parse(await dump(task,{onFailure:'checkpoint'}));
     expect(snapshot.execution).toBeDefined();

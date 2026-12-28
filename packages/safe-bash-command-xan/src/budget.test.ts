@@ -8,6 +8,7 @@ test("empty byte storage is reused without exposing it through views", async () 
   const first = new Bytes(budget);
   const second = new Bytes(budget);
   const storage = first["storage"];
+  assert.ok(storage instanceof Uint8Array);
   assert.equal(second["storage"], storage);
   const view = first.view();
   assert.notEqual(view.buffer, storage.buffer);
@@ -44,4 +45,40 @@ test("work exhaustion during growth retains ownership until cleanup", async () =
     bytes.free();
     assert.equal(budget.retained, 0);
   }
+});
+
+test("byte storage keeps coercion, mutable views and capacity charges through small growth", async () => {
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const bytes = new Bytes(budget);
+  const values = [-1, 256, 257, 1.5, NaN, Infinity, -Infinity, 511, 42, 255, 128, 0, 7, 8, 9, 10, 11];
+  const expected = Uint8Array.from(values);
+  try {
+    for (const [index, value] of values.entries()) {
+      await bytes.push(value);
+      const capacity = 2 ** Math.ceil(Math.log2(index + 1));
+      assert.equal(bytes.capacity, capacity);
+      assert.equal(budget.retained, capacity);
+      assert.equal(bytes.at(index), expected[index]);
+      assert.equal(bytes.at(capacity), undefined);
+      if (index === 2 || index === 7 || index === 16) {
+        const view = bytes.view();
+        assert.deepEqual(view, expected.subarray(0, index + 1));
+        view[0] = 13;
+        assert.equal(bytes.at(0), 13);
+        view[0] = expected[0]!;
+        assert.equal(budget.retained, capacity);
+      }
+    }
+    const view = bytes.view();
+    bytes.pop();
+    await bytes.push(255);
+    assert.equal(view.at(-1), 255);
+    bytes.free();
+    assert.equal(budget.retained, 0);
+    assert.equal(view.at(-1), 255);
+    await bytes.push(23);
+    assert.equal(budget.retained, 1);
+    assert.notEqual(bytes.view().buffer, view.buffer);
+    assert.equal(view.at(-1), 255);
+  } finally { bytes.free(); }
 });

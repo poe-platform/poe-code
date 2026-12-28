@@ -161,3 +161,83 @@ test("cancellation while copying a long field releases its output at the origina
   assert.equal(controller.signal.aborted, true);
   assert.equal(budget.retained, 0);
 });
+
+for (const mutation of ["reuse", "grow", "view"] as const) {
+  test(`a pending row preserves captured storage when its owner changes through ${mutation}`, async t => {
+    const budget = new Budget(defaultLimits, new AbortController().signal);
+    const input = cell([120, 121, 122]);
+    let resume!: () => void;
+    const pending = new Promise<void>(resolve => { resume = resolve; });
+    let yielded = false;
+    t.mock.method(budget, "checkpoint", () => {
+      if (!yielded) { yielded = true; return pending; }
+    });
+    const output = new Writer(44, budget).row([input]);
+    assert.equal(yielded, true);
+    if (mutation === "reuse") {
+      input.decoded.free();
+      for (const byte of [97, 98, 99]) await input.decoded.push(byte);
+    } else if (mutation === "grow") {
+      await input.decoded.push(97);
+      await input.decoded.push(98);
+      input.decoded.view()[0] = 97;
+    } else input.decoded.view()[0] = 97;
+    resume();
+    const bytes = await output;
+    assert.equal(Buffer.from(bytes).toString(), mutation === "view" ? "ayz\n" : "xyz\n");
+    budget.release(bytes.length);
+    input.decoded.free(); input.raw.free();
+    assert.equal(budget.retained, 0);
+  });
+}
+
+test("a yielded wide row retains its existing sharing of short views", async t => {
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const cells = Array.from({ length: 256 }, () => cell([120]));
+  let resume!: () => void;
+  const pending = new Promise<void>(resolve => { resume = resolve; });
+  let yielded = false;
+  t.mock.method(budget, "checkpoint", () => {
+    if (!yielded) { yielded = true; return pending; }
+  });
+  const output = new Writer(44, budget).row(cells);
+  cells[0]!.decoded.view()[0] = 121;
+  resume();
+  const bytes = await output;
+  assert.equal(Buffer.from(bytes).toString(), Array(256).fill("y").join(",") + "\n");
+  budget.release(bytes.length);
+  for (const value of cells) { value.decoded.free(); value.raw.free(); }
+  assert.equal(budget.retained, 0);
+});
+
+test("row storage is captured before a synchronous host yield callback can reuse it", async t => {
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const input = cell([120, 121, 122]);
+  let changed = false;
+  const schedule = globalThis.setImmediate;
+  budget.work(65535);
+  t.mock.method(globalThis, "setImmediate", (callback: (...args: unknown[]) => void, ...args: unknown[]) => {
+    if (!changed) {
+      changed = true;
+      input.decoded.free();
+      for (const byte of [97, 98, 99]) input.decoded.push(byte);
+    }
+    return schedule(callback, ...args);
+  });
+  const bytes = await new Writer(44, budget).row([input]);
+  assert.equal(Buffer.from(bytes).toString(), "xyz\n");
+  budget.release(bytes.length);
+  input.decoded.free(); input.raw.free();
+  assert.equal(budget.retained, 0);
+});
+
+test("values accepts a Uint8Array from another realm across a yield", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const values = runInNewContext("new Uint8Array([120, 121, 122])") as Uint8Array;
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  budget.work(65535);
+  const bytes = await new Writer(44, budget).values([values]);
+  assert.equal(Buffer.from(bytes).toString(), "xyz\n");
+  budget.release(bytes.length);
+  assert.equal(budget.retained, 0);
+});

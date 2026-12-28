@@ -7,6 +7,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
   "Intl.supportedValuesOf": ["Intl", "supportedValuesOf"],
+  "Intl.Collator.create": ["Intl", "Collator"],
   "Intl.Collator.supportedLocalesOf": ["Intl", "Collator", "supportedLocalesOf"],
   "Intl.DateTimeFormat.supportedLocalesOf": ["Intl", "DateTimeFormat", "supportedLocalesOf"],
   "Intl.DisplayNames.supportedLocalesOf": ["Intl", "DisplayNames", "supportedLocalesOf"],
@@ -209,6 +210,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.includes", "Array.indexOf", "Array.lastIndexOf", "Array.at",
   "Intl.supportedValuesOf",
+  "Intl.Collator.create",
   "Intl.Locale.create", "Intl.Locale.maximize", "Intl.Locale.minimize",
   "Intl.Collator.supportedLocalesOf", "Intl.DateTimeFormat.supportedLocalesOf", "Intl.DisplayNames.supportedLocalesOf", "Intl.DurationFormat.supportedLocalesOf", "Intl.ListFormat.supportedLocalesOf", "Intl.NumberFormat.supportedLocalesOf", "Intl.PluralRules.supportedLocalesOf", "Intl.RelativeTimeFormat.supportedLocalesOf", "Intl.Segmenter.supportedLocalesOf",
   "Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString",

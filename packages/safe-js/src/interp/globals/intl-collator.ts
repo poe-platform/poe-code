@@ -1,10 +1,12 @@
+import {reflectionMethods} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { createBoundFunction } from "../bound-function.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
-import { collatorState, compareCollatorStrings, createSandboxCollator, readCollatorOptions } from "../intl-collator.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales } from "../intl-options.js";
+import { collatorState, compareCollatorStrings, createSandboxCollator, readCollatorOptions, type CollatorOptionsState } from "../intl-collator.js";
+import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
@@ -32,21 +34,40 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
   registerBuiltinIdentities(realmBudget, { "%CollatorCompare%": compareTarget });
   registerIntrinsicFunction(realmBudget, compareTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
-      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-    const target = context?.newTarget;
-    let selected = target === undefined || target === constructor ? prototype
-      : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
-      : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? { value: undefined }, target, context);
-    if (selected === null || typeof selected !== "object")
-      selected = getFunctionRealmPrototype(target, "Intl.Collator", prototype);
-    let locales: string[] = [];
-    const release = retainValues(budget, () => [selected, locales]);
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+    const frame = context?.reflectionFrame;
+    const state = (frame === undefined ? {phase: "prototype"} : frame.state ??= {phase: "prototype"}) as {
+      phase: string; prototype?: SandboxValue; property?: PropertyOperationState;
+      locales?: LocaleListState; options?: CollatorOptionsState; result?: SandboxValue;
+      lookup?: {value?: SandboxValue; depth?: number};
+    };
+    const release = retainValues(budget, () => [state]);
     try {
-      locales = await canonicalizeGuestLocales(input, budget, context);
-      const converted = await readCollatorOptions(options, budget, context);
-      const value = createSandboxCollator(locales, converted);
-      setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
-      return allocateProducedSandboxValue(value, budget);
+      if (state.phase === "prototype") {
+        const target = context?.newTarget;
+        const selected = target === undefined || target === constructor ? prototype
+          : context?.getProperty !== undefined ? await context.getProperty(target, "prototype", context.sourceReference, state.property ??= {phase: "init"})
+          : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? {value: undefined}, target, context);
+        state.prototype = selected !== null && typeof selected === "object" ? selected
+          : getFunctionRealmPrototype(target, "Intl.Collator", prototype);
+        delete state.property;
+        state.phase = "locales";
+      }
+      if (state.phase === "locales") {
+        await canonicalizeGuestLocales(input, budget, context,
+          state.locales ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0});
+        state.phase = "options";
+      }
+      if (state.phase === "options") {
+        const converted = await readCollatorOptions(options, budget, context, undefined,
+          state.options ??= {phase: "init", index: 0, options: Object.create(null)});
+        state.result = createSandboxCollator(state.locales!.locales, converted);
+        delete state.locales;
+        delete state.options;
+        state.phase = "install";
+      }
+      setSandboxPrototype(state.result as object, state.prototype as object, budget, true, state.lookup ??= {});
+      return allocateProducedSandboxValue(state.result!, budget);
     } finally { release(); }
   };
   const constructor = createSandboxClosure({
@@ -54,6 +75,7 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
     construct: initialize,
     call: (args, context) => initialize(args, { ...context, stack: context?.stack ?? [], thisValue: context?.thisValue, newTarget: undefined })
   });
+  reflectionMethods.set(constructor, "Intl.Collator.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false, configurable: false });
   Object.defineProperty(properties, "supportedLocalesOf", {value: createIntlSupportedLocalesOf(realmBudget, "Intl.Collator.supportedLocalesOf", supportedLocalesOf), writable: true, configurable: true});

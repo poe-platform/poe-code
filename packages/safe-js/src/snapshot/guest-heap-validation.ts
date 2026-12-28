@@ -10,7 +10,7 @@ import { Budget } from "../interp/budget.js";
 import { sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { createRawJson } from "../interp/raw-json.js";
 import { createSandboxLocale, localeTag } from "../interp/intl-locale.js";
-import { createSandboxCollator, collatorState } from "../interp/intl-collator.js";
+import { createSandboxCollator, collatorState, collatorOptions } from "../interp/intl-collator.js";
 import { createSandboxListFormat, listFormatState } from "../interp/intl-listformat.js";
 import { createSandboxRelativeTimeFormat, relativeTimeFormatState } from "../interp/intl-relativetimeformat.js";
 import { createSandboxDisplayNames, displayNamesState } from "../interp/intl-displaynames.js";
@@ -2448,12 +2448,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid supported values scan.");
     }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
-    const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";
+    const collatorConstructor = node.operation === "Intl.Collator.create";
+    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
-    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || dateTimeConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
       const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale || dateTimeConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+      const progress = dateLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
       fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
       const locales = array(reference(progress.locales, ["array"]).items);
       const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -2516,10 +2517,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
         throw new TypeError("Unexpected locale matcher state.");
     }
-    if (dateLocale || dateTimeConstructor) {
+    if (dateLocale || intlConstructor) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
-      if (dateTimeConstructor) {
+      if (intlConstructor) {
         fields(progress, ["phase"], ["prototype", "property", "locales", "options", "result", "lookup"]);
         if (!["prototype", "locales", "options", "install"].includes(phase)) throw new TypeError("Invalid DateTimeFormat construction phase.");
         if (phase === "prototype") {
@@ -2530,7 +2531,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, ["guest-datetimeformat"]);
+          reference(progress.result, [collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
@@ -2554,12 +2555,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
       } else {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
+        const optionTypes = collatorConstructor ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
-        if (!["step", "get", "convert"].includes(String(options.phase)) || index >= dateTimeOptions.length)
+        if (!["step", "get", "convert"].includes(String(options.phase)) || index >= optionTypes.length)
           throw new TypeError("Invalid Date locale option position.");
         reference(options.input, objectKinds);
         const completed = record(reference(options.options, ["object"]).entries);
-        const keys = dateTimeOptions.slice(0, index).map(([key]) => key);
+        const keys = optionTypes.slice(0, index).map(([key]) => key);
         if (Object.entries(completed).some(([key, value]) => !keys.includes(key) ||
             !(typeof value === "string" || typeof value === "boolean" || typeof value === "number")))
           throw new TypeError("Invalid Date locale completed options.");
@@ -2574,7 +2576,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (saved.visited !== undefined && saved.visited !== true) throw new TypeError("Invalid Date locale conversion entry.");
         };
         if (options.phase === "convert") {
-          const type = dateTimeOptions[index][1];
+          const type = optionTypes[index][1];
           if (!Object.hasOwn(options, "current") || absent(options.current) || type === "boolean") throw new TypeError("Missing Date locale option.");
           if (type === "number") {
             conversion(options.conversion);

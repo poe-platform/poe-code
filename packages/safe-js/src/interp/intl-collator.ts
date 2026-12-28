@@ -1,5 +1,6 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import type { Budget } from "./budget.js";
-import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType } from "./intl-options.js";
+import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
 import type { SandboxCallContext, SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
 
@@ -16,24 +17,43 @@ export type ResolvedCollatorOptions = {
   caseFirst: "upper" | "lower" | "false";
 };
 const states = new WeakMap<object, { options: ResolvedCollatorOptions; native: Intl.Collator; compare?: SandboxClosure }>();
-const optionTypes: ReadonlyArray<readonly [string, IntlOptionType]> = [
+export const collatorOptions: ReadonlyArray<readonly [string, IntlOptionType]> = [
   ["usage", ["sort", "search"]], ["localeMatcher", ["lookup", "best fit"]],
   ["collation", "unicodeType"], ["numeric", "boolean"],
   ["caseFirst", ["upper", "lower", "false"]],
   ["sensitivity", ["base", "accent", "case", "variant"]], ["ignorePunctuation", "boolean"]
 ];
 
-export async function readCollatorOptions(input: SandboxValue, budget: Budget, context?: SandboxCallContext, invalid?: (key: string, text: string) => void): Promise<Record<string, string | boolean>> {
-  const source = intlOptionsObject(input, budget);
-  const options: Record<string, string | boolean> = Object.create(null);
-  const release = retainValues(budget, () => [source, options]);
+export type CollatorOptionsState = {
+  phase: string; index: number; options: Record<string, string | boolean>;
+  input?: SandboxValue; current?: SandboxValue; property?: PropertyOperationState; option?: IntlOptionState;
+};
+
+export async function readCollatorOptions(input: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  invalid?: (key: string, text: string) => void,
+  state: CollatorOptionsState = {phase: "init", index: 0, options: Object.create(null)}): Promise<Record<string, string | boolean>> {
+  const release = retainValues(budget, () => [input, state]);
   try {
-    for (const [key, type] of optionTypes) {
-      const value = await readIntlProperty(source, key, budget, context);
-      if (value !== undefined) options[key] = await convertIntlOption(value, key, type, budget, context,
-        text => { invalid?.(key, text); new NativeCollator([], { [key]: text }); });
+    if (state.phase === "init") {
+      state.input = intlOptionsObject(input, budget);
+      state.phase = "step";
     }
-    return options;
+    while (state.index < collatorOptions.length) {
+      const [key, type] = collatorOptions[state.index];
+      if (state.phase === "step") {budget.visitNode(); state.phase = "get";}
+      if (state.phase === "get") {
+        state.current = await readIntlProperty(state.input, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        state.phase = "convert";
+      }
+      if (state.current !== undefined) state.options[key] = await convertIntlOption(state.current, key, type, budget, context,
+        text => { invalid?.(key, text); new NativeCollator([], { [key]: text }); }, state.option ??= {cursor: 0});
+      delete state.current;
+      delete state.option;
+      state.index++;
+      state.phase = "step";
+    }
+    return state.options;
   } finally { release(); }
 }
 

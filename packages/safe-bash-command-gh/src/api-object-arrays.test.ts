@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createGhCommand } from "./index.js";
 
 for (const flag of ["-f", "-F"]) {
-  for (const { name, fields, expected } of [
+  const cases: { name: string; fields: string[]; expected: unknown }[] = [
     { name: "flat fields", fields: ["name=one", "value=1"],
       expected: { name: "one", value: flag === "-F" ? 1 : "1" } },
     { name: "nested maps", fields: ["user[profile][name]=Ada", "user[profile][role]=admin"],
@@ -30,7 +30,8 @@ for (const flag of ["-f", "-F"]) {
       expected: { rows: [{ profile: { name: "one" } }, { profile: { name: "two" } }] } },
     { name: "inherited field names", fields: ["rows[][constructor]=one", "rows[][toString]=two", "rows[][constructor]=three"],
       expected: { rows: [{ constructor: "one", toString: "two" }, { constructor: "three" }] } },
-  ]) {
+  ];
+  for (const { name, fields, expected } of cases) {
     test(`API ${flag} constructs ${name}`, async () => {
       const fs = createMemoryFuseFileSystem();
       const bodies: unknown[] = [];
@@ -38,7 +39,7 @@ for (const flag of ["-f", "-F"]) {
       const command = createGhCommand({ http: async request => {
         assert.equal(request.method, "POST");
         bodies.push(JSON.parse(new TextDecoder().decode(request.body)));
-        return { status: 200, body: new TextEncoder().encode("{}") };
+        return { status: 200, headers: {}, body: new TextEncoder().encode("{}") };
       } });
       try {
         const result = await command.execute({

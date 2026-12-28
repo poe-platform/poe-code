@@ -41,6 +41,7 @@ for (const flag of ["-f", "-F"]) {
     { fields: ["a[b][c]=one", "a[b]=two"], diagnostic: 'unexpected override existing field under "b"' },
     { fields: ["a[b][]=one", "a[b][c]=two"], diagnostic: 'expected map type under "b", got []interface {}' },
     { fields: ["a[b][c]=one", "a[b][]=two"], diagnostic: 'expected array type under "b", got map[string]interface {}' },
+    { fields: ["a[][b][]=one", "a[][b]=two"], diagnostic: 'unexpected override existing field under "b"' },
   ]) {
     test(`API rejects conflicting ${flag} fields ${fields.join(", ")} before transport`, async () => {
       const result = await run(fields, flag);

@@ -1,0 +1,190 @@
+--- a/coders/dcm.c
++++ b/coders/dcm.c
+@@ -3208,6 +3208,8 @@
+     colors,
+     length,
+     number_scenes,
++    palette_colors[3] = { 0, 0, 0 },
++    palette_depth[3] = { 16, 16, 16 },
+     quantum;
+ 
+   ssize_t
+@@ -3481,7 +3483,9 @@
+       if ((length == 1) && (quantum == 1))
+         datum=ReadBlobByte(image);
+       else
+-        if ((length == 1) && (quantum == 2))
++        if ((length == 1) && (quantum == 2) &&
++            !((group == 0x0028) && (element >= 0x1201) &&
++              (element <= 0x1203)))
+           {
+             if (strncmp(implicit_vr,"SS",2) == 0)
+               {
+@@ -3798,99 +3802,85 @@
+                   map.gray[i]=(int) ((short *) data)[i];
+               break;
+             }
++            case 0x1101:
++            case 0x1102:
++            case 0x1103:
++            {
++              size_t
++                channel;
++
++              /* Palette precision and entry count are independent of pixels. */
++              if ((data == (unsigned char *) NULL) || (length*quantum != 6))
++                ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++              channel=(size_t) (element-0x1101);
++              if (image->endian == MSBEndian)
++                {
++                  palette_colors[channel]=(size_t) ((data[0] << 8) | data[1]);
++                  palette_depth[channel]=(size_t) ((data[4] << 8) | data[5]);
++                }
++              else
++                {
++                  palette_colors[channel]=(size_t) (data[0] | (data[1] << 8));
++                  palette_depth[channel]=(size_t) (data[4] | (data[5] << 8));
++                }
++              if (palette_colors[channel] == 0)
++                palette_colors[channel]=65536;
++              if ((palette_depth[channel] != 8) &&
++                  (palette_depth[channel] != 16))
++                ThrowDCMException(CorruptImageError,"ImproperImageHeader")
++              break;
++            }
+             case 0x1201:
+-            {
++            case 0x1202:
++            case 0x1203:
++            {
++              int
++                **colormap;
++
++              size_t
++                channel,
++                entry_bytes;
++
+               unsigned short
+                 index;
+ 
+-              /*
+-                Populate redmap.
+-              */
+               if (data == (unsigned char *) NULL)
+                 break;
+-              colors=(size_t) (length/info.bytes_per_pixel);
++              channel=(size_t) (element-0x1201);
++              colors=palette_colors[channel];
++              if (colors == 0)
++                colors=(size_t) (length/info.bytes_per_pixel);
++              entry_bytes=palette_depth[channel]/8;
++              /* Some writers store 8-bit entries in the low byte of a word. */
++              if ((entry_bytes == 1) && (length*quantum == colors*2))
++                entry_bytes=2;
++              if (colors > length*quantum/entry_bytes)
++                ThrowDCMException(CorruptImageError,"InsufficientImageDataInFile")
+               datum=(int) colors;
+-              if (map.red != (int *) NULL)
+-                map.red=(int *) RelinquishMagickMemory(map.red);
+-              map.red=(int *) AcquireQuantumMemory(MagickMax(colors,65536),
+-                sizeof(*map.red));
+-              if (map.red == (int *) NULL)
++              colormap=channel == 0 ? &map.red :
++                channel == 1 ? &map.green : &map.blue;
++              if (*colormap != (int *) NULL)
++                *colormap=(int *) RelinquishMagickMemory(*colormap);
++              *colormap=(int *) AcquireQuantumMemory(MagickMax(colors,65536),
++                sizeof(**colormap));
++              if (*colormap == (int *) NULL)
+                 ThrowDCMException(ResourceLimitError,"MemoryAllocationFailed")
+-              (void) memset(map.red,0,MagickMax(colors,65536)*
+-                sizeof(*map.red));
++              (void) memset(*colormap,0,MagickMax(colors,65536)*
++                sizeof(**colormap));
+               p=data;
+-              for (i=0; i < (ssize_t) MagickMin(colors,(length*quantum)/2); i++)
++              for (i=0; i < (ssize_t) colors; i++)
+               {
+-                if (image->endian == MSBEndian)
+-                  index=(unsigned short) ((*p << 8) | *(p+1));
++                if (entry_bytes == 1)
++                  index=data[image->endian == MSBEndian ? (i ^ 1) : i];
+                 else
+-                  index=(unsigned short) (*p | (*(p+1) << 8));
+-                map.red[i]=(int) index;
+-                p+=2;
+-              }
+-              break;
+-            }
+-            case 0x1202:
+-            {
+-              unsigned short
+-                index;
+-
+-              /*
+-                Populate greenmap.
+-              */
+-              if (data == (unsigned char *) NULL)
+-                break;
+-              colors=(size_t) (length/info.bytes_per_pixel);
+-              datum=(int) colors;
+-              if (map.green != (int *) NULL)
+-                map.green=(int *) RelinquishMagickMemory(map.green);
+-              map.green=(int *) AcquireQuantumMemory(MagickMax(colors,65536),
+-                sizeof(*map.green));
+-              if (map.green == (int *) NULL)
+-                ThrowDCMException(ResourceLimitError,"MemoryAllocationFailed")
+-              (void) memset(map.green,0,MagickMax(colors,65536)*
+-                sizeof(*map.green));
+-              p=data;
+-              for (i=0; i < (ssize_t) MagickMin(colors,(length*quantum)/2); i++)
+-              {
+-                if (image->endian == MSBEndian)
+-                  index=(unsigned short) ((*p << 8) | *(p+1));
+-                else
+-                  index=(unsigned short) (*p | (*(p+1) << 8));
+-                map.green[i]=(int) index;
+-                p+=2;
+-              }
+-              break;
+-            }
+-            case 0x1203:
+-            {
+-              unsigned short
+-                index;
+-
+-              /*
+-                Populate bluemap.
+-              */
+-              if (data == (unsigned char *) NULL)
+-                break;
+-              colors=(size_t) (length/info.bytes_per_pixel);
+-              datum=(int) colors;
+-              if (map.blue != (int *) NULL)
+-                map.blue=(int *) RelinquishMagickMemory(map.blue);
+-              map.blue=(int *) AcquireQuantumMemory(MagickMax(colors,65536),
+-                sizeof(*map.blue));
+-              if (map.blue == (int *) NULL)
+-                ThrowDCMException(ResourceLimitError,"MemoryAllocationFailed")
+-              (void) memset(map.blue,0,MagickMax(colors,65536)*
+-                sizeof(*map.blue));
+-              p=data;
+-              for (i=0; i < (ssize_t) MagickMin(colors,(length*quantum)/2); i++)
+-              {
+-                if (image->endian == MSBEndian)
+-                  index=(unsigned short) ((*p << 8) | *(p+1));
+-                else
+-                  index=(unsigned short) (*p | (*(p+1) << 8));
+-                map.blue[i]=(int) index;
+-                p+=2;
++                  if (image->endian == MSBEndian)
++                    index=(unsigned short) ((*p << 8) | *(p+1));
++                  else
++                    index=(unsigned short) (*p | (*(p+1) << 8));
++                if (palette_depth[channel] == 8)
++                  index=(unsigned short) ((index & 0xff)*257);
++                (*colormap)[i]=(int) index;
++                p+=entry_bytes;
+               }
+               break;
+             }

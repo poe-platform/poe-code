@@ -25,7 +25,7 @@ export class StoredOutcomes {
     view.setFloat64(16, outcome.outputOffset, true); view.setFloat64(24, outcome.offset, true);
     view.setFloat64(32, outcome.fuzz, true); view.setFloat64(40, outcome.mergeRange?.[0] ?? NaN, true);
     view.setFloat64(48, outcome.mergeRange?.[1] ?? NaN, true);
-    bytes[56] = (outcome.failed ? 1 : 0) | (outcome.misordered ? 2 : 0);
+    bytes[56] = (outcome.failed ? 1 : 0) | (outcome.misordered ? 2 : 0) | (outcome.alreadyApplied ? 4 : 0);
     await this.records.write(this.start + this.length * 64, bytes);
     this.length++;
   }
@@ -37,6 +37,7 @@ export class StoredOutcomes {
     return { hunk: await patchHunk(this.patch, index - 1), index, line: view.getFloat64(8, true),
       outputOffset: view.getFloat64(16, true), offset: view.getFloat64(24, true), fuzz: view.getFloat64(32, true),
       failed: !!(bytes[56]! & 1), misordered: !!(bytes[56]! & 2),
+      ...(bytes[56]! & 4 ? { alreadyApplied: true } : {}),
       ...(Number.isNaN(mergeStart) ? {} : { mergeRange: [mergeStart, view.getFloat64(48, true)] as const }),
     };
   }

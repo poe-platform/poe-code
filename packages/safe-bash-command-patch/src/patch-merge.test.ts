@@ -11,6 +11,20 @@ const patches = {
 // Recorded GNU patch 2.7.6 and 2.8.1 results, including backup and status output.
 for (const [format, input] of Object.entries(patches)) {
   for (const style of ["merge", "diff3"]) {
+    for (const backup of [[], ["--no-backup-if-mismatch"], ["-b"]]) {
+      test(`${format} ${style}: already applied ${backup.join(" ")}`, async t => {
+        storageBudget(t, 2);
+        const original = "a\nb\nCHANGED\nd\ne\nf\ng\n";
+        const result = await run("patch", ["-t", `--merge=${style}`, ...backup], { input, files: { target: original } });
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, "patching file target\nHunk #1 already applied at 3.\n");
+        assert.equal(await contents(result.fs, "target"), original);
+        const backedUp = !backup.includes("--no-backup-if-mismatch");
+        assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), backedUp ? ["target", "target.orig"] : ["target"]);
+        if (backedUp) assert.equal(await contents(result.fs, "target.orig"), original);
+      });
+    }
     for (const local of ["exact", "first-context", "last-context", "conflict"]) {
       test(`${format} ${style}: ${local}`, async t => {
         storageBudget(t, 2);

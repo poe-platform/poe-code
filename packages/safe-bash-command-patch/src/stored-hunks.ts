@@ -145,7 +145,8 @@ export async function applyStoredHunks(original: IndexedDocument, patch: ReplayP
         for (let index = 0; identical && index < localLength; index++) identical = await equalTargetLines(source.at(cursor + index)!, await indexedLine(newIndex, index), budget);
         if (identical) {
           const last = await application.outcomes?.pop();
-          if (last) await application.outcomes!.push({ ...last, failed: false, fuzz: 0, offset: position - startIndex(hunk.oldStart, hunk.oldCount) });
+          if (last) await application.outcomes!.push({ ...last, failed: false, fuzz: 0, offset: position - startIndex(hunk.oldStart, hunk.oldCount),
+            alreadyApplied: true, mergeRange: [mergeStart, mergeStart + localLength - prefix - suffix - 1] });
           for (let index = prefix; index < localLength - suffix; index++) await result.append(source.at(cursor + index)!);
         } else {
           await result.append("<<<<<<<\n");

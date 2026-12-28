@@ -210,6 +210,7 @@ export function reversePatch(patch: FilePatch): FilePatch {
 export interface HunkOutcome<Lines = PatchLine[], Section = string> {
   readonly hunk: Hunk<Lines, Section>; readonly index: number; readonly failed: boolean;
   readonly mergeRange?: readonly [number, number];
+  readonly alreadyApplied?: boolean;
   readonly misordered: boolean;
   readonly line: number; readonly outputOffset: number; readonly offset: number; readonly fuzz: number;
 }
@@ -347,7 +348,8 @@ export async function applyHunks(original: string, patch: FilePatch, fuzz: numbe
       // An already applied hunk is a clean merge, not a reversal.
       if (local.join("") === incoming.join("")) {
         const last = application.outcomes?.pop();
-        if (last) application.outcomes!.push({ ...last, failed: false, fuzz: 0, offset: position - startIndex(hunk.oldStart, hunk.oldCount) });
+        if (last) application.outcomes!.push({ ...last, failed: false, fuzz: 0, offset: position - startIndex(hunk.oldStart, hunk.oldCount),
+          alreadyApplied: true, mergeRange: [mergeStart, mergeStart + local.length - prefix - suffix - 1] });
         for (const line of local.slice(prefix, local.length - suffix)) append(line);
       } else {
         append("<<<<<<<\n");

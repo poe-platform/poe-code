@@ -581,7 +581,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         if (options.quiet) continue;
         if (outcome.failed && options.merge) await appendStatus(`Hunk #${outcome.index} NOT MERGED at ${outcome.mergeRange?.[0] ?? outcome.line}-${outcome.mergeRange?.[1] ?? outcome.line}.\n`);
         else if (outcome.failed) await appendStatus(`Hunk #${outcome.index} FAILED at ${outcome.line}.\n`);
-        else if (outcome.mergeRange) await appendStatus(`Hunk #${outcome.index} merged at ${outcome.mergeRange[0]}${outcome.mergeRange[1] > outcome.mergeRange[0] ? `-${outcome.mergeRange[1]}` : ""}.\n`);
+        else if (outcome.mergeRange) await appendStatus(`Hunk #${outcome.index} ${outcome.alreadyApplied ? "already applied" : "merged"} at ${outcome.mergeRange[0]}${outcome.mergeRange[1] > outcome.mergeRange[0] ? `-${outcome.mergeRange[1]}` : ""}.\n`);
         else if (options.verbose || outcome.offset || outcome.fuzz) await appendStatus(`Hunk #${outcome.index} succeeded at ${outcome.line}${outcome.fuzz ? ` with fuzz ${outcome.fuzz}` : ""}${outcome.offset ? ` (offset ${outcome.offset} ${outcome.offset === 1 ? "line" : "lines"})` : ""}.\n`);
       }
       if (failedCount && !options.merge) await appendStatus(`${failedCount} out of ${outcomes.length} ${outcomes.length === 1 ? "hunk" : "hunks"} FAILED${options.dryRun || rejectPath === undefined ? "" : ` -- saving rejects to file ${rejectDestination}`}\n`);

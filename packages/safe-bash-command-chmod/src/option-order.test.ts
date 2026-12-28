@@ -7,7 +7,7 @@ import { createChmodCommand, type ChmodLimits } from "./index.js";
 
 async function run(args: readonly string[], env: Record<string, string>, limits: Partial<ChmodLimits> = {}) {
   const fs = createMemoryFuseFileSystem();
-  for (const name of ["file", "-v", "-w", "--preserve-root", "--"]) {
+  for (const name of ["file", "-v", "-w", "--preserve-root", "--", "--help", "--version", "--he"]) {
     await writeFuseFile(fs, `/${name}`, new Uint8Array(), { mode: 0o600 });
   }
   const values = createCommandArguments(args);
@@ -23,6 +23,25 @@ async function run(args: readonly string[], env: Record<string, string>, limits:
 
 const verboseFile = "mode of 'file' changed from 0600 (rw-------) to 0644 (rw-r--r--)\n";
 const verboseFlag = "mode of '-v' changed from 0600 (rw-------) to 0644 (rw-r--r--)\n";
+
+for (const option of ["--help", "--version", "--he"]) {
+  for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }] as Record<string, string>[]) {
+    for (const [args, changesModes] of [
+      [["u+x", "file", option], env.POSIXLY_CORRECT !== undefined],
+      [[option, "u+x", "file"], false],
+      [["--", "u+x", "file", option], true],
+    ] as const) test(`chmod information boundary ${JSON.stringify(env)} ${args.join(" ")}`, async () => {
+      const result = await run(args, env);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      if (changesModes) assert.equal(result.stdout, "");
+      else assert.match(result.stdout, option === "--version" ? /^chmod \(safe-bash virtual implementation\)\n$/ : /^Usage: chmod /);
+      for (const name of ["file", option]) {
+        assert.equal((await statFusePath(result.fs, `/${name}`)).mode! & 0o777, changesModes ? 0o700 : 0o600, name);
+      }
+    });
+  }
+}
 
 // GNU getopt REQUIRE_ORDER applies when POSIXLY_CORRECT exists, even if empty.
 for (const POSIXLY_CORRECT of ["1", ""]) {

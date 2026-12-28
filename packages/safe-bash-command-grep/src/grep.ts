@@ -785,7 +785,7 @@ inspect the resulting state before repeating the action.
         let lastCovered = 0;
         let remainingAfter = 0;
         let pendingBytes = 0;
-        const pending = withContext ? new Map<number, Line & { offset: number; matches?: readonly { start: number; end: number }[] }>() : undefined;
+        const pending = withContext ? new Map<number, number | Line & { offset: number; matches?: readonly { start: number; end: number }[] }>() : undefined;
         const named = shellValueText(name) === "-" ? value(parsed, "label") ?? "(standard input)" : name;
         const showFilename = !parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested);
         const hasLinePrefix = showFilename || parsed.flags.has("n") || parsed.flags.has("b");
@@ -878,12 +878,14 @@ inspect the resulting state before repeating the action.
                 } else if (before > 0) {
                   if (pending!.size >= before) {
                     const oldest = pending!.keys().next().value!;
-                    pendingBytes -= pending!.get(oldest)!.bytes.length + 1;
+                    const previous = pending!.get(oldest)!;
+                    pendingBytes -= typeof previous === "number" ? previous : previous.bytes.length + 1;
                     pending!.delete(oldest);
                   }
                   const size = line.bytes.length + 1;
                   if (size > (limits.maxContextBytes ?? Infinity) - pendingBytes) throw new UsageError(`context byte limit exceeded (${limits.maxContextBytes} bytes)`);
-                  pending!.set(number, { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset, ...(colorize ? { matches: found } : {}) });
+                  // -o needs only positions and byte charges for grouping and admission.
+                  pending!.set(number, isOnlyMatching ? size : { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset, ...(colorize ? { matches: found } : {}) });
                   pendingBytes += size;
                 }
                 continue;
@@ -900,7 +902,7 @@ inspect the resulting state before repeating the action.
                 if (withContext) {
                   const first = pending!.keys().next().value ?? number;
                   if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", colors.se) + delimiter);
-                  for (const [position, previous] of pending!) await emitContext(previous, position, previous.offset, previous.matches);
+                  for (const [position, previous] of pending!) if (typeof previous !== "number") await emitContext(previous, position, previous.offset, previous.matches);
                   pending!.clear();
                   pendingBytes = 0;
                   remainingAfter = after;

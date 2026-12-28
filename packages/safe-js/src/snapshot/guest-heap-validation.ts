@@ -2485,7 +2485,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
     const collatorConstructor = node.operation === "Intl.Collator.create";
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
-    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor;
+    const numberConstructor = node.operation === "Intl.NumberFormat.create";
+    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
@@ -2554,12 +2555,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
         throw new TypeError("Unexpected locale matcher state.");
     }
-    if (numericLocale) {
+    if (numericLocale || numberConstructor && record(reference(node.state, ["object"]).entries).phase === "options") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric locale frame.");
-      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["phase", "index", "locales"], ["options"]);
-      if (!["locales", "options", "format"].includes(String(progress.phase)) || progress.phase !== "format" && index !== 0)
-        throw new TypeError("Invalid numeric locale phase.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      if (numericLocale) {
+        const index = integer(progress.index);
+        fields(progress, ["phase", "index", "locales"], ["options"]);
+        if (!["locales", "options", "format"].includes(String(progress.phase)) || progress.phase !== "format" && index !== 0)
+          throw new TypeError("Invalid numeric locale phase.");
+      }
       reference(progress.locales, ["object"]);
       if (progress.phase === "locales") {
         if (progress.options !== undefined) throw new TypeError("Unexpected numeric locale options.");
@@ -2609,7 +2613,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, [displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
+          reference(progress.result, [numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
@@ -2631,7 +2635,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (phase !== "options") {
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
-      } else {
+      } else if (!numberConstructor) {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
         const optionTypes = displayNamesConstructor ? displayNamesOptions : collatorConstructor ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);

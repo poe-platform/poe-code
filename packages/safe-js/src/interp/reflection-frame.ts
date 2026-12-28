@@ -13,6 +13,7 @@ export const reflectionPaths = {
   "Number.toExponential": ["Number", "prototype", "toExponential"],
   "Number.toPrecision": ["Number", "prototype", "toPrecision"],
   "BigInt.toString": ["BigInt", "prototype", "toString"],
+  "Intl.NumberFormat.create": ["Intl", "NumberFormat"],
   "Intl.RelativeTimeFormat.format": ["Intl", "RelativeTimeFormat", "prototype", "format"],
   "Intl.RelativeTimeFormat.formatToParts": ["Intl", "RelativeTimeFormat", "prototype", "formatToParts"],
   "Intl.DisplayNames.create": ["Intl", "DisplayNames"],
@@ -223,6 +224,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Number.toLocaleString", "BigInt.toLocaleString",
   "Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision", "BigInt.toString",
+  "Intl.NumberFormat.create",
   "Intl.RelativeTimeFormat.format", "Intl.RelativeTimeFormat.formatToParts",
   "Array.concat", "Array.slice", "Array.flat",
   "Array.toLocaleString", "Object.toLocaleString",

@@ -215,9 +215,8 @@ export async function handleApiCommand(
               : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, fileRef), { signal: context.signal }));
         } else if (rawVal === "true") value = true;
         else if (rawVal === "false") value = false;
-        else if (rawVal === "null" || rawVal === "nil") value = null;
-        else if (/^-?\d+$/u.test(rawVal)) value = Number.parseInt(rawVal, 10);
-        else if (/^-?\d+\.\d+$/u.test(rawVal)) value = Number.parseFloat(rawVal);
+        else if (rawVal === "null") value = null;
+        else if (/^[+-]?\d+$/u.test(rawVal)) value = Number.parseInt(rawVal, 10);
         else value = await fillPlaceholders(rawVal);
       }
       setNestedField(payload, key, value);

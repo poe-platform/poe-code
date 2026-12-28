@@ -1945,7 +1945,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (call !== undefined && (call.getter !== undefined || call.construct !== undefined)) throw new TypeError("Invalid Promise.resolve resolution.");
       }
     }
-    if (String(node.operation).endsWith("Array.create")) {
+    if (node.operation !== "Array.create" && String(node.operation).endsWith("Array.create")) {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array construction frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", "values", "index"], ["prototype", "result", "current", "nextResult", "offset", "length", "iterable", "acquisition", "iterator", "property", "conversion", "lookup", "cost"]);
@@ -2333,6 +2333,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if ((phase === "offset" || phase === "value" || !setter) && Object.hasOwn(progress, "value"))
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
+    }
+    if (node.operation === "Array.create") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Array construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase"], ["prototype", "result", "property", "lookup"]);
+      if (!["prototype", "allocate", "install"].includes(phase)) throw new TypeError("Invalid Array construction phase.");
+      if (phase !== "prototype") reference(progress.prototype, objectKinds);
+      else if (progress.prototype !== undefined) throw new TypeError("Unexpected Array construction prototype.");
+      if (phase === "install") reference(progress.result, ["array", "guest-array"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected Array construction result.");
+      if (phase !== "prototype" && node.call !== undefined) throw new TypeError("Unexpected Array construction child call.");
+      if (progress.property !== undefined) {
+        if (phase !== "prototype") throw new TypeError("Unexpected Array construction property operation.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.lookup !== undefined) {
+        if (phase !== "install") throw new TypeError("Unexpected Array construction prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
     }
     if (node.operation === "TypedArray.from") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array from frame.");

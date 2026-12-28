@@ -680,7 +680,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
       let promptSpool: Awaited<ReturnType<typeof createLlmSpool>> | undefined;
       let stdinBytes = 0;
       const fragments: string[] = [];
-      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       const templateUsesInput = stored !== undefined && llmTemplateUsesInput(stored);
       const readTerminalPrompt = !args.promptSupplied && !args.save && !args.attachments.length && !schema && !args.fragments.length;
       if (!(chat && stored) && (stored === undefined || templateUsesInput) && (chat || !context.shellPredicates?.terminal(0) || readTerminalPrompt)) {

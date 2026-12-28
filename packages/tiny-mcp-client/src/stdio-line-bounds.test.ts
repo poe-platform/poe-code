@@ -2,6 +2,50 @@ import { PassThrough, Readable } from "node:stream";
 import { expect, it } from "vitest";
 import { JsonRpcMessageLayer, McpClient, createInMemoryTransportPair, readLines } from "./internal.js";
 
+it("reevaluates the active byte limit between coalesced lines", async () => {
+  let limit = 8;
+  const lines = readLines(Readable.from(["12345678\n12345\n"]), () => limit);
+  await expect(lines.next()).resolves.toEqual({ value: "12345678", done: false });
+  limit = 4;
+  await expect(lines.next()).rejects.toThrow("byte limit");
+});
+
+it("enforces a lowered limit on an incomplete line before its newline arrives", async () => {
+  let limit = 8;
+  const source = Readable.from((async function* () {
+    yield "1234";
+    limit = 4;
+    yield "5";
+    throw new Error("reader continued past its limit");
+  })());
+  await expect(collect(readLines(source, () => limit))).rejects.toThrow("exceeded (4 bytes)");
+});
+
+it("supports larger replies temporarily without weakening later or idle limits", async () => {
+  let limit = 64;
+  const input = new PassThrough(), output = new PassThrough();
+  const failed = Promise.withResolvers<Error>();
+  const client = new JsonRpcMessageLayer(input, output, 30_000, undefined, 128, () => limit, failed.resolve);
+  try {
+    limit = 512;
+    const call = client.sendRequest("automations/lifecycle", {}, { timeoutMs: null });
+    input.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "x".repeat(300) }) + "\n");
+    await expect(call).resolves.toHaveLength(300);
+    limit = 64;
+    input.write("x".repeat(65));
+    await expect(failed.promise).resolves.toMatchObject({ message: "JSON-RPC peer protocol error" });
+    expect(() => client.sendRequest("ping")).toThrow("peer protocol error");
+  } finally { client.dispose(); input.destroy(); output.destroy(); }
+});
+
+it("rejects a dynamic limit that becomes invalid after a valid line", async () => {
+  let limit = 4;
+  const lines = readLines(Readable.from(["1234\n5\n"]), () => limit);
+  await expect(lines.next()).resolves.toEqual({ value: "1234", done: false });
+  limit = 0;
+  await expect(lines.next()).rejects.toThrow("positive safe integer");
+});
+
 async function collect(stream: AsyncIterable<string>): Promise<string[]> {
   const lines: string[] = []; for await (const line of stream) lines.push(line); return lines;
 }
@@ -107,4 +151,18 @@ it("accepts coalesced replies independently at the exact UTF-8 byte limit", asyn
     input.write(first + "\n" + second + "\n");
     await expect(Promise.all(requests)).resolves.toEqual(["🦊", "🦊"]);
   } finally { layer.dispose(); input.destroy(); output.destroy(); }
+});
+
+it("keeps the public client getter live after initialization", async () => {
+  let limit = 1024;
+  const { clientTransport, serverTransport } = createInMemoryTransportPair();
+  const server = new JsonRpcMessageLayer(serverTransport.readable, serverTransport.writable);
+  server.onRequest("initialize", () => ({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "test", version: "1" } }));
+  server.onRequest("tools/list", () => ({ tools: [{ name: "test", description: "x".repeat(300), inputSchema: { type: "object" } }] }));
+  const client = new McpClient({ clientInfo: { name: "test", version: "1" }, maxMessageBytes: () => limit });
+  try {
+    await client.connect(clientTransport);
+    limit = 64;
+    await expect(client.listTools()).rejects.toThrow("byte limit");
+  } finally { await client.close(); server.dispose(); clientTransport.dispose(); }
 });

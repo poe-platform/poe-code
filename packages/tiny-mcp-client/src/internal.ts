@@ -140,8 +140,9 @@ export interface McpClientOptions {
   requestTimeoutMs?: number;
   maxConcurrentRequests?: number;
   /** Maximum incoming JSON-RPC line size in UTF-8 bytes, excluding LF. Defaults to 16 MiB.
+   * A callback is re-evaluated for each input fragment, including fragments of unterminated lines.
    * Transport-specific limits still apply. */
-  maxMessageBytes?: number;
+  maxMessageBytes?: number | (() => number);
   /** Opt into terminal failure for malformed input, framing errors, or unmatched replies.
    * Called after pending requests are rejected, without including peer data in the error.
    * The callback owns transport cleanup (for example, call client.close()).
@@ -3531,8 +3532,9 @@ function normalizeLine(line: string): string {
 
 class StdioFramingError extends Error {}
 
-export async function* readLines(stream: Readable, maxLineBytes = 16 * 1024 * 1024): AsyncGenerator<string> {
-  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) {
+export async function* readLines(stream: Readable, maxLineBytes: number | (() => number) = 16 * 1024 * 1024): AsyncGenerator<string> {
+  const initialLimit = typeof maxLineBytes === "function" ? maxLineBytes() : maxLineBytes;
+  if (!Number.isSafeInteger(initialLimit) || initialLimit < 1) {
     throw new Error("Stdio line byte limit must be a positive safe integer");
   }
   let parts: string[] = [];
@@ -3543,8 +3545,10 @@ export async function* readLines(stream: Readable, maxLineBytes = 16 * 1024 * 10
     catch { throw new StdioFramingError("Invalid UTF-8 stdio input"); }
   };
   const append = (part: string): void => {
+    const limit = typeof maxLineBytes === "function" ? maxLineBytes() : maxLineBytes;
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new StdioFramingError("Stdio line byte limit must be a positive safe integer");
     bytes += new TextEncoder().encode(part).byteLength;
-    if (bytes > maxLineBytes) throw new StdioFramingError(`Stdio input line byte limit exceeded (${maxLineBytes} bytes)`);
+    if (bytes > limit) throw new StdioFramingError(`Stdio input line byte limit exceeded (${limit} bytes)`);
     if (part.length > 0) parts.push(part);
   };
 
@@ -3785,13 +3789,14 @@ export class JsonRpcMessageLayer {
     requestTimeoutMs = 30_000,
     inputClosedReason?: Promise<Error>,
     private readonly maxConcurrentRequests = 128,
-    private readonly maxMessageBytes = 16 * 1024 * 1024,
+    private readonly maxMessageBytes: number | (() => number) = 16 * 1024 * 1024,
     private readonly onProtocolError?: (error: Error) => void
   ) {
     validateRequestTimer(requestTimeoutMs, "requestTimeoutMs");
     if (!Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests < 1)
       throw new Error("maxConcurrentRequests must be a positive safe integer");
-    if (!Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 1)
+    const initialLimit = typeof maxMessageBytes === "function" ? maxMessageBytes() : maxMessageBytes;
+    if (!Number.isSafeInteger(initialLimit) || initialLimit < 1)
       throw new Error("maxMessageBytes must be a positive safe integer");
 
     this.input = input;

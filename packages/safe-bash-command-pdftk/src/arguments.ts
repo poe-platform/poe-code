@@ -45,7 +45,8 @@ Operations:
   fill_form <FDF | XFDF | ->      Fill form fields; append flatten to flatten.
   generate_fdf                   Export form data.
   background, multibackground, stamp, multistamp <PDF | ->
-  attach_files <files> [to_page <number | end>]
+  attach_files <files> [to_page <number | end> | relation <relationship>]
+    Relationships: Source, Data, Alternative, Supplement, Unspecified (default).
   unpack_files                   Extract attachments into the output directory.
 
 Options:
@@ -140,6 +141,10 @@ Examples:
     const operation = (argv[idx] ?? "cat").toLowerCase();
     idx++;
     const opArgs: string[] = [];
+    let attachmentPage: string | undefined;
+    let attachmentRelationship = "Unspecified";
+    let attachmentSelector = false;
+    let attachmentWarning = "";
     let outputTarget: string | undefined;
     if (operation === "output") {
         outputTarget = argv[idx++];
@@ -176,9 +181,23 @@ Examples:
             yield;
         const tok = argv[idx++]!;
         const lower = tok.toLowerCase();
+        if (operation === "attach_files" && outputTarget === undefined && attachmentSelector && lower !== "output") {
+            return { result: { exitCode: 1, stdout: "", stderr: `Error: expecting "output" keyword. Instead, I got: ${tok}\n` } };
+        }
         if (lower === "output") {
             outputTarget = argv[idx++];
             if (!outputTarget) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
+        }
+        else if (operation === "attach_files" && outputTarget === undefined && (lower === "relation" || lower === "to_page")) {
+            const value = argv[idx++];
+            if (!value || value.toLowerCase() === "output") return { result: { exitCode: 1, stdout: "", stderr: `Error: Missing ${lower} value.\n` } };
+            attachmentSelector = true;
+            if (lower === "to_page") attachmentPage = value;
+            else {
+                const standard = ["Source", "Data", "Alternative", "Supplement", "Unspecified"].find(name => name.toLowerCase() === value.toLowerCase());
+                attachmentRelationship = standard ?? value;
+                if (!standard) attachmentWarning = `Warning: non-standard attachment relationship: ${value}.\n`;
+            }
         }
         else if (lower === "flatten") {
             shouldFlatten = true;
@@ -247,9 +266,10 @@ Examples:
     }
     if (["fill_form", "update_info", "update_info_utf8", "background", "multibackground", "stamp", "multistamp", "attach_files"].includes(operation)) {
         for (let index = 0; index < opArgs.length; index++) {
-            if (opArgs[index] === "PROMPT") opArgs[index] = yield* askPdftk(opArgs[index - 1] === "to_page" ? "Attachment page number: " : `${operation} input filename: `);
+            if (opArgs[index] === "PROMPT") opArgs[index] = yield* askPdftk(`${operation} input filename: `);
         }
     }
+    if (attachmentPage === "PROMPT") attachmentPage = yield* askPdftk("Attachment page number: ");
     if (outputTarget === "PROMPT") outputTarget = yield* askPdftk(operation === "unpack_files" ? "Output directory: " : "Output filename: ");
     if (userPassword === "PROMPT") userPassword = yield* askPdftk("Output user password: ");
     if (ownerPassword === "PROMPT") ownerPassword = yield* askPdftk("Output owner password: ");
@@ -279,7 +299,7 @@ Examples:
             printHighRes: all || allowPermissions.has("printing"),
         },
     } : undefined;
-    return { options: { inputs, operation, opArgs, outputTarget, doAsk, verbose, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } };
+    return { options: { inputs, operation, opArgs, attachmentPage, attachmentRelationship, attachmentWarning, outputTarget, doAsk, verbose, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } };
 }
 
 export type PdftkArguments = (ReturnType<typeof parsePdftkArgumentsSteps> extends Generator<unknown, infer Result, unknown> ? Result : never) extends infer Result ? Result extends { options: infer Options } ? Options : never : never;

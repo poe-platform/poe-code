@@ -925,6 +925,7 @@ function attachFilesToDocument(
   doc: PdfDocument,
   filePaths: readonly string[],
   files: ReadonlyMap<string, Uint8Array>,
+  relationship?: string,
   toPageSpec?: string
 ): void {
   const catalog = doc.cos.resolveDict(doc.cos.rootRef);
@@ -990,6 +991,7 @@ function attachFilesToDocument(
         F: cosString(baseName),
         UF: cosString(baseName),
         EF: cosDict({ F: efStreamRef }),
+        ...(targetPageIdx === undefined && relationship !== undefined ? { AFRelationship: cosName(relationship) } : {}),
       })
     );
     if (namesArr) {
@@ -997,6 +999,11 @@ function attachFilesToDocument(
       while (keys.has(key)) key = `${baseName}-${++suffix}`;
       keys.add(key);
       namesArr.items.push(cosString(key), filespecRef);
+      if (relationship !== undefined) {
+        let associated = doc.cos.resolveArray(dictGet(catalog, "AF"));
+        if (!associated) { associated = cosArray([]); dictSet(catalog, "AF", associated); }
+        associated.items.push(filespecRef);
+      }
     }
 
     if (targetPageIdx !== undefined) {
@@ -1333,7 +1340,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         }
         for (const [path, bytes] of staged) files.set(path, bytes);
     }
-    return options.verbose ? { ...result, stderr: pdftkProgress(options) + result.stderr + (result.exitCode === 0 ? "Done.\n" : "Failed.\n") } : result;
+    return { ...result, stderr: options.attachmentWarning + (options.verbose ? pdftkProgress(options) + result.stderr + (result.exitCode === 0 ? "Done.\n" : "Failed.\n") : result.stderr) };
 }
 
 function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8Array>, signal?: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void | string, PdftkCliResult, string | undefined> {
@@ -1450,18 +1457,7 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
         applyUpdateInfoText(resultDoc, new TextDecoder().decode(infoBytes), operation === "update_info_utf8");
     }
     else if (operation === "attach_files") {
-        const filesToAttach: string[] = [];
-        let toPageSpec: string | undefined;
-        for (let k = 0; k < opArgs.length; k++) {
-            if (++cooperativeWork % 64 === 0)
-                yield;
-            if (opArgs[k]?.toLowerCase() === "to_page") {
-                toPageSpec = opArgs[++k];
-                continue;
-            }
-            filesToAttach.push(opArgs[k]!);
-        }
-        attachFilesToDocument(resultDoc, filesToAttach, files, toPageSpec);
+        attachFilesToDocument(resultDoc, opArgs, files, options.attachmentRelationship, options.attachmentPage);
     }
     else if (operation === "fill_form") {
         const dataFile = opArgs[0] ?? "-";
@@ -1812,6 +1808,7 @@ async function executePdftk(context: CommandContext, retainedContext: CommandCon
   try {
     const parsed = await drainPdftkSteps(parsePdftkArgumentsSteps([...getCommandArguments(context).args]), stdin.prompt.bind(stdin), invocation.signal);
     if (parsed.options) {
+      if (parsed.options.attachmentWarning) await writeBytes(context.stderr, new TextEncoder().encode(parsed.options.attachmentWarning), invocation.signal);
       if (parsed.options.verbose) await writeBytes(context.stderr, new TextEncoder().encode(pdftkProgress(parsed.options)), invocation.signal);
       const result = await executeRetainedPdftk({ ...retainedContext, stdin: stdin.remaining(), signal: invocation.signal, stdout: invocation.child(context.stdout).output }, parsed.options, stdin, memoryBudget);
       if (parsed.options.verbose) await writeBytes(context.stderr, new TextEncoder().encode(result.exitCode === 0 ? "Done.\n" : "Failed.\n"), invocation.signal);

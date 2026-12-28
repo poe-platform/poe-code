@@ -29,14 +29,10 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
   const formPath = options.operation === "fill_form" ? options.opArgs[0] ?? "-" : undefined;
   const infoPath = options.operation === "update_info" || options.operation === "update_info_utf8" ? options.opArgs[0] ?? "-" : undefined;
   const overlayPath = ["stamp", "multistamp", "background", "multibackground"].includes(options.operation) ? options.opArgs[0] ?? "-" : undefined;
-  const attachmentPaths: string[] = []; let attachmentPage: string | undefined;
-  if (options.operation === "attach_files") for (let i = 0; i < options.opArgs.length; i++) {
-    if (options.opArgs[i]!.toLowerCase() === "to_page") attachmentPage = options.opArgs[++i];
-    else attachmentPaths.push(options.opArgs[i]!);
-  }
-  attachmentPaths.sort(compareAttachmentPaths);
+  const attachmentPaths = options.operation === "attach_files" ? [...options.opArgs].sort(compareAttachmentPaths) : [];
+  const attachmentPage = options.attachmentPage;
   async function* attachments() {
-    for (const path of attachmentPaths) { const source = inputs.get(path); if (source) yield { filename: path.slice(path.lastIndexOf("/") + 1), chunks: source.stream(0, source.size, signal) }; }
+    for (const path of attachmentPaths) { const source = inputs.get(path); if (source) yield { filename: path.slice(path.lastIndexOf("/") + 1), chunks: source.stream(0, source.size, signal), relationship: options.attachmentRelationship }; }
   }
   let assembled: Awaited<ReturnType<typeof assembleRetainedPdftk>> | undefined;
   let overlayDocument: PdfRetainedDocument | undefined;

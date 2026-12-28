@@ -195,7 +195,7 @@ export class TimeZone {
     return { ...fields, offset, zone };
   }
 
-  instant(fields: CalendarFields, fraction = 0n, gapHandling: "reject" | "compatible" = "reject"): bigint {
+  instant(fields: CalendarFields, fraction = 0n, gapHandling: "reject" | "compatible" | number = "reject"): bigint {
     checkCalendar(fields);
     const wall = utcMilliseconds(fields);
     if (this.fixedOffset !== undefined) return boundedInstant(BigInt(wall) * 1000000n - BigInt(this.fixedOffset) * nanosecondsPerSecond + fraction);
@@ -212,7 +212,12 @@ export class TimeZone {
       // Repeated local times resolve to their first occurrence.
       return boundedInstant(candidates.reduce((left, right) => left < right ? left : right));
     }
-    if (gapHandling === "compatible") {
+    if (gapHandling !== "reject") {
+      // Explicit relative dates normalize DST gaps forward. When an entire
+      // date is skipped, GNU instead retains the starting date's UTC offset.
+      if (typeof gapHandling === "number" && Math.max(...offsets) - Math.min(...offsets) >= 86400) {
+        return boundedInstant(BigInt(wall) * 1000000n - BigInt(gapHandling) * nanosecondsPerSecond + fraction);
+      }
       return boundedInstant(shifted.reduce((left, right) => left > right ? left : right));
     }
     throw new CommandFailure("nonexistent local time in virtual TZ");
@@ -345,7 +350,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
       // GNU retains the reference offset for purely relative input. Explicit
       // civil dates instead resolve the destination's local time and DST offset.
       instant = remaining === "" ? BigInt(wall) * 1000000n - BigInt(fields.offset) * nanosecondsPerSecond + fraction
-        : base.zone.instant(utcFields(wall), fraction);
+        : base.zone.instant(utcFields(wall), fraction, fields.offset);
     }
     return boundedInstant(instant + nanoseconds);
   }

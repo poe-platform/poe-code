@@ -96,6 +96,8 @@ export const reflectionPaths = {
   "Object.getOwnPropertyDescriptor":["Object","getOwnPropertyDescriptor"],"Object.getOwnPropertyDescriptors":["Object","getOwnPropertyDescriptors"],
   "Object.hasOwn":["Object","hasOwn"],"Object.isExtensible":["Object","isExtensible"],
   "Object.getPrototypeOf":["Object","getPrototypeOf"],"Object.setPrototypeOf":["Object","setPrototypeOf"],
+  "Object.seal":["Object","seal"],"Object.freeze":["Object","freeze"],
+  "Object.isSealed":["Object","isSealed"],"Object.isFrozen":["Object","isFrozen"],
   "Object.preventExtensions":["Object","preventExtensions"],
   "Object.defineProperty":["Object","defineProperty"],
   "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
@@ -107,6 +109,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Object.seal", "Object.freeze", "Object.isSealed", "Object.isFrozen",
   "Object.hasOwn", "Object.getOwnPropertyDescriptor", "Reflect.getOwnPropertyDescriptor", "Reflect.deleteProperty",
   "Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf",
   "Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf",

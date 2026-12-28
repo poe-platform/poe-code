@@ -56,7 +56,7 @@ export class FindRegexBudget extends EreLedger {
     const locale = this.context.env.LC_ALL || this.context.env.LC_CTYPE || this.context.env.LANG;
     try {
       if (locale === "C" || locale === "POSIX") {
-        const fragments = await translateFindRegex(bytePattern, type, this, this.context.signal);
+        const fragments = await translateFindRegex(bytePattern, type, this, this.context.signal, insensitive);
         const program = await compileEreBytes(fragments.map(fragment => ({
           bytes: encodeBytes(fragment.text, "latin1"), literal: fragment.literal,
         })), this, this.context.signal, insensitive, { ranges: true, classes: true }, true);
@@ -70,10 +70,10 @@ export class FindRegexBudget extends EreLedger {
           } finally { this.releaseFrom(mark); }
         };
       }
-      const program = await compileEre(await translateFindRegex(operand, type, this, this.context.signal), this, this.context.signal,
+      const program = await compileEre(await translateFindRegex(operand, type, this, this.context.signal, insensitive), this, this.context.signal,
         insensitive, { ranges: true, classes: true, unicode: true }, true, true);
       const byteProgram = bytePattern === operand ? program
-        : await compileEre(await translateFindRegex(bytePattern, type, this, this.context.signal), this, this.context.signal,
+        : await compileEre(await translateFindRegex(bytePattern, type, this, this.context.signal, insensitive), this, this.context.signal,
           insensitive, { ranges: true, classes: true, unicode: true }, true, true);
       return async (display: string | Uint8Array): Promise<boolean> => {
         const mark = this.releases.length;

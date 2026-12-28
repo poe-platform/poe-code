@@ -6,7 +6,7 @@ export const findRegexTypes = ["findutils-default", "ed", "emacs", "gnu-awk", "g
 
 /** GNU find's dialect spelling, lowered to the budgeted ERE grammar. Literal
  * fragments keep user escapes separate from the whole-path wrapper's syntax. */
-export async function translateFindRegex(pattern: string, type: string, ledger: EreLedger, signal: AbortSignal): Promise<EreFragment[]> {
+export async function translateFindRegex(pattern: string, type: string, ledger: EreLedger, signal: AbortSignal, insensitive: boolean): Promise<EreFragment[]> {
   const emacs = type === "findutils-default" || type === "emacs";
   const basic = ["ed", "sed", "grep", "posix-basic", "posix-minimal-basic"].includes(type);
   const minimal = type === "posix-minimal-basic";
@@ -61,7 +61,11 @@ export async function translateFindRegex(pattern: string, type: string, ledger: 
           }
           if (at === pattern.length) throw new EreSyntaxError("unclosed bracket expression", start);
           at += 2;
-          fragments.push({ text: pattern.slice(start, at), literal: false });
+          let text = pattern.slice(start, at);
+          // GNU RE_ICASE treats upper/lower as alpha, including uncased letters.
+          // Lower only parsed classes so escaped text and Emacs syntax stay literal.
+          if (insensitive && (text === "[:upper:]" || text === "[:lower:]")) text = "[:alpha:]";
+          fragments.push({ text, literal: false });
         } else fragments.push({ text: member, literal: member === "[" });
       }
       if (!closed) throw new EreSyntaxError("unclosed bracket expression", begin);

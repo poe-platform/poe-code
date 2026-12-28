@@ -29,7 +29,9 @@ repository to rebuild on Linux x86_64. It authenticates the pinned CPython
 archive, WASI SDK 20, wasi-vfs 0.6.3, and Binaryen 134.a downloads, links the
 replacement stubs, embeds the standard library, and applies Asyncify only to
 `python_threads.yield`. Build tools and intermediate files are removed afterward.
-Normal package builds copy the checked-in binary and license files.
+The standard-library ZIP stores unchanged module bytes without per-file compression,
+so the published runtime's outer Brotli stream compresses repeated bytecode together.
+Normal package builds compress the checked-in binary and copy its license files.
 
 `process-clocks.c` replaces SDK 20's `times()` at link time. The SDK returned
 nanoseconds where POSIX callers expect `_SC_CLK_TCK` ticks (100 per second),

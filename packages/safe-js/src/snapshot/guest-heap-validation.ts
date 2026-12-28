@@ -2020,6 +2020,43 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid typed array iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
     }
+    if (node.operation === "ArrayBuffer.create") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"], ["length", "maximum", "current", "prototype", "result", "conversion", "property", "lookup"]);
+      const phase = String(progress.phase);
+      if (!["length", "options", "maximum", "prototype", "allocate", "install"].includes(phase)) throw new TypeError("Invalid buffer construction phase.");
+      if (phase === "length") {
+        if (progress.length !== undefined) throw new TypeError("Unexpected buffer construction length.");
+      } else integer(progress.length);
+      if (progress.maximum !== undefined && (!["prototype", "allocate", "install"].includes(phase) || integer(progress.maximum) < integer(progress.length)))
+        throw new TypeError("Invalid buffer construction maximum.");
+      if (Object.hasOwn(progress, "current") && phase !== "maximum") throw new TypeError("Unexpected buffer capacity value.");
+      if (["allocate", "install"].includes(phase)) reference(progress.prototype, objectKinds);
+      else if (progress.prototype !== undefined) throw new TypeError("Unexpected buffer construction prototype.");
+      if (phase === "install") reference(progress.result, ["arraybuffer"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected buffer construction result.");
+      if (progress.property !== undefined) {
+        if (phase !== "options" && phase !== "prototype") throw new TypeError("Unexpected buffer construction property.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.lookup !== undefined) {
+        if (phase !== "install") throw new TypeError("Unexpected buffer construction prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "length" && phase !== "maximum") throw new TypeError("Unexpected buffer construction conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid buffer construction conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer construction conversion entry.");
+      }
+    }
     if (node.operation === "ArrayBuffer.transfer" || node.operation === "ArrayBuffer.transferToFixedLength") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer transfer frame.");
       const progress = record(reference(node.state, ["object"]).entries);

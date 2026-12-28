@@ -37,6 +37,7 @@ export const reflectionPaths = {
   "Float16Array.create": ["Float16Array"],
   "ArrayBuffer.resize": ["ArrayBuffer", "prototype", "resize"],
   "SharedArrayBuffer.grow": ["SharedArrayBuffer", "prototype", "grow"],
+  "ArrayBuffer.create": ["ArrayBuffer"],
   "ArrayBuffer.transfer": ["ArrayBuffer", "prototype", "transfer"],
   "ArrayBuffer.transferToFixedLength": ["ArrayBuffer", "prototype", "transferToFixedLength"],
   "Map.create": ["Map"],
@@ -129,7 +130,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "ArrayBuffer.resize", "SharedArrayBuffer.grow",
-  "ArrayBuffer.transfer", "ArrayBuffer.transferToFixedLength",
+  "ArrayBuffer.create", "ArrayBuffer.transfer", "ArrayBuffer.transferToFixedLength",
   "Float32Array.create",
   "Uint8Array.create",
   "Int8Array.create",

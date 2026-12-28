@@ -1,11 +1,11 @@
 import type { CommandContext } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
-import { decodeBytes } from "safe-bash-io-engine/byte-encoding";
+import { decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { UsageError } from "safe-bash-io-engine/internal";
 import { EreSyntaxError, EreUnsupportedError } from "safe-bash-regex-engine/ere/errors";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
-import { matchEre } from "safe-bash-regex-engine/ere/matcher";
-import { compileEre } from "safe-bash-regex-engine/ere/syntax";
+import { matchEre, matchEreBytes } from "safe-bash-regex-engine/ere/matcher";
+import { compileEre, compileEreBytes } from "safe-bash-regex-engine/ere/syntax";
 import { translateFindRegex } from "./regex-syntax.js";
 import type { EreResource } from "safe-bash-regex-engine/ere/types";
 
@@ -53,7 +53,23 @@ export class FindRegexBudget extends EreLedger {
     // engine separately admits its parser, program and matcher allocations.
     this.reserve((operand.length + shellValueByteLength(value) + 8) * 8);
     const bytePattern = decodeBytes(shellValueBytes(value), "latin1");
+    const locale = this.context.env.LC_ALL || this.context.env.LC_CTYPE || this.context.env.LANG;
     try {
+      if (locale === "C" || locale === "POSIX") {
+        const fragments = await translateFindRegex(bytePattern, type, this, this.context.signal);
+        const program = await compileEreBytes(fragments.map(fragment => ({
+          bytes: encodeBytes(fragment.text, "latin1"), literal: fragment.literal,
+        })), this, this.context.signal, insensitive, { ranges: true, classes: true }, true);
+        return async (display: string | Uint8Array): Promise<boolean> => {
+          const mark = this.releases.length;
+          try {
+            this.check(this.context.signal);
+            if (typeof display === "string") this.reserve(shellValueByteLength(display));
+            return (await matchEreBytes(program, typeof display === "string" ? shellValueBytes(display) : display,
+              this, this.context.signal)).matched;
+          } finally { this.releaseFrom(mark); }
+        };
+      }
       const program = await compileEre(await translateFindRegex(operand, type, this, this.context.signal), this, this.context.signal,
         insensitive, { ranges: true, classes: true, unicode: true }, true, true);
       const byteProgram = bytePattern === operand ? program

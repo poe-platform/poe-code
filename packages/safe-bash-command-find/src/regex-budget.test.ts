@@ -58,13 +58,14 @@ for (const failure of ["work", "abort"] as const) {
   });
 }
 
-for (const failure of ["success", "syntax", "work", "memory", "abort", "action"] as const) {
-  test(`regex memory is released after ${failure}`, async () => {
+for (const locale of ["C", "C.UTF-8"]) for (const failure of ["success", "syntax", "work", "memory", "abort", "action"] as const) {
+  test(`regex memory is released after ${failure} in ${locale}`, async () => {
     let held = 0, reserved = 0, released = 0;
     let matching = false;
     const abort = new AbortController();
     const reason = new Error(failure);
     const ctx = context(["/aaa", "-maxdepth", "0", "-regextype", "posix-extended", "-regex", failure === "syntax" ? "[" : "/(a+)+$", "-print"], {
+      env: { LC_ALL: locale },
       signal: abort.signal,
       checkBudget() { if (matching && failure === "work") throw reason; },
       memoryBudget: { reserve(bytes) {

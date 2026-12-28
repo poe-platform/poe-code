@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { transformOdfBlowfish } from "./odf-blowfish.js";
-import { blowfishControls } from "./odf-blowfish-controls.js";
+import { blowfishControls } from "./odf-blowfish.fixture.js";
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], value => parseInt(value, 16));
 describe.each(["encrypt", "decrypt"] as const)("Blowfish CFB %s", direction => {
   it.each(blowfishControls)("matches independent CFB64 control $name", async vector => {

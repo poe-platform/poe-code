@@ -136,8 +136,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       let squeezeBlank = false;
       let ignoreCase: false | "smart" | "always" = false;
       let startLine = 1;
-      let everyFile = false;
       let startSearch: string | undefined;
+      let everyCommand: { startLine: number; startSearch: string | undefined } | undefined;
       const files: string[] = [];
       const usage = name === "more"
         ? "Usage: more [-s|--squeeze] [-n|--lines NUMBER] [-h|--help] [+LINE|+/PATTERN] [FILE...]\n"
@@ -170,20 +170,22 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             return { exitCode: 0 };
           }
           if (!endOfOptions && arg.startsWith("+")) {
-            everyFile = arg.startsWith("++");
+            const everyFile = arg.startsWith("++");
             const rest = arg.slice(everyFile ? 2 : 1);
-            startLine = 1;
-            startSearch = undefined;
+            let line = 1;
+            let search: string | undefined;
             if (rest.startsWith("/")) {
-              startSearch = rest.slice(1);
+              search = rest.slice(1);
             } else if (rest === "G") {
-              startLine = Infinity;
+              line = Infinity;
             } else if (/^\d+$/.test(rest)) {
-              startLine = Math.max(1, Number.parseInt(rest, 10));
+              line = Math.max(1, Number.parseInt(rest, 10));
             } else {
               await writeText(context.stderr, `${name}: unsupported command: ${arg}\n`);
               return { exitCode: 1 };
             }
+            if (everyFile && name === "less") everyCommand = { startLine: line, startSearch: search };
+            else { startLine = line; startSearch = search; }
             continue;
           }
           if (!endOfOptions && arg.startsWith("--")) {
@@ -266,6 +268,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       }
 
       if (files.length === 0) files.push("-");
+      // less queues ++ after first-file startup input, regardless of argument order.
+      if (everyCommand) ({ startLine, startSearch } = everyCommand);
 
       try {
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
@@ -324,7 +328,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           for await (const bytes of readSourceBytes(source, context, admit, maxBytes, checkpoint)) {
             if (fileError && !bytes.length) continue;
             if (banner) await writeBanner(file);
-            const select = name === "more" || everyFile || fileIndex === 0;
+            const select = name === "more" || everyCommand !== undefined || fileIndex === 0;
             let lines = bytes.length ? 1 : 0;
             let start = 0;
             for (let index = 0; index < bytes.length - 1; index++) {
@@ -446,8 +450,8 @@ export function evalSyncLess(
   let lineNumbers = false;
   let squeezeBlank = false;
   let startLine = 1;
-  let everyFile = false;
   let startSearch: string | undefined;
+  let everyCommand: { startLine: number; startSearch: string | undefined } | undefined;
   const files: string[] = [];
   let parsingFlags = true;
 
@@ -463,19 +467,21 @@ export function evalSyncLess(
       arg = matches[0]!;
     }
     if (parsingFlags && arg.startsWith("+")) {
-      everyFile = arg.startsWith("++");
+      const everyFile = arg.startsWith("++");
       const rest = arg.slice(everyFile ? 2 : 1);
-      startLine = 1;
-      startSearch = undefined;
+      let line = 1;
+      let search: string | undefined;
       if (rest.startsWith("/")) {
-        startSearch = rest.slice(1);
+        search = rest.slice(1);
       } else if (rest === "G") {
-        startLine = Infinity;
+        line = Infinity;
       } else if (/^\d+$/u.test(rest)) {
-        startLine = Math.max(1, Number.parseInt(rest, 10));
+        line = Math.max(1, Number.parseInt(rest, 10));
       } else {
         return undefined;
       }
+      if (everyFile) everyCommand = { startLine: line, startSearch: search };
+      else { startLine = line; startSearch = search; }
       continue;
     }
     if (parsingFlags && arg.startsWith("--")) {
@@ -518,6 +524,7 @@ export function evalSyncLess(
     files.push(arg);
   }
 
+  if (everyCommand) ({ startLine, startSearch } = everyCommand);
   if (startSearch) return undefined;
   const chunks: string[] = [];
   if (files.length === 0) {
@@ -547,7 +554,7 @@ export function evalSyncLess(
     const hasTrailingNewline = text.endsWith("\n");
     const rawLines = text.split("\n");
     if (hasTrailingNewline) rawLines.pop();
-    const select = everyFile || fileIndex === 0;
+    const select = everyCommand !== undefined || fileIndex === 0;
     const startIdx = select ? startLine === Infinity ? Math.max(0, rawLines.length - 1) : Math.max(0, startLine - 1) : 0;
     let prevBlank = false;
     for (let idx = startIdx; idx < rawLines.length; idx++) {

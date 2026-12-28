@@ -44,3 +44,56 @@ test("sync formatting keeps unterminated files and blank runs separate", () => {
   assert.equal(evalSyncLess(undefined, ["-s", "b", "c"], read), "two\n\n\nthree\n");
   assert.equal(evalSyncLess(undefined, ["++G", "empty", "a", "a"], read), "oneone");
 });
+
+// First displayed lines recorded with Less 590 (-X -j1 -PsTOP=%lt) on
+// two 100-line files, then :n. Emit each selected remainder without a screen.
+for (const [args, first, second, search] of [
+  [["++20", "-p", "ERROR"], 20, 20, false],
+  [["++/ERROR", "+20"], 40, 40, true],
+  [["++20", "+/ERROR"], 20, 20, false],
+  [["++20", "+10"], 20, 20, false],
+  [["-p", "ERROR", "++20"], 20, 20, false],
+  [["+20", "++/ERROR"], 40, 40, true],
+  [["+/ERROR", "++20"], 20, 20, false],
+  [["+10", "++20"], 20, 20, false],
+  [["-p", "ERROR"], 40, 1, true],
+  [["+/ERROR"], 40, 1, true],
+  [["++/ERROR"], 40, 40, true],
+  [["+20", "-p", "ERROR"], 40, 1, true],
+  [["-p", "ERROR", "+20"], 20, 1, false],
+  [["+20", "+/ERROR"], 40, 1, true],
+  [["+/ERROR", "+20"], 20, 1, false],
+  // Repeated ++ replaces only the persistent command, including its kind.
+  [["++20", "++10", "+/ERROR"], 10, 10, false],
+  [["++20", "++/ERROR", "+10"], 40, 40, true],
+  [["++/ERROR", "++20", "+10"], 20, 20, false],
+  [["++1", "+20"], 1, 1, false],
+  [["++20", "--pattern=ERROR"], 20, 20, false],
+] satisfies [string[], number, number, boolean][]) {
+  const inputs = Object.fromEntries(["A", "B"].map(file => [file,
+    Array.from({ length: 100 }, (_, index) =>
+      `${file}${String(index + 1).padStart(3, "0")} ${index === 39 ? "ERROR" : "line"}\n`),
+  ]));
+  const expected = inputs.A!.slice(first - 1).join("") + inputs.B!.slice(second - 1).join("");
+  const read = (file: string) => new TextEncoder().encode(inputs[file]!.join(""));
+
+  test(`less mixed startup scopes: ${args.join(" ")}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    for (const file of ["A", "B"]) await writeFuseFile(fs, `/${file}`, read(file));
+    let stdout = "", stderr = "";
+    const result = await createPagerCommand("less").execute({
+      command: "less", args: [...args, "A", "B"], cwd: "/", env: {}, fs,
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(stderr, "");
+    assert.equal(stdout, expected);
+  });
+
+  test(`less sync mixed startup scopes: ${args.join(" ")}`, () => {
+    assert.equal(evalSyncLess(undefined, [...args, "A", "B"], read), search ? undefined : expected);
+  });
+}

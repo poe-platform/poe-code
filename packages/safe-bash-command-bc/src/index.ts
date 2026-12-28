@@ -1038,8 +1038,8 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       outBuffer.set(bytes, bufferedBytes);
       bufferedBytes = end;
       outputBytes += bytes.length;
-      const newline = typeof text === "string" ? text.lastIndexOf("\n") : text.lastIndexOf(10);
-      outputColumn = newline < 0 ? outputColumn + text.length : text.length - newline - 1;
+      const newline = bytes.lastIndexOf(10);
+      outputColumn = newline < 0 ? outputColumn + bytes.length : bytes.length - newline - 1;
     };
 
     const appendString = (text: string | Uint8Array): void => {
@@ -1050,26 +1050,28 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       const continuations: number[] = [];
       for (const char of text) {
         const newline = char === "\n" || char === 10;
-        if (!newline && column >= lineLength - 2) {
-          length += 2;
-          continuations.push(offset);
-          column = 0;
-        }
         const point = typeof char === "string" ? char.codePointAt(0)! : char;
-        length += typeof char === "number" || point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
-        checkOutput(length);
-        const columns = typeof char === "string" ? char.length : 1;
-        column = newline ? 0 : column + columns;
-        offset += columns;
+        const bytes = typeof char === "number" || point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+        for (let i = 0; i < bytes; i++) {
+          if (!newline && column >= lineLength - 2) {
+            length += 2;
+            continuations.push(offset);
+            column = 0;
+          }
+          checkOutput(++length);
+          column = newline ? 0 : column + 1;
+          offset++;
+        }
       }
       // Admit the entire string, including continuations, before emitting any of it.
+      const bytes = typeof text === "string" ? encoder.encode(text) : text;
       let start = 0;
       for (const end of continuations) {
-        appendOutput(text.slice(start, end));
+        appendOutput(bytes.subarray(start, end));
         appendOutput("\\\n");
         start = end;
       }
-      appendOutput(text.slice(start));
+      appendOutput(bytes.subarray(start));
     };
 
     const flushOutput = async (): Promise<void> => {

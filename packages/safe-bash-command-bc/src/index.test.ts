@@ -433,7 +433,7 @@ for (const [program, width, stdout, prefix] of [
   ["obase=2; print -10.25", "0", "-1010.0100000", ""],
   ["obase=1001; print -1002.25", "0", "- 0001 0001.0250", ""],
   ["print 123456789", "10", "12345678\\\n9", "12345678\\\n"],
-  ['print "é🙂",123456789', "10", "é🙂12345\\\n6789", "é🙂12345\\\n"],
+  ['print "é🙂",123456789', "10", "é🙂12\\\n3456789", "é🙂12\\\n"],
   ["print 123", "3", "1\\\n2\\\n3", "1\\\n2\\\n"],
 ] as const) {
   test(`bc admits numeric bytes at exact boundaries: ${program}, width ${width}`, async () => {
@@ -771,6 +771,58 @@ for (const [program, unwrapped, wrapped] of [
       });
     });
   }
+}
+
+// Recorded GNU bc 1.07.1 output; \z is ignored, while \q emits a quote.
+for (const [width, program, stdout] of [
+  ["4", 'print "éé"', "é\\\né"],
+  ["4", '"éé"', "é\\\né"],
+  ["4", 'print "éé\\z"', "é\\\né"],
+  ["4", 'print "éé\\q"', 'é\\\né\\\n"'],
+  ["4", 'print "é"; print "é"', "é\\\né"],
+  ["4", '"é"; "é"', "é\\\né"],
+  ["4", 'print "é", "é"', "é\\\né"],
+  ["4", 'print "é"; 12', "é\\\n12\n"],
+  ["4", 'print "é\\z"; 12', "é\\\n12\n"],
+  ["4", 'print 12, "é"', "12\\\né"],
+  ["4", 'print "é\\néé"', "é\né\\\né"],
+  ["4", '"é\néé"', "é\né\\\né"],
+  ["5", 'print "界界"', "界\\\n界"],
+  ["6", 'print "😀😀"', "😀\\\n😀"],
+  ["6", 'print "éé"', "éé"],
+  ["4", 'print "é"', "é"],
+  ["4", 'print "aa"', "aa"],
+  ["4", 'print "aaaa"', "aa\\\naa"],
+  ["0", 'print "éé"; "界"; print "😀\\z"; 12', "éé界😀12\n"],
+] as const) {
+  test(`bc counts UTF-8 string bytes at width ${width}: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program + "\n", {}, [], { env: { BC_LINE_LENGTH: width } }), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
+for (const program of ['"é"', 'print "é"', 'print "é\\z"']) {
+  test(`bc wraps UTF-8 bytes even inside a character: ${program}`, async () => {
+    const chunks: Uint8Array[] = [];
+    assert.deepEqual(await evaluate(program, {}, [], {
+      env: { BC_LINE_LENGTH: "3" },
+      stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
+    }), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal(Buffer.concat(chunks).toString("hex"), "c35c0aa9");
+  });
+}
+
+for (const program of ['"éé"', 'print "éé"', 'print "éé\\z"']) {
+  test(`bc admits UTF-8 strings and continuations atomically: ${program}`, async () => {
+    const context = { env: { BC_LINE_LENGTH: "4" } };
+    assert.deepEqual(await evaluate(program, { maxOutputBytes: 6 }, [], context), {
+      exitCode: 0, stdout: "é\\\né", stderr: "",
+    });
+    assert.deepEqual(await evaluate('print "ok\\n"; ' + program, { maxOutputBytes: 8 }, [], context), {
+      exitCode: 1, stdout: "ok\n", stderr: "bc: output exceeds maximum size (8 bytes)\n",
+    });
+  });
 }
 
 for (const program of ['"abcdefghijk"', 'print "abcdefghijk"', 'print "abcdefgh\\tijk"']) {

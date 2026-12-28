@@ -279,6 +279,7 @@ jobs:
           npm query .bundled --prefix "./packages/$PACKAGE" --workspaces=false > out/npm-package/dependencies.json
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           if [ "$PACKAGE" = safe-bash ]; then
+            node packages/safe-bash/scripts/compact-runtime.mjs "./packages/$PACKAGE"
             pnpm --dir "./packages/$PACKAGE" pack --ignore-scripts --json --pack-gzip-level 0 --pack-destination ../../out/npm-package > out/npm-package/pack.json
             node --input-type=module <<'NODE'
           import {readFileSync,writeFileSync,renameSync,statSync} from 'node:fs';

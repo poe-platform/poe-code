@@ -251,7 +251,8 @@ export async function parseCommonMarkBlocks(
   text: string,
   context: AdapterContext,
   source = "input",
-  extensions: Readonly<Record<string, boolean>> = {}
+  extensions: Readonly<Record<string, boolean>> = {},
+  readYamlMetadata?: (start: number) => Promise<number | undefined>
 ): Promise<CommonMarkBlockDocument> {
   context.checkpoint(0);
   context.charge("text", text.length);
@@ -264,6 +265,7 @@ export async function parseCommonMarkBlocks(
   let leaf: Leaf | undefined;
   let cursor = 0;
   let number = 0;
+  let previousBlank = true;
   const range = (line: Line, offset: number): BlockSource => ({ source, start: point(line, offset), end: endPoint(line) });
   const blocks = (): PendingBlock[] => {
     const top = stack[stack.length - 1];
@@ -337,6 +339,8 @@ export async function parseCommonMarkBlocks(
       cursor++;
     }
     const raw = text.slice(begin, cursor);
+    const afterBlank = previousBlank;
+    previousBlank = /^[ \t]*$/.test(raw);
     let ending = "";
     if (begin === text.length) cursor++;
     if (cursor < text.length) {
@@ -460,6 +464,18 @@ export async function parseCommonMarkBlocks(
         continue;
       }
       finish();
+    }
+    if (readYamlMetadata && afterBlank && !offset && /^---[ \t]*$/.test(raw) &&
+        (stack.length === 0 || stack.length === 1 && stack[0]?.kind === "list")) {
+      const end = await readYamlMetadata(begin);
+      if (end !== undefined) {
+        finish(); stack.length = 0;
+        for (; cursor < end; cursor++) {
+          if (text[cursor] === "\n" || text[cursor] === "\r" && text[cursor + 1] !== "\n") number++;
+          await context.cooperate();
+        }
+        continue;
+      }
     }
     if (extensions.native_divs && spaces(line.text, offset) <= 3 && line.text.slice(offset).trim().toLowerCase() === "</div>") {
       let index = stack.length - 1;

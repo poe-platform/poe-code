@@ -2337,6 +2337,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "Intl.Collator.compare") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Collator comparison frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index), cursor = integer(progress.cursor);
+      fields(progress, ["index", "cursor", "values"]);
+      const values = array(reference(progress.values, ["array"]).items);
+      if (index !== values.length || index > 2 || values.some(value => typeof value !== "string")) throw new TypeError("Invalid Collator comparison inputs.");
+      if (index < 2) {
+        if (cursor !== 0 || node.conversion === undefined) throw new TypeError("Invalid Collator comparison conversion.");
+      } else if (cursor > (values[0] as string).length + (values[1] as string).length || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid Collator comparison cursor.");
+    }
     if (["Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DateTimeFormat input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);

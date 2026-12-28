@@ -7,6 +7,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
   "Intl.DisplayNames.of": ["Intl", "DisplayNames", "prototype", "of"],
+  "Intl.Collator.compare": ["%CollatorCompare%"],
   "Intl.supportedValuesOf": ["Intl", "supportedValuesOf"],
   "Intl.Collator.create": ["Intl", "Collator"],
   "Intl.Collator.supportedLocalesOf": ["Intl", "Collator", "supportedLocalesOf"],
@@ -210,6 +211,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.sort", "Array.toSorted",
+  "Intl.Collator.compare",
   "Array.includes", "Array.indexOf", "Array.lastIndexOf", "Array.at",
   "Intl.DisplayNames.of",
   "Intl.supportedValuesOf",

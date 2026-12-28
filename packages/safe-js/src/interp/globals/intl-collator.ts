@@ -19,18 +19,25 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const compareTarget = createSandboxClosure({
     guest: true, sandbox: true, name: "", length: 2,
-    call: async ([first, second], context) => {
+    call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let left = "";
-      const release = retainValues(budget, () => [context?.thisValue, left]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {index: 0, cursor: 0, values: []}) as {index: number; cursor: number; values: string[]};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [context?.thisValue, state]);
       try {
-        left = await sandboxString(first, budget, context);
-        const right = await sandboxString(second, budget, context);
-        budget.visitNode(left.length + right.length);
-        return compareCollatorStrings(context?.thisValue, left, right);
+        while (state.index < 2) {
+          state.values.push(await sandboxString(args[state.index], budget, context, new Set(),
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
+          if (frame !== undefined) delete frame.conversion;
+          state.index++;
+        }
+        while (state.cursor < state.values[0].length + state.values[1].length) {budget.visitNode(); state.cursor++;}
+        return compareCollatorStrings(context?.thisValue, state.values[0], state.values[1]);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compareTarget, "Intl.Collator.compare");
   registerBuiltinIdentities(realmBudget, { "%CollatorCompare%": compareTarget });
   registerIntrinsicFunction(realmBudget, compareTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {

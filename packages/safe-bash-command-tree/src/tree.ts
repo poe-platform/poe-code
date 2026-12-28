@@ -21,7 +21,7 @@ interface Entry {
   readonly path: BytePath;
   readonly display: Uint8Array;
   readonly name: Uint8Array;
-  relative: Uint8Array;
+  relative: Uint8Array | undefined;
   ignores: readonly IgnoreRule[];
   comments: readonly InfoComment[];
   info?: readonly string[];
@@ -96,7 +96,7 @@ class Walker {
   async inspect(path: BytePath, display: Uint8Array, name: Uint8Array, known?: FuseStat): Promise<Entry> {
     const { context } = this.budget;
     const options = { signal: context.signal };
-    const entry: Entry = { path, display, name, relative: new Uint8Array(), ignores: [], comments: [] };
+    const entry: Entry = { path, display, name, relative: undefined, ignores: [], comments: [] };
     this.budget.text(path.bytes());
     this.budget.text(display);
     try {
@@ -141,8 +141,9 @@ class Walker {
 
   async children(entry: Entry, ancestors: readonly Entry[], depth: number): Promise<Entry[]> {
     const { context, limits } = this.budget;
-    const matchedDirectory = this.args.matchdirs && entry.relative.length > 0 && this.args.include.some(pattern =>
-      matches(pattern, entry.relative, this.budget, true, this.args.ignoreCase));
+    const relative = entry.relative;
+    const matchedDirectory = this.args.matchdirs && relative !== undefined && relative.length > 0 && this.args.include.some(pattern =>
+      matches(pattern, relative, this.budget, true, this.args.ignoreCase));
     if (entry.input) {
       if (depth === this.args.level || !directory(entry)) return [];
       const children: Entry[] = [];
@@ -158,7 +159,8 @@ class Walker {
         this.budget.text(display);
         if (ignored(entry.ignores, path, bytes, child.directory, this.budget)) continue;
         children.push({ path, display, name: bytes,
-          relative: entry.relative.length ? joinName(entry.relative, bytes) : bytes, ignores: entry.ignores, comments: [], input: child, ...(child.target === undefined ? {} : { target: bytesFrom(child.target) }) });
+          relative: this.args.matchdirs ? entry.relative?.length ? joinName(entry.relative, bytes) : bytes : undefined,
+          ignores: entry.ignores, comments: [], input: child, ...(child.target === undefined ? {} : { target: bytesFrom(child.target) }) });
       }
       return this.limitAndOrder(entry, children);
     }
@@ -252,7 +254,8 @@ class Walker {
       const node = observed.get(item.key);
       const child = await this.inspect(new BytePath(joinName(entry.path.bytes(), item.name)), joinName(entry.display, item.name), item.name, node?.attr ?? stats[index]);
       if (node && !node.fallback) child.tree = node;
-      child.relative = entry.relative.length ? joinName(entry.relative, item.name) : item.name;
+      // Other filters use the filesystem path; only directory matching needs this copy.
+      if (this.args.matchdirs) child.relative = entry.relative?.length ? joinName(entry.relative, item.name) : item.name;
       child.ignores = entry.ignores;
       child.comments = entry.comments;
       if (!child.error) {
@@ -513,7 +516,7 @@ class Walker {
         pathOf(this.budget.context, "/");
         const path = new BytePath(operand[0] === 47 ? operand : joinName(bytesFrom(this.budget.context.cwd), operand));
         if (this.args.input !== "filesystem") {
-          entry = { path, display: operand, name: operand, relative: new Uint8Array(), ignores: [], comments: [] };
+          entry = { path, display: operand, name: operand, relative: undefined, ignores: [], comments: [] };
           try { entry.input = await readListing(new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand), this.args, this.budget); }
           catch (error) {
             this.budget.context.signal.throwIfAborted();

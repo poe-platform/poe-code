@@ -119,7 +119,7 @@ pub fn create_tesseract_command(options: TesseractOptions) -> RustCommand {
             let model = model_file
                 .as_deref()
                 .or(options.model.as_deref())
-                .unwrap_or(poe_tesseract::ENGLISH);
+                .unwrap_or_else(|| poe_tesseract::english_model());
             if model_file.is_none() {
                 memory
                     .reserve(model.len())

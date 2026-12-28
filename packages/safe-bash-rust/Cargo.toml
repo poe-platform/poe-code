@@ -94,3 +94,10 @@ opt-level = 3
 
 [profile.test.package.safe-bash-command-node]
 opt-level = 3
+
+# OCR model compression runs in a build script, whose dependencies default to opt-level 0.
+[profile.dev.package.brotli]
+opt-level = 3
+
+[profile.release.package.brotli]
+opt-level = 3

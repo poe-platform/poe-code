@@ -2825,6 +2825,7 @@ dependencies = [
 name = "poe-tesseract"
 version = "0.1.0"
 dependencies = [
+ "brotli",
  "cc",
  "exoquant",
  "flate2",

@@ -14,7 +14,7 @@ pub(super) fn orientation(
     let osd = Options {
         model: Model {
             language: "osd",
-            data: include_bytes!("../assets/osd.traineddata"),
+            data: crate::osd_model(),
         },
         sublanguages: &[],
         ..*options

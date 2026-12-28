@@ -24,3 +24,10 @@ resolver = "3"
 lto = true
 codegen-units = 1
 strip = "symbols"
+
+# Model compression runs in the build script, where dependencies default to opt-level 0.
+[profile.dev.package.brotli]
+opt-level = 3
+
+[profile.release.package.brotli]
+opt-level = 3

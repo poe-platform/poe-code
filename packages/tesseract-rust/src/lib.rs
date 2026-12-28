@@ -30,9 +30,8 @@ mod pdfa;
 mod renderers;
 pub use renderers::Artifact;
 
-pub const OSD: &[u8] = include_bytes!("../assets/osd.traineddata");
-
-pub const ENGLISH: &[u8] = include_bytes!("../assets/eng.traineddata");
+mod models;
+pub use models::{ENGLISH, OSD, english_model, osd_model};
 
 #[derive(Clone, Copy)]
 pub struct Model<'a> {
@@ -83,7 +82,7 @@ impl Default for Options<'_> {
         Self {
             model: Model {
                 language: "eng",
-                data: ENGLISH,
+                data: english_model(),
             },
             sublanguages: &[],
             psm: 3,
@@ -322,8 +321,8 @@ fn resolved_sublanguages<'a>(options: &Options<'a>) -> Result<Vec<Model<'a>>, St
             continue;
         }
         let data = match language {
-            "eng" => ENGLISH,
-            "osd" => OSD,
+            "eng" => english_model(),
+            "osd" => osd_model(),
             _ => continue,
         };
         remaining = remaining
@@ -425,7 +424,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
                 .sublanguages
                 .iter()
                 .find(|model| model.language == "osd")
-                .map_or(OSD, |model| model.data);
+                .map_or_else(|| osd_model(), |model| model.data);
             let status = unsafe {
                 PoeTesseractRecognize(*handle, monitor.0, osd.as_ptr(), osd.len() as i32)
             };

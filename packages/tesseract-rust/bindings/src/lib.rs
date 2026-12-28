@@ -93,13 +93,13 @@ impl Task for RecognizeTask {
             &poe_tesseract::Options {
                 model: poe_tesseract::Model {
                     language: &self.language,
-                    data: self.model.as_deref().unwrap_or(
+                    data: self.model.as_deref().unwrap_or_else(|| {
                         if self.language.split('+').next() == Some("osd") {
-                            poe_tesseract::OSD
+                            poe_tesseract::osd_model()
                         } else {
-                            poe_tesseract::ENGLISH
-                        },
-                    ),
+                            poe_tesseract::english_model()
+                        }
+                    }),
                 },
                 sublanguages: &self
                     .sublanguages
@@ -200,17 +200,20 @@ impl RecognizeTask {
         }
         let sublanguages = options.sublanguages.unwrap_or_default();
         let mut remaining = limits.max_model_bytes;
-        for data in std::iter::once(options.model.as_deref().unwrap_or(
-            if language.split('+').next() == Some("osd") {
-                poe_tesseract::OSD
-            } else {
-                poe_tesseract::ENGLISH
+        for length in std::iter::once(options.model.as_ref().map_or_else(
+            || {
+                if language.split('+').next() == Some("osd") {
+                    poe_tesseract::OSD.len()
+                } else {
+                    poe_tesseract::ENGLISH.len()
+                }
             },
+            |data| data.len(),
         ))
-        .chain(sublanguages.values().map(|data| data.as_ref()))
+        .chain(sublanguages.values().map(|data| data.len()))
         {
             remaining = remaining
-                .checked_sub(data.len())
+                .checked_sub(length)
                 .ok_or_else(|| Error::from_reason("OCR model byte limit exceeded"))?;
         }
         Ok(RecognizeTask {
@@ -258,7 +261,10 @@ impl Task for PdfTask {
             &poe_tesseract::Options {
                 model: poe_tesseract::Model {
                     language: &input.language,
-                    data: input.model.as_deref().unwrap_or(poe_tesseract::ENGLISH),
+                    data: input
+                        .model
+                        .as_deref()
+                        .unwrap_or_else(|| poe_tesseract::english_model()),
                 },
                 sublanguages: &input
                     .sublanguages

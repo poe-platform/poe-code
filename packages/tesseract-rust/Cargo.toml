@@ -16,6 +16,7 @@ image-pdf = ["dep:lopdf", "dep:ttf-parser", "dep:unicode-bidi"]
 pdf = ["image-pdf", "dep:safe-bash-rust", "dep:flate2", "dep:exoquant"]
 
 [dependencies]
+brotli = "=8.0.2"
 flate2 = { version = "1", optional = true }
 exoquant = { version = "0.2", optional = true }
 kreuzberg-tesseract = "=4.10.4"
@@ -28,6 +29,7 @@ ttf-parser = { version = "0.25", optional = true }
 unicode-bidi = { version = "0.3", optional = true }
 
 [build-dependencies]
+brotli = "=8.0.2"
 cc = "1.2"
 
 [dev-dependencies]
@@ -43,3 +45,10 @@ opt-level = 2
 lto = true
 codegen-units = 1
 strip = "symbols"
+
+# Model compression runs in the build script, where dependencies default to opt-level 0.
+[profile.dev.package.brotli]
+opt-level = 3
+
+[profile.release.package.brotli]
+opt-level = 3

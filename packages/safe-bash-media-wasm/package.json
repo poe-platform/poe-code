@@ -19,7 +19,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "LICENSE.Brotli"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-worker.mjs",
@@ -30,7 +31,8 @@
   "devDependencies": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz"
   },
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz"

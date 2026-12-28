@@ -15,6 +15,22 @@ export async function readMediaBytes(url: URL, signal?: AbortSignal): Promise<Ui
   }
 }
 
+/** Read a trusted Brotli-compressed runtime, preserving custom readers and cancellation. */
+export async function readCompressedMediaBytes(url: URL, readWasm: MediaWasmByteLoader = readMediaBytes, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  try {
+    const bytes = await readWasm(url, signal);
+    signal?.throwIfAborted();
+    const { decompress } = await import('./brotli.js');
+    signal?.throwIfAborted();
+    // The decoder allocates an ordinary ArrayBuffer.
+    return decompress(bytes) as Uint8Array<ArrayBuffer>;
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  }
+}
+
 export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader, signal?: AbortSignal): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   signal?.throwIfAborted();
   const [sourceResult, bytesResult] = await Promise.allSettled([

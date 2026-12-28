@@ -1,3 +1,4 @@
+import { brotliDecompressSync } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import type { MediaWasmByteLoader } from './options.js';
@@ -11,6 +12,19 @@ export async function readMediaBytes(url: URL, signal?: AbortSignal): Promise<Ui
     const bytes = await readFile(url, { signal });
     signal?.throwIfAborted();
     return bytes;
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  }
+}
+
+/** Read a trusted Brotli-compressed runtime, preserving custom readers and cancellation. */
+export async function readCompressedMediaBytes(url: URL, readWasm: MediaWasmByteLoader = readMediaBytes, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  try {
+    const bytes = await readWasm(url, signal);
+    signal?.throwIfAborted();
+    return brotliDecompressSync(bytes);
   } catch (error) {
     signal?.throwIfAborted();
     throw error;

@@ -173,7 +173,7 @@ export type Frame = (
       indexedSet?: true; indexedUnset?: true; associativeUnset?: true;
       visible?: { name: string; base: Value | null; local?: number };
       args: Value[]; emptyArrays?: number[]; arrays: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[]; index: number; word: number; arrayKind: 'indexed' | 'associative' | null;
-      retaining?: { value: Value; remaining: number }; local: boolean; global: boolean; inherit: boolean; caseSet: number; caseUnset: number; traceSet: boolean; traceUnset: boolean; exportSet: boolean; exportUnset: boolean; integerSet: boolean; integerUnset: boolean; readonlySet: boolean; readonlyUnset: boolean; namerefSet: boolean; namerefUnset: boolean; options: boolean; listing: boolean; functionMode: 'body' | 'names' | null; functionUnset: boolean; names: { name: Value; format: 'declaration' | 'assignment' | 'function' | 'function-attributes' | 'function-name' | 'function-declaration' }[] | null; assignments: Variables; pending: Variables; status: number }
+      retaining?: { value: Value; remaining: number }; namerefRemoval?: { name: string; applied: boolean }; local: boolean; global: boolean; inherit: boolean; caseSet: number; caseUnset: number; traceSet: boolean; traceUnset: boolean; exportSet: boolean; exportUnset: boolean; integerSet: boolean; integerUnset: boolean; readonlySet: boolean; readonlyUnset: boolean; namerefSet: boolean; namerefUnset: boolean; options: boolean; listing: boolean; functionMode: 'body' | 'names' | null; functionUnset: boolean; names: { name: Value; format: 'declaration' | 'assignment' | 'function' | 'function-attributes' | 'function-name' | 'function-declaration' }[] | null; assignments: Variables; pending: Variables; status: number }
   | { kind: 'declaration-operand'; script: number; list: number; command: number; word: number;
       phase: 'key' | 'value' | 'finish'; key: Value | null; value: Value }
   | { kind: 'array-assignment'; reference?: number; script: number; list: number; command: number; word: number;
@@ -229,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 323;
+  version: 324;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -588,7 +588,7 @@ export class DurableExecution {
       patternSteps += amount;
     } });
     this.#state = {
-      version: 323, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 324, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2848,7 +2848,7 @@ export class DurableExecution {
             return this.#completed(frame);
           }
           if (frame.phase === 'next') {
-            delete frame.binding; delete frame.visible; delete frame.reference; delete frame.compound; delete frame.retaining; delete frame.integer;
+            delete frame.binding; delete frame.visible; delete frame.reference; delete frame.compound; delete frame.retaining; delete frame.integer; delete frame.namerefRemoval;
             const options = frame.options;
             let indexed = false, associative = false;
             while (frame.options && frame.index < frame.args.length) {
@@ -3051,7 +3051,7 @@ export class DurableExecution {
             let temporary = !frame.global && Object.hasOwn(frame.assignments, name);
             if (builtin === 'readonly' && temporary && state.namerefs.includes(name)) { frame.index++; frame.phase = 'next'; continue; }
             const localReference = frame.local && Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name);
-            if (!bareReference && !frame.namerefSet && (!frame.namerefUnset || equals !== -1) && !temporary && (!frame.local || localReference) && (this.#namerefAttribute(name, frame.global) || frame.binding)) {
+            if (!bareReference && !frame.namerefSet && (!frame.namerefUnset || equals !== -1 || !frame.local && (frame.arrayKind || frame.exportSet || frame.exportUnset || frame.integerSet || frame.integerUnset || frame.readonlySet || frame.readonlyUnset || frame.traceSet || frame.traceUnset || frame.caseSet || frame.caseUnset || frame.indexedUnset || frame.associativeUnset)) && !temporary && (!frame.local || localReference) && (this.#namerefAttribute(name, frame.global) || frame.binding)) {
               const binding = await this.#binding(frame, name, frame.global ? this.#globalVariables() : state.variables, frame.global);
               if (binding === null) { frame.index++; frame.phase = 'next'; continue; }
               if ('sequence' in binding) return binding;
@@ -3087,7 +3087,7 @@ export class DurableExecution {
             const selectedName = name;
             const bound = Object.hasOwn(variables, name);
             if (this.#readonlyAttribute(name, frame.global) && (frame.local || !frame.namerefSet || frame.integer || frame.retaining || frame.visible) && (frame.local && !frame.binding ? !state.frames.some(entry => 'locals' in entry && entry.locals[selectedName]?.declared) || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name) : equals !== -1 || builtin !== 'readonly' && frame.readonlyUnset || !frame.global && frame.exportSet && Object.hasOwn(frame.assignments, name))) {
-              await this.#diagnostic(`${builtin}: ${name}: readonly variable\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
+              await this.#diagnostic(`${builtin}: ${builtin === 'readonly' ? name : declaredName}: readonly variable\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
             }
             if (frame.local && !frame.integer && !frame.binding) {
               const status = await this.#local([name], frame.assignments, arrayKind, frame.inherit || state.localvar_inherit);
@@ -3247,7 +3247,10 @@ export class DurableExecution {
             this.#declarationExport(frame, name);
             if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
             if (frame.traceSet || frame.traceUnset) this.#setTraced(name, frame.traceSet && !frame.traceUnset, frame.global);
-            if ((frame.namerefSet || frame.namerefUnset) && (variables !== frame.assignments || frame.exportSet || frame.readonlySet && !frame.readonlyUnset)) this.#setNameref(declaredName as string, frame.namerefSet && !frame.namerefUnset && !arrayKind, frame.global);
+            if ((frame.namerefSet || frame.namerefUnset) && !frame.namerefRemoval?.applied && (variables !== frame.assignments || frame.exportSet || frame.readonlySet && !frame.readonlyUnset)) {
+              this.#setNameref(frame.namerefRemoval?.name ?? declaredName as string, frame.namerefSet && !frame.namerefUnset && !arrayKind, frame.global);
+              if (frame.namerefRemoval) frame.namerefRemoval.applied = true;
+            }
             if (name === 'OPTIND') this.#syncGetopts();
             if (name === 'GLOBIGNORE' && (equals !== -1 || builtin !== 'readonly' && !frame.namerefUnset)) this.#syncGlobIgnore();
             if (autoexport && equals !== -1) {
@@ -7980,7 +7983,9 @@ export class DurableExecution {
   async #binding(frame: Frame & { command: number }, name: string, variables: Variables, global = false): Promise<NonNullable<Frame['binding']> | FrameBoundary | null> {
     if (frame.binding?.ready) return frame.binding;
     const array = frame.kind === 'array-assignment' || frame.kind === 'mapfile' || frame.kind === 'read' && frame.array !== undefined;
-    let target = this.#namerefAttribute(name, global) ? await this.#resolveNameref(name, variables, global, false, frame.kind !== 'directory-change') ?? (array ? name : null) : name;
+    const removal = frame.kind === 'declaration' && frame.namerefUnset && !frame.local && this.#namerefAttribute(name, global)
+      ? frame.namerefRemoval ??= { name, applied: false } : undefined;
+    let target = this.#namerefAttribute(name, global) ? await this.#resolveNameref(name, variables, global, false, frame.kind !== 'directory-change', undefined, removal) ?? (array ? name : null) : name;
     if (target === null || !array && typeof target === 'string' && target !== name && this.#namerefAttribute(target, global) && readVariable(variables, target, amount => this.#patternWork(amount), [], this.#task) === undefined) return null;
     if (typeof target === 'string' && identifier(target)) {
       const scalar = target;
@@ -8021,6 +8026,7 @@ export class DurableExecution {
       if ('status' in frame && (frame.kind !== 'declaration' || equals >= 0)) frame.status = 1;
       return null;
     }
+    if (removal && !removal.applied) { this.#setNameref(removal.name, false, global); removal.applied = true; }
     const subscript = sliceValue(target, reference.name.length + 1, -1);
     if (frame.kind !== 'conditional' && frame.kind !== 'redirect' && frame.kind !== 'simple' && (frame.kind !== 'select' || frame.phase === 'assign') &&
       (frame.kind !== 'export' && !(frame.kind === 'declaration' && frame.args[0] === 'readonly') || indexValue(frame.args[frame.index]!, '=') >= 0) && rejectedRoot === undefined && local < 0 && this.#namerefAttribute(reference.name, global) &&
@@ -8105,7 +8111,7 @@ export class DurableExecution {
     }) ? 1 : 127;
   }
 
-  async #resolveNameref(name: string, variables: Variables, global = false, raw = false, initialize = false, arithmeticWarnings?: string[]): Promise<Value | null> {
+  async #resolveNameref(name: string, variables: Variables, global = false, raw = false, initialize = false, arithmeticWarnings?: string[], removal?: { name: string; applied: boolean }): Promise<Value | null> {
     const visited = new Set<string>(), origin = name;
     while (this.#namerefAttribute(name, global)) {
       this.#patternWork(name.length + 1);
@@ -8131,6 +8137,7 @@ export class DurableExecution {
         name = target; continue;
       }
       visited.add(name);
+      if (removal && !removal.applied) removal.name = name;
       const target = readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task);
       if (target === undefined) return initialize ? name : arithmeticWarnings ? '' : null;
       if (typeof target !== 'string' || !identifier(target)) return target;

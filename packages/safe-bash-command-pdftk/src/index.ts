@@ -1300,6 +1300,10 @@ function applyOverlayToDocument(
         : [a, b, c, d, e, f];
       if (!matrix.every((n, i) => n === [1, 0, 0, 1, 0, 0][i])) srcOpenCmd += `${matrix.map((n, i) => Number(n.toFixed(i < 4 ? 6 : 4))).join(" ")} cm\n`;
     }
+    // PDFtk imports a Form bounded by the unrotated MediaBox, not the CropBox
+    // used above for placement. Keep the clip inside the source graphics state.
+    const [mx0, my0, mx1, my1] = srcPage.getMediaBox();
+    srcOpenCmd += `${mx0} ${my0} ${mx1 - mx0} ${my1 - my0} re W n\n`;
     const qOpenDst = targetDoc.cos.allocateObject(cosStream(new TextEncoder().encode("q\n"), { compress: false }));
     const qOpenSrc = targetDoc.cos.allocateObject(cosStream(new TextEncoder().encode(srcOpenCmd), { compress: false }));
     const qClose = targetDoc.cos.allocateObject(cosStream(new TextEncoder().encode("\nQ\n"), { compress: false }));

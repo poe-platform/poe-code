@@ -65,7 +65,9 @@ export async function preserveRetainedStamp(document: PdfRetainedDocument, sourc
     const before = resolvedPrevious?.value.kind === "array" && !resolvedPrevious.stream ? resolvedPrevious.value.items : previous ? [previous] : [];
     const encoder = new TextEncoder();
     async function* text(value: string) { yield encoder.encode(value); }
-    const openTarget = await stream(text("q\n")), openSource = await stream(text(pdftkStampTransform(dstAttributes, srcAttributes))), close = await stream(text("\nQ\n"));
+    // PDFtk's imported Form clips to its unrotated MediaBox; CropBox only fits it.
+    const [x0, y0, x1, y1] = srcAttributes.mediaBox;
+    const openTarget = await stream(text("q\n")), openSource = await stream(text(`${pdftkStampTransform(dstAttributes, srcAttributes)}${x0} ${y0} ${x1 - x0} ${y1 - y0} re W n\n`)), close = await stream(text("\nQ\n"));
     const marker = cosArray([]); dictSet(page.dict, "Contents", marker);
     async function* contentNodes(): AsyncGenerator<PdfCosNode> {
       for (const overlay of mode === "underlay" ? [true, false] : [false, true]) {

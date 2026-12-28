@@ -62,6 +62,7 @@
       "scripts/pdf-compression-staging.test.ts",
       "scripts/pdf-direct-info.test.ts",
       "scripts/pdf-stamp-boxes.test.ts",
+      "scripts/pdf-pdftk-clipping.test.ts",
       "scripts/pdf-parser-memory.test.ts",
       "scripts/pdf-actual-text-spans.test.ts",
       "scripts/pdf-annotation-rotation.test.ts",

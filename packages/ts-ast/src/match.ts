@@ -80,10 +80,18 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures, stric
     if (strictness === 'cst') return n.children.filter(c => c.kind !== 'Trivia');
     if (strictness === 'ast') return n.children.filter(named);
     if (strictness === 'relaxed' || strictness === 'signature') return n.children.filter(c => named(c) && !c.trivia);
-    return children(n);
+    return n.children.filter(c => !c.trivia &&
+      !((c.kind === 'JSXText' || c.kind === 'Text') && c.text.trim() === ''));
   };
-  const ps = selected(pattern), ns = selected(node);
-  if (!ps.length && !ns.length) return strictness === 'signature' || pattern.text === node.text ? captures : undefined;
+  const patternChildren = selected(pattern), ns = selected(node);
+  if (!patternChildren.length && !ns.length) return strictness === 'signature' || pattern.text === node.text ? captures : undefined;
+  const punctuation = strictness === 'smart' || strictness === 'template';
+  const significant = new Set(punctuation ? children(node) : ns);
+  // A separator next to a variadic belongs to the sequence, which can be empty.
+  // Keep trailing commas and array elisions as explicit pattern requirements.
+  const ps = punctuation ? patternChildren.filter((p, i) => p.kind !== ',' ||
+    !patternChildren[i - 1]?.named || !patternChildren[i + 1]?.named ||
+    !(variable(patternChildren[i - 1]!)?.many || variable(patternChildren[i + 1]!)?.many)) : patternChildren;
   const failed: (Set<number> | undefined)[] = [];
   if (ps.some(p => variable(p)?.many)) {
     const names = ps.map(p => new Set([...walk(p)].map(n => variable(n)?.name).filter((name): name is string => name !== undefined && name !== '' && name !== '_')));
@@ -100,8 +108,16 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures, stric
   }
   function sequence(pi: number, ni: number, state: Captures): Captures | undefined {
     if (failed[pi]?.has(ni)) return undefined;
+    const start = ni;
+    if (punctuation && ps[pi]?.kind !== ',' &&
+        ((pi < ps.length && variable(ps[pi]!)?.many) || (pi > 0 && variable(ps[pi - 1]!)?.many))) {
+      while (ns[ni]?.kind === ',' && !significant.has(ns[ni]!)) ni++;
+    }
+    if (failed[pi]?.has(ni)) return undefined;
     if (pi === ps.length) {
+      if (strictness === 'smart') while (ni < ns.length && !significant.has(ns[ni]!)) ni++;
       if (ni === ns.length) return state;
+      failed[pi]?.add(start);
       failed[pi]?.add(ni);
       return undefined;
     }
@@ -110,8 +126,9 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures, stric
     if (v?.many) {
       // Reluctant matching permits fixed suffixes and multiple variadics.
       for (let end = ni; end <= ns.length; end++) {
+        if (end > ni && !significant.has(ns[end - 1]!)) continue;
         if (failed[pi + 1]?.has(end)) continue;
-        const next = capture(v.name, ns.slice(ni, end), node, state, true);
+        const next = capture(v.name, ns.slice(ni, end).filter(n => significant.has(n)), node, state, true);
         const result = next && sequence(pi + 1, end, next);
         if (result) return result;
       }
@@ -119,7 +136,12 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures, stric
       const next = structural(p, ns[ni]!, state, strictness);
       const result = next && sequence(pi + 1, ni + 1, next);
       if (result) return result;
+      if (!next && strictness === 'smart' && !significant.has(ns[ni]!)) {
+        const skipped = sequence(pi, ni + 1, state);
+        if (skipped) return skipped;
+      }
     }
+    failed[pi]?.add(start);
     failed[pi]?.add(ni);
     return undefined;
   }

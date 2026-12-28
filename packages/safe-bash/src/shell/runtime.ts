@@ -15215,6 +15215,7 @@ export class Runtime {
           for (const { path: candidate, bytes } of candidates) {
             let entries;
             let cached = false;
+            let transientTerminal = false;
             let directory: ResolvedFusePath | undefined;
             let readFailed = true;
             const path = pathOf(state, candidate || (separator ? "/" : "."));
@@ -15301,6 +15302,7 @@ export class Runtime {
               // The inode identity stays valid only while its lookup is retained.
               if (directory && !resolved.has(directory.ino)) {
                 retained.reserveBytes(192);
+                transientTerminal = !cached && index === segments.length - 1;
                 resolved.set(directory.ino, { directory, entries, owned: !cached });
                 directory = undefined;
                 cached = true;
@@ -15334,6 +15336,9 @@ export class Runtime {
                     (directories.matches ??= new Map()).set(entries, matches);
                   }
                 }
+                // Matches retain their own records. Keep the empty listing's identity
+                // for aliases and its reservations until the existing cleanup runs.
+                if (transientTerminal) entries.length = 0;
               }
               for (const entry of selected) {
                 const pending = stringCheckpoint(work);

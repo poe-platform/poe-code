@@ -282,10 +282,12 @@ test.each(["-Tunknown", "-Kunknown"])(
   }
 );
 
-test("dot honors graph layout over -K and CLI graph defaults", async () => {
+test("dot honors graph layout over -K and CLI attributes over initial graph layout", async () => {
   const graph = "graph { layout=neato; a -- b; b -- c; c -- a }";
+  expect((await run(["-Tjson", "-Kdot"], {}, graph)).stdout)
+    .toBe((await run(["-Tjson", "-Kneato"], {}, graph)).stdout);
   const result = await run(["-Tjson", "-Kdot", "-Glayout=dot"], {}, graph);
-  const expected = await run(["-Tjson", "-Kneato"], {}, graph);
+  const expected = await run(["-Tjson", "-Kdot"], {}, graph.replace("layout=neato", "layout=dot"));
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(result.stdout).toBe(expected.stdout);

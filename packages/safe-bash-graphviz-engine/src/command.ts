@@ -228,6 +228,18 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 reserve(1024 + source.length * 128, parsing);
                 let graphIndex = 0;
                 for (const graph of parseDotGraphs(source, { checkBudget })) {
+                  // CLI defaults override declarations before the first object.
+                  // The rendering API keeps its separate fallback semantics.
+                  let initial = 0;
+                  while (graph.statements[initial]?.kind === "attributes") {
+                    checkBudget();
+                    initial++;
+                  }
+                  for (const target of ["graph", "node", "edge"] as const)
+                    if (Object.keys(attributes[target]).length)
+                      graph.statements.splice(initial++, 0, {
+                        kind: "attributes", target, attributes: attributes[target]
+                      });
                   for (const job of jobs) {
                     await yieldTurn(context.signal);
                     if (verbose)
@@ -242,7 +254,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                         graph,
                         job.format,
                         layout,
-                        { ...attributes, checkBudget },
+                        { checkBudget },
                         { ...limits, maxOutputBytes: limits.maxOutputBytes - size },
                         context.signal,
                         invertY,

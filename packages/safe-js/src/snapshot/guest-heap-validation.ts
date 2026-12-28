@@ -2020,7 +2020,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid typed array iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
     }
-    if (node.operation === "ArrayBuffer.create") {
+    if (node.operation === "ArrayBuffer.create" || node.operation === "SharedArrayBuffer.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer construction frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase"], ["length", "maximum", "current", "prototype", "result", "conversion", "property", "lookup"]);
@@ -2034,7 +2034,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (Object.hasOwn(progress, "current") && phase !== "maximum") throw new TypeError("Unexpected buffer capacity value.");
       if (["allocate", "install"].includes(phase)) reference(progress.prototype, objectKinds);
       else if (progress.prototype !== undefined) throw new TypeError("Unexpected buffer construction prototype.");
-      if (phase === "install") reference(progress.result, ["arraybuffer"]);
+      if (phase === "install") reference(progress.result, [node.operation === "ArrayBuffer.create" ? "arraybuffer" : "sharedarraybuffer"]);
       else if (progress.result !== undefined) throw new TypeError("Unexpected buffer construction result.");
       if (progress.property !== undefined) {
         if (phase !== "options" && phase !== "prototype") throw new TypeError("Unexpected buffer construction property.");

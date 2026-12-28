@@ -65,3 +65,20 @@ it.each([false, true])(
     }
   }
 );
+
+it.each([false, true])("resumes step accounting after graph reconstruction (invalid source=%s)", async invalid => {
+  const original = fixture();
+  const budget = new Budget({maxSteps: 2});
+  const restored = fixture(budget);
+  try {
+    await original.graph.evaluateSource({id: "entry", source: "export const value=7;"});
+    const snapshot = original.graph.snapshot();
+    if (invalid) snapshot.records[0]!.source = "export const =";
+    budget.visitNode();
+    if (invalid) expect(() => restored.graph.restore(snapshot)).toThrow(SyntaxError);
+    else expect(() => restored.graph.restore(snapshot)).not.toThrow();
+    expect(budget.stepsUsed).toBe(1);
+    budget.visitNode();
+    expect(() => budget.visitNode()).toThrow(expect.objectContaining({budget: "steps"}));
+  } finally {restored.close(); original.close();}
+});

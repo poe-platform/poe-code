@@ -285,13 +285,22 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           }
           promiseReplay.attachBudget(budget);
           const filename = options.filename ?? (sourceType === "module" ? "<realm>" : "<input>");
-          const parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true}) : undefined;
-          const module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers);
-          promiseReplay.validateNodes(module);
-          const sourceHash = parsedSource !== undefined ? hashParsedAst(parsedSource, functionSourceText) :
-            findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
-              ? hashSource(source, operation.owner, functionSourceText)
-              : hashParsedAst(module, functionSourceText);
+          let parsedSource: ReturnType<typeof parseSourceModule> | undefined;
+          let module: Module;
+          let sourceHash: string;
+          let executionSourceHash: string | undefined;
+          const resumeSourceSteps = restoredSnapshot === undefined ? undefined : budget.suspendStepCounting();
+          try {
+            parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true}) : undefined;
+            module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers);
+            promiseReplay.validateNodes(module);
+            sourceHash = parsedSource !== undefined ? hashParsedAst(parsedSource, functionSourceText) :
+              findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
+                ? hashSource(source, operation.owner, functionSourceText)
+                : hashParsedAst(module, functionSourceText);
+            if (durable) executionSourceHash = sourceType === "module" ? sourceHash : options.importSpecifiers === undefined
+              ? hashSource(source, operation.owner) : hashParsedAst(module);
+          } finally {resumeSourceSteps?.();}
           const createHostCalls = () => new HostCallJournal(
             sourceHash,
             readHostCallSnapshot(restoredSnapshot),
@@ -543,8 +552,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           });
           if (durable && restoredSnapshot !== undefined) {
             hostCalls.resumeExecution();
-            const restored = restoreExecution({...(sourceType === "module" ? {sourceType} : {}), sourceHash: sourceType === "module" ? sourceHash : options.importSpecifiers === undefined
-              ? hashSource(source, operation.owner) : hashParsedAst(module), currentAstNodeId: 0,
+            const restored = restoreExecution({...(sourceType === "module" ? {sourceType} : {}), sourceHash: executionSourceHash!, currentAstNodeId: 0,
               scopeChain: [{id: "root", bindings: {
                 ...(restoredSnapshot.execution === undefined ? {} : {execution: restoredSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.moduleGraph === undefined ? {} : {moduleGraph: restoredSnapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue}),

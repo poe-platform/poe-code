@@ -191,62 +191,65 @@ export class SourceModuleGraph {
   restore(snapshot: SourceModuleGraphSnapshot): void {
     if (!(snapshot.scope instanceof Scope) || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.requests))
       throw new TypeError("Invalid saved module graph.");
-    this.options.scope = snapshot.scope;
-    this.entry = snapshot.entry;
-    const groups = (snapshot.groups ?? []) as SandboxObject[];
-    for (const group of groups) this.importGroups.set(group, new Set());
-    this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
-    for (const saved of snapshot.records) {
-      const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue);
-      record.scope = saved.scope as Scope;
-      record.namespace = saved.namespace as SandboxObject | undefined;
-      record.execution = saved.execution as SandboxPromise | undefined;
-      record.group = saved.group === undefined ? undefined : groups[saved.group];
-      record.async = saved.async;
-      record.completed = saved.completed;
-      record.failure = saved.failure;
-      record.dfsIndex = saved.dfsIndex;
-      record.dfsAncestor = saved.dfsAncestor;
-      record.dependencyIndex = saved.dependencyIndex;
-      if (saved.dfsIndex !== undefined) this.evaluationIndex = Math.max(this.evaluationIndex, saved.dfsIndex + 1);
-      if (saved.linked) record.linked = Promise.resolve();
-      record.scope.moduleEnvironment ??= this.options.modules;
-      attachSourceLoader(record.scope.moduleEnvironment, this.import.bind(this), {preserveImmutableNamespaces: true});
-    }
-    const environment = (snapshot.records[0]?.scope as Scope | undefined)?.moduleEnvironment;
-    if (environment !== undefined) this.options.modules = environment;
-    this.options.scope.globalScope().moduleEnvironment = this.options.modules;
-    const required = (id: string) => {
-      const record = this.records.get(id);
-      if (record === undefined) throw new TypeError(`Unknown saved module '${id}'.`);
-      return record;
-    };
-    for (const saved of snapshot.records) {
-      const record = required(saved.id);
-      record.dependencies = new Map(saved.dependencies.map(([request, dependency]) =>
-        [typeof request === "string" ? requestKey(request) : requestKey(request.specifier, request.attributes), "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
-      record.waitingOn = saved.waitingOn.map(required);
-      record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
-      if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
-    }
-    for (const id of snapshot.evaluationStack ?? []) {
-      const record = required(id);
-      record.onStack = true;
-      this.evaluationStack.push(record);
-    }
-    for (const [key, result] of snapshot.requests) {
-      const requestDataSize = this.requestDataSize + key.length + 1;
-      this.options.budget?.setRetainedDataUsage(this.requests, requestDataSize);
-      this.requestDataSize = requestDataSize;
-      const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
-      void request.catch(() => undefined);
-      this.requests.set(key, request);
-      this.requestResults.set(key, result);
-    }
-    for (const entry of snapshot.imports) this.importContinuations.add({...entry,
-      group: entry.group === undefined ? undefined : groups[entry.group],
-      capability: entry.capability as SourceImportCapability});
-    this.restored = true;
+    const resumeSteps = this.options.budget?.suspendStepCounting();
+    try {
+      this.options.scope = snapshot.scope;
+      this.entry = snapshot.entry;
+      const groups = (snapshot.groups ?? []) as SandboxObject[];
+      for (const group of groups) this.importGroups.set(group, new Set());
+      this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
+      for (const saved of snapshot.records) {
+        const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue);
+        record.scope = saved.scope as Scope;
+        record.namespace = saved.namespace as SandboxObject | undefined;
+        record.execution = saved.execution as SandboxPromise | undefined;
+        record.group = saved.group === undefined ? undefined : groups[saved.group];
+        record.async = saved.async;
+        record.completed = saved.completed;
+        record.failure = saved.failure;
+        record.dfsIndex = saved.dfsIndex;
+        record.dfsAncestor = saved.dfsAncestor;
+        record.dependencyIndex = saved.dependencyIndex;
+        if (saved.dfsIndex !== undefined) this.evaluationIndex = Math.max(this.evaluationIndex, saved.dfsIndex + 1);
+        if (saved.linked) record.linked = Promise.resolve();
+        record.scope.moduleEnvironment ??= this.options.modules;
+        attachSourceLoader(record.scope.moduleEnvironment, this.import.bind(this), {preserveImmutableNamespaces: true});
+      }
+      const environment = (snapshot.records[0]?.scope as Scope | undefined)?.moduleEnvironment;
+      if (environment !== undefined) this.options.modules = environment;
+      this.options.scope.globalScope().moduleEnvironment = this.options.modules;
+      const required = (id: string) => {
+        const record = this.records.get(id);
+        if (record === undefined) throw new TypeError(`Unknown saved module '${id}'.`);
+        return record;
+      };
+      for (const saved of snapshot.records) {
+        const record = required(saved.id);
+        record.dependencies = new Map(saved.dependencies.map(([request, dependency]) =>
+          [typeof request === "string" ? requestKey(request) : requestKey(request.specifier, request.attributes), "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
+        record.waitingOn = saved.waitingOn.map(required);
+        record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
+        if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
+      }
+      for (const id of snapshot.evaluationStack ?? []) {
+        const record = required(id);
+        record.onStack = true;
+        this.evaluationStack.push(record);
+      }
+      for (const [key, result] of snapshot.requests) {
+        const requestDataSize = this.requestDataSize + key.length + 1;
+        this.options.budget?.setRetainedDataUsage(this.requests, requestDataSize);
+        this.requestDataSize = requestDataSize;
+        const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
+        void request.catch(() => undefined);
+        this.requests.set(key, request);
+        this.requestResults.set(key, result);
+      }
+      for (const entry of snapshot.imports) this.importContinuations.add({...entry,
+        group: entry.group === undefined ? undefined : groups[entry.group],
+        capability: entry.capability as SourceImportCapability});
+      this.restored = true;
+    } finally {resumeSteps?.();}
   }
 
   resume(): void {
@@ -417,12 +420,15 @@ export class SourceModuleGraph {
   async evaluateSource(source: SourceModule, beforeEvaluation?: (module: Module) => void): Promise<SandboxObject> {
     this.entry = source.id;
     this.entryGroup = importGroupContext.getStore();
+    const restored = this.restored;
     this.resume();
     const entry = this.options.serializePreparation
       ? await this.jobs.run(() => this.register(source)) : this.register(source);
     if (entry.linked === undefined) await this.loadGraph(entry);
-    if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
-    else await this.link(entry);
+    if (!restored || entry.linked === undefined) {
+      if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
+      else await this.link(entry);
+    }
     if (entry.parsed !== undefined) beforeEvaluation?.(entry.parsed.module);
     await this.evaluate(entry);
     await this.jobs.drain();

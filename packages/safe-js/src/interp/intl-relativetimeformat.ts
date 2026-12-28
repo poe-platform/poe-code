@@ -1,5 +1,12 @@
 import type { SandboxObject } from "./values.js";
 
+export const relativeTimeFormatOptions = [
+  ["localeMatcher", ["lookup", "best fit"]],
+  ["numberingSystem", "unicodeType"],
+  ["style", ["long", "short", "narrow"]],
+  ["numeric", ["always", "auto"]]
+] as const;
+
 const NativeRelativeTimeFormat = Intl.RelativeTimeFormat;
 const resolvedOptions = NativeRelativeTimeFormat.prototype.resolvedOptions;
 const format = NativeRelativeTimeFormat.prototype.format;

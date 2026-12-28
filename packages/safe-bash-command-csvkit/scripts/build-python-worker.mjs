@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {brotliCompressSync,constants,gzipSync} from 'node:zlib';
+import {brotliCompressSync,constants} from 'node:zlib';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {unzipSync,zipSync} from 'fflate';
@@ -9,7 +9,9 @@ import {stripWasmDebug} from '../../../scripts/strip-wasm-debug.mjs';
 const require=createRequire(import.meta.url);
 const root=new URL('../',import.meta.url);
 const metered=meterPythonWasm(await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm')));
-const wasm=gzipSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset,metered.byteLength)),{level:9}).toString('base64');
+const wasm=brotliCompressSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset,metered.byteLength)),{params:{
+ [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24
+}}).toString('base64');
 const files=new Set();
 const wheels=[];
 for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.json',root),'utf8'))){
@@ -34,7 +36,7 @@ for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.jso
   [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24
  }}).toString('base64'));
 }
-const result=await build({entryPoints:[new URL('src/python-wasi-worker.ts',root).pathname],bundle:true,platform:'neutral',format:'esm',target:'es2022',write:false,external:['node:worker_threads'],define:{PYTHON_WASM:JSON.stringify(wasm)}});
+const result=await build({entryPoints:[new URL('src/python-wasi-worker.ts',root).pathname],bundle:true,platform:'neutral',format:'esm',target:'es2022',write:false,external:['node:worker_threads','node:zlib'],define:{PYTHON_WASM:JSON.stringify(wasm)}});
 await mkdir(new URL('dist/',root),{recursive:true});
 await writeFile(new URL('dist/python-worker-source.js',root),'export const source = '+JSON.stringify(result.outputFiles[0].text)+';\n');
 await writeFile(new URL('dist/python-worker-source.d.ts',root),'export declare const source: string;\n');

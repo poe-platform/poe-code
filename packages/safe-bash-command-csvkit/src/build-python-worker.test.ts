@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 import { Volume, createFsFromVolume } from "memfs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
 import { decompress } from "brotli/decompress";
 import { createHash } from "node:crypto";
 import { unzipSync, zipSync } from "fflate";
@@ -45,7 +44,7 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
   // Exercise the production settings on small in-memory wheels.
   vi.doMock("node:fs/promises", () => createFsFromVolume(volume).promises);
   vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string } }) => {
-    expect(gunzipSync(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64"))).toEqual(header);
+    expect(Buffer.from(decompress(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64")))).toEqual(header);
     expect(options.define).not.toHaveProperty("PYTHON_WHEELS");
     return { outputFiles: [{ text: "worker fixture" }] };
   } }));

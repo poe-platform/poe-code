@@ -1,4 +1,4 @@
-import {decompress} from "brotli/decompress";
+import {decompress as decompressBrotli} from "brotli/decompress";
 import {unzipSync} from "fflate";
 import {codecLibrary} from "./python/codecs.js";
 import {rawReaderLibrary, readerLibrary} from "./python/readers.js";
@@ -12,10 +12,8 @@ const decode = (text: string): Uint8Array<ArrayBuffer> => {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 };
-async function inflate(text: string): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await new Response(new Blob([decode(text)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-}
-async function run(start: Start, send: (message: unknown) => void): Promise<void> {
+async function run(start: Start, send: (message: unknown) => void,
+  decompress: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array): Promise<void> {
   const state = new Int32Array(start.shared, 0, 2);
   const transfer = new Uint8Array(start.shared, 8);
   let work = 0;
@@ -41,7 +39,7 @@ async function run(start: Start, send: (message: unknown) => void): Promise<void
     }
   }
   try {
-    const wasm = await inflate(PYTHON_WASM);
+    const wasm = decompress(decode(PYTHON_WASM)) as Uint8Array<ArrayBuffer>;
     const site = new Directory(new Map());
     for (const wheel of start.codec ? [] : PYTHON_WHEELS) for (const [path, data] of Object.entries(unzipSync(decompress(decode(wheel))))) {
       if (path.endsWith("/")) continue;
@@ -126,9 +124,10 @@ code.interact(banner=${JSON.stringify(start.banner)},local=_locals)
 }
 void (async () => {
   if (typeof globalThis.postMessage === 'function') {
-    globalThis.onmessage = (event: MessageEvent<Start>) => {void run(event.data, message => globalThis.postMessage(message));};
+    globalThis.onmessage = (event: MessageEvent<Start>) => {void run(event.data, message => globalThis.postMessage(message), decompressBrotli);};
   } else {
     const {parentPort} = await import('node:worker_threads');
-    parentPort!.once('message', (start: Start) => {void run(start, message => parentPort!.postMessage(message));});
+    const {brotliDecompressSync} = await import('node:zlib');
+    parentPort!.once('message', (start: Start) => {void run(start, message => parentPort!.postMessage(message), brotliDecompressSync);});
   }
 })();

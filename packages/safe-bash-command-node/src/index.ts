@@ -276,8 +276,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (selected.source !== undefined) { source = selected.source; filename = '[eval]'; }
       else if (selected.file !== '-') {
         if (inputType) throw new UsageError('--input-type can only be used with eval or stdin');
-        filename = resolvePath(cwd, path(selected.file)); source = decoder.decode(await read(filename, true));
+        filename = resolvePath(cwd, path(selected.file));
         argv.push(filename);
+        check(); bound(++operations, limits.operations, 'operations');
+        filename = await realpathFusePath(fs, filename, { signal });
+        source = decoder.decode(await read(filename, true));
       } else {
         source = decoder.decode(await readInput(true));
         if (!selected.implicitStdin) argv.push('-');

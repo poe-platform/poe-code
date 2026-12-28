@@ -1,0 +1,48 @@
+--- a/quickjs-amalgam.c
++++ b/quickjs-amalgam.c
+@@ -44187,6 +44187,45 @@
+         obj = JS_NewObjectProto(ctx, JS_NULL);
+         if (JS_IsException(obj))
+             return JS_EXCEPTION;
++        /* Module names are canonical virtual POSIX paths, never host paths.
++           Initialize lazily so cyclic imports also see metadata before evaluation. */
++        const char *name = JS_AtomToCString(ctx, m->module_name);
++        if (!name) {
++            JS_FreeValue(ctx, obj);
++            return JS_EXCEPTION;
++        }
++        if (name[0] == '/') {
++            size_t len = strlen(name);
++            char *url = len <= (SIZE_MAX - 8) / 3 ? js_malloc(ctx, 8 + 3 * len) : NULL;
++            if (!url) {
++                JS_FreeCString(ctx, name);
++                JS_FreeValue(ctx, obj);
++                return JS_ThrowOutOfMemory(ctx);
++            }
++            memcpy(url, "file://", 7);
++            size_t offset = 7;
++            const char *hex = "0123456789ABCDEF";
++            for (size_t i = 0; i < len; i++) {
++                unsigned char c = (unsigned char)name[i];
++                /* Node file URL path encoding, including percent and backslash. */
++                if (c <= 0x20 || c >= 0x7f || strchr("\"#%<>?\\`{}[]^|~", c)) {
++                    url[offset++] = '%';
++                    url[offset++] = hex[c >> 4];
++                    url[offset++] = hex[c & 15];
++                } else {
++                    url[offset++] = c;
++                }
++            }
++            JSValue value = JS_NewStringLen(ctx, url, offset);
++            js_free(ctx, url);
++            if (JS_IsException(value) ||
++                JS_DefinePropertyValueStr(ctx, obj, "url", value, JS_PROP_C_W_E) < 0) {
++                JS_FreeCString(ctx, name);
++                JS_FreeValue(ctx, obj);
++                return JS_EXCEPTION;
++            }
++        }
++        JS_FreeCString(ctx, name);
+         m->meta_obj = obj;
+     }
+     return js_dup(obj);

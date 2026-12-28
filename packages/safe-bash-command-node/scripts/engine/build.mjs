@@ -49,6 +49,7 @@ run('patch', ['-t', '-p1', '-i', join(directory, 'interface-ng18.patch')], 'wrap
 run('patch', ['-t', '-p1', '-i', join(directory, 'promise-rejections.patch')], 'rejection-patch', source);
 run('patch', ['-t', '-p1', '-i', join(directory, 'interrupt-yield.patch')], 'interrupt-patch', source);
 run('patch', ['-t', '-p1', '-i', join(directory, 'module-detection.patch')], 'module-patch', join(source, 'vendor/quickjs-ng'));
+run('patch', ['-t', '-p1', '-i', join(directory, 'import-meta.patch')], 'import-meta-patch', join(source, 'vendor/quickjs-ng'));
 run('patch', ['-t', '-p1', '-i', join(directory, 'emscripten-memory.patch')], 'memory-patch', join(source, 'vendor/quickjs-ng'));
 const flags = [
   '-DQTS_USE_QUICKJS_NG', '-s', 'MODULARIZE=1', '-s', 'IMPORTED_MEMORY=1', '-s', 'EXPORT_NAME=QuickJSRaw',

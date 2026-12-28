@@ -39,7 +39,7 @@ node scripts/engine/build.mjs /path/to/ng-amalgam /path/to/quickjs-emscripten /p
 ```
 
 Use Emscripten 5.0.1. The recipe verifies consumed source files, applies the
-recorded module-detection, NG 0.18 C API, Promise rejection, interrupt suspension
+recorded module-detection, import metadata, NG 0.18 C API, Promise rejection, interrupt suspension
 and Emscripten memory-accounting patches, builds inside the
 repository's `out` directory, and compares both artifacts byte for byte by hash.
 The C API patch changes the interrupt callback to receive a context and updates
@@ -52,6 +52,12 @@ allocator. Without it, allocations contribute no usable size to the heap ledger,
 allowing a 16 MiB guest limit to admit 100 MiB of retained typed arrays. A regression
 test now requires caught heap exhaustion to fail the invocation and checks that
 the next invocation still runs normally.
+
+The import metadata patch initializes `import.meta.url` from each module's
+canonical virtual path when its metadata object is first requested. File URLs
+encode UTF-8 and reserved path characters, including literal percent and
+backslash. Metadata is available during cyclic imports before module evaluation;
+allocations use the guest heap budget. No host filesystem lookup is involved.
 
 An engine update requires new source hashes and artifact qualification, including
 the Node unit suite, document integrations, ExcelJS regression and portable

@@ -82,13 +82,17 @@
     {
       "path": "interrupt-yield.patch",
       "sha256": "2a2f49b8679822561f414ed3510ad9480c1717ce8a54129d9acbdc0dda4399c5"
+    },
+    {
+      "path": "import-meta.patch",
+      "sha256": "0c34769da1b09a8c7236e94b292a2aec8b90c161fc491934878e5ddc63036ffb"
     }
   ],
   "artifacts": [
     {
       "path": "engine/quickjs.wasm",
-      "bytes": 1187166,
-      "sha256": "e66c14df5c85d34990c3a327eb8e0ae3d8cd5dd53f62ad3fca929b16a3d2d83c"
+      "bytes": 1188012,
+      "sha256": "f2020d2353c3f62bb4e6b18fb0529b6a6296ce97ae08465e6e8cb71bbec7e117"
     },
     {
       "path": "engine/loader.mjs",

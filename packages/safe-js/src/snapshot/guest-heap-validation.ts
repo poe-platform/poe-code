@@ -2363,7 +2363,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (cursor > (values[0] as string).length + (values[1] as string).length || node.call !== undefined || node.conversion !== undefined)
         throw new TypeError("Invalid Collator comparison cursor.");
     }
-    if (["Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts"].includes(String(node.operation))) {
+    if (["Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
+      "Intl.PluralRules.select", "Intl.PluralRules.selectRange"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid NumberFormat input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
       fields(progress, ["index", "values", "current"]);

@@ -1,9 +1,10 @@
 import type { Budget } from "../budget.js";
+import { reflectionMethods } from "../reflection-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty } from "../intl-options.js";
 import { createSandboxPluralRules, selectPlural, pluralRulesState } from "../intl-pluralrules.js";
-import { numberFormatValue } from "../intl-numberformat.js";
+import { numberFormatValue, type NumberFormatValueState } from "../intl-numberformat.js";
 import { readIntlDigitOptions } from "../intl-digit-options.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
@@ -64,22 +65,31 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
   });
   for (const method of ["select", "selectRange"] as const) {
     const range = method === "selectRange";
-    Object.defineProperty(prototype, method, { value: createSandboxClosure({
+    const closure = createSandboxClosure({
       guest: true, sandbox: true, name: method, length: range ? 2 : 1,
       call: async ([first, second], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         pluralRulesState(receiver);
         if (range && (first === undefined || second === undefined)) throw new TypeError("PluralRules range requires both values.");
-        const inputs: Array<string | number | bigint> = [];
-        const release = retainValues(budget, () => [receiver, first, second, inputs]);
+        const frame = context?.reflectionFrame;
+        const state = (frame === undefined ? {index: 0, values: []} : frame.state ??= {index: 0, values: []}) as {
+          index: number; values: Array<string | number | bigint>; current?: NumberFormatValueState;
+        };
+        const release = retainValues(budget, () => [receiver, first, second, state]);
         try {
-          inputs.push(await numberFormatValue(first, budget, context));
-          if (range) inputs.push(await numberFormatValue(second, budget, context));
-          return allocateProducedSandboxValue(selectPlural(receiver, inputs), budget);
+          while (state.index < (range ? 2 : 1)) {
+            state.values.push(await numberFormatValue(state.index === 0 ? first : second, budget, context,
+              state.current ??= {phase: "primitive", index: 0}));
+            delete state.current;
+            state.index++;
+          }
+          return allocateProducedSandboxValue(selectPlural(receiver, state.values), budget);
         } finally { release(); }
       }
-    }), writable: true, configurable: true });
+    });
+    reflectionMethods.set(closure, `Intl.PluralRules.${method}`);
+    Object.defineProperty(prototype, method, {value: closure, writable: true, configurable: true});
   }
   return constructor;
 }

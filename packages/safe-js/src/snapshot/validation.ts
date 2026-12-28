@@ -245,6 +245,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "aggregate-handler": { entry: "aggregate-entry" },
   "async-function-handler": { driver: "async-function-driver" },
   "async-generator-handler": { driver: "async-generator-driver" },
+  "async-generator-driver": { frame: "reflection-frame" },
   "guest-generator": { driver: "async-generator-driver" },
   "guest-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver" },
   "thenable-state": {resolution: "reflection-frame"},
@@ -352,6 +353,7 @@ function validateDumpReferences(
         : (role === "continuation-call" || role === "expression" && (record.kind === "field" || record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
+        : role === "heap-node" && record.kind === "reflection-frame" && String(record.operation).startsWith("AsyncGenerator.") && key === "state" ? "async-generator-driver"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);
   }
 }

@@ -1,4 +1,6 @@
 import { isFatalSandboxError, type Budget } from "./budget.js";
+import {invokeBuiltinClosure} from "./builtin-call.js";
+import {reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { createOrdinaryObject, getSandboxPrototype } from "./object-model.js";
 import { createThrowCompletion } from "./exceptions.js";
@@ -24,6 +26,9 @@ export type AsyncGeneratorDriver = {
   suspension: "await" | "yield";
   awaitKind: "body" | "return";
   generation: number;
+  settlement?: SandboxValue;
+  settling?: AsyncGeneratorRequest;
+  frame?: ReflectionFrame;
 };
 export const asyncGeneratorDrivers = new WeakMap<object, AsyncGeneratorDriver>();
 export const asyncGeneratorRequestOwners = new WeakMap<SandboxPromise, AsyncGeneratorDriver>();
@@ -37,7 +42,7 @@ export function bindAsyncGeneratorSignal(generator: SandboxGenerator, signal: Ab
   const driver = asyncGeneratorDrivers.get(generator);
   if (driver === undefined) return;
   interruptReleases.get(driver)?.();
-  if (driver.phase !== "waiting" || getGeneratorOrigin(generator)?.checkpoint) return;
+  if (driver.phase !== "waiting" || driver.frame !== undefined || getGeneratorOrigin(generator)?.checkpoint) return;
   const generation = driver.generation;
   let notify!: (reason: unknown) => void;
   const interrupted = new Promise<unknown>(resolve => {notify = resolve;});
@@ -99,38 +104,70 @@ export function rejectGeneratorQueue(driver: AsyncGeneratorDriver, error: unknow
   interruptReleases.get(driver)?.();
   driver.generator.state = "done";
   driver.phase = "idle";
-  for (const request of driver.requests.splice(0)) {
+  const requests = driver.requests.splice(0);
+  if (driver.settling !== undefined) requests.unshift(driver.settling);
+  delete driver.settling;
+  delete driver.settlement;
+  delete driver.frame;
+  for (const request of requests) {
     asyncGeneratorRequestOwners.delete(request.capability.promise);
     pendingPromiseRejectors.get(request.capability.promise)?.(error);
   }
 }
 
-export function createAsyncGeneratorHandler(driver: AsyncGeneratorDriver, action: "fulfilled" | "rejected", generation: number, budget: Budget, context?: SandboxCallContext, owner = driver.requests[0]?.capability.promise): SandboxClosure {
+export function createAsyncGeneratorHandler(driver: AsyncGeneratorDriver, action: "fulfilled" | "rejected", generation: number, budget: Budget, context?: SandboxCallContext, owner = (driver.settling ?? driver.requests[0])?.capability.promise): SandboxClosure {
   if (owner === undefined) throw new TypeError("Missing async generator handler owner.");
   const handler = createSandboxClosure({guest: true, sandbox: true, name: "", length: 1,
     retainedValues: () => [driver, owner],
-    call: async ([value]) => {
+    call: async ([value], invocation) => {
+      const caller = context?.execution !== undefined && context.execution.generatorYield === undefined ? context : invocation ?? context;
+      const frame = caller?.reflectionFrame?.operation === "AsyncGenerator.resume" ? caller.reflectionFrame : undefined;
+      const executionBudget = budget.forExecution(caller?.execution?.budget ?? budget);
+      if (frame?.state === driver && driver.settlement !== undefined) {
+        await finishGeneratorRequest(driver, executionBudget, caller);
+        return undefined;
+      }
       if (driver.phase !== "waiting" || driver.generation !== generation) return undefined;
       interruptReleases.get(driver)?.();
       driver.phase = "running";
-      if (driver.awaitKind === "return") await settleGeneratorRequest(driver, action, value, true, budget, context);
-      else await advanceAsyncGenerator(driver, action === "fulfilled" ? "next" : "throw", value, budget, context, false);
+      if (driver.awaitKind === "return") await settleGeneratorRequest(driver, action, value, true, executionBudget, caller);
+      else await advanceAsyncGenerator(driver, action === "fulfilled" ? "next" : "throw", value, executionBudget, caller, false);
       return undefined;
     }
   });
   asyncGeneratorHandlers.set(handler, {driver, owner, action, generation});
+  reflectionMethods.set(handler, "AsyncGenerator.resume");
   return handler;
 }
 
 async function settleGeneratorRequest(driver: AsyncGeneratorDriver, action: "fulfilled" | "rejected", value: SandboxValue, done: boolean, budget: Budget, context?: SandboxCallContext): Promise<void> {
-  const request = driver.requests[0];
+  const request = driver.requests.shift();
   if (request === undefined) throw new TypeError("Missing async generator request.");
+  driver.settling = request;
   if (action === "fulfilled") {
     const result = createOrdinaryObject(request.resultPrototype === undefined ? getSandboxPrototype({}, budget) : request.resultPrototype, {value, done});
-    await request.capability.resolve.call([allocateProducedSandboxValue(result, budget)], context);
+    driver.settlement = allocateProducedSandboxValue(result, budget);
   }
   else await request.capability.reject.call([value], context);
-  driver.requests.shift();
+  await finishGeneratorRequest(driver, budget, context);
+}
+
+export async function finishGeneratorRequest(driver: AsyncGeneratorDriver, budget: Budget, context?: SandboxCallContext): Promise<void> {
+  const request = driver.settling;
+  if (request === undefined) throw new TypeError("Missing async generator request.");
+  if (driver.settlement !== undefined) {
+    const frame = context?.reflectionFrame?.operation.startsWith("AsyncGenerator.") ? context.reflectionFrame : undefined;
+    if (frame !== undefined) {frame.state = driver; driver.frame = frame;}
+    driver.phase = "waiting";
+    try {
+      const result = frame === undefined ? request.capability.resolve.call([driver.settlement], context)
+        : invokeBuiltinClosure(request.capability.resolve, [driver.settlement], budget, context, undefined);
+      if (result instanceof Promise) await result;
+    }
+    finally {delete driver.frame;}
+    delete driver.settlement;
+  }
+  delete driver.settling;
   asyncGeneratorRequestOwners.delete(request.capability.promise);
   const next = driver.requests[0];
   if (next === undefined) driver.phase = "idle";

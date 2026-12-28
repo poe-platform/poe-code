@@ -6,6 +6,9 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "AsyncGenerator.next": ["%AsyncGeneratorPrototype%", "next"],
+  "AsyncGenerator.return": ["%AsyncGeneratorPrototype%", "return"],
+  "AsyncGenerator.throw": ["%AsyncGeneratorPrototype%", "throw"],
   "String.create": ["String"],
   "Number.create": ["Number"],
   "BigInt.create": ["BigInt"],
@@ -96,7 +99,7 @@ export const reflectionPaths = {
   "Reflect.preventExtensions":["Reflect","preventExtensions"],"Reflect.deleteProperty":["Reflect","deleteProperty"],
   "Reflect.defineProperty":["Reflect","defineProperty"],"Reflect.set":["Reflect","set"]
 } as const;
-export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key";
+export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Function.apply", "Reflect.apply", "Reflect.construct",
@@ -112,7 +115,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
 ]);
 export type ReflectionFrame<T=SandboxValue>={
   operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
-  conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;
+  conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;returnValue?:T;
 };
 export const reflectionMethods=new WeakMap<SandboxClosure,ReflectionOperation>();
 export const reflectionFrames=new WeakSet<object>();
@@ -123,6 +126,7 @@ export function createReflectionFrame(operation:ReflectionOperation):ReflectionF
 export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T, field?: "construction")=>U):ReflectionFrame<U>{
   return {operation:frame.operation,phase:frame.phase,key:map(frame.key),property:map(frame.property),state:map(frame.state),
     ...(frame.aggregate===undefined?{}:{aggregate:map(frame.aggregate)}),
+    ...(frame.returnValue===undefined?{}:{returnValue:map(frame.returnValue)}),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook),property: frame.conversion.property === undefined ? undefined : map(frame.conversion.property)}}),
     ...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
 }

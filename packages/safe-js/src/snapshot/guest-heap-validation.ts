@@ -381,7 +381,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   };
   if ((node.kind === "pending-promise" || node.kind === "guest-promise") && Object.hasOwn(node, "generatorOwner")) {
     const owner = reference(node.generatorOwner, ["async-generator-driver"]);
-    if (!array(owner.requests).some(value => reference(record(record(value).capability).promise) === node))
+    if (![...array(owner.requests), ...(owner.settling === undefined ? [] : [owner.settling])].some(value => reference(record(record(value).capability).promise) === node))
       throw new TypeError("Invalid async generator request ownership.");
   }
   const privateIdentity = (value: unknown, expected?: string) => {
@@ -745,6 +745,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid promise callback frame owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "Proxy.apply") {
           if (callee.kind !== "guest-proxy") throw new TypeError("Invalid promise Proxy callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "AsyncGenerator.resume") {
+          const driver = reference(frame.state, ["async-generator-driver"]);
+          if (callee.kind !== "async-generator-handler" || reference(callee.driver) !== driver || callee.generation !== driver.generation)
+            throw new TypeError("Invalid async generator callback owner.");
         } else if (frame.kind === "reflection-frame" && frame.operation === "AsyncCleanup") {
           const cleanup = reference(frame.state, ["async-cleanup"]);
           if (callee.kind !== "async-cleanup-handler" || reference(callee.cleanup) !== cleanup ||
@@ -1362,20 +1366,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   } else if (node.kind === "async-generator-driver") {
-    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"]);
+    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"], ["settlement", "settling", "frame"]);
     const generator = reference(node.generator, ["guest-generator"]);
     if (generator.async !== true || generator.asyncFunction !== undefined || reference(generator.driver) !== node ||
         !["idle", "waiting"].includes(String(node.phase)) || !["await", "yield"].includes(String(node.suspension)) ||
         !["body", "return"].includes(String(node.awaitKind))) throw new TypeError("Invalid async generator driver.");
     integer(node.generation);
-    if (!Array.isArray(node.requests) || (node.phase === "idle") !== (node.requests.length === 0)) throw new TypeError("Invalid async generator request queue.");
+    if (!Array.isArray(node.requests) || (node.phase === "idle") !== (node.requests.length === 0 && node.settling === undefined)) throw new TypeError("Invalid async generator request queue.");
+    if ((node.settling === undefined) !== (node.settlement === undefined)) throw new TypeError("Invalid async generator settling request.");
     if (generator.checkpoint === true && (node.phase !== "waiting" || node.awaitKind !== "body"))
       throw new TypeError("Invalid async generator checkpoint position.");
-    if (node.phase === "waiting" && generator.checkpoint !== true && (node.awaitKind === "body"
+    if (node.phase === "waiting" && node.settlement === undefined && generator.checkpoint !== true && (node.awaitKind === "body"
       ? generator.state !== "suspended" || generator.awaitPhase === undefined || node.suspension !== "await"
       : generator.state !== "done")) throw new TypeError("Invalid async generator wait position.");
+    if (node.settlement !== undefined) {
+      reference(node.settlement, ["object", "guest-object"]);
+      const frame = reference(node.frame, ["reflection-frame"]);
+      if (node.phase !== "waiting" || !String(frame.operation).startsWith("AsyncGenerator.") || reference(frame.state) !== node || frame.call === undefined)
+        throw new TypeError("Invalid async generator settlement frame.");
+    } else if (node.frame !== undefined) throw new TypeError("Unexpected async generator settlement frame.");
     const owners = new Set<object>();
-    for (const value of node.requests) {
+    for (const value of [...node.requests, ...(node.settling === undefined ? [] : [node.settling])]) {
       const request = record(value);
       fields(request, ["method", "value", "capability"], ["resultPrototype"]);
       if (request.resultPrototype !== undefined && request.resultPrototype !== null) reference(request.resultPrototype);
@@ -1400,7 +1411,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const generator = reference(driver.generator, ["guest-generator"]);
     if (node.generation === driver.generation && generator.checkpoint === true)
       throw new TypeError("Checkpoint frame has an active await reaction.");
-    if (driver.phase === "waiting" && node.generation === driver.generation &&
+    if (driver.phase === "waiting" && driver.settlement === undefined && node.generation === driver.generation &&
         reference(record(record((driver.requests as unknown[])[0]).capability).promise) !== owner) throw new TypeError("Invalid async generator active handler owner.");
     state(node.state);
   } else if (node.kind === "async-function-driver") {
@@ -1640,15 +1651,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
     }
   } else if (node.kind === "reflection-frame") {
-    fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate","returnValue"]);
+    if (["AsyncGenerator.next", "AsyncGenerator.return", "AsyncGenerator.throw"].includes(String(node.operation)))
+      reference(node.returnValue, ["pending-promise", "guest-promise"]);
+    else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if (node.operation === "Class.key" || node.operation === "Class.heritage") {
       if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
           (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined
             : !absent(node.state) || node.conversion !== undefined))
         throw new TypeError("Invalid active class operation.");
+    }
+    if (String(node.operation).startsWith("AsyncGenerator.")) {
+      const driver = reference(node.state, ["async-generator-driver"]);
+      const request = record(driver.settling);
+      const call = record(node.call);
+      const args = array(reference(call.args, ["array"]).items);
+      if (reference(driver.frame) !== node || reference(call.callee) !== reference(record(request.capability).resolve) ||
+          !absent(call.thisValue) || args.length !== 1 || reference(args[0]) !== reference(driver.settlement) ||
+          call.getter !== undefined || call.construct !== undefined || call.tail !== undefined)
+        throw new TypeError("Invalid async generator settlement target.");
     }
     if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);
@@ -3214,6 +3238,12 @@ export function validateGuestHeapGraphs(
       callParents.set(child, id);
       cleanupInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
     }
+  }
+  for (const [id, raw] of Object.entries(heap)) {
+    const node = record(raw);
+    if (node.kind !== "async-generator-driver" || node.frame === undefined) continue;
+    const child = String(record(node.frame).id);
+    if (!callParents.has(child)) callParents.set(child, id);
   }
   if (cleanupOwners.size !== 0) throw new TypeError("Missing synchronous cleanup invocation.");
   const checkedFrames = new Set<string>();

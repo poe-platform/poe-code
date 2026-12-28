@@ -3,6 +3,10 @@ import {Budget,dump,run,type RunSnapshot} from "./index.js";
 import {interpret} from "./interp/interpreter.js";
 import {parse} from "./parse.js";
 import {setSandboxPrototype} from "./interp/object-model.js";
+import {createCollectionGlobals} from "./interp/globals/collections.js";
+import {createObjectArrayGlobals} from "./interp/globals/object-array.js";
+import {createSymbolGlobal} from "./interp/globals/symbol.js";
+import {createRegexGlobals} from "./interp/globals/regex.js";
 
 it.each([
   ['inherited typed array', `const value=Object.create(new Uint8Array(2));return value.missing;`],
@@ -50,4 +54,28 @@ it('preserves raw SDK own properties with a custom host prototype',async()=>{
 it('preserves raw SDK inherited array methods without realm intrinsics',async()=>{
   const budget=new Budget();const value=Object.create(null);setSandboxPrototype(value,[1,2],budget);
   expect(await interpret(parse('return value.join("-")'),{bindings:{value},budget})).toMatchObject({ok:true,returnValue:'1-2'});
+});
+
+it.each([
+  ['set', 'new Set([7]).values()', 7],
+  ['map', 'new Map([[7,8]]).keys()', 7],
+  ['generator', '(function*(){yield 7})()', 7],
+  ['regexp', 'new RegExp("x","g")[Symbol.matchAll]("x")', expect.arrayContaining(['x'])]
+])('preserves raw SDK %s iterator methods with partial realm intrinsics',async(_name,expression,value)=>{
+  const budget=new Budget();
+  const bindings={...createCollectionGlobals({budget}),...createObjectArrayGlobals({budget}),...createRegexGlobals({budget}),Symbol:createSymbolGlobal(budget)};
+  const source=`const iterator=${expression};return iterator.next().value;`;
+  const result=await interpret(parse(`return (()=>{${source}})()`),{bindings,budget});
+  expect(result).toMatchObject({ok:true,returnValue:value});
+});
+
+it('preserves inherited raw SDK iterator methods and descriptor priority',async()=>{
+  const budget=new Budget();
+  const bindings={...createCollectionGlobals({budget}),...createObjectArrayGlobals({budget})};
+  expect(await interpret(parse(`return (()=>{
+    const iterator=new Set([7]).values();const inherited=Object.create(iterator);
+    const next=inherited.next;const first=next.call(iterator).value;
+    Object.prototype.next=function(){return {value:8}};
+    return [first,inherited.next().value];
+  })()`),{bindings,budget})).toMatchObject({ok:true,returnValue:[7,8]});
 });

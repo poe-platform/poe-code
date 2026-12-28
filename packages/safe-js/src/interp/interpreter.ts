@@ -4038,32 +4038,37 @@ function getPropertyValue(
       }
     }, true);
   }
-  // Continue synthetic SDK fallbacks at the end of the completed descriptor walk.
-  target = lookup.value ?? target;
-  if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
-  if (typeof property === "symbol") return undefined;
-  if (typeof target === "string") return getStringMember(target, property, context.budget);
-  if (typeof target === "number") return getNumberMember(property, context.budget);
-  if (typeof target === "boolean") return undefined;
-  if (isNumericTypedArray(target)) return getTypedArrayMember(target, property, context.budget);
-  if (isSandboxDate(target)) return undefined;
-  if (isSandboxMap(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
-    ? getMapMember(target, property, createMapMethodOptions(context)) : undefined;
-  if (isSandboxSet(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
-    ? getSetMember(target, property, createSetMethodOptions(context)) : undefined;
-  if (isSandboxCollectionIterator(target))
-    return hasExplicitSandboxPrototype(target) ? undefined : getCollectionIteratorMember(target, property, context.budget);
-  if (isSandboxGenerator(target)) return hasExplicitSandboxPrototype(target)
-    ? undefined : getGeneratorMember(target, property, context.budget);
-  if (isSandboxClosure(target)) return getClosureMemberValue(target, property, context);
-  if (isSandboxPromise(target)) return hasExplicitSandboxPrototype(target)
-    ? undefined : getPromiseMember(property, context.budget);
-  if (isSandboxRegex(target)) return hasExplicitSandboxPrototype(target) || getSandboxPrototype(target, context.budget) !== null
-    ? undefined : getRegexMember(target, property, context.budget, createCoercionContext(context));
-  if (!isIndexableSandboxValue(target)) {
-    throw new TypeError("Attempted to read a property from a non-object value.");
+  // The descriptor walk already charged each prototype edge. Scan its synthetic
+  // SDK fallbacks without restarting descriptor lookup or charging those edges again.
+  let depth = 0;
+  while (target !== null) {
+    if (isSandboxRegExpIterator(target)) return hasExplicitSandboxPrototype(target) ? undefined : getRegExpIteratorMember(property, context.budget);
+    if (typeof property === "symbol") return undefined;
+    if (typeof target === "string") return getStringMember(target, property, context.budget);
+    if (typeof target === "number") return getNumberMember(property, context.budget);
+    if (typeof target === "boolean") return undefined;
+    if (isNumericTypedArray(target)) return getTypedArrayMember(target, property, context.budget);
+    if (isSandboxDate(target)) return undefined;
+    if (isSandboxMap(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
+      ? getMapMember(target, property, createMapMethodOptions(context)) : undefined;
+    if (isSandboxSet(target)) return !hasExplicitSandboxPrototype(target) && getSandboxPrototype(target, context.budget) === null
+      ? getSetMember(target, property, createSetMethodOptions(context)) : undefined;
+    if (isSandboxCollectionIterator(target))
+      return hasExplicitSandboxPrototype(target) ? undefined : getCollectionIteratorMember(target, property, context.budget);
+    if (isSandboxGenerator(target)) return hasExplicitSandboxPrototype(target)
+      ? undefined : getGeneratorMember(target, property, context.budget);
+    if (isSandboxClosure(target)) return getClosureMemberValue(target, property, context);
+    if (isSandboxPromise(target)) return hasExplicitSandboxPrototype(target)
+      ? undefined : getPromiseMember(property, context.budget);
+    if (isSandboxRegex(target)) return hasExplicitSandboxPrototype(target) || getSandboxPrototype(target, context.budget) !== null
+      ? undefined : getRegexMember(target, property, context.budget, createCoercionContext(context));
+    if (!isIndexableSandboxValue(target)) throw new TypeError("Attempted to read a property from a non-object value.");
+    if (Array.isArray(target)) return getArrayMemberValue(target, property, context);
+    if (Object.hasOwn(target, String(property))) return target[String(property)];
+    target = getSandboxPrototype(target, context.budget) as SandboxValue;
+    if (target !== null) assertSandboxDataDepth(++depth);
   }
-  return getMemberValue(target, property, context);
+  return undefined;
 }
 
 export function createPatternContext(
@@ -5365,30 +5370,6 @@ function isPlainSandboxObject(value: SandboxValue): value is SandboxObject {
     !isSandboxPromise(value) &&
     !isSandboxRegex(value)
   );
-}
-
-function getMemberValue(
-  target: SandboxArray | SandboxObject,
-  property: string | number,
-  context: EvaluationContext
-): SandboxValue | Promise<SandboxValue> {
-  if (isGuestHostObject(target)) return getPropertyValue(target, String(property), context);
-  let current: SandboxValue = target;
-  let depth = 0;
-  while (typeof current === "object" && current !== null) {
-    if (isSandboxClosure(current)) return getClosureMemberValue(current, property, context);
-    if (Array.isArray(current)) return getArrayMemberValue(current, property, context);
-    if (!isPlainSandboxObject(current) || isSandboxGenerator(current) || isSandboxCollectionIterator(current) || isSandboxRegExpIterator(current) || isNumericTypedArray(current)) {
-      return getPropertyValue(current, property, context);
-    }
-    if (Object.hasOwn(current, String(property))) return (current as SandboxObject)[String(property)];
-    current = getSandboxPrototype(current, context.budget) as SandboxValue;
-    if (current !== null) {
-      context.budget.visitNode();
-      assertSandboxDataDepth(++depth);
-    }
-  }
-  return undefined;
 }
 
 function getArrayMemberValue(

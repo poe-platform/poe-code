@@ -52,3 +52,33 @@ it.each(["success", "producer", "write", "cancel"].flatMap(mode => [false, true]
   } finally { await edited?.close(); await document.close(); await source.close(); }
   expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); expect(live.size).toBe(0);
 });
+
+it("associates only attachments with a relationship and preserves existing AF entries", async () => {
+  const { cosArray, cosDict, cosName, cosString, dictSet } = await import("../ast.js");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = { fs, directory: "/scratch" }, original = PdfDocument.create(); original.addPage();
+  const existing = original.cos.allocateObject(cosDict({ F: cosString("external"), AFRelationship: cosName("Data") }));
+  dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AF", original.cos.allocateObject(cosArray([existing])));
+  await writeFuseFile(fs, "/in", original.save());
+  const source = await PdfFileSource.open(fs, "/in"), document = await PdfRetainedDocument.open(source, storage);
+  async function* attachments() {
+    yield { filename: "plain", chunks: (async function* () { yield Uint8Array.of(1); })() };
+    yield { filename: "source", relationship: "Source", chunks: (async function* () { yield Uint8Array.of(2); })() };
+  }
+  let edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
+  try {
+    edited = await editRetainedDocument(document, storage, { appendAttachments: attachments() });
+    const chunks = []; for await (const bytes of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(bytes);
+    const loaded = PdfDocument.load(new Uint8Array(Buffer.concat(chunks))), root = loaded.cos.resolveDict(loaded.cos.rootRef)!;
+    const names = loaded.cos.resolveDict(dictGet(root, "Names"))!, tree = loaded.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+    const pairs = loaded.cos.resolveArray(dictGet(tree, "Names"))!.items;
+    const associated = loaded.cos.resolveArray(dictGet(root, "AF"))!.items;
+    expect(associated).toHaveLength(2);
+    const reference = pairs[3]!; if (reference.kind !== "ref") throw new Error("Expected Filespec reference");
+    expect(associated[1]).toMatchObject({ kind: "ref", objectNumber: reference.objectNumber, generationNumber: reference.generationNumber });
+    expect(dictGet(loaded.cos.resolveDict(associated[0])!, "AFRelationship")).toMatchObject({ decoded: "Data" });
+    expect(dictGet(loaded.cos.resolveDict(associated[1])!, "AFRelationship")).toMatchObject({ decoded: "Source" });
+    expect(dictGet(loaded.cos.resolveDict(pairs[1])!, "AFRelationship")).toBeUndefined();
+  } finally { await edited?.close(); await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

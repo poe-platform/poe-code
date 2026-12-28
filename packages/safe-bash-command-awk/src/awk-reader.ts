@@ -28,6 +28,7 @@ export class Reader {
   offset = 0;
   buffered = 0;
   private ownedBytes = 0;
+  private borrowedTail = false;
   private consumedInput = false;
   ended = false;
   terminator = "";
@@ -65,6 +66,7 @@ export class Reader {
     }
     this.buffered += length;
     this.ownedBytes += length;
+    this.borrowedTail = true;
   }
 
   private tryFillSync(): boolean {
@@ -73,9 +75,10 @@ export class Reader {
     const signal = this.budget.context.signal;
     while (!this.ended && !this.closed) {
       this.budget.step();
-      if (this.head < this.blocksLen) {
+      if (this.borrowedTail && this.head < this.blocksLen) {
         const lastIdx = this.blocksLen - 1;
         this.blocks[lastIdx] = new Uint8Array(this.blocks[lastIdx]!);
+        this.borrowedTail = false;
       }
       const next = syncIter.tryNextSync();
       if (this.closed) return true;
@@ -93,9 +96,10 @@ export class Reader {
   private async fill(): Promise<void> {
     this.budget.step();
     const signal = this.budget.context.signal;
-    if (this.head < this.blocksLen) {
+    if (this.borrowedTail && this.head < this.blocksLen) {
       const lastIdx = this.blocksLen - 1;
       this.blocks[lastIdx] = new Uint8Array(this.blocks[lastIdx]!);
+      this.borrowedTail = false;
     }
     // Publish pending output before asking an upstream producer for more data.
     const pending = this.beforeRead?.();
@@ -130,6 +134,7 @@ export class Reader {
       this.blocksLen = 0;
       this.blockEndIdx = 0;
       this.head = 0;
+      this.borrowedTail = false;
     } else if (this.head >= 256 && this.head * 2 >= this.blocksLen) {
       const rem = this.blocksLen - this.head;
       this.blocks.copyWithin(0, this.head, this.blocksLen);
@@ -346,6 +351,8 @@ export class Reader {
           this.retention.release(this.ownedBytes - this.buffered);
           this.ownedBytes = this.buffered;
           this.blocks = [bytes];
+          // Merging has already detached every block from its producer.
+          this.borrowedTail = false;
           this.blockStrings.length = this.blockEnds.length = 0;
           this.head = this.offset = this.blockEndIdx = 0;
           this.blocksLen = 1;

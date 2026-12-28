@@ -4,6 +4,39 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createOdCommand } from "./index.js";
 
+for (const [size, endian, hex, expected] of [
+  [4, "little", "0000c07f0000c0ff0100807f010080ff0000803f000000800000807f000080ff",
+    "             nan            -nan             nan            -nan\n               1              -0             inf            -inf\n"],
+  [4, "big", "7fc00000ffc000007f800001ff8000013f800000800000007f800000ff800000",
+    "             nan            -nan             nan            -nan\n               1              -0             inf            -inf\n"],
+  [8, "little", "000000000000f87f000000000000f8ff010000000000f07f010000000000f0ff000000000000f03f0000000000000080000000000000f07f000000000000f0ff",
+    "                      nan                     -nan\n                      nan                     -nan\n                        1                       -0\n                      inf                     -inf\n"],
+  [8, "big", "7ff8000000000000fff80000000000007ff0000000000001fff00000000000013ff000000000000080000000000000007ff0000000000000fff0000000000000",
+    "                      nan                     -nan\n                      nan                     -nan\n                        1                       -0\n                      inf                     -inf\n"],
+] as const) {
+  for (const chunkSize of [1, 7, 65536]) {
+    test(`od f${size} preserves ${endian} NaN signs with ${chunkSize}-byte chunks`, async () => {
+      // Recorded IEEE-754 quiet/signaling NaNs and GNU od output, including field widths.
+      const bytes = Buffer.from(hex, "hex");
+      let stdout = "";
+      const result = await createOdCommand().execute({
+        command: "od", args: createCommandArguments(["-An", `-tf${size}`, `--endian=${endian}`]).args,
+        cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+        stdin: (async function* () {
+          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            yield bytes.subarray(offset, offset + chunkSize);
+          }
+        })(),
+        stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+        stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+        signal: new AbortController().signal,
+      });
+      assert.equal(result.exitCode, 0);
+      assert.equal(stdout, expected);
+    });
+  }
+}
+
 test("od formats narrow integers without constructing a BigInt for each byte", async context => {
   const bigint = context.mock.method(globalThis, "BigInt");
   let stdout = "";

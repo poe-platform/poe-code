@@ -243,7 +243,20 @@ export function formatDate(format: string | Uint8Array | undefined, instant: big
         case "Y": value = String(fields.year); defaultWidth = yearFormat === "strftime" ? 1 : 4; break;
         case "z": { const offset = offsetText(fields.offset, colons, unknownZone); value = offset.value; defaultWidth = offset.width; break; }
         case "Z": value = unknownZone ? "" : fields.zone; break;
-        default: literal(next, offset); continue;
+        default: {
+          // Unknown conversions are literal bytes. Apply ASCII case and padding
+          // without decoding them or interpreting an uppercased code again.
+          const fill = padding ?? " ";
+          const count = fill ? Math.max(0, (width ?? 0) - (offset - next)) : 0;
+          const bytes = offset - next - 1 + (typeof format === "string" ? utf8ByteLength(code) : 1);
+          checkSize(size + bytes + count + 1, limits.maxOutputBytes, "output");
+          if (count) { token?.reserve(count * 2); append(fill.repeat(count)); }
+          if (upper && code >= "a" && code <= "z") {
+            literal(next, offset - 1);
+            append(code.toUpperCase());
+          } else literal(next, offset);
+          continue;
+        }
       }
       if (modifier === "E" && era) {
         if (code === "C") { value = era.name; defaultWidth = 0; }

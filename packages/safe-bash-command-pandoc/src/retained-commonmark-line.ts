@@ -103,6 +103,8 @@ export class RetainedCommonMarkLine {
         }
       }
       if (end === begin || (!style && end - begin > 9) || (parenthesized ? await this.at(end) !== ")" : await this.at(end) !== "." && await this.at(end) !== ")")) return;
+      // A single uppercase initial followed by a period needs two spaces.
+      if (end - begin === 1 && (style === 4 || style === 2) && await this.at(end) === "." && await this.spaces(end + 1) < 2) return;
       start = value; char = parenthesized ? "(" : await this.at(end); end++;
     }
     if (end !== this.length && await this.at(end) !== " ") return;

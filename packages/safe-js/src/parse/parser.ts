@@ -2668,8 +2668,9 @@ class Parser {
     const generator = this.consumePunctuator("*") !== undefined;
     let accessor: "get" | "set" | undefined;
     const modifier = this.currentToken();
-    if (modifier.type !== "private-identifier" && (modifier.value === "get" || modifier.value === "set") && this.isObjectMethodStart()) {
-      if (async || generator || modifier.end.offset - modifier.start.offset !== modifier.value.length)
+    if (modifier.type !== "private-identifier" && (modifier.value === "get" || modifier.value === "set") &&
+        modifier.end.offset - modifier.start.offset === modifier.value.length && this.isObjectMethodStart()) {
+      if (async || generator)
         throw unexpectedTokenError(modifier);
       accessor = modifier.value;
       this.index++;

@@ -343,7 +343,7 @@ export class SourceModuleGraph {
     const pending=(async () => {
       const entry = await this.load(specifier, referrer, attributes);
       if (!isRecord(entry)) return entry;
-      if (entry.traversal === undefined) {
+      if (entry.dfsIndex === undefined) {
         await this.loadGraph(entry);
         if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
         else await this.link(entry);

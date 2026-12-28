@@ -1,7 +1,8 @@
-import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
+import { loadMediaAssets, readMediaBytes, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
 import { softwareVulkanArgs } from './software-vulkan.js';
+import { restoreWasm } from './wasm-patch.js';
 
 export type FfmpegLimits = MediaWasmLimits;
 export interface FfmpegCommandsOptions {
@@ -12,8 +13,13 @@ let runtimes: Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> | undefined
 
 /** Load trusted runtime assets before a host seals filesystem access. */
 export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
-  return runtimes ??= Promise.all(['ffmpeg', 'ffprobe'].map(async name =>
-    Object.assign(await loadMediaAssets(directory, name, readWasm), { threaded: true })
+  if (runtimes) return runtimes;
+  const read = readWasm ?? readMediaBytes;
+  const base = Promise.resolve().then(() => read(new URL('ffmpeg.wasm', directory)));
+  const probe = Promise.all([base, Promise.resolve().then(() => read(new URL('ffprobe.wasm.patch.gz', directory)))])
+    .then(([bytes, patch]) => restoreWasm(bytes, patch));
+  return runtimes = Promise.all(['ffmpeg', 'ffprobe'].map(async (name, index) =>
+    Object.assign(await loadMediaAssets(directory, name, () => index ? probe : base), { threaded: true })
   )) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
 }
 

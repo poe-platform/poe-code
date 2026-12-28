@@ -1,8 +1,11 @@
-import { readFile, mkdir, copyFile, writeFile, cp } from 'node:fs/promises';
+import { readFile, mkdir, copyFile, writeFile, cp, unlink } from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeBuild } from '../../safe-bash-media-wasm/scripts/native-build.mjs';
 import { defaultCaptionFont } from '../../safe-bash-command-imagemagick/src/font/default.ts';
+import { createWasmPatch } from './wasm-patch.mjs';
+import { restoreWasm } from '../src/wasm-patch.ts';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const build = await nativeBuild('ffmpeg-wasm');
@@ -370,6 +373,12 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.js'), join(destination, name + '.cjs'));
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
+const base = await readFile(join(destination, 'ffmpeg.wasm'));
+const probe = await readFile(join(destination, 'ffprobe.wasm'));
+const patch = await createWasmPatch(base, probe);
+assert.ok(Buffer.from(await restoreWasm(base, patch)).equals(probe), 'FFprobe patch must restore the exact linked binary');
+await writeFile(join(destination, 'ffprobe.wasm.patch.gz'), patch);
+await unlink(join(destination, 'ffprobe.wasm'));
 const notices = await Promise.all(['dav1d-1.5.3/COPYING', 'soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING', 'libxml2-2.15.4/Copyright',

@@ -15987,3 +15987,36 @@ variable-name listings see that binding; ordinary array access remains separate.
 Bash also permits invalid UTF-8 bytes inside that literal name. Implementation
 must preserve those names and their scope directly through snapshots rather than
 silently decoding them or evaluating their subscripts.
+
+### Preserve literal local nameref destinations — 2026-12-28
+
+Redeclaring an existing local array-element nameref can create a local variable
+whose literal name contains brackets. The recorded Bash audit covers scalar,
+indexed and associative bindings; equals signs, Unicode and substitution-looking
+text inside names; integer, readonly and case attributes; assignment, append,
+parameter reads/defaults/transforms, arithmetic, read, printf, mapfile, export,
+unset and function return. Subscript-looking text in the literal name never runs.
+
+The **264-test regression** passes uninterrupted and with restoration after every
+step. Snapshot format **325** admits those names only with a matching compiled
+reference and retains the selected destination separately from any subsequent
+element subscript. Forged names are rejected. One- and three-byte streaming
+pipelines preserve literal names and values. Four-process tests cover six scalar
+and eight array-element recoveries with text/raw source; a signal retargets the
+alias after destination selection without changing the saved write or removal.
+
+The full **38,315 Node tests** pass. **4,653 focused Bun tests** passed; the full
+Node run caught a `select` diagnostic regression from its shared read machinery.
+The corrected path passes **328 focused Node and 328 Bun tests**, followed by the
+passing full run. Build, lint and source/test typechecks pass.
+The package remains unconnected. Invalid UTF-8 literal variable names are a
+confirmed open gap, with a new 28-case native Bash record; this change does not
+claim that gap is solved.
+
+Hidden-array local **395c5d51a3c26** is verified on remote main as
+**1eb3356cb9c160511c17b85e3c35c7f3d426998b**. Root **52204269172**, Pages
+**52204268999**, and publisher **52204269120** passed. Downloaded **0.0.426**
+passed hash/gitHead/payload checks, fresh installation, **602 Node and 602 Bun
+tests**, and fresh-process recovery. Downloaded **0.0.425**, revision
+**4fa38512341c157dbf8bda1fbd593d3a112259da**, passed the same artifact checks plus
+**1,172 Node and 1,172 Bun tests**. Both consumers were removed after verification.

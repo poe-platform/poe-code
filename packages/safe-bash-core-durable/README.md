@@ -502,6 +502,9 @@ argument, including empty strings; it expands to no arguments for an empty call.
 no positional arguments. `local -a` and `local -A` create indexed and associative
 arrays; `local -x` and `local +x` set and clear the local export flag. `local -p`
 and no-operand `local` list the current function's declarations.
+Redeclaring an existing local nameref such as `items[i++]` retains Bash's
+literal local name without evaluating `i++`. Its values, array elements and
+attributes survive checkpoints and disappear when the function returns.
 `local -I` copies the visible binding's value and attributes, except the nameref
 attribute, into a new local binding. Arrays keep their elements independently of
 the caller; repeated declarations keep an existing local value. `declare -I` and

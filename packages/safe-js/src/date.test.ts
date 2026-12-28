@@ -213,9 +213,8 @@ describe("Date intrinsic", () => {
   });
 
   it("bounds date parsing and retained storage", async () => {
-    await expect(run("Date.parse('x'.repeat(5000));")).rejects.toThrow(
-      /Date.*limit|Date.*long|Date.*4096/i
-    );
+    await expect(run("Date.parse('x'.repeat(5000));", {budget: new Budget({stringLength: 4096})}))
+      .rejects.toMatchObject({code: "budgetExceeded", budget: "stringLength"});
     await expect(
       run(
         "const dates = []; for (let index = 0; index < 1000; index++) dates.push(new Date(index));",

@@ -61,7 +61,6 @@ export function parseDate(value: unknown, budget: Budget, progress = {index: 0})
   if ((typeof value === "object" && value !== null) || typeof value === "function")
     throw new TypeError("Date parsing requires a primitive value.");
   const text = String(value);
-  if (text.length > 4096) throw new RangeError("Date input exceeds the 4096 character limit.");
   budget.allocateString(text);
   for (; progress.index < text.length; progress.index++) budget.visitNode();
   return NativeDate.parse(text);

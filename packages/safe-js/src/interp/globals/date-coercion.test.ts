@@ -44,6 +44,6 @@ it("keeps budget failures in coercion fatal", async () => {
     .rejects.toMatchObject({ code: "budgetExceeded" });
 });
 
-it("keeps the bounded parsing limit after guest string coercion", async () => {
-  expect((await run("try{Date.parse({toString(){return 'x'.repeat(4097)}})}catch(error){return error.name}")).returnValue).toBe("RangeError");
+it("parses long strings produced by guest string coercion", async () => {
+  expect((await run("return Number.isNaN(Date.parse({toString(){return 'x'.repeat(4097)}}));")).returnValue).toBe(true);
 });

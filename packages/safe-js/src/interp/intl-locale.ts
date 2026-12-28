@@ -1,3 +1,4 @@
+import {localeScriptDirections} from "./intl-script-directions.js";
 import type { Budget } from "./budget.js";
 import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType } from "./intl-options.js";
 import { sandboxString } from "./string-coercion.js";
@@ -63,6 +64,10 @@ export function localeMember(value: unknown, name: string): SandboxValue {
         native = new NativeLocale(tag, {region});
       }
     }
+  }
+  if (name === "getTextInfo") {
+    const script = native.script ?? native.maximize().script;
+    return {direction: script === undefined ? undefined : localeScriptDirections[script]};
   }
   const descriptor = nativeDescriptors[name] ?? nativeDescriptors[name.slice(3, 4).toLowerCase() + name.slice(4)];
   const result = Reflect.apply(descriptor.get ?? descriptor.value, native, []);

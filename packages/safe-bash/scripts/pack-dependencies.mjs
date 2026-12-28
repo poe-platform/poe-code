@@ -186,12 +186,12 @@ export function materializeBundledDependencies(directory) {
     }
     copies.push({ source: node.path, destination });
   }
-  const { developmentArtifactPaths, sourceMapSuffixes } = createRequire(import.meta.url)("../../../scripts/finalize-public-package.mjs");
-  const omitted = new Set(developmentArtifactPaths.map(filename => path.resolve("packages", directory, filename)));
+  const { developmentArtifactPaths, developmentFileSuffixes } = createRequire(import.meta.url)("../../../scripts/finalize-public-package.mjs");
+  const omitted = developmentArtifactPaths.map(filename => path.sep + path.normalize(filename));
   for (const { source, destination } of copies) {
     fs.cpSync(source, destination, { recursive: true, filter: (filename, target) =>
-      filename !== path.join(source, "node_modules") && !omitted.has(path.resolve(target))
-      && (!sourceMapSuffixes.some(suffix => filename.endsWith(suffix)) || !fs.lstatSync(filename).isFile()) });
+      filename !== path.join(source, "node_modules") && !omitted.some(suffix => path.resolve(target).endsWith(suffix))
+      && (!developmentFileSuffixes.some(suffix => filename.endsWith(suffix)) || !fs.lstatSync(filename).isFile()) });
   }
   return bundledDirectories;
 }

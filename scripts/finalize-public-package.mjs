@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 import { finalizeBundledRuntime } from "./finalize-safe-bash-runtime.mjs";
 import { deduplicateBundledPackages } from "./dedupe-bundled-packages.mjs";
 
-export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"];
+export const developmentFileSuffixes = [
+  ".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map", ".tsbuildinfo",
+  ".compile-check.js", ".compile-check.mjs", ".compile-check.cjs", ".compile-check.d.ts", ".compile-check.d.mts", ".compile-check.d.cts"
+];
 
 // These specific development paths are unused by runtime and public exports.
 // Do not remove test-named directories generally: Ruby's lib/test is runtime.
@@ -19,7 +22,6 @@ export const developmentArtifactPaths = [
   "node_modules/@e965/xlsx/dist/xlsx.mini.min.map",
   // SafeJS ships all locales in its generated numberformat.js; these are build inputs.
   "node_modules/@formatjs/intl-numberformat/locale-data",
-  "node_modules/@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data",
   "node_modules/safe-bash-command-ssconvert/dist/testing",
   "node_modules/safe-bash-command-imagemagick/dist/builtin-patterns-fixtures.js",
   "node_modules/safe-bash-command-imagemagick/dist/builtin-patterns-fixtures.d.ts",
@@ -39,32 +41,34 @@ export const developmentArtifactPaths = [
   "node_modules/toolcraft-design/dist/explorer/render/test-fixtures.d.ts",
   "node_modules/toolcraft-design/dist/terminal-markdown/testing/theme-render-fixture.js",
   "node_modules/toolcraft-design/dist/terminal-markdown/testing/theme-render-fixture.d.ts",
-  "node_modules/@poe-code/safe-js/dist/node_modules/toolcraft-design/dist/explorer/render/test-fixtures.js",
-  "node_modules/@poe-code/safe-js/dist/node_modules/toolcraft-design/dist/explorer/render/test-fixtures.d.ts",
-  "node_modules/@poe-code/safe-js/dist/node_modules/toolcraft-design/dist/terminal-markdown/testing/theme-render-fixture.js",
-  "node_modules/@poe-code/safe-js/dist/node_modules/toolcraft-design/dist/terminal-markdown/testing/theme-render-fixture.d.ts",
   "node_modules/@modelcontextprotocol/sdk/dist/esm/examples",
   "node_modules/@modelcontextprotocol/sdk/dist/cjs/examples",
-  "node_modules/@poe-code/safe-js/dist/node_modules/@modelcontextprotocol/sdk/dist/esm/examples",
-  "node_modules/@poe-code/safe-js/dist/node_modules/@modelcontextprotocol/sdk/dist/cjs/examples",
   "node_modules/fengari/test",
   "node_modules/entities/src",
   "node_modules/htmlparser2/src",
+  // These packages resolve runtime and declaration entries from dist/lib.
+  "node_modules/css-what/src",
+  "node_modules/domutils/src",
+  "node_modules/dom-serializer/src",
+  "node_modules/tldts/src",
+  "node_modules/tldts/index.ts",
+  "node_modules/tldts-core/src",
+  "node_modules/tldts-core/index.ts",
+  "node_modules/moment/src",
+  "node_modules/minimatch/src",
+  "node_modules/ajv-formats/src",
   "node_modules/@noble/ciphers/src",
   "node_modules/@noble/hashes/src",
-  "node_modules/@poe-code/safe-js/dist/node_modules/@noble/hashes/src",
   "node_modules/zod/src/v3/tests",
   "node_modules/zod/src/v3/benchmarks",
   "node_modules/zod/src/v4/classic/tests",
   "node_modules/zod/src/v4/core/tests",
   "node_modules/zod/src/v4/mini/tests",
   "node_modules/path-browserify/test",
-  "node_modules/@poe-code/safe-js/dist/node_modules/path-browserify/test",
   "node_modules/qs/test",
   "node_modules/fast-uri/test",
   "node_modules/fast-uri/benchmark",
   "node_modules/fast-uri/types/index.test-d.ts",
-  "node_modules/@poe-code/safe-js/dist/node_modules/fast-uri/types/index.test-d.ts",
   "node_modules/@lezer/javascript/test",
   "node_modules/@lezer/yaml/test",
   "node_modules/@lezer/css/test",
@@ -82,11 +86,9 @@ export const developmentArtifactPaths = [
   "node_modules/gopd/test",
   "node_modules/has-symbols/test",
   "node_modules/hyperdyperid/lib/__tests__",
-  "node_modules/@poe-code/safe-js/dist/node_modules/hyperdyperid/lib/__tests__",
   "node_modules/isexe/test",
   "node_modules/isexe/.npmignore",
   "node_modules/json-schema-traverse/spec",
-  "node_modules/@poe-code/safe-js/dist/node_modules/json-schema-traverse/spec",
   "node_modules/linebreak/node_modules/base64-js/test",
   "node_modules/math-intrinsics/test",
   "node_modules/object-inspect/test",
@@ -135,18 +137,24 @@ export function publicBundledManifest(manifest) {
 }
 
 export function removeDevelopmentArtifacts(directory) {
-  for (const filename of developmentArtifactPaths) fs.rmSync(path.join(directory, "dist", filename), { recursive: true, force: true });
   const pending = [path.join(directory, "dist")];
   while (pending.length) {
     const current = pending.pop();
+    // A dependency may bring its own node_modules or a standalone dist bundle.
+    // Apply the same qualified exclusions at each depth, before deduplication.
+    if (path.basename(current) === "node_modules") for (const filename of developmentArtifactPaths) {
+      fs.rmSync(path.join(current, filename.slice("node_modules/".length)), { recursive: true, force: true });
+    }
+    const packageRoot = fs.existsSync(path.join(current, "package.json"));
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const filename = path.join(current, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === ".github" && fs.existsSync(path.join(current, "package.json"))) {
+        if (entry.name === ".github" && packageRoot) {
           fs.rmSync(filename, { recursive: true });
         } else pending.push(filename);
-      } else if (entry.isFile() && sourceMapSuffixes
-        .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
+      } else if (entry.isFile() && (developmentFileSuffixes.some(suffix => entry.name.endsWith(suffix))
+        || packageRoot && [".npmignore", ".gitignore", ".gitattributes", ".editorconfig", ".travis.yml",
+          "changelog.md", "history.md", "contributing.md"].includes(entry.name.toLowerCase()))) fs.rmSync(filename);
     }
   }
   const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));

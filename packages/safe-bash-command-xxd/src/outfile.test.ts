@@ -109,6 +109,46 @@ test("capitalize applies to include variable and length identifiers", async () =
   }
 });
 
+// Native xxd replaces each non-alphanumeric UTF-8 byte with an underscore.
+for (const [name, identifier] of [
+  ["asset-猫.bin", "asset_____bin"],
+  ["λ.bin", "___bin"],
+  ["é.bin", "___bin"],
+  ["e\u0301.bin", "e___bin"],
+  ["😀.bin", "_____bin"],
+  ["9猫.bin", "__9____bin"],
+  ["Az_09-!.bin", "Az_09___bin"],
+  ["9Az.bin", "__9Az_bin"],
+] as const) {
+  for (const explicit of [false, true]) {
+    for (const outfile of [false, true]) {
+      for (const binary of [false, true]) {
+        test(`include identifiers: ${name}, explicit=${explicit}, outfile=${outfile}, binary=${binary}`, async () => {
+          const fs = createMemoryFuseFileSystem();
+          const input = Uint8Array.of(0x41, 0x00, 0xff);
+          const filename = explicit ? "original-猫.bin" : name;
+          await writeFuseFile(fs, `/${filename}`, input);
+          const args = ["-i", ...(binary ? ["-C", "-b", "-t"] : []),
+            ...(explicit ? ["-n", name] : []), filename, ...(outfile ? ["output-猫.h"] : [])];
+          const actual = await run(args, undefined, fs);
+          assert.equal(actual.exitCode, 0, actual.error);
+          assert.equal(actual.error, "");
+          assert.deepEqual(await readFuseFile(fs, `/${filename}`), input);
+          const symbol = binary ? identifier.toUpperCase() : identifier;
+          const payload = binary ? "0b01000001, 0b00000000, 0b11111111, 0b00000000" : "0x41, 0x00, 0xff";
+          const expected = `unsigned char ${symbol}[] = {\n  ${payload}\n};\nunsigned int ${symbol}${binary ? "_LEN" : "_len"} = 3;\n`;
+          if (outfile) {
+            assert.equal(actual.bytes.length, 0);
+            assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output-猫.h")), expected);
+          } else {
+            assert.equal(actual.bytes.toString(), expected);
+          }
+        });
+      }
+    }
+  }
+}
+
 
 test("reverse outfile accepts out-of-order addresses and plain seeks", async () => {
   const fs = createMemoryFuseFileSystem();

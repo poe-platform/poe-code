@@ -738,9 +738,8 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     const includeName = parsed.values.get("n")?.at(-1) ?? (files[0] !== "-" ? files[0] : undefined);
     let identifier = "";
     if (includeName !== undefined) {
-      for (const character of includeName) {
-        const code = character.charCodeAt(0);
-        identifier += (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? character : "_";
+      for (const code of encoder.encode(includeName)) {
+        identifier += (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? String.fromCharCode(code) : "_";
       }
       if (identifier[0] && identifier[0] >= "0" && identifier[0] <= "9") identifier = "__" + identifier;
     }

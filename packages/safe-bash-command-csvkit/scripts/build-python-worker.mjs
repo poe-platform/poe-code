@@ -5,10 +5,12 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {unzipSync,zipSync} from 'fflate';
 import {meterPythonWasm} from './meter-python.mjs';
+import {compactBabelWheel} from './compact-babel.mjs';
 import {stripWasmDebug} from '../../../scripts/strip-wasm-debug.mjs';
 const require=createRequire(import.meta.url);
 const root=new URL('../',import.meta.url);
-const metered=meterPythonWasm(await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm')));
+const python=await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm'));
+const metered=meterPythonWasm(python);
 const wasm=brotliCompressSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset,metered.byteLength)),{params:{
  [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24
 }}).toString('base64');
@@ -17,7 +19,7 @@ const wheels=[];
 for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.json',root),'utf8'))){
  const bytes=await readFile(new URL('vendor/python/'+entry.file,root));
  if(createHash('sha256').update(bytes).digest('hex')!==entry.sha256)throw new Error('Python wheel digest mismatch: '+entry.file);
- const members=unzipSync(bytes);
+ const members=unzipSync(entry.file.startsWith('babel-')?await compactBabelWheel(bytes,python):bytes);
  for(const path of Object.keys(members)){
   if(path.endsWith('/'))continue;
   if(path.split('/').some(part=>part==='..'||part===''))throw new Error('Invalid wheel member');
@@ -31,7 +33,7 @@ for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.jso
   members[record]=Buffer.from(Buffer.from(members[record]).toString('utf8').split('\n')
    .filter(row=>!tests.some(path=>row.startsWith(path+','))).join('\n'));
  }
- // A solid stream shares repeated locale data across ZIP members. The wheel's files stay unchanged.
+ // A solid stream shares repeated locale data across ZIP members.
  wheels.push(brotliCompressSync(zipSync(members,{level:0}),{params:{
   [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24
  }}).toString('base64'));

@@ -49,9 +49,16 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
     return { outputFiles: [{ text: "worker fixture" }] };
   } }));
   vi.doMock("../scripts/meter-python.mjs", () => ({ meterPythonWasm: (bytes: Uint8Array) => bytes }));
+  const compact = vi.fn(async (bytes: Uint8Array, python: Uint8Array) => {
+    expect(python.subarray(0, 8)).toEqual(header);
+    return bytes;
+  });
+  vi.doMock("../scripts/compact-babel.mjs", () => ({ compactBabelWheel: compact }));
   try {
     // @ts-expect-error The standalone build script has no public TypeScript API.
     await import("../scripts/build-python-worker.mjs");
+    expect(compact).toHaveBeenCalledTimes(1);
+    expect(Buffer.from(compact.mock.calls[0]![0])).toEqual(Buffer.from(wheels[0]!));
     expect(volume.readFileSync(output, "utf8")).toBe('export const source = "worker fixture";\n');
     expect(volume.readFileSync(output.replace(".js", ".d.ts"), "utf8")).toBe("export declare const source: string;\n");
     const wheelOutput = fileURLToPath(new URL("dist/python-worker-wheels.js", root));
@@ -81,6 +88,7 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
     vi.doUnmock("node:fs/promises");
     vi.doUnmock("esbuild");
     vi.doUnmock("../scripts/meter-python.mjs");
+    vi.doUnmock("../scripts/compact-babel.mjs");
   }
 });
 

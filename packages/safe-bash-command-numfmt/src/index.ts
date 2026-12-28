@@ -1,5 +1,5 @@
 import { numericLocale, localizeNumber } from "./locale.js";
-import { emitPadded } from "./padding.js";
+import { displayWidth, emitPadded } from "./padding.js";
 import { parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, describeNumber, formatNumber, integerOption, type Binary, type Rounding } from "./numeric.js";
 import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
 import { fields, unit, unitPrefixes } from "./selection.js";
@@ -140,6 +140,7 @@ interface Settings {
   debug: boolean;
   developer: boolean;
   unicode: boolean;
+  utf8: boolean;
   numeric: ReturnType<typeof numericLocale>;
   localeValid: boolean;
   operands: string[];
@@ -149,7 +150,8 @@ interface Settings {
 function parse(context: CommandContext, limits: NumfmtLimits): Settings {
   const locale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
   const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
-  const settings: Settings = { from: "none", to: "none", fromUnit: 1n, toUnit: 1n, rounding: "from-zero", invalid: "abort", padding: 0n, left: false, zeroPadding: 0n, precision: undefined, grouping: false, delimiter: undefined, separator: "\n", suffix: "", header: 0n, fields: undefined, format: undefined, prefix: "", postfix: "", debug: false, developer: false, unicode: locale.toLowerCase().includes("utf"), numeric, localeValid: numeric.valid && numericLocale(locale).valid, operands: [] };
+  const utf8 = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase().includes("utf");
+  const settings: Settings = { from: "none", to: "none", fromUnit: 1n, toUnit: 1n, rounding: "from-zero", invalid: "abort", padding: 0n, left: false, zeroPadding: 0n, precision: undefined, grouping: false, delimiter: undefined, separator: "\n", suffix: "", header: 0n, fields: undefined, format: undefined, prefix: "", postfix: "", debug: false, developer: false, unicode: locale.toLowerCase().includes("utf"), utf8, numeric, localeValid: numeric.valid && numericLocale(locale).valid, operands: [] };
   if (context.args.length > limits.maxArguments) throw new PublicDiagnostic("argument limit exceeded");
   let bytes = 0;
   for (const argument of context.args) {
@@ -380,8 +382,9 @@ class Converter {
     if (settings.developer && settings.to !== "none") await this.output.emit(`  returning value: ${quote(rendered, settings.unicode)}\n`, true);
     rendered += settings.suffix.slice(0, 127 - rendered.length);
     if (settings.developer) await this.output.emit(`formatting output:\n  value: ${describeNumber(value).fixed}\n  humanized: ${quote(rendered, settings.unicode)}\n`, true);
-    if (settings.padding > BigInt(rendered.length)) {
-      if (settings.padding > this.output.remaining - settings.prefix.length - settings.postfix.length) throw new PublicDiagnostic("numfmt output limit exceeded");
+    const width = displayWidth(rendered, settings.utf8);
+    if (settings.padding > BigInt(width)) {
+      if (settings.padding > this.output.remaining - settings.prefix.length - settings.postfix.length - rendered.length + width) throw new PublicDiagnostic("numfmt output limit exceeded");
     }
     return rendered;
   }
@@ -448,7 +451,7 @@ class Converter {
         if (settings.to === "iec-i" && result.power) rendered += "i";
         const padTarget = this.autoPadding ? (skipped > 0 || field > 1n ? text.length : 0) : Number(settings.padding);
         if (this.autoPadding) settings.padding = BigInt(padTarget);
-        const padLen = Math.max(0, padTarget - rendered.length);
+        const padLen = Math.max(0, padTarget - displayWidth(rendered, settings.utf8));
         const padded = padLen > 0 ? (settings.left ? rendered + " ".repeat(padLen) : " ".repeat(padLen) + rendered) : rendered;
         lineOut += settings.prefix + padded + settings.postfix;
       } else {
@@ -501,7 +504,7 @@ class Converter {
         const converted = parsed && await this.human(parsed.value, parsed.precision);
         if (converted === false) await this.output.emit(text);
         else {
-          if (settings.developer && settings.padding > BigInt(converted.length)) {
+          if (settings.developer && settings.padding > BigInt(displayWidth(converted, settings.utf8))) {
             await this.output.emit(settings.unicode ? "  After padding: \xe2\x80\x98" : "  After padding: '", true);
             await emitPadded(this.settings, this.output, converted, true);
             await this.output.emit(settings.unicode ? "\xe2\x80\x99\n" : "'\n", true);

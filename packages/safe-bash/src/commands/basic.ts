@@ -41,7 +41,7 @@ export function basicCommands(): CommandDefinition[] {
         const escaped = escapeBytes(text, true, external, external ? undefined : {
           utf8: locale !== "C" && locale !== "POSIX",
           missingDigit() {},
-        });
+        }, false, external);
         if (escaped.stop) newline = false;
         if (newline) {
           const withNewline = new Uint8Array(escaped.bytes.byteLength + 1);

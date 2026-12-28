@@ -711,7 +711,6 @@ inspect the resulting state before repeating the action.
       }
       let subjectLedger: EreLedger | undefined;
       const batchSize = Number.isFinite(maxCount) || parsed.flags.has("q") || parsed.flags.has("l") || parsed.flags.has("L") ? 1 : 128;
-      const delimiter = parsed.flags.has("z") ? "\0" : "\n";
       const delimiterBytes = parsed.flags.has("z") ? NUL_BYTES : NEWLINE_BYTES;
       const lineBuffered = parsed.flags.has("line-buffered") || parsed.flags.has("o");
       const controller = new AbortController();
@@ -927,7 +926,10 @@ inspect the resulting state before repeating the action.
                 }
                 if (withContext) {
                   const first = pending!.keys().next().value ?? number;
-                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", colors.se) + delimiter);
+                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) {
+                    const separator = value(parsed, "group-separator") ?? "--";
+                    await writeOut((colorize && colors.se ? sgr(colors.se) + separator + reset : separator) + "\n");
+                  }
                   for (const [position, previous] of pending!) {
                     if (typeof previous !== "number" && !await emitContext(previous, position, previous.offset, previous.matches)) return false;
                   }

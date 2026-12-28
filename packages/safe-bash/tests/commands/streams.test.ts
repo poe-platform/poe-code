@@ -688,6 +688,31 @@ for (const command of ["find", "tr"] as const) {
   }
 }
 
+for (const command of ["head", "tail"] as const) test(`${command} releases retired line backing before EOF`, async () => {
+  const fs = await fixture(), commands = streamCommands(), push = Array.prototype.push;
+  let queue: ({ bytes: Uint8Array } | undefined)[] | undefined;
+  let retainedBytes: number | undefined;
+  const stdin = (async function* () {
+    for (const byte of [97, 98, 122]) yield Uint8Array.of(byte, 10);
+    assert.ok(queue, "must observe the line queue before EOF");
+    retainedBytes = [...new Set(queue.filter(line => line !== undefined).map(line => line.bytes.buffer))]
+      .reduce((total, buffer) => total + buffer.byteLength, 0);
+  })();
+  Array.prototype.push = function <Entry>(this: Entry[], ...items: Entry[]): number {
+    const entry = items[0] as { bytes?: unknown; terminated?: unknown } | undefined;
+    if (items.length === 1 && entry?.bytes instanceof Uint8Array && typeof entry.terminated === "boolean"
+      && Object.keys(entry).length === 2) queue = this as unknown as ({ bytes: Uint8Array } | undefined)[];
+    return push.apply(this, items);
+  };
+  let result;
+  try { result = await run(command, ["-n", command === "head" ? "-1" : "1"], { fs, commands, stdin }); }
+  finally { Array.prototype.push = push; await fs.destroy(); }
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, command === "head" ? "a\nb\n" : "z\n");
+  assert.equal(retainedBytes, 1, "retired line records must not remain in the queue before EOF");
+});
+
 async function observeByteTail(command: "head" | "tail", count: number, sizes: number[], kind: "Buffer" | "Uint8Array", reuse: boolean) {
   const NativeUint8Array = Uint8Array;
   const nativeSlice = NativeUint8Array.prototype.slice;

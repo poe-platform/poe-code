@@ -294,7 +294,7 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
     const buffered = createBufferedOutput(context.stdout, context.signal);
     try {
     const delimiterByte = Uint8Array.of(delimiter);
-    let pendingLines: { bytes: Uint8Array; terminated: boolean }[] = [];
+    let pendingLines: ({ bytes: Uint8Array; terminated: boolean } | undefined)[] = [];
     let start = 0;
     let size = 0;
     const pending = new RecordBuffer(bufferLimit);
@@ -304,7 +304,8 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
       size += lineLength;
       if (!omit) {
         while (pendingLines.length - start > count) {
-          const first = pendingLines[start++]!;
+          const first = pendingLines[start]!;
+          pendingLines[start++] = undefined;
           size -= first.bytes.length + (first.terminated ? 1 : 0);
         }
         if (size > bufferLimit) throw new FsError("EFBIG", { message: "tail buffer limit exceeded" });
@@ -313,7 +314,8 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
       }
       return (async () => {
         while (pendingLines.length - start > count) {
-          const first = pendingLines[start++]!;
+          const first = pendingLines[start]!;
+          pendingLines[start++] = undefined;
           size -= first.bytes.length + (first.terminated ? 1 : 0);
           await buffered.write(first.terminated ? concatenate([first.bytes, delimiterByte]) : first.bytes);
         }

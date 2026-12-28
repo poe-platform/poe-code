@@ -792,7 +792,7 @@ function *decodeSamplesToRgbaProgram(
         rgba[p * 4 + 2] = Math.round(y * 255);
         rgba[p * 4 + 3] = Math.round(k * 255);
       } else {
-        rgba.set(cmykColorSpace.getRgb([c, m, y, k], 0), p * 4);
+        cmykToRgb(c, m, y, k, rgba, p * 4);
         rgba[p * 4 + 3] = 255;
       }
     }

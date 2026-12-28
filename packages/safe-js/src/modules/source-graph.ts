@@ -248,6 +248,10 @@ export class SourceModuleGraph {
       for (const entry of snapshot.imports) this.importContinuations.add({...entry,
         group: entry.group === undefined ? undefined : groups[entry.group],
         capability: entry.capability as SourceImportCapability});
+      if (this.entry !== undefined) {
+        const entry = required(this.entry);
+        if (entry.linked !== undefined) this.namespace(entry);
+      }
       this.restored = true;
     } finally {resumeSteps?.();}
   }
@@ -596,6 +600,9 @@ export class SourceModuleGraph {
         else record.scope.declare(entry.local,"const",binding.whole ? binding.namespace : binding.namespace[binding.name]);
       }
     }
+    // Resolve the public namespace while the module graph is being linked.
+    // Execution checkpoints then retain a complete namespace and its live cells.
+    this.namespace(root);
     } finally {
       this.linking--;
       if (this.linking === 0) this.options.onCheckpointReady?.();

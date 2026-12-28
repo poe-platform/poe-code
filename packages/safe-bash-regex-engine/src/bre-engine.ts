@@ -692,11 +692,29 @@ export function* reverseEmacsSteps<Pending = never>(descriptor: BreSearchDescrip
   const work = new Work(descriptor.limits);
   const program = yield* prepareSearch(descriptor, subject, work, { emacs: true });
   let maximum = program.input.length;
+  let boundary = yield* inputBoundary(program.input, maximum);
+  let emptyInsideSymbol: boolean | undefined;
   // Keep the full subject for anchors, but forbid overlap with consumed separators.
   for (let candidate = maximum - 1; candidate >= 0; candidate--) {
+    const start = yield* inputBoundary(program.input, candidate);
+    if (boundary - start > 1) {
+      // GNU searches every byte, including continuation bytes. Inside a scalar,
+      // only an unconditional empty path can match: neither consuming atoms nor
+      // boundary assertions apply. This property is independent of the subject.
+      emptyInsideSymbol ??= (yield* searchCandidate(program, 0, work, undefined, 0, true)) !== undefined;
+      if (emptyInsideSymbol) {
+        for (let offset = boundary - 1; offset > start; offset--) {
+          work.charge();
+          if (work.checkpoint()) yield;
+          yield { start: offset, end: offset };
+        }
+        maximum = candidate;
+      }
+    }
+    boundary = start;
     const end = yield* searchCandidate(program, candidate, work, undefined, maximum);
     if (end === undefined) continue;
-    yield { start: (yield* inputBoundary(program.input, candidate)), end: (yield* inputBoundary(program.input, end)) };
+    yield { start, end: (yield* inputBoundary(program.input, end)) };
     maximum = candidate;
   }
 }
@@ -821,7 +839,7 @@ function* inputBoundary<Pending>(input: SearchProgram<Pending>["input"], index: 
   return "boundaries" in input ? input.boundaries[index]! : yield* input.boundary(index);
 }
 
-function* searchCandidate<Pending>(program: SearchProgram<Pending>, candidate: number, work: Work, target?: { readonly program: number; readonly position: number }, maximum = program.input.length): Generator<void | Pending, number | undefined> {
+function* searchCandidate<Pending>(program: SearchProgram<Pending>, candidate: number, work: Work, target?: { readonly program: number; readonly position: number }, maximum = program.input.length, insideSymbol = false): Generator<void | Pending, number | undefined> {
   interface Visit { program: number; captures: readonly number[] }
   interface State { program: number; position: number; captures: number[]; visited: Visit[] }
   work.allocate(program.groups * 3 + 4);
@@ -860,6 +878,7 @@ function* searchCandidate<Pending>(program: SearchProgram<Pending>, candidate: n
           if (target?.program === state.program - 1 && target.position === state.position) return state.position;
         }
       }
+      else if (insideSymbol && instruction.kind !== "backref") break;
       else if (instruction.kind === "begbuf") { if (state.position !== 0) break; }
       else if (instruction.kind === "endbuf") { if (state.position !== (program.emacs ? maximum : program.input.length)) break; }
       else if (instruction.kind === "start") { if (state.position !== 0 && !(program.emacs && (yield* inputValue(program.input, state.position - 1)) === 10)) break; }

@@ -16234,3 +16234,23 @@ The 1,325 bounded composition cases now have 39 differences, narrowed to skipped
 negation and DEBUG handling inside tested eval calls. Separate recorded tests
 reproduce both; native programs that do not terminate are excluded, not counted
 as passes. The package remains standalone and unconnected.
+
+### DEBUG-skipped commands preserve negation and loop status
+
+Recorded comparisons reproduced skipped simple, arithmetic and conditional
+commands ignoring `!`, and skipped final for-loop iterations losing their DEBUG
+status. Skipped commands now apply their syntactic negation; for loops retain
+the final skipped iteration's status before applying the loop's negation.
+
+All 348 new continuous/restored cases, 2,012 focused Node tests and 751 focused
+Bun tests pass. Build, lint and source/test typechecks pass. Two four-process
+recoveries stop before and after the DEBUG decision, then after the skipped
+command. Neither the missing ordinary command nor its raw-byte spelling is
+invoked; the following command observes status 1 exactly once. Format stays 329.
+
+Fatal cleanup is local 8bd464dfb0883, verified on remote main as
+c4f1d9a4979f68350902f9827e7d36a4b4426a50. Root 52221211261 passed; publisher
+52221211264 is now running. The older pending inheritance publisher 52220312764
+was superseded; its changes are included in the active revision. Inheritance
+Pages 52220312649 passed. Directory-trimming publisher 52218488213 passed;
+downloaded-artifact verification is next. Sparse delivery checkouts were removed.

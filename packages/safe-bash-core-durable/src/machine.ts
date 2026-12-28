@@ -3902,7 +3902,7 @@ export class DurableExecution {
               continue;
             }
             state.status = 0;
-            if (pending.kind === 'for') { pending.index++; pending.phase = 'iterate'; delete pending.debugged; continue; }
+            if (pending.kind === 'for') { pending.status = debugStatus; pending.index++; pending.phase = 'iterate'; delete pending.debugged; continue; }
             if (pending.kind === 'arithmetic-for') {
               if (pending.word === 1) pending.phase = 'finish';
               else { pending.word = 1; pending.phase = 'header'; }
@@ -3926,6 +3926,7 @@ export class DurableExecution {
               pending.phase = 'body'; continue;
             }
             state.frames.pop();
+            state.status = Number(observed.negate && !subshellInvertsBody(this.#program, state.frames, pending.script));
             return this.#completed(pending, false, [0], true);
           }
           if (frame.failure) {

@@ -35,6 +35,8 @@ export const reflectionPaths = {
   "BigInt64Array.create": ["BigInt64Array"],
   "BigUint64Array.create": ["BigUint64Array"],
   "Float16Array.create": ["Float16Array"],
+  "ArrayBuffer.transfer": ["ArrayBuffer", "prototype", "transfer"],
+  "ArrayBuffer.transferToFixedLength": ["ArrayBuffer", "prototype", "transferToFixedLength"],
   "Map.create": ["Map"],
   "Set.create": ["Set"],
   "Promise.all": ["Promise", "all"],
@@ -122,6 +124,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "ArrayBuffer.transfer", "ArrayBuffer.transferToFixedLength",
   "Float32Array.create",
   "Uint8Array.create",
   "Int8Array.create",

@@ -2020,6 +2020,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid typed array iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
     }
+    if (node.operation === "ArrayBuffer.transfer" || node.operation === "ArrayBuffer.transferToFixedLength") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid buffer transfer frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["length", "count", "result", "conversion", "lookup"]);
+      const phase = String(progress.phase);
+      if (!["length", "step", "allocate", "prototype", "copy", "detach"].includes(phase)) throw new TypeError("Invalid buffer transfer phase.");
+      const index = integer(progress.index);
+      if (phase !== "copy" && phase !== "detach" && index !== 0) throw new TypeError("Invalid buffer transfer position.");
+      if (phase === "length") {
+        if (progress.length !== undefined) throw new TypeError("Unexpected buffer transfer length.");
+      } else integer(progress.length);
+      if (["prototype", "copy", "detach"].includes(phase)) {
+        reference(progress.result, ["arraybuffer"]);
+        const count = integer(progress.count);
+        if (count > integer(progress.length) || (phase === "detach" ? index < count : index > count)) throw new TypeError("Invalid buffer transfer copy position.");
+      } else if (progress.result !== undefined || progress.count !== undefined) throw new TypeError("Unexpected buffer transfer result.");
+      if (progress.lookup !== undefined) {
+        if (phase !== "prototype") throw new TypeError("Unexpected buffer transfer prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "length") throw new TypeError("Unexpected buffer transfer length conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid buffer transfer conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer transfer conversion entry.");
+      }
+    }
     if (node.operation === "Map.create" || node.operation === "Set.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       const map = node.operation === "Map.create";

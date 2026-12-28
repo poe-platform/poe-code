@@ -7,7 +7,8 @@ import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperti
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxNumber } from "../string-coercion.js";
+import {reflectionMethods} from "../reflection-frame.js";
+import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 
@@ -133,48 +134,80 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
       }
     })
   });
-  for (const key of ["transfer", "transferToFixedLength"]) Object.defineProperty(prototype, key, { writable: true, configurable: true,
-    value: createSandboxClosure({ guest: true, sandbox: true, name: key, length: 0,
+  for (const key of ["transfer", "transferToFixedLength"] as const) {
+    const transfer = createSandboxClosure({ guest: true, sandbox: true, name: key, length: 0,
       call: async (args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (!isSandboxArrayBuffer(receiver)) throw new TypeError("ArrayBuffer transfer requires a buffer receiver.");
-        let result: ArrayBuffer | undefined;
-        const release = retainValues(budget, () => [receiver, result, ...args]);
+        const initial = {phase: "length", index: 0};
+        const frame = context?.reflectionFrame;
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; index: number; length?: number; count?: number; result?: ArrayBuffer;
+          conversion?: PrimitiveConversionState; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        const release = retainValues(budget, () => [receiver, state as unknown as SandboxValue, ...args]);
         const checkData = createDataCheckpoint(budget, context);
         try {
-          const number = args[0] === undefined ? arrayBufferLength(receiver) : await sandboxNumber(args[0], budget, context);
-          const length = Number.isNaN(number) ? 0 : Math.trunc(number);
-          if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid ArrayBuffer transfer length.");
-          budget.visitNode();
-          if (arrayBufferDetached(receiver)) throw new TypeError("Cannot transfer a detached ArrayBuffer.");
-          const options = key === "transfer" ? arrayBufferOptions(receiver) : undefined;
-          if (options !== undefined && length > options.maxByteLength) throw new RangeError("Transfer length exceeds ArrayBuffer capacity.");
-          budget.allocateArrayLength(options?.maxByteLength ?? length);
-          checkData(receiver, 0, true);
-          budget.provisionDataUsage(length + 1)();
-          result = Reflect.construct(ArrayBuffer, [length, options]) as ArrayBuffer;
-          setSandboxPrototype(result, prototype, budget);
-          checkData(result, 0, true);
-          const count = Math.min(length, arrayBufferLength(receiver));
-          budget.visitNode(count);
-          new Uint8Array(result, 0, count).set(new Uint8Array(receiver, 0, count));
+          if (state.phase === "length") {
+            const number = args[0] === undefined ? arrayBufferLength(receiver) : await sandboxNumber(args[0], budget, context, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            state.length = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+            if (!Number.isSafeInteger(state.length) || state.length < 0) throw new RangeError("Invalid ArrayBuffer transfer length.");
+            delete state.conversion;
+            state.phase = "step";
+          }
+          if (state.phase === "step") {
+            budget.visitNode();
+            state.phase = "allocate";
+          }
+          if (state.phase === "allocate") {
+            if (arrayBufferDetached(receiver)) throw new TypeError("Cannot transfer a detached ArrayBuffer.");
+            const options = key === "transfer" ? arrayBufferOptions(receiver) : undefined;
+            if (options !== undefined && state.length! > options.maxByteLength) throw new RangeError("Transfer length exceeds ArrayBuffer capacity.");
+            budget.allocateArrayLength(options?.maxByteLength ?? state.length!);
+            checkData(receiver, 0, true);
+            budget.provisionDataUsage(state.length! + 1)();
+            state.result = Reflect.construct(ArrayBuffer, [state.length!, options]) as ArrayBuffer;
+            state.count = Math.min(state.length!, arrayBufferLength(receiver));
+            state.phase = "prototype";
+          }
+          if (state.phase === "prototype") {
+            setSandboxPrototype(state.result!, prototype, budget, true, state.lookup ??= {});
+            delete state.lookup;
+            state.phase = "copy";
+            checkData(state.result!, 0, true);
+          }
+          if (state.phase === "copy") {
+            const from = new Uint8Array(receiver);
+            const to = new Uint8Array(state.result!);
+            while (state.index < state.count!) {
+              budget.visitNode();
+              to[state.index] = from[state.index]!;
+              state.index++;
+            }
+            state.phase = "detach";
+          }
           if (transferBuffer !== undefined) {
             budget.provisionDataUsage(1)();
             Reflect.apply(transferBuffer, receiver, [0]);
           } else {
             // Some old hosts copy non-detachable buffers instead of throwing.
-            // Bound that temporary copy and verify that transfer really occurred.
             budget.provisionDataUsage(arrayBufferLength(receiver) + 1)();
-            budget.visitNode(arrayBufferLength(receiver));
+            while (state.index < state.count! + arrayBufferLength(receiver)) {
+              budget.visitNode();
+              state.index++;
+            }
             structuredClone(receiver, { transfer: [receiver] });
             if (!arrayBufferDetached(receiver)) throw new TypeError("ArrayBuffer cannot be detached.");
           }
-          return result;
+          return state.result!;
         } finally { release(); }
       }
-    })
-  });
+    });
+    reflectionMethods.set(transfer, `ArrayBuffer.${key}`);
+    Object.defineProperty(prototype, key, {writable: true, configurable: true, value: transfer});
+  }
   Object.defineProperty(prototype, "resize", { writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "resize", length: 1,
       call: async (args, context) => {

@@ -12,11 +12,9 @@ export function decodeFindName(name: Uint8Array): string | Uint8Array {
 }
 
 export function joinFindPath(parent: string | Uint8Array, name: string | Uint8Array): string | Uint8Array {
-  let end = parent.length;
-  while (end && (parent[end - 1] === "/" || parent[end - 1] === 47)) end--;
-  parent = parent.slice(0, end);
-  if (typeof parent === "string" && typeof name === "string") return `${parent}/${name}`;
-  return concatenate([typeof parent === "string" ? encoder.encode(parent) : parent, Uint8Array.of(47), typeof name === "string" ? encoder.encode(name) : name]);
+  const separator = parent[parent.length - 1] === "/" || parent[parent.length - 1] === 47 ? "" : "/";
+  if (typeof parent === "string" && typeof name === "string") return `${parent}${separator}${name}`;
+  return concatenate([typeof parent === "string" ? encoder.encode(parent) : parent, encoder.encode(separator), typeof name === "string" ? encoder.encode(name) : name]);
 }
 
 export function findPath(context: Pick<CommandContext, "cwd">, display: string | Uint8Array): FusePath {

@@ -35,6 +35,36 @@ async function fixture() {
   return { fs, backing };
 }
 
+for (const root of [Buffer.from("/d//"), Buffer.concat([directory, Buffer.from("//")])]) {
+  for (const action of ["print0", "printf", "path", "collapsed path", "regex"]) {
+    test(`find preserves trailing slashes in byte names: ${root.toString("hex")} ${action}`, async context => {
+      const { fs } = await fixture();
+      context.after(() => fs.destroy());
+      const relative = root.equals(Buffer.from("/d//")) ? Buffer.from([255, 47, 254]) : Buffer.from([254]);
+      const display = Buffer.concat([root, relative]);
+      const expression = action === "printf" ? ["-printf", "%p|%P|%H\\0"]
+        : action === "print0" ? ["-print0"]
+        : [action === "regex" ? "-regex" : "-path", shellValueFromBytes(action === "collapsed path" ? leaf : display), "-print0"];
+      const values = createCommandArguments([shellValueFromBytes(root), "-mindepth", "1", "-name", shellValueFromBytes(Uint8Array.of(254)), ...expression]);
+      const writes: Uint8Array[] = [];
+      let stderr = "";
+      const result = await createFindCommand().execute({
+        command: "find", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+        signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write(bytes) { writes.push(bytes.slice()); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stderr, "");
+      const expected = action === "collapsed path" ? Buffer.alloc(0)
+        : action === "printf" ? Buffer.concat([display, Buffer.from("|"), relative, Buffer.from("|"), root, Buffer.from([0])])
+        : Buffer.concat([display, Buffer.from([0])]);
+      assert.deepEqual(Buffer.concat(writes), expected);
+      assert.equal((await statFusePath(fs, new BytePath(leaf))).size, 1n);
+    });
+  }
+}
+
 for (const action of [[], ["-print"], ["-print0"], ["-printf", "%p\\0"], ["-size", "1c", "-print0"]]) {
   test(`find preserves byte names through ${action.join(" ") || "implicit print"}`, async context => {
     const { fs } = await fixture();

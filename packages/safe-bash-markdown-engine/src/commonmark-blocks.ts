@@ -23,7 +23,7 @@ export type PendingBlock =
   | { kind: "code"; info: string; literal: string; source: BlockSource }
   | { kind: "html"; literal: string; source: BlockSource }
   | { kind: "quote"; blocks: PendingBlock[]; source: BlockSource }
-  | { kind: "list"; start: number | null; marker: string; style?: "LowerRoman" | "UpperRoman" | "LowerAlpha" | undefined; tight: boolean; items: PendingItem[]; source: BlockSource };
+  | { kind: "list"; start: number | null; marker: string; style?: "LowerRoman" | "UpperRoman" | "LowerAlpha" | "UpperAlpha" | undefined; tight: boolean; items: PendingItem[]; source: BlockSource };
 export interface BlockDefinition {
   label: string;
   destination: string;
@@ -57,7 +57,7 @@ type Leaf =
   | { kind: "fence"; node: Extract<PendingBlock, { kind: "code" }>; char: string; length: number; indent: number }
   | { kind: "indent"; node: Extract<PendingBlock, { kind: "code" }>; blanks: string[] }
   | { kind: "html"; node: Extract<PendingBlock, { kind: "html" }>; end: readonly string[] | null };
-interface Marker { style?: "LowerRoman" | "UpperRoman" | "LowerAlpha" | undefined; start: number | null; marker: string; content: number; indent: number; empty: boolean }
+interface Marker { style?: "LowerRoman" | "UpperRoman" | "LowerAlpha" | "UpperAlpha" | undefined; start: number | null; marker: string; content: number; indent: number; empty: boolean }
 
 function spaces(text: string, offset: number): number {
   let end = offset;
@@ -137,24 +137,28 @@ function marker(text: string, offset: number, fancy = false, listStyle?: Marker[
   let char = text[end];
   if (char === "-" || char === "+" || char === "*") end++;
   else {
-    while (text[end] !== undefined && text[end]! >= "0" && text[end]! <= "9" && end - offset < 10) end++;
-    if (end === offset && fancy) {
-      const next = text[offset + 1];
-      // A single lowercase letter starts an alphabetic list, except i.
+    const parenthesized = fancy && char === "(";
+    if (parenthesized) char = text[++end];
+    const begin = end;
+    while (text[end] !== undefined && text[end]! >= "0" && text[end]! <= "9" && end - begin < 10) end++;
+    if (end === begin && fancy) {
+      const next = text[begin + 1], lower = char?.toLowerCase();
+      const alpha = char === lower ? "LowerAlpha" : "UpperAlpha", roman = char === lower ? "LowerRoman" : "UpperRoman";
+      // A single letter starts an alphabetic list, except i/I.
       // Continuations retain the enclosing list's alphabetic or Roman style.
-      if (char && char >= "a" && char <= "z" && (next === "." || next === ")") &&
-          (listStyle === "LowerAlpha" || char !== "i" && (listStyle !== "LowerRoman" || !"vxlcdm".includes(char)))) {
-        start = char.charCodeAt(0) - 96; style = "LowerAlpha"; end++;
+      if (lower && lower >= "a" && lower <= "z" && (next === "." || next === ")") &&
+          (listStyle === alpha || lower !== "i" && (listStyle !== roman || !"vxlcdm".includes(lower)))) {
+        start = lower.charCodeAt(0) - 96; style = alpha; end++;
       } else {
-        while (end - offset < 16 && text[end] && "ivxlcdmIVXLCDM".includes(text[end]!)) end++;
-        const label = text.slice(offset, end), number = romanListNumber(label);
+        while (end - begin < 16 && text[end] && "ivxlcdmIVXLCDM".includes(text[end]!)) end++;
+        const label = text.slice(begin, end), number = romanListNumber(label);
         if (number === undefined) return;
         start = number; style = label === label.toLowerCase() ? "LowerRoman" : "UpperRoman";
       }
     }
-    if (end === offset || (!style && end - offset > 9) || (text[end] !== "." && text[end] !== ")")) return;
-    start ??= Number(text.slice(offset, end));
-    char = text[end++];
+    if (end === begin || (!style && end - begin > 9) || (parenthesized ? text[end] !== ")" : text[end] !== "." && text[end] !== ")")) return;
+    start ??= Number(text.slice(begin, end));
+    char = parenthesized ? "(" : text[end]; end++;
   }
   if (end !== text.length && text[end] !== " ") return;
   const padding = spaces(text, end);

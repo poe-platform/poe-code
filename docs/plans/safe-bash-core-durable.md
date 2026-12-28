@@ -16331,3 +16331,22 @@ was removed. The combined eval-context publication remains under observation.
 Node 26 also passed all 662 new tests. Four-process readonly recovery passed
 with ordinary and raw-byte function names in both Node and Bun, preserving every
 recorded effect exactly once across trap entry, discard selection and trap exit.
+
+Signal-error context is local 9383de2d638eb, verified on remote main as
+54bfc46658ab4b44bdcff664290a4adcd3d090e1. Root 52225252033 passed; Pages
+52225251969 and publisher 52225252022 remain under observation. Two one-byte
+streaming recoveries passed 246 fresh-process restarts, including raw source,
+with all pipeline tasks and endpoints released. Its delivery checkout was removed.
+
+### Readonly failures preserve EXIT status when errexit is disabled
+
+The follow-up recorded handler matrix reproduced readonly failures replacing
+EXIT's saved status with 1 under `set +e`. The trap unwind now preserves the
+saved status in that case. All 120 new continuous/restored tests, 662 evaluated
+signal tests, 1,039 trap regressions and 120 Bun tests pass. Build, lint and both
+typechecks pass. Two four-process recoveries preserve status 7 across readonly
+failure and EXIT completion, including a raw-byte handler name. Format stays 331.
+
+The user selected Bash behavior for sourced pipes: consume EOF before executing
+sourced commands. Reads remain pausable and ordinary pipelines remain streaming.
+Implementation and dedicated read/EOF recovery tests are next.

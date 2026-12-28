@@ -1505,7 +1505,7 @@ export class DurableExecution {
           }
           if (target && pending.kind === "trap") {
             state.frames.pop();
-            if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration" && frame.interrupt !== "array" && frame.interrupt !== "let" && !(frame.interrupt === "failglob" && !state.errexit)) pending.status = frame.status;
+            if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration" && frame.interrupt !== "array" && frame.interrupt !== "let" && !((frame.interrupt === "failglob" || frame.interrupt === "readonly") && !state.errexit)) pending.status = frame.status;
             pending.phase = "finish";
             this.#eventSource = this.#source(pending.script);
             return { kind: "trap-leave", sequence: ++this.#state.sequence, offset: compound!.offset, signal: pending.signal };

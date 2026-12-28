@@ -104,6 +104,49 @@ for (const [args, prefix, tieBreaker] of [
   });
 }
 
+// Recorded GNU diagnostics: character offsets can make blanks significant even
+// when numeric/month parsing skips them, and endpoint b modifiers are independent.
+for (const [args, warning, decimal] of [
+  [["-k1.2,1.4"], false, false],
+  [["-k1,1"], true, false],
+  [["-k1.2,1"], true, false],
+  [["-k2.2,2.4n"], true, true],
+  [["-k2.2,2.4g"], true, true],
+  [["-k2.2,2.4h"], true, true],
+  [["-k2.2,2.4M"], true, false],
+  [["-k2,2n"], false, true],
+  [["-k2,2.0n"], false, true],
+  [["-k2.2,2n"], true, true],
+  [["-k2,2.4n"], true, true],
+  [["-k2.2b,2.4n"], true, true],
+  [["-k2.2n,2.4b"], true, true],
+  [["-k2b,2.4n"], true, true],
+  [["-k2n,2.4b"], false, true],
+  [["-k2,2b"], true, false],
+  [["-k2.2b,2.4nb"], false, true],
+  [["-b", "-k2.2,2.4"], false, false],
+  [["-bn", "-k2.2,2.4"], false, true],
+  [["-t:", "-k2.2,2.4n"], false, true],
+] as const) test(`GNU debug blank warnings: ${args.join(" ")}`, async () => {
+  for (const delimiter of ["\n", "\0"]) {
+    const result = await run(["--debug", ...args, ...(delimiter === "\0" ? ["-z"] : [])],
+      ["  a: 12", " b:  3", "a: 12", ""].join(delimiter));
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "sort: text ordering performed using simple byte comparison\n"
+      + (warning ? "sort: leading blanks are significant in key 1; consider also specifying 'b'\n" : "")
+      + (decimal ? "sort: note numbers use '.' as a decimal point in this locale\n" : ""));
+  }
+});
+
+test("debug preserves zero-width, blank and decimal warning order", async () => {
+  const result = await run(["--debug", "-k3,2n", "-k2.2,2.4n"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "sort: text ordering performed using simple byte comparison\n"
+    + "sort: key 1 has zero width and will be ignored\n"
+    + "sort: leading blanks are significant in key 2; consider also specifying 'b'\n"
+    + "sort: note numbers use '.' as a decimal point in this locale\n");
+});
+
 for (const option of ["-c", "-C", "-o/output"]) test(`debug rejects ${option} before changing output`, async () => {
   const result = await run(["--debug", option], "b\na\n", { output: "keep" });
   assert.equal(result.exitCode, 2);

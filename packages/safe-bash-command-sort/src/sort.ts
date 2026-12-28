@@ -576,8 +576,16 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     await diagnostic(context, new PublicDiagnostic("text ordering performed using simple byte comparison"));
     for (const [index, key] of keys.entries()) {
       const flags = key.flags.size ? key.flags : parsed.flags;
+      const inheritBlanks = !key.flags.size && parsed.flags.has("b");
+      const startBlanks = key.startBlanks || inheritBlanks;
+      const endBlanks = key.endBlanks || inheritBlanks;
+      const implicitSkip = ["n", "g", "h", "M"].some(flag => flags.has(flag));
+      // A bounded offset in the first field intentionally counts from the line.
+      const lineOffset = key.end === 1 && key.endCharacter !== undefined;
       if (key.end !== undefined && key.end < key.start) await diagnostic(context, new PublicDiagnostic(`key ${index + 1} has zero width and will be ignored`));
-      else if (separator === undefined && !key.startBlanks && !flags.has("b") && !["n", "g", "h", "M"].some(flag => flags.has(flag))) {
+      else if (separator === undefined && !lineOffset
+        && ((!startBlanks && (!implicitSkip || key.startCharacter > 1))
+          || (!endBlanks && key.endCharacter !== undefined))) {
         await diagnostic(context, new PublicDiagnostic(`leading blanks are significant in key ${index + 1}; consider also specifying 'b'`));
       }
     }

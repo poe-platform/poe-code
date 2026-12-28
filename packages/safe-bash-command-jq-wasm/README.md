@@ -26,6 +26,11 @@ library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
 The build uses the Oniguruma sources distributed in the official jq release. Filters, modules, and input files use SafeFS.
 
+`localtime` and `strflocaltime` honor the command's `TZ`: fixed POSIX offsets
+such as `JST-9` and `EST5`, and IANA zones such as `Asia/Tokyo` and
+`America/New_York` (including daylight saving time). Named zones use the host's
+Intl timezone database. UTC date functions remain independent of `TZ`.
+
 Each invocation uses a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`
 accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`, `maxFileBytes`,

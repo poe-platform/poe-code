@@ -2800,6 +2800,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && (node.operation === "ArrayBuffer.resize" || node.operation === "SharedArrayBuffer.grow")) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion === undefined)
         throw new TypeError("Invalid buffer resize frame.");
+    } else if (node.operation === "Date.now") {
+      if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid Date.now clock frame.");
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

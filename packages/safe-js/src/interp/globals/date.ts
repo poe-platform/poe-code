@@ -166,6 +166,7 @@ export function createDateGlobal(
       }
     })
   };
+  reflectionMethods.set(staticProperties.now, "Date.now");
   reflectionMethods.set(staticProperties.parse, "Date.parse");
   reflectionMethods.set(staticProperties.UTC, "Date.UTC");
   const methods = new Map<PropertyKey, SandboxClosure>();

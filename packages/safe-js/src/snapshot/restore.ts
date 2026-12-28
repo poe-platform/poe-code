@@ -479,7 +479,7 @@ export function restore(
           }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
         }
@@ -2409,7 +2409,9 @@ function restoreGuestGenerator(
           conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue},
           ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "dynamic-import" ? mapImportExpression(expression,value=>deserializeValue(value,state) as SandboxValue)
-        : expression.kind === "declaration" ? { ...expression }
+        : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
+          ...(expression.phase === undefined ? {} : {phase: expression.phase, value: deserializeValue(expression.value!, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "iterator-acquire" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,

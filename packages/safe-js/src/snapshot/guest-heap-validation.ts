@@ -2206,8 +2206,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Missing dynamic import specifier.");
           } else if (Object.keys(expression).length !== 2) throw new TypeError("Invalid dynamic import options state.");
         } else if (expression.kind === "declaration") {
-          fields(expression, ["kind", "index"]);
+          fields(expression, ["kind", "index"], ["phase", "value", "call"]);
           integer(expression.index);
+          if (expression.phase !== undefined) {
+            if (!["sync", "async"].includes(String(expression.phase)) || node.yieldNodeId !== Number(id))
+              throw new TypeError("Invalid resource acquisition phase.");
+            reference(expression.value, objectKinds);
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+            sourceReference(call.sourceReference);
+            callable(call.callee); reference(call.args, ["array", "guest-array"]);
+            if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid resource acquisition child frame.");
+            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+            for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid resource acquisition call flag.");
+            if (call.getter !== true && call.tail !== true) throw new TypeError("Invalid resource acquisition getter.");
+            if (call.property !== undefined) reference(call.property, ["object", "guest-object"]);
+            if (call.newTarget !== undefined) callable(call.newTarget);
+            if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
+            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+          } else if (expression.call !== undefined || Object.hasOwn(expression, "value")) throw new TypeError("Unexpected resource acquisition state.");
         } else if (expression.kind === "pattern-source") {
           fields(expression, ["kind", "value"]);
         } else if (expression.kind === "object-pattern") {
@@ -2814,7 +2832,7 @@ export function validateGuestHeapGraphs(
     }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

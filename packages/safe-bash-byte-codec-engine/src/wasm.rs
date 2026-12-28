@@ -215,6 +215,7 @@ pub extern "C" fn codec_escape(length: usize, flags: u32) -> *mut crate::escapes
         bare_octal: flags & 2 != 0,
         unicode: (flags & 4 != 0).then_some(flags & 8 != 0),
         literal: flags & 16 != 0,
+        external_echo: flags & 128 != 0,
         shell: match flags & 96 {
             32 => Some(crate::escapes::ShellMode::Quote),
             64 => Some(crate::escapes::ShellMode::Parameter),

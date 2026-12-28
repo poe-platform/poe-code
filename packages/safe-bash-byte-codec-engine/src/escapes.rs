@@ -10,6 +10,7 @@ pub struct Options {
     pub bare_octal: bool,
     pub unicode: Option<bool>,
     pub literal: bool,
+    pub external_echo: bool,
     pub shell: Option<ShellMode>,
 }
 
@@ -69,7 +70,8 @@ pub fn decode(input: &[u8], limit: usize, options: Options) -> Escaped {
         let control = match next {
             b'a' => Some(7),
             b'b' => Some(8),
-            b'e' | b'E' => Some(27),
+            b'e' => Some(27),
+            b'E' if !options.external_echo => Some(27),
             b'f' => Some(12),
             b'n' => Some(10),
             b'r' => Some(13),

@@ -3,12 +3,13 @@ import {byteCodecRuntime} from "./runtime.js";
 const encoder = new TextEncoder();
 
 export function decodeEscapeChunk(input: Uint8Array, options: {
-  zeroOctal?: boolean; bareOctal?: boolean; unicode?: boolean; literal?: boolean; shell?: "quote" | "parameter";
+  zeroOctal?: boolean; bareOctal?: boolean; unicode?: boolean; literal?: boolean; externalEcho?: boolean; shell?: "quote" | "parameter";
 }): {bytes: Uint8Array; warnings: Uint8Array; read: number; stop: boolean} {
   const piece = input.subarray(0, 1034);
   const flags = Number(options.zeroOctal ?? false) | Number(options.bareOctal ?? false) << 1
     | Number(options.unicode !== undefined) << 2 | Number(options.unicode ?? false) << 3
-    | Number(options.literal ?? false) << 4 | (options.shell === "quote" ? 32 : options.shell === "parameter" ? 64 : 0);
+    | Number(options.literal ?? false) << 4 | (options.shell === "quote" ? 32 : options.shell === "parameter" ? 64 : 0)
+    | Number(options.externalEcho ?? false) << 7;
   const wasm = byteCodecRuntime();
   new Uint8Array(wasm.memory.buffer, wasm.lzw_input(), piece.length).set(piece);
   const result = wasm.codec_escape(piece.length, flags);
@@ -23,11 +24,11 @@ export function decodeEscapeChunk(input: Uint8Array, options: {
 }
 
 export function escapeBytes(text: string | Uint8Array, zeroOctal = false, bareOctal = false,
-  unicode?: { utf8: boolean; missingDigit: (escape: string) => void }, literalFormat = false): { bytes: Uint8Array; stop: boolean } {
+  unicode?: { utf8: boolean; missingDigit: (escape: string) => void }, literalFormat = false, externalEcho = false): { bytes: Uint8Array; stop: boolean } {
   const input = typeof text === "string" ? encoder.encode(text) : text;
   const chunks: Uint8Array[] = [];
   let total = 0, offset = 0, stop = false;
-  const options = {zeroOctal, bareOctal, ...(unicode ? {unicode: unicode.utf8} : {}), literal: literalFormat};
+  const options = {zeroOctal, bareOctal, ...(unicode ? {unicode: unicode.utf8} : {}), literal: literalFormat, externalEcho};
   while (offset < input.length && !stop) {
     const result = decodeEscapeChunk(input.subarray(offset), options);
     chunks.push(result.bytes);

@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {decodeEscapeChunk, escapeBytes} from "./escapes.js";
 
+test("external echo preserves uppercase E across byte transfer boundaries", () => {
+  for (const external of [false, true]) for (const raw of [false, true]) for (const offset of [0, 1023, 1024]) {
+    const source = "a".repeat(offset) + String.raw`\E|\e|\\E|\cignored`;
+    const result = escapeBytes(raw ? Buffer.from(source) : source, true, external, undefined, false, external);
+    assert.deepEqual(Buffer.from(result.bytes), Buffer.concat([
+      Buffer.alloc(offset, 97), Buffer.from(external ? String.raw`\E` : "\x1b"), Buffer.from("|\x1b|\\E|"),
+    ]));
+    assert.equal(result.stop, true);
+  }
+});
+
 test("bounded ANSI-C decoding preserves locale rules, truncation and owned output", () => {
   for (const utf8 of [false, true]) {
     const input = Buffer.from(String.raw`\uE9|\7777|a\U80000000tail\c@ignored`);

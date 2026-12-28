@@ -58,7 +58,7 @@ async function captureDynamicFunction() {
     callStack: [], pendingPromises: [], moduleBindings: {}})));
 }
 
-it.each(["run", "interpreter"])("preserves fatal module-source compilation errors in %s restore", async kind => {
+it.each(["run", "interpreter"])("preserves execution steps while reconstructing module source in %s restore", async kind => {
   const source = "return 0";
   const saved = kind === "run" ? JSON.parse(await dump(await run(source))) : await captureDynamicFunction();
   const id = 1 + Math.max(0, ...Object.keys(saved.heap).map(Number));
@@ -70,14 +70,14 @@ it.each(["run", "interpreter"])("preserves fatal module-source compilation error
     const invoke = () => kind === "run"
       ? restoreRunSnapshot(saved, { source }, operation.owner)
       : restore(saved, { source, budget }, operation.owner);
-    let failure: unknown;
-    try { invoke(); } catch (error) { failure = error; }
-    expect(failure).toBeInstanceOf(SandboxError);
-    expect(failure).toMatchObject({ code: "budgetExceeded", budget: "steps", limit: 1000 });
+    expect(invoke).not.toThrow();
+    expect(budget.stepsUsed).toBe(0);
+    budget.visitNode(1000);
+    expect(() => budget.visitNode()).toThrow(SandboxError);
   } finally { operation.release(); }
 });
 
-it.each(["run", "interpreter"])("preserves fatal dynamic-source compilation errors in %s restore", async kind => {
+it.each(["run", "interpreter"])("preserves execution steps while reconstructing dynamic source in %s restore", async kind => {
   const source = kind === "run" ? "const f=Function('return 3');await 0;return f()" : "return 0";
   let saved;
   if (kind === "run") {
@@ -95,10 +95,10 @@ it.each(["run", "interpreter"])("preserves fatal dynamic-source compilation erro
     const invoke = () => kind === "run"
       ? restoreRunSnapshot(saved, {source}, operation.owner)
       : restore(saved, {source, budget}, operation.owner);
-    let failure: unknown;
-    try { invoke(); } catch (error) { failure = error; }
-    expect(failure).toBeInstanceOf(SandboxError);
-    expect(failure).toMatchObject({code: "budgetExceeded", budget: "steps", limit: 1000});
+    expect(invoke).not.toThrow();
+    expect(budget.stepsUsed).toBe(0);
+    budget.visitNode(1000);
+    expect(() => budget.visitNode()).toThrow(SandboxError);
   } finally { operation.release(); }
 });
 

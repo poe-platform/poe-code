@@ -168,8 +168,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
        (record.expressionStates as Record<string,{phase?: string}> | undefined)?.[String(node.nodeId)]?.phase === "compute");
     const assignmentBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "MemberExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
-    const updateState = (record.expressionStates as Record<string, {call?: unknown; frame?: unknown; conversion?: unknown}> | undefined)?.[String(node.nodeId)];
-    const updateBoundary = node.type === "UpdateExpression" && (updateState?.call !== undefined || updateState?.frame !== undefined || checkpoint && updateState?.conversion !== undefined);
+    const updateState = (record.expressionStates as Record<string, {call?: unknown; frame?: unknown; conversion?: unknown; phase?: string}> | undefined)?.[String(node.nodeId)];
+    const updateBoundary = node.type === "UpdateExpression" && (updateState?.call !== undefined || updateState?.frame !== undefined || updateState?.phase === "compute" || checkpoint && updateState?.conversion !== undefined);
     const bindingState = (record.expressionStates as Record<string, {phase: string; lookupPhase: string; frame?: unknown}> | undefined)?.[String(node.nodeId)];
     const bindingBoundary = node.type === "Identifier" && bindingState?.frame !== undefined;
     const identifierWriteBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "Identifier" && bindingState?.frame !== undefined;

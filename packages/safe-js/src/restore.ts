@@ -51,34 +51,37 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
   owner?: CompileOwner
 ): TSnapshot {
   assertSnapshotInactive(snapshot);
-  if (inMemoryRunSnapshots.has(snapshot)) {
-    validateRuntimeSnapshotDescriptors(snapshot);
-    snapshot = JSON.parse(serializeSafeJSSnapshot(snapshot)) as TSnapshot;
-  }
-  validateDumpEnvelope(snapshot, { resume: true });
-  validateSnapshotMigration(snapshot.migration, snapshot.sourceHash, owner);
-
-  const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";
-  const currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
-    : options.importSpecifiers === undefined
-    ? hashSource(options.source, owner, includeFunctionSource)
-    : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), includeFunctionSource);
-
-  if (snapshot.sourceHash !== currentSourceHash) {
-    throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
-  }
-
-  if (snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
-    try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
-      ? parseSourceModule(options.source, "<input>", owner).module
-      : options.importSpecifiers === undefined
-      ? parseModule(options.source, "<input>", owner)
-      : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }
-    catch (error) {
-      if (error instanceof SnapshotValidationError || error instanceof SandboxError) throw error;
-      throw new SnapshotValidationError("invalidValue", "$.heap", String(error));
+  const resumeStepCounting = owner?.budget.suspendStepCounting();
+  try {
+    if (inMemoryRunSnapshots.has(snapshot)) {
+      validateRuntimeSnapshotDescriptors(snapshot);
+      snapshot = JSON.parse(serializeSafeJSSnapshot(snapshot)) as TSnapshot;
     }
-  }
+    validateDumpEnvelope(snapshot, { resume: true });
+    validateSnapshotMigration(snapshot.migration, snapshot.sourceHash, owner);
 
-  return snapshot;
+    const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";
+    const currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
+      : options.importSpecifiers === undefined
+      ? hashSource(options.source, owner, includeFunctionSource)
+      : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), includeFunctionSource);
+
+    if (snapshot.sourceHash !== currentSourceHash) {
+      throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
+    }
+
+    if (snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
+      try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
+        ? parseSourceModule(options.source, "<input>", owner).module
+        : options.importSpecifiers === undefined
+        ? parseModule(options.source, "<input>", owner)
+        : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }
+      catch (error) {
+        if (error instanceof SnapshotValidationError || error instanceof SandboxError) throw error;
+        throw new SnapshotValidationError("invalidValue", "$.heap", String(error));
+      }
+    }
+
+    return snapshot;
+  } finally {resumeStepCounting?.();}
 }

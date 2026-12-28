@@ -31,7 +31,7 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     };
     expect(invoke).not.toThrow();
     saved.heap[id].body = `/*${"x".repeat(2000)}*/return 3`;
-    if (kind === "interpreter" && limit === "steps") {
+    if (limit === "steps") {
       expect(invoke).not.toThrow();
       expect(budget!.stepsUsed).toBe(0);
       for (let step = 0; step < 1000; step++) budget!.visitNode();
@@ -48,7 +48,7 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     } else {
       expect(failure).toBeInstanceOf(SandboxError);
       expect(failure).toMatchObject({ code: "budgetExceeded", budget: limit,
-        limit: limit === "steps" ? 1000 : 100 });
+        limit: 100 });
     }
   }
 );

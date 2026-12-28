@@ -2444,7 +2444,8 @@ function restoreGuestGenerator(
         : expression.kind === "await" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           frame: deserializeValue(expression.frame, state) as SandboxValue}
         : expression.kind === "unary" ? {kind: "unary", value: deserializeValue(expression.value, state) as SandboxValue,
-          conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue},
+          ...(expression.phase === undefined ? {} : {phase: expression.phase, index: expression.index}),
+          ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue}}),
           ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "dynamic-import" ? mapImportExpression(expression,value=>deserializeValue(value,state) as SandboxValue)
         : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,

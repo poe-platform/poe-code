@@ -3680,12 +3680,11 @@ async function evaluateUnaryExpression(
   }
 
   let value = argument.value;
+  let state: Extract<GeneratorExpressionState, {kind: "unary"}> | undefined;
   const release = retainValues(context.budget, () => [value]);
   try {
-    if (["+", "-", "~"].includes(node.operator) && value !== null && typeof value === "object") {
-      const state: Extract<GeneratorExpressionState, {kind: "unary"}> = restored ?? {
-        kind: "unary", value, conversion: {phase: "exotic-get", index: 0, hook: undefined}
-      };
+    if (["+", "-", "~"].includes(node.operator) && value !== null && (typeof value === "object" || typeof value === "bigint")) {
+      state = restored ?? {kind: "unary", value};
       if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
         ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
       };
@@ -3701,10 +3700,20 @@ async function evaluateUnaryExpression(
           context.generatorResume.completed = true;
           if (completion.type === "throw") throw completion.value;
         }
-        value = await toNumericPrimitive(value, context, "number", callContext, state.conversion);
+        if (value !== null && typeof value === "object") value = await toNumericPrimitive(value, context, "number", callContext,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
       } catch (error) { await suspendBudgetFailure(error, node, context); }
+      if (typeof value === "bigint" && node.operator !== "+") {
+        state.value = value;
+        state.phase = "compute";
+        state.index ??= 0;
+        delete state.conversion;
+      }
     }
-    return {kind: "normal", hasValue: true, value: applyUnaryOperator(node.operator, value, context)};
+    return {kind: "normal", hasValue: true, value: applyUnaryOperator(node.operator, value, context, state)};
+  } catch (error) {
+    if (state?.phase === "compute") await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally { release(); }
 }
 
@@ -3864,10 +3873,13 @@ async function finishUpdateExpression(
       }
       const current = typeof primitive === "bigint" ? primitive : toNumber(primitive);
       state.current = current;
-      state.value = typeof current === "bigint"
-        ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget)
-        : node.operator === "++" ? current + 1 : current - 1;
       delete state.conversion;
+      if (typeof current === "bigint") {state.phase = "compute"; state.index ??= 0;}
+      state.value = typeof current === "bigint"
+        ? bigIntOperation(node.operator === "++" ? "+" : "-", current, 1n, context.budget, state)
+        : node.operator === "++" ? current + 1 : current - 1;
+      delete state.phase;
+      delete state.index;
       state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
     }
     const frame = state.frame as unknown as ReflectionFrame;
@@ -4922,7 +4934,8 @@ async function evaluateSetMethodCall(
 function applyUnaryOperator(
   operator: UnaryExpression["operator"],
   value: InterpreterValue,
-  context: EvaluationContext
+  context: EvaluationContext,
+  progress?: {index?: number}
 ): InterpreterValue {
   switch (operator) {
     case "!":
@@ -4936,10 +4949,10 @@ function applyUnaryOperator(
     case "+":
       return toNumber(value);
     case "-": {
-      return typeof value === "bigint" ? bigIntOperation("-", 0n, value, context.budget) : -toNumber(value);
+      return typeof value === "bigint" ? bigIntOperation("-", 0n, value, context.budget, progress) : -toNumber(value);
     }
     case "~": {
-      return typeof value === "bigint" ? bigIntOperation("^", value, -1n, context.budget) : ~toNumber(value);
+      return typeof value === "bigint" ? bigIntOperation("^", value, -1n, context.budget, progress) : ~toNumber(value);
     }
   }
 }

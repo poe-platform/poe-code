@@ -144,3 +144,13 @@ it("retains exact formatted plural text and rejects changed dependency shapes", 
   ]) expect(() => isolatePluralRulesEngine(changed + source, "MIT")).toThrow("notation shape");
   expect(() => isolatePluralRulesEngine("export const other=1;", "MIT")).toThrow();
 });
+
+it('exports the sorted union of currency codes without inflating locale records',async()=>{
+ const source=numberFormatDataModule([
+  {locale:'en',data:{currencies:{USD:{displayName:'US Dollar'},ADP:{displayName:'Andorran Peseta'}}}},
+  {locale:'fr',data:{currencies:{EUR:{displayName:'euro'},USD:{displayName:'dollar américain'}}}}
+ ]);
+ const generated=await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+ expect(generated.currencies).toEqual(['ADP','EUR','USD']);
+ expect(Object.isFrozen(generated.currencies)).toBe(true);
+});

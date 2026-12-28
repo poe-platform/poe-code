@@ -19,6 +19,7 @@ export const reflectionPaths = {
   "Promise.race": ["Promise", "race"],
   "Promise.resolve": ["Promise", "resolve"],
   "Promise.catch": ["Promise", "prototype", "catch"],
+  "Promise.prototype.finally": ["Promise", "prototype", "finally"],
   "RegExp.create": ["RegExp"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
@@ -94,7 +95,8 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
-  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch",
+  "Promise.create", "Proxy.construct",
+  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",
   "Promise.all", "Promise.allSettled", "Promise.race", "Promise.any",

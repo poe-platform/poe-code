@@ -548,8 +548,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (finallyCallback) {
           const handler = callee!.handler as {callback: {id: number}; constructor: {id: number}};
           const progress = (heap[String((child.state as {id: number}).id)] as {entries: Record<string, unknown>}).entries;
-          const saved = child.call as {tail?: true; callee: {id: number}; thisValue?: {id?: number}};
-          if (saved.tail !== true && (progress.phase === "callback" && saved.callee.id !== handler.callback.id ||
+          const saved = child.call as {tail?: true; callee: {id: number}; thisValue?: {id?: number}} | undefined;
+          if (saved !== undefined && saved.tail !== true && (progress.phase === "callback" && saved.callee.id !== handler.callback.id ||
               progress.phase === "resolve" && saved.thisValue?.id !== handler.constructor.id))
             throw new TypeError("Invalid cleanup continuation owner.");
           if (progress.phase === "invoke") {

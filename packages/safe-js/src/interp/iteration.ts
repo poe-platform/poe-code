@@ -161,12 +161,16 @@ export async function acquireSandboxIterator(
       if (!asyncProtocol && (typeof value === "string" ? lookupTarget !== undefined
         : (Array.isArray(value) || isSandboxBox(value) || isSandboxMap(value) || isSandboxSet(value) || isSandboxCollectionIterator(value)) &&
           (hasExplicitSandboxPrototype(value) || getSandboxPrototype(value, budget) !== null))) return undefined;
-      if (!asyncProtocol) return getSandboxIterator(value, budget, context);
-      if (isSandboxGenerator(value) && value.async && !hasExplicitSandboxPrototype(value))
-        return getSandboxAsyncIterator(value, budget, context, signal);
-      if (acquisition !== undefined) acquisition.fromSync = true;
-      const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
-      return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
+      if (!asyncProtocol) {
+        const iterator = getSandboxIterator(value, budget, context);
+        if (iterator !== undefined) return iterator;
+      } else {
+        if (isSandboxGenerator(value) && value.async && !hasExplicitSandboxPrototype(value))
+          return getSandboxAsyncIterator(value, budget, context, signal);
+        if (acquisition !== undefined) acquisition.fromSync = true;
+        const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
+        return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);
+      }
     }
   }
   if (acquisition !== undefined) acquisition.phase = "method";

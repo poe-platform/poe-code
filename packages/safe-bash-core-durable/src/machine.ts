@@ -3092,27 +3092,31 @@ export class DurableExecution {
             if (bareReference && this.#namerefAttribute(name, frame.global)) {
               this.#setNameref(name, false, frame.global); delete variables[name];
             }
-            if (frame.namerefSet && (equals !== -1 || !frame.namerefUnset)) {
+            if (frame.namerefSet) {
               if (arrayKind || isArrayVariable(variables[name])) {
                 await this.#diagnostic(`${builtin}: ${name}: reference variable cannot be an array\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
               }
-              if (frame.integerSet && !frame.integerUnset && equals !== -1) {
-                if (bound || frame.local) {
-                  this.#setInteger(name, true, frame.global);
-                  this.#setCase(name, null, frame.global);
+              const target = equals === -1 ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task)
+                : joinValues([append ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : '', sliceValue(argument, equals + 1)]);
+              const targetRoot = target === undefined ? undefined : typeof target === 'string' && identifier(target) ? target : this.#compileReference(target)?.name;
+              const invalidTarget = target !== undefined && (targetRoot === undefined || targetRoot === name && !frame.local);
+              if (equals === -1 && invalidTarget) {
+                await this.#diagnostic(targetRoot === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target!, target!.length ? "': invalid variable name for name reference\n" : "': not a valid identifier\n"]));
+                frame.status = 1; frame.index++; frame.phase = 'next'; continue;
+              }
+              if ((bound || frame.local) && variables !== frame.assignments) {
+                this.#setInteger(name, false, frame.global);
+                this.#setCase(name, null, frame.global);
+              }
+              if (equals !== -1 && (frame.integerSet && !frame.integerUnset || invalidTarget)) {
+                if ((bound || frame.local) && variables !== frame.assignments) {
+                  this.#setInteger(name, frame.integerSet && !frame.integerUnset, frame.global);
                   this.#declarationCase(name, frame.caseSet, frame.caseUnset, frame.global);
                   this.#declarationExport(frame, name);
                   if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
                   if (frame.traceSet || frame.traceUnset) this.#setTraced(name, frame.traceSet && !frame.traceUnset, frame.global);
                 }
                 if (equals === argument.length - 1) await this.#diagnostic(`${builtin}: \`': not a valid identifier\n`);
-                frame.status = 1; frame.index++; frame.phase = 'next'; continue;
-              }
-              const target = equals === -1 ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task)
-                : joinValues([append ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : '', sliceValue(argument, equals + 1)]);
-              const targetRoot = target === undefined ? undefined : typeof target === 'string' && identifier(target) ? target : this.#compileReference(target)?.name;
-              if (target !== undefined && (targetRoot === undefined || targetRoot === name && !frame.local)) {
-                await this.#diagnostic(targetRoot === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target, target.length ? "': invalid variable name for name reference\n" : "': not a valid identifier\n"]));
                 frame.status = 1; frame.index++; frame.phase = 'next'; continue;
               }
               if (targetRoot === name) await this.#diagnostic(`${referenceRoot === name ? '' : `${builtin}: warning: ${name}: circular name reference\n`}warning: ${name}: circular name reference\n`);
@@ -3230,7 +3234,7 @@ export class DurableExecution {
             this.#declarationExport(frame, name);
             if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
             if (frame.traceSet || frame.traceUnset) this.#setTraced(name, frame.traceSet && !frame.traceUnset, frame.global);
-            if (frame.namerefSet || frame.namerefUnset) this.#setNameref(declaredName as string, frame.namerefSet && !frame.namerefUnset, frame.global);
+            if ((frame.namerefSet || frame.namerefUnset) && (variables !== frame.assignments || frame.exportSet || frame.readonlySet && !frame.readonlyUnset)) this.#setNameref(declaredName as string, frame.namerefSet && !frame.namerefUnset, frame.global);
             if (name === 'OPTIND') this.#syncGetopts();
             if (name === 'GLOBIGNORE' && (equals !== -1 || builtin !== 'readonly' && !frame.namerefUnset)) this.#syncGlobIgnore();
             if (autoexport && equals !== -1) {

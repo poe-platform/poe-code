@@ -259,14 +259,25 @@ export function createInterpretedClosure(
     !node.async
       ? async (args: readonly SandboxValue[], callContext?: SandboxCallContext) => {
           const invocationContext = inheritExecution(context, callContext?.execution);
-          const thisValue = createIntrinsicObject({});
+          const frame = callContext?.reflectionFrame?.operation === "Function.construct" ? callContext.reflectionFrame : undefined;
+          const progress = (frame?.state ?? {receiver: createIntrinsicObject({}), phase: "prototype", selected: undefined}) as {
+            receiver: SandboxObject; phase: "prototype" | "install" | "body"; selected: SandboxValue
+          };
+          if (frame !== undefined) frame.state = progress;
+          const thisValue = progress.receiver;
           const newTarget = callContext?.newTarget ?? closure;
-          const prototype = callContext?.getProperty === undefined
-            ? getGuestFunctionProperty(newTarget, "prototype")
-            : await callContext.getProperty(newTarget, "prototype");
-          const selected = typeof prototype === "object" && prototype !== null ? prototype
-            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(thisValue, invocationContext.budget));
-          if (selected !== null) storePrototype(thisValue, selected);
+          if (progress.phase === "prototype") {
+            const prototype = callContext?.getProperty === undefined
+              ? getGuestFunctionProperty(newTarget, "prototype")
+              : await callContext.getProperty(newTarget, "prototype", callContext.sourceReference, frame?.property as import("./property-operation-state.js").PropertyOperationState);
+            progress.selected = typeof prototype === "object" && prototype !== null ? prototype
+              : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(thisValue, invocationContext.budget)) as SandboxValue;
+            progress.phase = "install";
+          }
+          if (progress.phase === "install") {
+            if (progress.selected !== null) storePrototype(thisValue, progress.selected as object);
+            progress.phase = "body";
+          }
           const result = await executeClosure(
             node,
             args,

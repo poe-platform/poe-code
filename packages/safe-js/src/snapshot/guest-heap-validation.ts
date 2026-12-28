@@ -1659,7 +1659,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (["AsyncGenerator.next", "AsyncGenerator.return", "AsyncGenerator.throw"].includes(String(node.operation)))
       reference(node.returnValue, ["pending-promise", "guest-promise"]);
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if (node.operation === "Class.key" || node.operation === "Class.heritage") {
@@ -3234,13 +3234,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.phase !== "set" && !absent(progress.value)) throw new TypeError("Invalid object assignment value.");
       if (progress.property !== undefined) reference(progress.property, ["object"]);
     }
-    if (node.operation === "Class.construct") {
-      if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
+    if (node.operation === "Class.construct" || node.operation === "Function.construct") {
+      if (absent(node.state)) throw new TypeError(`Missing ${node.operation === "Class.construct" ? "class" : "function"} construction prefix state.`);
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["receiver", "phase", "selected"]);
       if ((progress.phase !== "prototype" && (progress.phase !== "install" || node.call !== undefined)) ||
           (progress.phase === "prototype" && !absent(progress.selected)) || progress.receiver === null)
-        throw new TypeError("Invalid class construction prefix state.");
+        throw new TypeError(`Invalid ${node.operation === "Class.construct" ? "class" : "function"} construction prefix state.`);
       reference(progress.receiver, ["object", "guest-object"]);
       if (progress.phase === "install" && progress.selected !== null) reference(progress.selected, objectKinds);
     }

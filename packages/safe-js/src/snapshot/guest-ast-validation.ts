@@ -542,6 +542,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const proxyOperation = child.kind === "reflection-frame" && (child.operation === "Proxy.apply" || child.operation === "Proxy.construct");
         const boundConstruction = child.kind === "reflection-frame" && child.operation === "Bound.construct";
         const classConstruction = child.kind === "reflection-frame" && child.operation === "Class.construct";
+        const functionConstruction = child.kind === "reflection-frame" && child.operation === "Function.construct";
         const constructingCall = invocation === rootInvocation
           ? invocation.tail !== true && (expected?.kind === "new" || expected?.kind === "call" && expected.superCall === true)
           : invocation.construct === true;
@@ -558,6 +559,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (classConstruction && (callee?.kind !== "guest-class" || !constructingCall ||
             (resolveOrigin(callee) as import("../parse.js").ClassNode).superClass !== undefined))
           throw new TypeError("Invalid class construction prefix owner.");
+        if (functionConstruction) {
+          const node = callee?.kind === "guest-function" ? resolveOrigin(callee) as import("../parse.js").FunctionExpression | import("../parse.js").FunctionDeclaration | import("../parse.js").ArrowFunctionExpression : undefined;
+          if (!constructingCall || node === undefined || node.type === "ArrowFunctionExpression" || node.async || node.generator || node.type === "FunctionExpression" && node.method)
+            throw new TypeError("Invalid function construction prefix owner.");
+        }
         const finallyCallback = child.kind === "reflection-frame" && child.operation === "Promise.finally";
         if (finallyCallback && (constructingCall || callee?.kind !== "finally-handler" || (callee.handler as {kind?: string})?.kind !== "callback"))
           throw new TypeError("Invalid cleanup callback frame owner.");
@@ -601,7 +607,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               : callee.kind !== "promise-resolver" || (callee.promise as {id: number}).id !== progress.entries.promise?.id))
             throw new TypeError("Invalid promise resolution frame owner.");
         }
-        if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction &&
+        if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction && !functionConstruction &&
             !(invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate") && expression.frame !== undefined && child.kind === "reflection-frame" && child.operation === "Promise.resolve") &&
             !(invocation === rootInvocation && expected?.kind === "class" && child.kind === "reflection-frame" &&
               child.operation === (expected.phase === "prototype" ? "Class.heritage" : expected.phase === "key" ? "Class.key" : "")) &&

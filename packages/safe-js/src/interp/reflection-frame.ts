@@ -237,7 +237,7 @@ export const reflectionPaths = {
   "Reflect.preventExtensions":["Reflect","preventExtensions"],"Reflect.deleteProperty":["Reflect","deleteProperty"],
   "Reflect.defineProperty":["Reflect","defineProperty"],"Reflect.set":["Reflect","set"]
 } as const;
-export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
+export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Map.getOrInsertComputed", "WeakMap.getOrInsertComputed",
@@ -328,12 +328,12 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Object.keys", "Object.values", "Object.entries",
   "Eval.parse",
   "Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols", "Object.getOwnPropertyDescriptors",
-  "Function.apply", "Reflect.apply", "Reflect.construct",
+  "Function.apply", "Function.bind", "Reflect.apply", "Reflect.construct",
   "Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create",
   "Promise.create", "Proxy.construct", "Proxy.apply",
   "String.create", "Number.create", "Boolean.create", "BigInt.create",
   "BigInt.asIntN", "BigInt.asUintN",
-  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "String.iterator", "MapIterator.next", "SetIterator.next", "Promise.resolve", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
+  "Map.create", "Set.create", "Class.construct", "Function.construct", "Bound.construct", "ArrayIterator.next", "StringIterator.next", "String.iterator", "MapIterator.next", "SetIterator.next", "Promise.resolve", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",
   "Promise.all", "Promise.allSettled", "Promise.race", "Promise.any",

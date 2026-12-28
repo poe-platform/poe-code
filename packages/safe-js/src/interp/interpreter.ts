@@ -5775,6 +5775,7 @@ async function invokeSandboxClosure(
         const reflectionMethod = restoredGeneratorSettlement ? `AsyncGenerator.${generatorMethods.get(callee)!.method}` as ReflectionOperation : proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
           : constructing && boundFunctionStates.has(callee) ? "Bound.construct"
           : constructing && classOrigins.has(callee) && !isSandboxGenerator(frame) ? "Class.construct"
+          : constructing && callee.construct !== undefined && getClosureOrigin(callee) !== undefined && !isSandboxGenerator(frame) ? "Function.construct"
           : !constructing && !isSandboxGenerator(frame) && isRealmEval(callee, errorBudget ?? context.budget) ? "Eval.parse" : reflectionMethods.get(callee);
         const promiseThen = promiseThenMethods.has(callee);
         const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined && reflectionMethod === undefined) || callState === undefined || callNode === undefined ? undefined
@@ -5855,7 +5856,7 @@ async function invokeSandboxClosure(
                   ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string; compilation?: {parsing?: boolean}})?.phase !== "compile" ||
                   ((nativeFrame as unknown as ReflectionFrame).state as {compilation?: {parsing?: boolean}})?.compilation?.parsing !== true) &&
                 (reflectionMethod !== "Eval.parse" || ((nativeFrame as unknown as ReflectionFrame).state as {parsing?: boolean})?.parsing !== true) &&
-                (reflectionMethod !== "Class.construct" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
+                (!["Class.construct", "Function.construct"].includes(reflectionMethod ?? "") || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
               await suspendBudgetFailure(error, callNode, context);
             throw error;
         }

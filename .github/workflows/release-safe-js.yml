@@ -38,6 +38,7 @@ on:
       - scripts/set-bin-executable.mjs
       - scripts/package-public.mjs
       - scripts/finalize-public-package.mjs
+      - scripts/dedupe-bundled-packages.mjs
       - scripts/module-specifiers.mjs
       - scripts/check-cache.mjs
       - scripts/workerd-package.fixture.ts
@@ -82,6 +83,7 @@ on:
       - scripts/set-bin-executable.mjs
       - scripts/package-public.mjs
       - scripts/finalize-public-package.mjs
+      - scripts/dedupe-bundled-packages.mjs
       - scripts/module-specifiers.mjs
       - scripts/check-cache.mjs
       - scripts/workerd-package.fixture.ts

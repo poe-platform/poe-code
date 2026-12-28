@@ -34,6 +34,8 @@ accepts an async `(signal) => runtime` loader, called after memory admission;
 the execution deadline and cancellation cover that loading phase. Commands
 must separately admit their asset-loading working memory. Successful compilation
 releases the loader's original Wasm byte reference while retaining the module.
+Custom asset loaders can use `readMediaBytes(url, signal)` to read trusted bytes
+through the platform's filesystem or browser fetch, preserving cancellation.
 Browser applications must serve the runtime assets and enable cross-origin
 isolation with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. Their content security policy must

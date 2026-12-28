@@ -1,6 +1,20 @@
 import type { MediaWasmByteLoader } from './options.js';
 import { workerSource } from './worker-source.js';
 
+export async function readMediaBytes(url: URL, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  try {
+    const response = await fetch(url, { signal: signal ?? null });
+    if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    signal?.throwIfAborted();
+    return bytes;
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  }
+}
+
 export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader, signal?: AbortSignal): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   signal?.throwIfAborted();
   const [sourceResult, bytesResult] = await Promise.allSettled([
@@ -9,13 +23,7 @@ export async function loadMediaAssets(directory: URL, name: string, readWasm?: M
       if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
       return response.text();
     })(),
-    (async () => {
-      const binary = new URL(name + '.wasm', directory);
-      if (readWasm) return readWasm(binary, signal);
-      const response = await fetch(binary, { signal: signal ?? null });
-      if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
-      return response.arrayBuffer();
-    })(),
+    Promise.resolve().then(() => (readWasm ?? readMediaBytes)(new URL(name + '.wasm', directory), signal)),
   ]);
   signal?.throwIfAborted();
   if (sourceResult.status === 'rejected') throw sourceResult.reason;

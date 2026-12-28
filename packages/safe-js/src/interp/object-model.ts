@@ -926,7 +926,8 @@ export function setSandboxPrototype(
   value: object,
   prototype: object | null,
   budget?: Budget,
-  throwOnFailure = true
+  throwOnFailure = true,
+  progress?: {value?: SandboxValue; depth?: number}
 ): boolean {
   if (budget !== undefined && intrinsicPrototypes.get(budget.realm) === value && prototype !== null) {
     if (!throwOnFailure) return false;
@@ -950,14 +951,17 @@ export function setSandboxPrototype(
     if (!throwOnFailure) return false;
     throw new TypeError("Cannot change the prototype of a non-extensible object.");
   }
-  let depth = 0;
-  for (let current = prototype; current !== null; current = getSandboxPrototype(current, budget)) {
+  let depth = progress?.depth ?? 0;
+  let current = progress !== undefined && Object.hasOwn(progress, "value") ? progress.value as object | null : prototype;
+  while (current !== null) {
     budget?.visitNode();
     assertSandboxDataDepth(depth++);
     if (current === value) {
       if (!throwOnFailure) return false;
       throw new TypeError("Cyclic prototype value.");
     }
+    current = getSandboxPrototype(current, budget);
+    if (progress !== undefined) {progress.value = current as SandboxValue; progress.depth = depth;}
   }
   storePrototype(value, prototype);
   return true;

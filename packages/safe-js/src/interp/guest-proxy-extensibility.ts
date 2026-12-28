@@ -33,7 +33,7 @@ export function sandboxPreventExtensions(value: SandboxValue, budget: Budget, co
   }
   if (typeof value !== "object" || value === null || !guestProxyStates.has(value))
     return Reflect.preventExtensions(objectProperties(value, true));
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value, "preventExtensions", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxPreventExtensions(target, budget, context, progress.child ??= {phase:"init"});
     if (progress.phase === "init") {

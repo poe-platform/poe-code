@@ -1,4 +1,4 @@
-const syncDiffDecoder = new TextDecoder("utf-8", { fatal: true });
+const syncDiffDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { encoder } from "safe-bash-io-engine/internal";
 

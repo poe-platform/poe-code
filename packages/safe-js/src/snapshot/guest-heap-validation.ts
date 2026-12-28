@@ -2551,8 +2551,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && node.operation === "Promise.catch") {
       if (!absent(node.state) || node.phase === "key" && !absent(node.key)) throw new TypeError("Invalid promise catch lookup continuation.");
       if (node.phase === "read") callable(node.key);
-    } else if (node.call === undefined && node.operation === "Reflect.defineProperty" && absent(node.state)) {
-      if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid field definition continuation.");
+    } else if (node.call === undefined && (node.operation === "Reflect.defineProperty" || node.operation === "Object.defineProperty") && absent(node.state)) {
+      if (node.phase !== "key" || !absent(node.key) || node.operation === "Object.defineProperty" && node.conversion === undefined)
+        throw new TypeError("Invalid field definition continuation.");
     } else if (node.call === undefined && (node.operation === "Reflect.get" || node.operation === "Reflect.set" || node.operation === "Reflect.has" || node.operation === "Reflect.deleteProperty" || node.operation === "Class.key" || node.operation === "Object.hasOwn" || node.operation === "Object.getOwnPropertyDescriptor" || node.operation === "Reflect.getOwnPropertyDescriptor")) {
       if (node.phase !== "read" && (node.phase !== "key" || node.conversion === undefined || !absent(node.key))) throw new TypeError("Invalid member operation continuation.");
       if (node.phase === "read" && typeof node.key !== "string") reference(node.key, ["symbol"]);

@@ -17,12 +17,16 @@ export function createPortableNumberFormatter(locales: string | string[], option
   }).resolvedOptions();
   const locale = new Intl.Locale(resolution.locale);
   let selected = locale.baseName;
-  if (!Object.hasOwn(localeData, selected)) selected = locale.minimize().baseName;
+  if (!Object.hasOwn(localeData, selected)) {
+    const base = new Intl.Locale(locale.language, {script: locale.script, region: locale.region});
+    selected = base.minimize().baseName;
+    if (!Object.hasOwn(localeData, selected)) selected = base.maximize().baseName;
+  }
   while (!Object.hasOwn(localeData, selected) && selected.includes("-")) selected = selected.slice(0, selected.lastIndexOf("-"));
   if (!Object.hasOwn(localeData, selected)) throw new RangeError(`Missing NumberFormat locale data for ${resolution.locale}.`);
   if (!PortableNumberFormat.availableLocales.has(selected)) PortableNumberFormat.__addLocaleData(localeData[selected]!());
   addNumberingSystem(PortableNumberFormat.localeData[selected]!, resolution.locale, resolution.numberingSystem);
-  const formatter = new PortableNumberFormat(resolution.locale, { ...options, numberingSystem: resolution.numberingSystem });
+  const formatter = new PortableNumberFormat(selected, { ...options, numberingSystem: resolution.numberingSystem });
   portableLocales.set(formatter, resolution.locale);
   return formatter;
 }

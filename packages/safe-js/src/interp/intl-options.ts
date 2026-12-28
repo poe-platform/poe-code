@@ -178,7 +178,7 @@ export function createIntlSupportedLocalesOf(realmBudget: Budget, operation: Ref
         }
         const matcher = state.current === undefined ? undefined : await convertIntlOption(state.current, "localeMatcher", ["lookup", "best fit"], budget, context, undefined,
           state.option ??= {cursor: 0});
-        return allocateIntrinsicData(native(state.locales.locales, {localeMatcher: matcher as "lookup" | "best fit" | undefined}), budget);
+        return allocateIntrinsicData(state.locales.locales.filter(locale => native([locale], {localeMatcher: matcher as "lookup" | "best fit" | undefined}).length > 0), budget);
       } finally { release(); }
     }
   });

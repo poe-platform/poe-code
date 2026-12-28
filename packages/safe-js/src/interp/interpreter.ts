@@ -1,6 +1,6 @@
 import {boundFunctionStates} from "./bound-function-state.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
-import {budgetCheckpointOperations, createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
+import {budgetCheckpointOperations, createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, reflectionFrames, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
 import {iteratorHelperStates} from "./iterator-helper.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperPaths, type IteratorHelperFrame} from "./iterator-helper-frame.js";
 import {createPromiseThenFrame,promiseThenMethods,type PromiseThenFrame} from "./promise-then-frame.js";
@@ -5754,7 +5754,8 @@ async function invokeSandboxClosure(
         const helperOperation = iteratorHelperMethods.get(callee);
         const helperMethod = (helperOperation === "next" || helperOperation === "return") &&
           (thisValue === null || typeof thisValue !== "object" || !Object.hasOwn(iteratorHelperPaths,iteratorHelperStates.get(thisValue)?.method ?? "")) ? undefined : helperOperation;
-        const reflectionMethod = proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
+        const restoredGeneratorSettlement = frame !== undefined && reflectionFrames.has(frame as object) && generatorMethods.get(callee)?.async === true;
+        const reflectionMethod = restoredGeneratorSettlement ? `AsyncGenerator.${generatorMethods.get(callee)!.method}` as ReflectionOperation : proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
           : constructing && boundFunctionStates.has(callee) ? "Bound.construct"
           : constructing && classOrigins.has(callee) && !isSandboxGenerator(frame) ? "Class.construct" : reflectionMethods.get(callee);
         const promiseThen = promiseThenMethods.has(callee);
@@ -5956,7 +5957,8 @@ function createCallFrameExecutor(
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
   const evalCall = node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
-  const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.has(callee);
+  const generatorMethod = !construct && isSandboxClosure(callee) ? generatorMethods.get(callee) : undefined;
+  const generatorCall = generatorMethod !== undefined;
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || (!evalCall && !generatorCall && functionNode === undefined)
     ? undefined : async (frame: SandboxGenerator, initialCompletion?: import("./generator.js").GeneratorCompletion): Promise<InvocationResult> => {
@@ -5965,6 +5967,8 @@ function createCallFrameExecutor(
       const asyncPrefix = frameOrigin?.asyncFunction === true;
       const generatorBody = generatorCall && frameOrigin?.syncFrame === undefined;
       const generatorDriver = generatorBody && frame.async ? asyncGeneratorDrivers.get(frame) : undefined;
+      const settlementFrame = generatorDriver === undefined ? undefined : createReflectionFrame(`AsyncGenerator.${generatorMethod!.method}`);
+      if (settlementFrame !== undefined) settlementFrame.returnValue = generatorDriver!.requests[0]!.capability.promise;
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
@@ -5986,6 +5990,7 @@ function createCallFrameExecutor(
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
           if (generatorBody && (result.done || result.yieldedResult !== executionCheckpoint)) {
             frame.state = result.done ? "done" : "suspended";
+            if (settlementFrame !== undefined) state.frame = settlementFrame as unknown as SandboxValue;
             return result;
           }
           if (asyncPrefix && (result.done || result.yieldedResult !== executionCheckpoint)) return result;
@@ -6020,7 +6025,8 @@ function createCallFrameExecutor(
             const request = generatorDriver.requests[0];
             if (request === undefined) throw new TypeError("Missing async generator request.");
             await advanceAsyncGenerator(generatorDriver, completion.type === "normal" ? "next" : completion.type,
-              completion.value as SandboxValue, budget, createCoercionContext(context), !resuming, advanceFrame);
+              completion.value as SandboxValue, budget, {...createCoercionContext(context), reflectionFrame: settlementFrame!,
+                ...createNativeCallContext(node, settlementFrame!, context, context.callStack)}, !resuming, advanceFrame);
             return request.capability.promise;
           }
           const result = await advanceFrame();

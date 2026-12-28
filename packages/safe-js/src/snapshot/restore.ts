@@ -88,7 +88,7 @@ import { createSandboxDateTimeFormat, dateTimeFormatState } from "../interp/intl
 import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
-import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
+import { createCoercionContext, evaluateNode, invokeJobCall, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype, storePrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
@@ -474,16 +474,20 @@ export function restore(
     const resumeExecution = () => {
       resumeStepCounting();
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
-        const callerFrames = new Set<SandboxGenerator>();
+        const callerFrames = new Set<object>();
+        for (const reaction of reactions) {
+          const frame = reaction.call?.frame;
+          if (frame !== null && typeof frame === "object") callerFrames.add(frame);
+        }
         for (const value of state.heapValueById.values()) {
           if (value !== null && typeof value === "object" && (iteratorConsumerStates.has(value) || nativeStringFrames.has(value) || promiseThenFrames.has(value) || iteratorHelperFrames.has(value) || reflectionFrames.has(value))) {
             const frame = (value as unknown as IteratorConsumerState).call?.frame;
-            if (isSandboxGenerator(frame)) callerFrames.add(frame);
+            if (frame !== null && typeof frame === "object") callerFrames.add(frame);
           }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
             const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
-            if (isSandboxGenerator(frame)) callerFrames.add(frame);
+            if (frame !== null && typeof frame === "object") callerFrames.add(frame);
           }
         }
         for (const value of state.heapValueById.values()) {
@@ -504,11 +508,15 @@ export function restore(
           if (isSandboxGenerator(value) && value.async) {
             bindAsyncGeneratorSignal(value, state.signal, budget);
             const generatorDriver = asyncGeneratorDrivers.get(value);
-            if (generatorDriver !== undefined && getGeneratorOrigin(value)?.checkpoint && !callerFrames.has(value)) {
+            if (generatorDriver !== undefined && (getGeneratorOrigin(value)?.checkpoint || generatorDriver.frame !== undefined) && !callerFrames.has(value) && (generatorDriver.frame === undefined || !callerFrames.has(generatorDriver.frame))) {
               void runPromiseJob(() => {
                 const aborted = state.signal?.aborted === true;
-                return createAsyncGeneratorHandler(generatorDriver, aborted ? "rejected" : "fulfilled", generatorDriver.generation, budget)
-                  .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
+                const handler = createAsyncGeneratorHandler(generatorDriver, aborted ? "rejected" : "fulfilled", generatorDriver.generation, budget);
+                return invokeJobCall({phase: generatorDriver.frame === undefined ? "running" : "checkpoint", call: {
+                  callee: handler, thisValue: undefined,
+                  args: aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : [],
+                  ...(generatorDriver.frame === undefined ? {} : {frame: generatorDriver.frame as unknown as SandboxValue})
+                }}, budget, {stack: [], thisValue: undefined, compilation: state.compilation}, state.signal);
               }).catch(error => rejectGeneratorQueue(generatorDriver, error));
             }
           }
@@ -1488,7 +1496,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.initializeIterators.push(() => {
       const generator = deserializeValue(serialized.generator, state);
       if (!isSandboxGenerator(generator) || generator.async !== true) throw new TypeError("Invalid async generator frame.");
-      const requests = serialized.requests.map(request => {
+      const restoreRequest = (request: typeof serialized.requests[number]) => {
         const promise = deserializeValue(request.capability.promise, state);
         const resolve = deserializeValue(request.capability.resolve, state);
         const reject = deserializeValue(request.capability.reject, state);
@@ -1497,8 +1505,12 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         return {method: request.method, value: deserializeValue(request.value, state) as SandboxValue,
           ...(request.resultPrototype === undefined ? {} : {resultPrototype: deserializeValue(request.resultPrototype, state) as SandboxValue & (object | null)}),
           capability: {promise, resolve, reject}};
-      });
+      };
+      const requests = serialized.requests.map(restoreRequest);
       Object.assign(driver, {generator, requests, phase: serialized.phase, suspension: serialized.suspension, awaitKind: serialized.awaitKind, generation: serialized.generation});
+      if (serialized.settlement !== undefined) driver.settlement = deserializeValue(serialized.settlement, state) as SandboxValue;
+      if (serialized.settling !== undefined) driver.settling = restoreRequest(serialized.settling);
+      if (serialized.frame !== undefined) driver.frame = deserializeValue(serialized.frame, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame;
       asyncGeneratorDrivers.set(generator, driver);
     });
     return driver;

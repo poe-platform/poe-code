@@ -61,7 +61,7 @@ import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers } 
 import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterator-helper.js";
 import { Scope, type ScopeFrame } from "../interp/scope.js";
 import { asyncFunctionDrivers, asyncFunctionHandlers, asyncFunctionResultOwners } from "../interp/async-function-driver.js";
-import { asyncGeneratorDrivers, asyncGeneratorHandlers, asyncGeneratorRequestOwners } from "../interp/async-generator-driver.js";
+import { asyncGeneratorDrivers, asyncGeneratorHandlers, asyncGeneratorRequestOwners, type AsyncGeneratorRequest } from "../interp/async-generator-driver.js";
 import { isSandboxClosure, isSandboxRegex, isSandboxMap, isSandboxSet, isSandboxPromise, isSandboxGenerator, isSandboxArguments, getRegexProperties, getPromiseProperties } from "../interp/values.js";
 import { importedPromiseOrigins, promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "../interp/promise-resolvers.js";
@@ -95,6 +95,8 @@ export type PrivateElementData<T> = { name: T } & (
   { kind: "field" | "method"; value: T } | { kind: "accessor"; get: T; set: T }
 );
 
+type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}};
+
 export type GuestHeapNode<T> =
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
   | ({kind: "reflection-frame"} & ReflectionFrame<T>)
@@ -109,8 +111,8 @@ export type GuestHeapNode<T> =
   | {kind: "guest-script"; context: EvalSourceContext; body: string}
   | {kind: "mapped-arguments"; scope: T; parameters: Array<[string, string]>; state: GuestObjectState<T>; nativeIterator: boolean}
   | {kind: "guest-arguments"; state: GuestObjectState<T>; nativeIterator: boolean; restrictedCallee: boolean}
-  | {kind: "async-generator-driver"; generator: T; requests: Array<{method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}}>;
-      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number}
+  | {kind: "async-generator-driver"; generator: T; requests: AsyncGeneratorRequestData<T>[];
+      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number;settlement?:T;settling?:AsyncGeneratorRequestData<T>;frame?:T}
   | {kind: "async-generator-handler"; driver:T;owner:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
   | {kind: "async-function-driver"; generator: T; capability: {promise:T;resolve:T;reject:T}; phase:"waiting"|"done";generation:number}
   | {kind: "async-function-handler"; driver:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
@@ -342,11 +344,15 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   const generatorDriver = asyncGeneratorDrivers.get(value);
   if (generatorDriver === value) {
     if (generatorDriver.phase === "running") throw new SnapshotNotReadyError("Cannot snapshot an active async generator request.");
+    const request = (request: AsyncGeneratorRequest) => ({method: request.method, value: encode(request.value),
+      ...(request.resultPrototype === undefined ? {} : {resultPrototype: encode(request.resultPrototype)}),
+      capability: {promise: encode(request.capability.promise), resolve: encode(request.capability.resolve), reject: encode(request.capability.reject)}});
     return {kind: "async-generator-driver", generator: encode(generatorDriver.generator), phase: generatorDriver.phase,
+      ...(generatorDriver.settlement === undefined ? {} : {settlement: encode(generatorDriver.settlement)}),
+      ...(generatorDriver.settling === undefined ? {} : {settling: request(generatorDriver.settling)}),
+      ...(generatorDriver.frame === undefined ? {} : {frame: encode(generatorDriver.frame)}),
       suspension: generatorDriver.suspension, awaitKind: generatorDriver.awaitKind, generation: generatorDriver.generation,
-      requests: generatorDriver.requests.map(request => ({method: request.method, value: encode(request.value),
-        ...(request.resultPrototype === undefined ? {} : {resultPrototype: encode(request.resultPrototype)}),
-        capability: {promise: encode(request.capability.promise), resolve: encode(request.capability.resolve), reject: encode(request.capability.reject)}}))};
+      requests: generatorDriver.requests.map(request)};
   }
   const generatorHandler = isSandboxClosure(value) ? asyncGeneratorHandlers.get(value) : undefined;
   if (generatorHandler !== undefined) return {kind: "async-generator-handler", driver: encode(generatorHandler.driver),

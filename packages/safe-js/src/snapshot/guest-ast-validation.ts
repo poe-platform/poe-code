@@ -204,7 +204,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       yieldBlocks = checkpointBoundary && !(disposing && resourceBoundary) ? frame.blocks : blocks;
       yieldFinalizers = frame.finalizers;
-      yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
+      yieldExpressions = node.delegate === true && typeof node.nodeId === "number" &&
+        (!checkpoint || Object.hasOwn(record.expressionStates ?? {}, node.nodeId))
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
         : frame.expressions;
       if (node.type === "VariableDeclaration" && (record.expressionStates as Record<string, {phase?: string}> | undefined)?.[String(node.nodeId)]?.phase !== undefined) {

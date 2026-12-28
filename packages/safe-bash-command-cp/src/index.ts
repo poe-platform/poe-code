@@ -355,6 +355,11 @@ async function copy(
     }
     if (targetStat) {
       if (targetStat.type === "directory") throw new FsError("EISDIR", { path: target });
+      // Interactive approval permits replacing hard links, but symlinks still
+      // require force, explicit removal, or a backup of the destination.
+      if (!backup && !flags.has("f") && !removeDestination && (symbolic || !flags.has("i"))) {
+        throw new FsError("EEXIST", { syscall: symbolic ? "symlink" : "link", path: target });
+      }
       if (!backup) await admitFilesystemModes(context, "cp", ["replace"]);
       if (await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal }) !== "distinct" || await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal }) !== "distinct") {
         throw new FsError("ENOTSUP", { path: target, message: "link copy unlink lacks authoritative distinctness" });

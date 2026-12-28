@@ -194,7 +194,7 @@ test("cp --parents applies umask when mode preservation is disabled", async () =
   const result = await run(fs, ["--parents", "-p", "--no-preserve=mode", "a/b/f", "d"]);
   assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
   assert.equal((await statFusePath(fs, "/work/d/a")).mode! & 0o7777, 0o750);
-  assert.equal((await statFusePath(fs, "/work/d/a/b")).mode! & 0o7777, 0o550);
+  assert.equal((await statFusePath(fs, "/work/d/a/b")).mode! & 0o7777, 0o750);
 });
 
 test("cp --parents restores ancestor permissions if copying fails", async () => {

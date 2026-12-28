@@ -125,8 +125,8 @@ async function copy(
         continue;
       }
       await admitCopyPreservation(context, preserve, metadata, path, destination);
-      const mode = destination.permissions === true && metadata.mode !== undefined
-        ? metadata.mode & 0o777 & ~(preserve.has("mode") ? 0 : settings.umask) : undefined;
+      const mode = destination.permissions === true && (settings.explicitNoPreserveMode || metadata.mode !== undefined)
+        ? (settings.explicitNoPreserveMode ? 0o777 : metadata.mode!) & 0o777 & ~(preserve.has("mode") ? 0 : settings.umask) : undefined;
       const temporaryMode = mode !== undefined && (mode & 0o700) !== 0o700;
       if (temporaryMode && !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod", path });
       if (!preflight) {
@@ -230,7 +230,8 @@ async function copy(
     directory = dirname(directory);
   }
   const creationMode = destinationMetadata.permissions === true
-    ? (sourceStat.mode ?? 0o666) & 0o777 & ~(preserve.has("mode") ? 0 : typeof mask === "number" ? mask : 0o022)
+    ? (settings.explicitNoPreserveMode ? sourceStat.type === "directory" ? 0o777 : 0o666 : sourceStat.mode ?? 0o666)
+      & 0o777 & ~(preserve.has("mode") ? 0 : mask)
     : undefined;
   await admitCopyPreservation(context, preserve, sourceStat, target, destinationMetadata, targetStat);
   const previousSource = settings.copiedTargets.get(physicalTarget);
@@ -307,7 +308,7 @@ async function copy(
       throw new FsError("ELOOP", { path: source, message: `cp directory depth limit exceeded (${settings.maxRecursiveDirectoryDepth})` });
     }
     await admitFilesystemModes(context, "cp", [attributesOnly ? "attributes-recursive" : "recursive"]);
-    const directoryMode = sourceStat.mode === undefined ? undefined : creationMode;
+    const directoryMode = sourceStat.mode === undefined && !settings.explicitNoPreserveMode ? undefined : creationMode;
     const temporaryMode = !targetStat && directoryMode !== undefined && (directoryMode & 0o700) !== 0o700;
     if (temporaryMode && !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod", path: target });
     let createdDirectory: FuseDirectoryCreation | undefined;

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
+import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { createCpCommand } from "./index.js";
 
 async function fixture() {
@@ -89,6 +90,61 @@ test("cp -p --no-preserve=mode copies the reported mode-600 source successfully"
   assert.deepEqual(await readFuseFile(fs, "/work/target"), await readFuseFile(fs, "/work/source"));
   assert.equal((await statFusePath(fs, "/work/target")).mtimeNs, 2000000000n);
 });
+
+for (const [args, defaultMode, timestamps] of [
+  [[], false, false],
+  [["--no-preserve=mode"], true, false],
+  [["-p", "--no-preserve=mode"], true, true],
+  [["--no-preserve=all"], true, false],
+  [["-a", "--no-preserve=all"], true, false],
+  [["-p", "--no-preserve", "mode,timestamps"], true, false],
+  [["--no-preserve=mode", "--preserve=timestamps"], true, true],
+  [["--no-preserve=mode", "-p"], false, true],
+  [["--no-preserve=all", "-a"], false, true],
+  [["--no-preserve=mode", "--preserve=mode"], false, false],
+  [["--no-preserve=all", "--preserve=all"], false, true],
+] as const) {
+  for (const mask of [0o022, 0o002]) {
+    test(`cp selects new-file modes with umask ${mask.toString(8)}: ${args.join(" ")}`, async () => {
+      const fs = await fixture();
+      try {
+        Object.defineProperty(fs, creationUmask, { value: mask });
+        await setattrFusePath(fs, "/work/source", { mode: 0o640 });
+        assert.deepEqual(await run(fs, [...args, "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
+        const stat = await statFusePath(fs, "/work/target");
+        assert.equal(stat.mode! & 0o7777, defaultMode ? 0o666 & ~mask : 0o640);
+        assert.equal(stat.mtimeNs === 2000000000n, timestamps);
+        assert.deepEqual(await readFuseFile(fs, "/work/target"), new TextEncoder().encode("x\n"));
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
+// GNU cp uses 0777 (directories) and 0666 (files), filtered by umask,
+// when mode preservation is explicitly disabled.
+for (const [args, directoryMode, fileMode] of [
+  [[], 0o550, 0o600],
+  [["--no-preserve=mode"], 0o750, 0o640],
+  [["-p", "--no-preserve=mode"], 0o750, 0o640],
+  [["--no-preserve=mode", "-p"], 0o551, 0o600],
+] as const) {
+  test(`cp selects recursive new-directory modes: ${args.join(" ")}`, async () => {
+    const fs = await fixture();
+    try {
+      Object.defineProperty(fs, creationUmask, { value: 0o027 });
+      await mkdirFusePath(fs, "/work/tree/nested", { recursive: true });
+      await writeFuseFile(fs, "/work/tree/nested/file", new TextEncoder().encode("contents"));
+      await setattrFusePath(fs, "/work/tree/nested/file", { mode: 0o600 });
+      for (const path of ["tree", "tree/nested"]) await setattrFusePath(fs, `/work/${path}`, { mode: 0o551 });
+      assert.deepEqual(await run(fs, ["-R", ...args, "tree", "target"]), { exitCode: 0, stdout: "", stderr: "" });
+      for (const path of ["target", "target/nested"]) {
+        assert.equal((await statFusePath(fs, `/work/${path}`)).mode! & 0o7777, directoryMode);
+      }
+      assert.equal((await statFusePath(fs, "/work/target/nested/file")).mode! & 0o7777, fileMode);
+      assert.deepEqual(await readFuseFile(fs, "/work/target/nested/file"), new TextEncoder().encode("contents"));
+    } finally { await fs.destroy(); }
+  });
+}
 
 for (const [args, mode, timestamps] of [
   [["-p", "--no-preserve=mode"], 0o644, true],

@@ -16,6 +16,7 @@ export function copyOptions(context: CommandContext) {
   // Optional long arguments only consume attached values.
   const args: string[] = [];
   const preserve = new Set<CopyAttribute>();
+  let explicitNoPreserveMode = false;
   let ended = false;
   let overwrite: "i" | "n" | undefined;
   let dereference: "H" | "L" | "P" | undefined;
@@ -47,6 +48,7 @@ export function copyOptions(context: CommandContext) {
       update = matchValue(argument!, ["none", "none-fail", "older", "all"], flag);
     }
     if (flag === "a" || flag === "p") {
+      explicitNoPreserveMode = false;
       for (const attribute of ["mode", "ownership", "timestamps"] as const) preserve.add(attribute);
     }
     if (flag === "a" || flag === "d") preserve.add("links");
@@ -54,9 +56,11 @@ export function copyOptions(context: CommandContext) {
       for (const component of argument!.split(",")) {
         const attribute = matchValue(component, ["mode", "ownership", "timestamps", "links", "all", "context", "xattr"], flag);
         if (attribute === "mode" || attribute === "ownership" || attribute === "timestamps" || attribute === "links") {
+          if (attribute === "mode") explicitNoPreserveMode = flag === "no-preserve";
           if (flag === "preserve") preserve.add(attribute);
           else preserve.delete(attribute);
         } else if (attribute === "all") {
+          explicitNoPreserveMode = flag === "no-preserve";
           for (const supported of ["mode", "ownership", "timestamps", "links"] as const) {
             if (flag === "preserve") preserve.add(supported);
             else preserve.delete(supported);
@@ -91,5 +95,5 @@ export function copyOptions(context: CommandContext) {
   const copiedLinkIdentities = new Map<object, Map<object | string, CopiedLink>>();
   const sourceMetadata = new Map<string, FuseStat>();
   const copiedTargets = new Map<string, ResolvedFusePath>();
-  return { ...parsed, backup, preserve, update, copiedLinks, copiedLinkIdentities, sourceMetadata, copiedTargets };
+  return { ...parsed, backup, preserve, explicitNoPreserveMode, update, copiedLinks, copiedLinkIdentities, sourceMetadata, copiedTargets };
 }

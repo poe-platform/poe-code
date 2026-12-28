@@ -2020,7 +2020,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const iterator = record(reference(progress.iterator, ["object"]).entries);
         if (iterator.kind === "guest") {
           fields(iterator, ["kind", "value", "next", "async"]);
-          reference(iterator.value, objectKinds); callable(iterator.next);
+          reference(iterator.value, objectKinds);
+          // IteratorStep checks callability after the saved step budget charge.
+          if (phase !== "step" && phase !== "next") callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid typed array async iterator.");
         } else if (iterator.kind === "builtin") {
           fields(iterator, ["kind", "value", "index"]);

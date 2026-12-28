@@ -270,11 +270,12 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
           } else if (next.kind === "image") nextHeight = imageBox(next, box, unsupported, () => charge("layoutWork", 1)).height;
           else if (next.kind === "rule") nextHeight = 16;
           else {
-            for (const row of next.keepTogether ? next.rows : next.rows.slice(0, (next.headerRows ?? 0) + 1)) {
+            for (const [rowIndex, row] of (next.keepTogether ? next.rows : next.rows.slice(0, (next.headerRows ?? 0) + 1)).entries()) {
+              const split = !next.keepTogether && next.rowSplit === "lines" && rowIndex === (next.headerRows ?? 0);
               let rowHeight = 0;
               for (let i = 0; i < row.length; i++) {
                 const cellLines = await lines(row[i]!, (box.width - 2 * box.margin) * next.widths[i]! - 8);
-                rowHeight = Math.max(rowHeight, cellLines.reduce((s, l) => s + l.height, 8));
+                rowHeight = Math.max(rowHeight, split ? (cellLines[0]?.height ?? 0) + 8 : cellLines.reduce((s, l) => s + l.height, 8));
               }
               nextHeight += rowHeight;
             }

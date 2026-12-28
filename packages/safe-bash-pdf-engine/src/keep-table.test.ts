@@ -18,6 +18,51 @@ async function pageTexts(bytes: Uint8Array) {
   });
 }
 
+it.each([5, 8].flatMap(lines => [0, 1].flatMap(headers => [false, true].map(filler => ({lines, headers, filler})))))(
+  "keeps a heading with a split row ($lines lines, $headers headers, filler=$filler)", async c => {
+    const geometry = {...page, width: 120};
+    const boxes: Placement[] = [];
+    const rowLines = Array.from({length: c.lines}, (_, i) => `row${i + 1}`);
+    const bytes = await renderPdf({fonts, page: geometry, blocks: [
+      ...(c.filler ? [p("a\nb\nc\nd")] : []),
+      {...p("Heading"), keepWithNext: true},
+      {kind: "table", widths: [1], rowSplit: "lines", headerRows: c.headers,
+        rows: [...(c.headers ? [[p("HEAD")]] : []), [p(rowLines.join("\n"))]]}
+    ]}, {yield: async () => {}, onPlacement: box => boxes.push(box)});
+    const pages = await pageTexts(bytes);
+    const headingPage = c.filler ? 2 : 1;
+    expect(boxes.find(box => box.text === "Heading")?.page).toBe(headingPage);
+    expect(boxes.find(box => box.text === "row1")?.page).toBe(headingPage);
+    expect(pages[headingPage - 1]).toContain("Heading");
+    expect(pages[headingPage - 1]).toContain("row1");
+    expect(pages.length).toBeGreaterThan(headingPage);
+    expect(pages.flat().filter(text => text.startsWith("row"))).toEqual(rowLines);
+    expect(boxes.filter(box => box.text?.startsWith("row")).map(box => box.text)).toEqual(rowLines);
+    for (const texts of pages.slice(headingPage - 1)) {
+      expect(texts.filter(text => text === "HEAD")).toHaveLength(c.headers);
+      expect(texts.some(text => text.startsWith("row"))).toBe(true);
+    }
+    for (const box of boxes) {
+      expect(box.x).toBeGreaterThanOrEqual(geometry.margin);
+      expect(box.y).toBeGreaterThanOrEqual(geometry.margin);
+      expect(box.x + box.width).toBeLessThanOrEqual(geometry.width - geometry.margin);
+      expect(box.y + box.height).toBeLessThanOrEqual(geometry.height - geometry.margin);
+    }
+  }
+);
+
+it.each([undefined, "error"] as const)("reserves the whole first row for an unsplittable table (%s)", async rowSplit => {
+  const boxes: Placement[] = [];
+  await expect(renderPdf({fonts, page, blocks: [
+    {...p("heading"), keepWithNext: true},
+    {kind: "table", widths: [1], ...(rowSplit === undefined ? {} : {rowSplit}),
+      rows: [[p("one\ntwo\nthree\nfour\nfive")]]}
+  ]}, {yield: async () => {}, onPlacement: box => boxes.push(box)})).rejects.toMatchObject({
+    code: "E_CAPABILITY", message: "Indivisible layout exceeds page"
+  });
+  expect(boxes).toEqual([]);
+});
+
 it.each([
   {name: "whole two-row table", height: 100, filler: "first\nsecond", heading: true, table: true, headers: 0, rows: 2, split: undefined, pages: [["first", "second"], ["heading", "row1", "row2"]]},
   {name: "whole table with line splits", height: 100, filler: "first\nsecond", heading: true, table: true, headers: 0, rows: 2, split: "lines" as const, pages: [["first", "second"], ["heading", "row1", "row2"]]},

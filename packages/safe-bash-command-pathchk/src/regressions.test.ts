@@ -42,7 +42,7 @@ test("pathchk enforces the raw argument quota before portability diagnostics", a
       })).exitCode, 1);
       assert.equal(run.diagnostic(), maxArgumentBytes === 4
         ? "pathchk: argument budget exceeded\n"
-        : "pathchk: non-portable character '\\357' in file name ''$'\\357\\277\\275''/a'\n");
+        : "pathchk: non-portable character '\\377' in file name ''$'\\377''/a'\n");
     } finally { await run.context.fs.destroy(); }
   }
 });

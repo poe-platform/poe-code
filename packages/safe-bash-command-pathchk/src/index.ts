@@ -51,6 +51,25 @@ Diagnose invalid or unportable file names.
 const VERSION_TEXT = `pathchk (Sandbox VFS-ish/GNU coreutils) 9.7
 `;
 
+// GNU shell-escape-always quoting in the C locale, without decoding filename bytes.
+function quoteBytes(bytes: Uint8Array): string {
+  if (bytes.every(byte => byte >= 32 && byte < 127)) {
+    return quoteShellOperand(new TextDecoder().decode(bytes));
+  }
+  const escapes: Readonly<Record<number, string>> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r" };
+  let result = "'", escaped = false;
+  for (const byte of bytes) {
+    const special = byte < 32 || byte >= 127;
+    if (special !== escaped) {
+      result += special ? "'$'" : byte === 39 ? "" : "''";
+      escaped = special;
+    }
+    result += special ? escapes[byte] ?? `\\${byte.toString(8).padStart(3, "0")}`
+      : byte === 39 ? "'\\''" : String.fromCharCode(byte);
+  }
+  return `${result}'`;
+}
+
 export function createPathchkCommand(options: PathchkCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return {
@@ -138,6 +157,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         const value = carrier.values[position]!;
         context.signal.throwIfAborted();
         if ((checked++ & 127) === 0) await yieldTurn(context.signal);
+        const bytes = typeof value === "string" ? undefined : shellValueBytes(value);
         if (name.length === 0) {
           if (checkBasicPosix || checkExtraPosix) {
             await writeText(stderr, "pathchk: empty file name\n");
@@ -149,26 +169,26 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         }
 
         if (checkExtraPosix && (name.startsWith("-") || name.includes("/-"))) {
-          await writeText(stderr, `pathchk: leading '-' in a component of file name ${quoteShellOperand(name)}\n`);
+          await writeText(stderr, `pathchk: leading '-' in a component of file name ${bytes ? quoteBytes(bytes) : quoteShellOperand(name)}\n`);
           exitCode = 1;
           continue;
         }
-        let badChar: string | undefined;
+        let badByte: number | undefined;
         if (checkBasicPosix) {
-          for (let index = 0; index < name.length; index++) {
-            const code = name.charCodeAt(index);
+          for (let index = 0; index < (bytes?.length ?? name.length); index++) {
+            const code = bytes ? bytes[index]! : name.charCodeAt(index);
             if (!(code >= 65 && code <= 90 || code >= 97 && code <= 122
               || code >= 48 && code <= 57 || code === 46 || code === 95 || code === 45 || code === 47)) {
-              badChar = String.fromCodePoint(name.codePointAt(index)!);
+              badByte = bytes ? code : shellValueBytes(String.fromCodePoint(name.codePointAt(index)!))[0]!;
               break;
             }
           }
         }
-        if (badChar !== undefined) {
-          const byte = shellValueBytes(badChar)[0]!;
-          const quoted = byte >= 128 ? `\\${byte.toString(8).padStart(3, "0")}`
+        if (badByte !== undefined) {
+          const badChar = String.fromCharCode(badByte);
+          const quoted = badByte >= 128 ? `\\${badByte.toString(8).padStart(3, "0")}`
             : badChar === "\u0007" ? "\\a" : badChar === "'" ? "\\'" : escapeText(badChar, "display");
-          await writeText(stderr, `pathchk: non-portable character '${quoted}' in file name ${quoteShellOperand(name)}\n`);
+          await writeText(stderr, `pathchk: non-portable character '${quoted}' in file name ${bytes ? quoteBytes(bytes) : quoteShellOperand(name)}\n`);
           exitCode = 1;
           continue;
         }
@@ -202,8 +222,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
 
         if (!checkBasicPosix) {
           let full: string | BytePath = name.startsWith("/") ? name : `${context.cwd}/${name}`;
-          if (typeof value !== "string") {
-            const bytes = shellValueBytes(value);
+          if (bytes) {
             const prefix = new TextEncoder().encode(bytes[0] === 47 ? "" : `${context.cwd}/`);
             const absolute = new Uint8Array(prefix.length + bytes.length);
             absolute.set(prefix);

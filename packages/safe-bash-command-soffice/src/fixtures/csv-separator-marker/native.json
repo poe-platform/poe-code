@@ -1,0 +1,167 @@
+{
+  "version": "LibreOffice 24.2.7.2",
+  "cases": [
+    {
+      "name": "marker sep 44 quote 34",
+      "input": "marker.xlsx",
+      "options": "44,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=,\"\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "marker sep 44 quote 39",
+      "input": "marker.xlsx",
+      "options": "44,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=,\"\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "marker sep 44 quote 0",
+      "input": "marker.xlsx",
+      "options": "44,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=,\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "marker sep 59 quote 34",
+      "input": "marker.xlsx",
+      "options": "59,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=;\"\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "marker sep 59 quote 39",
+      "input": "marker.xlsx",
+      "options": "59,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=;\"\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "marker sep 59 quote 0",
+      "input": "marker.xlsx",
+      "options": "59,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=;\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "marker sep 9 quote 34",
+      "input": "marker.xlsx",
+      "options": "9,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=\t\"\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "marker sep 9 quote 39",
+      "input": "marker.xlsx",
+      "options": "9,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "\"sep=\t\"\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "marker sep 9 quote 0",
+      "input": "marker.xlsx",
+      "options": "9,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=\t\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "extra sep 44 quote 34",
+      "input": "extra.xlsx",
+      "options": "44,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|,extra\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "extra sep 44 quote 39",
+      "input": "extra.xlsx",
+      "options": "44,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|,extra\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "extra sep 44 quote 0",
+      "input": "extra.xlsx",
+      "options": "44,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|,extra\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "extra sep 59 quote 34",
+      "input": "extra.xlsx",
+      "options": "59,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|;extra\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "extra sep 59 quote 39",
+      "input": "extra.xlsx",
+      "options": "59,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|;extra\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "extra sep 59 quote 0",
+      "input": "extra.xlsx",
+      "options": "59,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|;extra\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "extra sep 9 quote 34",
+      "input": "extra.xlsx",
+      "options": "9,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|\textra\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "extra sep 9 quote 39",
+      "input": "extra.xlsx",
+      "options": "9,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|\textra\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "extra sep 9 quote 0",
+      "input": "extra.xlsx",
+      "options": "9,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "sep=|\textra\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "ordinary sep 44 quote 34",
+      "input": "ordinary.xlsx",
+      "options": "44,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary,\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "ordinary sep 44 quote 39",
+      "input": "ordinary.xlsx",
+      "options": "44,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary,\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "ordinary sep 44 quote 0",
+      "input": "ordinary.xlsx",
+      "options": "44,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary,\nName,Count\nAlpha,12\n"
+    },
+    {
+      "name": "ordinary sep 59 quote 34",
+      "input": "ordinary.xlsx",
+      "options": "59,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary;\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "ordinary sep 59 quote 39",
+      "input": "ordinary.xlsx",
+      "options": "59,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary;\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "ordinary sep 59 quote 0",
+      "input": "ordinary.xlsx",
+      "options": "59,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary;\nName;Count\nAlpha;12\n"
+    },
+    {
+      "name": "ordinary sep 9 quote 34",
+      "input": "ordinary.xlsx",
+      "options": "9,34,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary\t\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "ordinary sep 9 quote 39",
+      "input": "ordinary.xlsx",
+      "options": "9,39,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary\t\nName\tCount\nAlpha\t12\n"
+    },
+    {
+      "name": "ordinary sep 9 quote 0",
+      "input": "ordinary.xlsx",
+      "options": "9,0,76,1,,0,false,true,true,false,false,0,false,false",
+      "output": "ordinary\t\nName\tCount\nAlpha\t12\n"
+    }
+  ]
+}

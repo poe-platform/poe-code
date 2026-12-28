@@ -1,5 +1,5 @@
 import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
+import { starCalcCsvOptions, starCalcCsvEncoder, starCalcCsvMarker } from "./starcalc-csv.js";
 import { formatA1, type Cell, type Range } from "@poe-code/spreadsheet-engine";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
@@ -90,6 +90,19 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         else if (format === "xlsx") yield `<row r="${row + 1}">`;
         else if (row) yield "\n";
         const cells = row < table.rows ? await table.cells(row) : 0;
+        if (format === "csv" && row === 0 && cells) {
+          let first = "";
+          for await (const text of cellText(0, 0)) {
+            first += text;
+            if (first.length > 5) break;
+          }
+          let marker = starCalcCsvMarker(first, separator, quote);
+          for (let cell = 1; marker !== undefined && cell < cells; cell++) {
+            signal.throwIfAborted();
+            for await (const text of cellText(0, cell)) if (text.length) { marker = undefined; break; }
+          }
+          if (marker !== undefined) { yield marker; continue; }
+        }
         const spans = merges?.at(row) ?? [];
         const columns = Math.max(cells, (spans.at(-1)?.endColumn ?? -1) + 1);
         let spanIndex = 0;

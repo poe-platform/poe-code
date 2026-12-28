@@ -148,7 +148,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core";
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheet } from "./spreadsheet.js";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
+import { starCalcCsvOptions, starCalcCsvEncoder, starCalcCsvMarker } from "./starcalc-csv.js";
 import { PdfDocument, rgb, dictGet, dictSet, cosName, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
 export * from "./command.js";
@@ -6064,8 +6064,12 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
   const { separator: sep, quote, quoteAll, charset, includeBOM } = starCalcCsvOptions(filterOptions);
 
   const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
-  const lines = rows.map((row, rowIndex) =>
-    Array.from({ length: columns }, (_, column) => {
+  const lines = rows.map((row, rowIndex) => {
+    if (rowIndex === 0 && row.slice(1).every(cell => !cell)) {
+      const marker = starCalcCsvMarker(row[0] ?? "", sep, quote);
+      if (marker !== undefined) return marker;
+    }
+    return Array.from({ length: columns }, (_, column) => {
       const cell = row[column] ?? "";
       if (!quote) return cell;
       const mustQuote =
@@ -6077,8 +6081,8 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
       if (!mustQuote) return cell;
       const escaped = cell.split(quote).join(quote + quote);
       return `${quote}${escaped}${quote}`;
-    }).join(sep)
-  );
+    }).join(sep);
+  });
   return starCalcCsvEncoder(charset, includeBOM).encode(lines.join("\n") + "\n");
 }
 

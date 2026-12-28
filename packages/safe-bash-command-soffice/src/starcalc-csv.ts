@@ -1,4 +1,36 @@
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
+import type { Cell } from "@poe-code/spreadsheet-engine";
+import type { ByteSource } from "@poe-code/spreadsheet-engine/contracts";
+
+/** Calc's separator declaration is a whole row and always uses ASCII double quotes. */
+export function starCalcCsvMarker(text: string, separator: string, quote: string): string | undefined {
+  if (text.length !== 5 || !/^sep=.$/.test(text)) return undefined;
+  return quote ? `"sep=${separator}"` : `sep=${separator}`;
+}
+
+/** Inspect only the first row of a replayable, row-major source. Keep CSV bytes streaming. */
+export async function* starCalcCsvStream(chunks: ByteSource, cells: AsyncIterable<Cell> | Iterable<Cell>,
+  separator: string, quote: string, signal: AbortSignal): AsyncGenerator<Uint8Array> {
+  let marker: string | undefined;
+  for await (const cell of cells) {
+    signal.throwIfAborted();
+    if (cell.row > 0) break;
+    const value = cell.cachedResult ?? cell.value;
+    if (cell.column === 0 && value.kind === "string") marker = starCalcCsvMarker(value.value, separator, quote);
+    else if (value.kind !== "blank" && !(value.kind === "string" && value.value === "")) { marker = undefined; break; }
+  }
+  let first = marker !== undefined;
+  if (first) yield new TextEncoder().encode(marker + "\n");
+  for await (const chunk of chunks) {
+    signal.throwIfAborted();
+    if (first) {
+      const newline = chunk.indexOf(10);
+      if (newline === -1) continue;
+      first = false;
+      if (newline + 1 < chunk.length) yield chunk.subarray(newline + 1);
+    } else yield chunk;
+  }
+}
 
 export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number; includeBOM: boolean } {
   const parts = filterOptions?.split(",") ?? [];

@@ -7,7 +7,7 @@ import { calcOdsFormat } from "./ods-formulas.js";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
 import { calcFormulas, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
+import { starCalcCsvOptions, starCalcCsvEncoder, starCalcCsvStream } from "./starcalc-csv.js";
 import { calcTextGeneralNumber } from "./xlsx-dates.js";
 
 /** Route each worksheet's CSV stream to its own output without buffering cells. */
@@ -40,7 +40,8 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
         throw new Error(`Invalid worksheet filename: ${sheet.name}`);
       sink = openSheet(sheet.name);
       const encoder = starCalcCsvEncoder(csv.charset, csv.includeBOM), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-      for await (const bytes of exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }))
+      for await (const bytes of starCalcCsvStream(exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }),
+        source.cells(sheet.id), csv.separator, csv.quote, signal))
         yield encoder.encode(decoder.decode(bytes, { stream: true }));
       yield encoder.encode(decoder.decode());
     }

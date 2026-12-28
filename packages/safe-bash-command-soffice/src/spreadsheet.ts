@@ -12,7 +12,7 @@ import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recal
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { xlsxDisplayText, calcTextGeneralNumber, calcDateDisplay } from "./xlsx-dates.js";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
+import { starCalcCsvOptions, starCalcCsvEncoder, starCalcCsvStream } from "./starcalc-csv.js";
 import { createEngine, type WorkingFiles } from "safe-bash-command-ssconvert/core";
 import { SsconvertError, resolveName, type Diagnostic, type Input, type Destination } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
@@ -259,7 +259,15 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     }, target === "pdf" || target === "xlsx" ? calcXlsFormat(target) : xlsFormat, { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
-          yield* service.writeStream!(await formulas.recalculate(book, context), options, context, selection);
+          book = await formulas.recalculate(book, context);
+          const sheet = book.sheets.find(sheet => sheet.id === (selection?.sheets?.[0] ?? book.sheets[0]?.id));
+          yield* starCalcCsvStream(service.writeStream!(book, options, context, selection),
+            sheet?.cells.filter(cell => cell.row === 0) ?? [], csv.separator, csv.quote, signal);
+        },
+        async *writeWorkbookSource(source, options, context, selection) {
+          const id = selection?.sheets?.[0] ?? source.metadata.sheets[0]?.id;
+          yield* starCalcCsvStream(service.writeWorkbookSource!(source, options, context, selection),
+            id === undefined ? [] : source.cells(id), csv.separator, csv.quote, signal);
         }
       })
     }],

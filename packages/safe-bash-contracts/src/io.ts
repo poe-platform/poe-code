@@ -454,6 +454,12 @@ class BytePipeImpl implements BytePipe {
       if (this.restHead === rest.length) {
         rest.length = 0;
         this.restHead = 0;
+      } else {
+        delete rest[this.restHead - 1];
+        if (this.restHead >= 1024 && this.restHead * 2 >= rest.length) {
+          this.restChunks = rest.slice(this.restHead);
+          this.restHead = 0;
+        }
       }
     } else {
       this.firstChunk = undefined;

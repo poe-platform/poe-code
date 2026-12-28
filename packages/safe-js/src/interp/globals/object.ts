@@ -103,14 +103,25 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       guest: true, sandbox: true, name: "toLocaleString", length: 0,
       call: async (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const receiver = requireReceiver(context?.thisValue);
-        const object = construct([receiver], context);
-        const descriptor = getSandboxPropertyDescriptor(object, "toString", budget);
-        const method = context?.getProperty === undefined
-          ? descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, receiver, context)
-          : await context.getProperty(receiver, "toString");
-        if (!isSandboxClosure(method)) throw new TypeError("toString must be callable.");
-        return invokeBuiltinClosure(method, [], budget, context, receiver);
+        const frame = context?.reflectionFrame?.operation === "Object.toLocaleString" ? context.reflectionFrame : undefined;
+        const state = (frame?.state ?? {receiver: requireReceiver(context?.thisValue), phase: "method", property: {phase: "init"}}) as {
+          receiver: SandboxValue; phase: "method" | "call"; property?: PropertyOperationState; method?: SandboxValue;
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [state.receiver, state.method]);
+        try {
+          if (state.phase === "method") {
+            if (context?.getProperty !== undefined)
+              state.method = await context.getProperty(state.receiver, "toString", context.sourceReference, state.property);
+            else {
+              const descriptor = getSandboxPropertyDescriptor(construct([state.receiver], context), "toString", budget);
+              state.method = descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, state.receiver, context);
+            }
+            if (!isSandboxClosure(state.method)) throw new TypeError("toString must be callable.");
+            delete state.property; state.phase = "call";
+          }
+          return await invokeBuiltinClosure(state.method as SandboxClosure, [], budget, context, state.receiver);
+        } finally { release(); }
       }
     }),
     toString: createSandboxClosure({
@@ -279,6 +290,7 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       }
     }), "set")
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototypeMethods, "toLocaleString")!.value, "Object.toLocaleString");
   const legacyPrototype = Object.getOwnPropertyDescriptor(prototype, "__proto__")!;
   reflectionMethods.set(accessorClosure(legacyPrototype.get)!, "Object.__proto__.get");
   reflectionMethods.set(accessorClosure(legacyPrototype.set)!, "Object.__proto__.set");

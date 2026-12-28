@@ -2672,6 +2672,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           : record(time).kind !== "number" || record(time).value !== "NaN") throw new TypeError("Invalid Date setter original time.");
       }
     }
+    if (node.operation === "Object.toLocaleString") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid object locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "receiver"], ["method", "property"]);
+      if (progress.receiver === null || absent(progress.receiver)) throw new TypeError("Invalid object locale receiver.");
+      if (progress.phase === "method") {
+        if (progress.method !== undefined) throw new TypeError("Unexpected object locale method.");
+        reference(progress.property, ["object"]);
+      } else if (progress.phase === "call") {
+        if (progress.property !== undefined || node.call === undefined) throw new TypeError("Invalid object locale call.");
+        callable(progress.method);
+      } else throw new TypeError("Invalid object locale phase.");
+    }
     if (node.operation === "Date.toJSON") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date JSON frame.");
       const progress = record(reference(node.state, ["object"]).entries);

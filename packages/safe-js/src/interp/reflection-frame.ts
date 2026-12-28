@@ -198,6 +198,7 @@ export const reflectionPaths = {
   "Object.seal":["Object","seal"],"Object.freeze":["Object","freeze"],
   "Object.isSealed":["Object","isSealed"],"Object.isFrozen":["Object","isFrozen"],
   "Object.preventExtensions":["Object","preventExtensions"],
+  "Object.toLocaleString": ["Object", "prototype", "toLocaleString"],
   "Object.__proto__.get": ["Object", "prototype", "__proto__", "get"],
   "Object.__proto__.set": ["Object", "prototype", "__proto__", "set"],
   "Object.assign":["Object","assign"],
@@ -212,6 +213,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.concat", "Array.slice", "Array.flat",
+  "Array.toLocaleString", "Object.toLocaleString",
   "Array.reverse", "Array.pop", "Array.shift", "Array.unshift", "Array.splice",
   "Array.toReversed", "Array.toSpliced", "Array.with",
   "Array.sort", "Array.toSorted",

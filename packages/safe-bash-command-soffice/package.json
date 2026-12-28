@@ -69,7 +69,7 @@
     "miniflare": "4.20260708.1",
     "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz",
     "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
-    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.1"
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.2"
   },
   "sideEffects": false,
   "poeCode": {

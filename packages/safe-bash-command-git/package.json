@@ -17,7 +17,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE.Brotli"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && mkdir -p dist && node scripts/build-wasm.mjs && tsc",
@@ -32,7 +33,9 @@
     "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.53",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.46",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.52",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
   },
   "imports": {
     "#git-wasm": {

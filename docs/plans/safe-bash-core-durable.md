@@ -15695,3 +15695,35 @@ A separate scope audit retains the next confirmed gap: export through a local
 self-referential nameref skips promotion of a temporary binding to the hidden
 global. The recorded cases cover scalar and both array kinds, arithmetic effects,
 failure and export removal; they remain a separate follow-up.
+
+### Preserve hidden-global export promotion — 2026-12-28
+
+A 77-case recorded reference matrix reproduced **134 failing tests / 154**:
+a local self-referential nameref caused export to skip promotion of a temporary
+value to its hidden global. Export now retains that selected global binding,
+uses its append base and attributes, and preserves the visible local binding.
+Warning order, export removal, absent globals and repeated integer evaluations
+match the recorded behavior. Removing an export flag does not create an absent
+global. Snapshot format **323** retains the selected binding through recovery.
+
+The final **220-test regression**, full **34,847 Node tests**, **1,058 focused
+Bun tests**, lint, source/test typechecks and build pass. Eight four-process
+recoveries cover scalar/indexed globals with text/raw source, pause between
+integer evaluations and deliver a signal; half remove the local nameref attribute
+inside that signal. The selected destination remains stable, completed calls are
+not repeated, and output/warning counts match. One- and three-byte pipelines also
+restore through every boundary. No consumer package references the durable core.
+
+Integer-export local **aad84a116f70e** is verified on remote main as
+**4453db847c86104b621e5fb15d429b463ca04435**. Root **52194755759** passed;
+publisher **52194755746** is running. Append-base root **52193478050** also passed;
+its queued publisher **52193477826** was cancelled in favor of the newer revision.
+Quoted-compound publisher **52192544821** passed with **0.0.419**. Its downloaded
+package passes **6,543 Node and 6,543 Bun tests**, with selected fresh-process
+verification still running. No release is claimed for the cancelled append run.
+
+Two independent recorded audits retain the next issues. Failed readonly export
+assignments must still apply the export attribute (**20 / 84 native mismatches**).
+Readonly local nameref declarations must emit their circular-reference warning
+before rejection (**72 / 84 native mismatches**, with matching output values).
+The combined readonly/function cases are retained to check after both fixes.

@@ -552,6 +552,7 @@ async function executeHeadTailSlow(
           await output(context, concatenate([encoder.encode(`${headerWritten ? "\n" : ""}==> `), shellValueBytes(shellValueText(file) === "-" ? "standard input" : file), encoder.encode(" <==\n")]));
           headerWritten = true;
         }
+        if (name === "head" && !negative && count === 0) continue;
         if (directoryPath !== undefined) throw new FsError("EISDIR", { path: directoryPath });
         if (name === "head" && !negative) {
           const native = shellValueText(file) === "-" || !bytes ? undefined : context.fs;

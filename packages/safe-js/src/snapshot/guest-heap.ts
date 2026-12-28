@@ -124,7 +124,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-cleanup"; resources: AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; resources: Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
-  | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
+  | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
@@ -429,6 +429,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     return {kind: "thenable-state", ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
       ...(thenable.invocation.importGroup === undefined ? {}:{importGroup:encode(thenable.invocation.importGroup)})}), ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
       ...(thenable.queued.importGroup === undefined ? {} : {importGroup: encode(thenable.queued.importGroup)})}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
+      ...(thenable.resolutionTarget === undefined ? {} : {resolutionTarget: encode(thenable.resolutionTarget)}),
       ...(thenable.settlement === undefined ? {} : {settlement: {state: thenable.settlement.state, value: encode(thenable.settlement.value)}})};
   }
   const thenableResolver = isSandboxClosure(value) ? thenableResolvers.get(value) : undefined;

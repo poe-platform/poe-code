@@ -12,7 +12,7 @@ import type {
   SourceSpan
 } from "../parse.js";
 import { createGeneratorChannel, type GeneratorCompletion } from "./generator.js";
-import { startAsyncFunction } from "./async-function-driver.js";
+import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
 import { asyncGeneratorDrivers, bindAsyncGeneratorSignal } from "./async-generator-driver.js";
 import { getBoundOtelSpan, type OtelSpan } from "../observability/otel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
@@ -394,6 +394,10 @@ export function createInterpretedClosure(
 
 export async function prepareAsyncFunctionReturn(value: SandboxValue, body: ParseResult, context: AsyncEvaluationContext, origin: GeneratorOrigin): Promise<SandboxValue> {
   const restored = origin.returnResolution;
+  if (isSandboxPromise(value)) {
+    const owner = asyncFunctionResultOwners.get(value)?.generator;
+    if (owner !== undefined && getGeneratorOrigin(owner) === origin) throw new TypeError("Promise cannot resolve to itself.");
+  }
   if (restored === undefined && !requiresPromiseResolution(value, context.budget)) return value;
   const resolution = origin.returnResolution ??= {
     resolve: promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, createCoercionContext(context))).resolve,

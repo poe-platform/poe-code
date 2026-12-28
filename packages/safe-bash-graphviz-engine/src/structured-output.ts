@@ -307,11 +307,16 @@ function scopes(
   walk(ast.statements, root);
   // Clusters induce their contained edges regardless of declaration scope/order.
   // Scope × edge traversal is bounded by renderGraph's quadratic admission cost.
-  for (const scope of subgraphs) {
-    if (!scope.name.startsWith("cluster")) continue;
-    scope.edges.clear();
-    for (const [index, edge] of graph.edges.entries())
-      if (scope.nodes.has(edge.tail.id) && scope.nodes.has(edge.head.id)) scope.edges.add(index);
+  for (let index = subgraphs.length - 1; index >= 0; index--) {
+    const scope = subgraphs[index]!;
+    if (scope.name.startsWith("cluster")) {
+      scope.edges.clear();
+      for (const [edgeIndex, edge] of graph.edges.entries())
+        if (scope.nodes.has(edge.tail.id) && scope.nodes.has(edge.head.id)) scope.edges.add(edgeIndex);
+    }
+    // Ordinary ancestors inherit cluster edges, but ordinary children do not.
+    for (const child of scope.children)
+      for (const edgeIndex of child.edges) scope.edges.add(edgeIndex);
   }
   return { root, subgraphs, owners, nodeNames };
 }

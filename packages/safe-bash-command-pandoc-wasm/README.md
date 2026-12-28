@@ -20,11 +20,30 @@ Register this standalone plugin with an existing Safe Bash shell. It adds
 registration. `createPandocCommand` and
 `createPandocCommands` expose the same options for direct registration.
 
-Arguments go straight to upstream Pandoc's CLI. Defaults files, templates,
+Arguments use upstream Pandoc's CLI. Defaults files, templates,
 reference documents, Lua filters, relative paths and binary output use the
 supplied SafeFS filesystem. `--list-input-formats`, `--list-output-formats` and
 `--help` describe the embedded engine. External filters, external PDF engines,
 host executables and network access are unavailable.
+
+Export a multi-page HTML site with explicit writer and output options:
+
+```sh
+pandoc chapters.md -t chunkedhtml --split-level=1 -o site
+```
+
+An extensionless destination creates a new directory containing `sitemap.json`,
+`index.html` and the linked chapter pages. Existing directories are rejected.
+The adapter uses Pandoc's ZIP writer and extracts into SafeFS because the
+embedded POSIX extractor requires unsupported `umask` operations. Extraction
+uses the command's file, directory-entry and caller memory/output budgets;
+files use SafeFS's default permissions. A destination ending in `.zip` uses
+the upstream ZIP output directly.
+
+For directory export, pass the writer and output options directly after any
+`--defaults` options. The internal ZIP is generated on stdout, so Lua filters
+see `PANDOC_STATE.output_file` as `-`; the `outputfile` template variable retains
+the requested directory name.
 
 Each invocation gets a fresh Wasm instance, memory, Lua state and file handles.
 Node.js and Bun retain at most one idle worker for one second to reuse loaded

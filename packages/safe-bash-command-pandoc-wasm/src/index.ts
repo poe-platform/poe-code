@@ -8,6 +8,7 @@ import { writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
 import { limitPandocMemory } from './wasm.js';
+import { chunkedHtmlOutput, extractChunkedHtml } from './chunkedhtml.js';
 
 export interface PandocLimits {
   memoryBytes: number;
@@ -71,12 +72,15 @@ export function createPandocCommand(options: PandocCommandsOptions = {}): Comman
       const pending = new Set<Promise<void>>();
       const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
       let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0;
+      const chunked = chunkedHtmlOutput(context.args);
+      const archive: Uint8Array[] = [], archiveMemory: (() => void)[] = [];
       const close = (): Promise<void> => closing ??= (async () => {
         controller.abort(new Error('Pandoc interpreter closed'));
         Atomics.store(control, 1, 1);
         Atomics.store(control, 0, -1); Atomics.notify(control, 0);
         const termination = terminateWorker?.();
         const results = await Promise.allSettled([termination, service?.close(), ...pending, output?.close(), diagnostic?.close()]);
+        for (const release of archiveMemory) release();
         await input.return?.(undefined);
         for (const result of results) if (result.status === 'rejected') throw result.reason;
       })();
@@ -112,7 +116,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}): Comman
           maxOpenFiles: limits.openFiles, maxDirectoryEntries: limits.directoryEntries,
           write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
         let sourceBytes = 0;
-        for (const argument of [...context.args, context.cwd, ...Object.entries(context.env).flat()]) {
+        for (const argument of [...(chunked?.args ?? context.args), context.cwd, ...Object.entries(context.env).flat()]) {
           if (argument.includes('\0')) throw new TypeError('Pandoc arguments and environment cannot contain NUL');
           sourceBytes += encoder.encode(argument).length + 1;
           charge(sourceBytes, limits.sourceBytes, 'source');
@@ -152,6 +156,13 @@ export function createPandocCommand(options: PandocCommandsOptions = {}): Comman
           if (op === 'stdout' || op === 'stderr') {
             const bytes = args[0] as Uint8Array;
             if (!(bytes instanceof Uint8Array) || bytes.length > 65536) throw new TypeError('Invalid Pandoc output request');
+            if (chunked && op === 'stdout') {
+              fileBytes += bytes.length; charge(fileBytes, limits.fileBytes, 'file');
+              const release = context.memoryBudget?.reserve(bytes.length);
+              if (release) archiveMemory.push(release);
+              archive.push(bytes);
+              return bytes.length;
+            }
             outputBytes += bytes.length; charge(outputBytes, limits.outputBytes, 'output');
             try { await writeBytes(op === 'stdout' ? output!.output : diagnostic!.output, bytes, signal); }
             catch (error) { outputFailed = true; outputFailure = error; controller.abort(error); throw error; }
@@ -194,7 +205,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}): Comman
         const result = new Promise<number>((resolve, reject) => {
           rejectRun = reject;
           terminateWorker = createPandocWorker(workerSource, {
-            module: compiled, shared, args: [...context.args], cwd: context.cwd,
+            module: compiled, shared, args: chunked?.args ?? [...context.args], cwd: context.cwd,
             env: { ...context.env }, operations: limits.operations, openFiles: limits.openFiles,
           }, message => {
             if (!message.op) {
@@ -216,7 +227,12 @@ export function createPandocCommand(options: PandocCommandsOptions = {}): Comman
           }, reject);
           if (signal.aborted) reject(signal.reason);
         });
-        return { exitCode: await result };
+        const exitCode = await result;
+        if (exitCode === 0 && chunked) await extractChunkedHtml(archive, chunked.path, context, signal,
+          limits.directoryEntries, bytes => {
+            fileBytes += bytes; charge(fileBytes, limits.fileBytes, 'file');
+          });
+        return { exitCode };
       } catch (error) {
         if (context.signal.aborted) throw context.signal.reason;
         if (outputFailed) throw outputFailure;

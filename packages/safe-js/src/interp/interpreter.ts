@@ -1501,6 +1501,15 @@ async function evaluateAssignmentExpression(
   const release = retainValues(context.budget, () => [current, value,
     ...(reference.kind === "object" ? [reference.object] : reference.kind === "binding" ? reference.scope.retainedDataRoots() : [])]);
   try {
+    if (state.frame !== undefined && (state.frame as unknown as ReflectionFrame).call === undefined &&
+        context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     const right = state.frame !== undefined ? {kind: "normal" as const, value: state.value} : state.phase === undefined ? await evaluateNode(node.right, {
       ...context, inferredName: node.parenthesizedLeft ? undefined : node.left.name
     }) : {kind: "normal" as const, value: state.right};
@@ -1531,6 +1540,9 @@ async function evaluateAssignmentExpression(
       hasValue: true,
       value
     };
+  } catch (error) {
+    if (state.frame !== undefined) await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally {
     release();
   }

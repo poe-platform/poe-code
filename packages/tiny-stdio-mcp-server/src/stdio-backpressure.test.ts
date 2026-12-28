@@ -138,6 +138,70 @@ describe("stdio output admission", () => {
     });
   }
 
+  for (const closeEmitted of [false, true]) {
+    it(`rejects input destroyed before connect with close ${closeEmitted ? "emitted" : "pending"}`, async () => {
+      const readable = new PassThrough();
+      const writable = new PassThrough();
+      writable.resume();
+      readable.destroy();
+      if (closeEmitted) await setImmediate();
+      let outcome: unknown;
+      const connected = createServer({ name: "closed", version: "1" }).connect({ readable, writable })
+        .then(() => { outcome = "resolved"; }, error => { outcome = error; });
+      try {
+        await setImmediate();
+        expect(outcome).toEqual(new Error("Stdio input closed before EOF"));
+        expect(readable.listenerCount("close")).toBe(0);
+        expect(readable.listenerCount("end")).toBe(0);
+        expect(writable.destroyed).toBe(false);
+      } finally { writable.destroy(); await connected; }
+    });
+  }
+
+  for (const delayed of [false, true]) {
+    it(`retains a pending ${delayed ? "asynchronous" : "synchronous"} input error at connect`, async () => {
+      const readable = delayed ? new PassThrough({
+        destroy(error, callback) { void setImmediate().then(() => callback(error)); }
+      }) : new PassThrough();
+      const writable = new PassThrough();
+      writable.resume();
+      const error = new Error("pending input failure");
+      readable.destroy(error);
+      try {
+        await expect(createServer({ name: "errored", version: "1" }).connect({ readable, writable }))
+          .rejects.toBe(error);
+        expect(readable.listenerCount("close")).toBe(0);
+        expect(readable.listenerCount("end")).toBe(0);
+      } finally { writable.destroy(); }
+    });
+  }
+
+  for (const duringEnd of [false, true]) {
+    it(`accepts an input connected ${duringEnd ? "during" : "after"} normal EOF`, async () => {
+      const readable = new PassThrough();
+      const writable = new PassThrough();
+      writable.resume();
+      const server = createServer({ name: "ended", version: "1" });
+      let outcome: unknown;
+      let connected: Promise<void> | undefined;
+      const connect = () => {
+        connected = server.connect({ readable, writable })
+          .then(() => { outcome = "resolved"; }, error => { outcome = error; });
+      };
+      readable.once("end", () => { if (duringEnd) connect(); });
+      readable.resume();
+      readable.end();
+      await setImmediate();
+      if (!duringEnd) connect();
+      try {
+        await setImmediate();
+        expect(outcome).toBe("resolved");
+        expect(readable.listenerCount("close")).toBe(0);
+        expect(readable.listenerCount("end")).toBe(0);
+      } finally { writable.destroy(); await connected; }
+    });
+  }
+
   for (const blocked of [false, true]) {
     it(`rejects premature input close with output ${blocked ? "blocked" : "idle"}`, async () => {
       const fixture = heldOutput();

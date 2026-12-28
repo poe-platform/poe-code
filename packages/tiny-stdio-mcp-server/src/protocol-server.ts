@@ -1065,7 +1065,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
       const { readline, StdioInput, StdioOutput } = stdio;
       return new Promise((resolve, reject) => {
         let inputClosed = false;
-        let sourceEnded = false;
+        let sourceEnded = "readableEnded" in transport.readable && transport.readable.readableEnded === true;
         let settled = false;
         const pendingMessages = new Set<Promise<void>>();
         const subscriptions = new AbortController();
@@ -1146,6 +1146,11 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
           subscriptions.abort();
           finish();
         });
+        if (!sourceEnded && "closed" in transport.readable && transport.readable.closed === true) {
+          // A completed destroy may still have its error/close events queued.
+          process.nextTick(() => fail(new Error("Stdio input closed before EOF")));
+          return;
+        }
         transport.readable.pipe(input);
       });
     },

@@ -157,6 +157,8 @@ function marker(text: string, offset: number, fancy = false, listStyle?: Marker[
       }
     }
     if (end === begin || (!style && end - begin > 9) || (parenthesized ? text[end] !== ")" : text[end] !== "." && text[end] !== ")")) return;
+    // A single uppercase initial followed by a period needs two spaces.
+    if (end - begin === 1 && (style === "UpperAlpha" || style === "UpperRoman") && text[end] === "." && spaces(text, end + 1) < 2) return;
     start ??= Number(text.slice(begin, end));
     char = parenthesized ? "(" : text[end]; end++;
   }

@@ -7,7 +7,7 @@ import {intrinsicRealmContexts, getFunctionRealm} from "../function-realm.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperExecutions, type IteratorHelperFrame} from "../iterator-helper-frame.js";
 import {iteratorHelperStates, type IteratorHelperState} from "../iterator-helper.js";
 import {createIteratorResult} from "../iterator-result.js";
-import {getSandboxPrototype, setSandboxPrototype} from "../object-model.js";
+import {getSandboxPrototype, setSandboxPrototype, storePrototype} from "../object-model.js";
 import {retainValues} from "../resources.js";
 import {sandboxNumber} from "../string-coercion.js";
 import {createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxObject, type SandboxValue} from "../values.js";
@@ -49,7 +49,7 @@ export function installIteratorHelpers(common:SandboxObject, prototype:SandboxOb
           frame.value=Math.trunc(number);
           if(frame.value<0)throw new RangeError("Iterator limit must not be negative.");
           frame.phase="next-method";
-        }catch(error){close(error);}finally{delete frame.conversion;}
+        }catch(error){close(error);}finally{if(frame.phase!=="limit")delete frame.conversion;}
       }
       if(frame.phase!=="next-method"){
         try{return await closeHelperIterator(frame,receiver,budget,context);}
@@ -59,12 +59,14 @@ export function installIteratorHelpers(common:SandboxObject, prototype:SandboxOb
           throw error;
         }
       }
-      const next=await context.getProperty!(receiver,"next");
+      const next=await context.getProperty!(receiver,"next",context.sourceReference,
+        (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
+      delete frame.property;
       const helper:SandboxObject=Object.create(null);
       iteratorHelperStates.set(helper,{method,status:"start",outer:{iterator:receiver,next},callback:batched||limited?undefined:args[0],
         remaining:limited?frame.value as number:0,index:0,
         ...(batched?{batch:{size:size as number,partial:method==="chunks" || undersized==="allow-partial",buffer:[],exhausted:false,creator:closure}}:{creator:closure})});
-      setSandboxPrototype(helper,prototype,budget);
+      storePrototype(helper,prototype);
       createDataCheckpoint(budget,context)(helper,0,true);
       return helper;
     }});
@@ -268,7 +270,9 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
 async function closeHelperIterator(frame:IteratorHelperFrame,receiver:SandboxValue,budget:Budget,context:SandboxCallContext):Promise<undefined>{
   try{
     if(frame.phase==="close-method"){
-      frame.closeMethod=await context.getProperty!(receiver,"return");
+      frame.closeMethod=await context.getProperty!(receiver,"return",context.sourceReference,
+        (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
+      delete frame.property;
       frame.phase="close";
     }
     if(frame.closeMethod!==undefined && frame.closeMethod!==null){

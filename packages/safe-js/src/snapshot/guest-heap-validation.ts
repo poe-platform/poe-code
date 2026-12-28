@@ -1581,7 +1581,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation"]);
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property"]);
     if(node.position!==undefined && !(node.position===-1 && (node.operation==="zip" || node.operation==="zipKeyed")))integer(node.position);
     if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
@@ -1606,6 +1606,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           (node.operation==="next"?!["concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
         throw new TypeError("Invalid iterator helper invocation.");
     }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
+    if (node.property !== undefined) {
+      if (!["next-method", "close-method"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
+      reference(node.property, ["object"]);
+    }
+    if (node.conversion !== undefined && node.phase !== "limit") throw new TypeError("Unexpected helper conversion.");
+    if (["take", "drop"].includes(String(node.operation)) && node.phase === "next-method" &&
+        !(typeof node.value === "number" && Number.isSafeInteger(node.value) && node.value >= 0) &&
+        !(record(node.value).kind === "number" && record(node.value).value === "Infinity"))
+      throw new TypeError("Invalid completed helper limit.");
+    if (node.call === undefined) {
+      if (["next", "return", "concat", "zip", "zipKeyed"].includes(String(node.operation))) throw new TypeError("Missing helper execution call.");
+      if (node.phase === "limit" ? !["take", "drop"].includes(String(node.operation)) || node.conversion === undefined ||
+          !["exotic-get", "ordinary-get"].includes(String(record(node.conversion).phase))
+        : !["next-method", "close-method"].includes(String(node.phase)) || node.property === undefined ||
+          record(reference(node.property, ["object"]).entries).phase === "accessor")
+        throw new TypeError("Invalid iterator helper preparation checkpoint.");
+    } else {
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
     sourceReference(call.sourceReference);
@@ -1621,6 +1638,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if(call.newTarget!==undefined)callable(call.newTarget);
     if(call.construction!==undefined)reference(call.construction,["construction-environment"]);
     if(call.proxyTarget!==undefined)reference(call.proxyTarget,objectKinds);
+    }
   } else if (node.kind === "reflection-frame") {
     fields(node,["kind","operation","phase","key","property","state"],["call","conversion","aggregate"]);
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");

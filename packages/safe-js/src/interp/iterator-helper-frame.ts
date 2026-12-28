@@ -17,6 +17,7 @@ export type IteratorHelperFrame<T = SandboxValue> = {
   position?: number; checking?: true;
   creation?: T;
   value?: T; inner?: boolean; skipping?: boolean; throwing?: true;
+  property?: T;
   conversion?: PrimitiveConversionState<T>;
   call?: SavedCall<T>;
 };
@@ -35,5 +36,6 @@ export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(va
     ...(frame.creation===undefined?{}:{creation:map(frame.creation)}),
     ...(frame.value===undefined?{}:{value:map(frame.value)}),...(frame.inner===undefined?{}:{inner:frame.inner}),
     ...(frame.skipping===undefined?{}:{skipping:frame.skipping}),...(frame.throwing?{throwing:true as const}:{}),
+    ...(frame.property===undefined?{}:{property:map(frame.property)}),
     ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook),property: frame.conversion.property === undefined ? undefined : map(frame.conversion.property)}}),...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
 }

@@ -746,7 +746,11 @@ export async function interpret(
 
 export { Scope } from "./scope.js";
 
+// A failed child call cannot be resumed by repeating its enclosing native operation.
+const failedNativeCalls = new WeakSet<SandboxError>();
+
 export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResult, "nodeId" | "span">, context: EvaluationContext): Promise<void> {
+  if (isFatalSandboxError(error) && failedNativeCalls.has(error)) throw error;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined &&
       (context.generatorResume === undefined || context.generatorResume.completed) &&
       isFatalSandboxError(error) && error.budget === "steps") {
@@ -5667,7 +5671,7 @@ async function invokeSandboxClosure(
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
             errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
-        const nativeBudgetFrame = nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
+        const nativeBudgetFrame = helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
         if (nativeBudgetFrame && frame !== undefined && (nativeFrame as unknown as ReflectionFrame).call === undefined &&
             context.generatorResume?.checkpoint && !context.generatorResume.completed &&
             context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {
@@ -5719,6 +5723,7 @@ async function invokeSandboxClosure(
         if (result instanceof Promise) result = await result;
         } catch (error) {
             if (nativeBudgetFrame && nativeFrame !== undefined && callNode !== undefined &&
+                (helperMethod === undefined || ["limit", "next-method", "close-method"].includes((nativeFrame as unknown as IteratorHelperFrame).phase)) &&
                 (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
                 (reflectionMethod !== "Promise.prototype.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "invoke") &&
                 (reflectionMethod !== "Promise.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase === "then") &&
@@ -5789,7 +5794,8 @@ export function createNativeCallContext(
       return await invokeSandboxClosure(call.callee, call.args, context, [...stack, formatStackFrame(node, call.callee.name)],
         node.span, call.thisValue, call.construct, call.newTarget as SandboxClosure | undefined, false,
         createCallFrameExecutor(node, call.callee, context, call, call.construct === true && call.tail !== true), call.frame, node, call);
-    } finally {delete state.call;}
+    } catch (error) { if (isFatalSandboxError(error)) failedNativeCalls.add(error); throw error; }
+    finally { delete state.call; }
   };
   const native: Pick<SandboxCallContext, "getProperty" | "invokeClosure"> = {
     invokeClosure: (callee, args, receiver, construct, newTarget) => invoke(callee, args, receiver, undefined, undefined, construct, newTarget),

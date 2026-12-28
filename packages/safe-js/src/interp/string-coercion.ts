@@ -43,6 +43,8 @@ export type PrimitiveConversionState<T = SandboxValue> = {
   phase: "exotic-get" | "exotic-call" | "ordinary-get" | "ordinary-call";
   index: number;
   hook: T;
+  property?: T;
+  visited?: true;
   fallback?: "string" | "value";
 };
 
@@ -166,10 +168,12 @@ export async function objectToPrimitive(
 ): Promise<SandboxPrimitive> {
   const leaveCall = budget.enterCall();
   try {
-    budget.visitNode();
+    if (progress.visited !== true) {budget.visitNode(); progress.visited = true;}
     for (;;) {
       if (progress.phase === "exotic-get") {
-        progress.hook = await conversionHook(value, Symbol.toPrimitive, budget, context) as SandboxValue;
+        progress.hook = await conversionHook(value, Symbol.toPrimitive, budget, context,
+          (progress.property ??= {phase: "init"}) as PropertyOperationState) as SandboxValue;
+        delete progress.property;
         progress.phase = progress.hook === undefined || progress.hook === null ? "ordinary-get" : "exotic-call";
       }
       if (progress.phase === "exotic-call") {
@@ -181,7 +185,9 @@ export async function objectToPrimitive(
       if (progress.index >= 2) throw new TypeError("Cannot convert object to primitive value");
       if (progress.phase === "ordinary-get") {
         const name = (hint === "string" ? ["toString", "valueOf"] : ["valueOf", "toString"])[progress.index]!;
-        const hook = await conversionHook(value, name, budget, context);
+        const hook = await conversionHook(value, name, budget, context,
+          (progress.property ??= {phase: "init"}) as PropertyOperationState);
+        delete progress.property;
         progress.fallback = hook === defaultStringHook ? "string" : hook === defaultValueHook ? "value" : undefined;
         progress.hook = progress.fallback === undefined ? hook as SandboxValue : undefined;
         progress.phase = "ordinary-call";
@@ -214,8 +220,11 @@ function conversionHook(
   value: SandboxValue & object,
   name: PropertyKey,
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> | typeof defaultStringHook | typeof defaultValueHook {
+  if (hasExplicitSandboxPrototype(value) && context?.getProperty !== undefined)
+    return context.getProperty(value, name, context.sourceReference, progress);
   const implicitBuiltin =
     !hasExplicitSandboxPrototype(value) &&
     ((Array.isArray(value) && getSandboxPrototype(value, budget) === null) ||
@@ -234,15 +243,15 @@ function conversionHook(
   let depth = 0;
   while (current !== null) {
     if (guestProxyStates.has(current))
-      return context?.getProperty !== undefined ? context.getProperty(value, name)
-        : sandboxGetProperty(current as SandboxValue, name, value, budget, context);
+      return context?.getProperty !== undefined ? context.getProperty(value, name, context.sourceReference, progress)
+        : sandboxGetProperty(current as SandboxValue, name, value, budget, context, undefined, progress);
     const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? getGuestFunctionProperties(current)
       : isSandboxRegex(current) ? getRegexProperties(current)
       : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
     const descriptor =
       properties === undefined ? undefined : Object.getOwnPropertyDescriptor(properties, name);
     if (descriptor !== undefined) {
-      return context?.getProperty !== undefined ? context.getProperty(value, name) : readPropertyDescriptor(descriptor, value, context);
+      return context?.getProperty !== undefined ? context.getProperty(value, name, context.sourceReference, progress) : readPropertyDescriptor(descriptor, value, context);
     }
     const parent = getSandboxPrototype(current, budget);
     if (
@@ -258,7 +267,7 @@ function conversionHook(
       assertSandboxDataDepth(++depth);
     }
   }
-  return context?.getProperty?.(value, name);
+  return context?.getProperty?.(value, name, context.sourceReference, progress);
 }
 
 async function defaultToString(

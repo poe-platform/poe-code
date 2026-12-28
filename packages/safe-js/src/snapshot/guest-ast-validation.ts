@@ -164,11 +164,11 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const conversionBoundary = (node.type === "UnaryExpression" && ["+", "-", "~"].includes(String(node.operator)) ||
       node.type === "BinaryExpression" && !["in", "instanceof", "===", "!=="].includes(String(node.operator)) ||
       node.type === "AssignmentExpression" && !["=", "&&=", "||=", "??="].includes(String(node.operator)) && ["Identifier", "MemberExpression"].includes(String((node.left as Record<string, unknown>).type))) &&
-      (record.expressionStates as Record<string,{call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
+      (record.expressionStates as Record<string,{conversion?: unknown}> | undefined)?.[String(node.nodeId)]?.conversion !== undefined;
     const assignmentBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "MemberExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
-    const updateState = (record.expressionStates as Record<string, {call?: unknown; frame?: unknown}> | undefined)?.[String(node.nodeId)];
-    const updateBoundary = node.type === "UpdateExpression" && (updateState?.call !== undefined || updateState?.frame !== undefined);
+    const updateState = (record.expressionStates as Record<string, {call?: unknown; frame?: unknown; conversion?: unknown}> | undefined)?.[String(node.nodeId)];
+    const updateBoundary = node.type === "UpdateExpression" && (updateState?.call !== undefined || updateState?.frame !== undefined || checkpoint && updateState?.conversion !== undefined);
     const bindingState = (record.expressionStates as Record<string, {phase: string; lookupPhase: string; frame?: unknown}> | undefined)?.[String(node.nodeId)];
     const bindingBoundary = node.type === "Identifier" && bindingState?.frame !== undefined;
     const identifierWriteBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "Identifier" && bindingState?.frame !== undefined;

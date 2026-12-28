@@ -783,7 +783,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             ...mapBinaryConversionState(expression, encode) }
             : expression.kind === "await" ? {...expression, value: encode(expression.value), frame: encode(expression.frame)}
             : expression.kind === "unary" ? {kind: "unary", value: encode(expression.value),
-              conversion: {...expression.conversion, hook: encode(expression.conversion.hook)},
+              conversion: {...expression.conversion, hook: encode(expression.conversion.hook), property: expression.conversion.property === undefined ? undefined : encode(expression.conversion.property)},
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "class" ? {kind: "class", phase: expression.phase, index: expression.index,
               scope: encode(expression.scope), parent: encode(expression.parent),

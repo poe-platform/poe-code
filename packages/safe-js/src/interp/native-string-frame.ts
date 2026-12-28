@@ -30,6 +30,6 @@ export function mapNativeStringFrame<T, U>(frame: NativeStringFrame<T>, map: (va
   const {call, conversion, property, ...data} = frame;
   return {...data, receiver: map(frame.receiver), value: map(frame.value),
     ...(property === undefined ? {} : {property: map(property)}),
-    ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
+    ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook),property: conversion.property === undefined ? undefined : map(conversion.property)}}),
     ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

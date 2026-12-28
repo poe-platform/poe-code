@@ -1,4 +1,5 @@
 import type { Budget } from "../budget.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
@@ -7,7 +8,7 @@ import {
   type BoxedKind,
   type BoxedPrimitive
 } from "../boxed.js";
-import { createIntrinsicBox, createIntrinsicObject, createOrdinaryObject, installBoxedPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicBox, createIntrinsicObject, createOrdinaryObject, getSandboxPrototype, installBoxedPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
 import { nextStringIterator, restoreSandboxStringIterator } from "../string-iterator.js";
 import { sandboxString } from "../string-coercion.js";
@@ -39,17 +40,21 @@ export function createPrimitiveConstructor(
   const prototype = createIntrinsicBox(initial);
   const allocate = (value: BoxedPrimitive, context?: SandboxCallContext) => {
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-    const box = createSandboxBox(value);
+    const frame = context?.reflectionFrame;
+    if (frame !== undefined) {frame.state = {phase: "prototype", value}; delete frame.conversion;}
     const finish = (selectedPrototype: SandboxValue) => {
+      const box = createSandboxBox(value);
       budget.chargeDataUsage(measureSandboxData([box]));
-      setSandboxPrototype(box,
-        typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
-          : getFunctionRealmPrototype(context?.newTarget, options.name, prototype),
-        budget);
+      const parent = typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
+        : getFunctionRealmPrototype(context?.newTarget, options.name, prototype);
+      // A fresh box cannot occur in its prototype chain. Keep the default-link
+      // marker used when exporting ordinary wrappers to the host.
+      if (parent === getSandboxPrototype(box, budget)) setSandboxPrototype(box, parent, budget);
+      else storePrototype(box, parent);
       return box;
     };
     if (context?.newTarget !== undefined && context.newTarget !== constructor) {
-      const prototype = context.getProperty!(context.newTarget, "prototype");
+      const prototype = context.getProperty!(context.newTarget, "prototype", context.sourceReference, frame?.property as PropertyOperationState);
       return prototype instanceof Promise ? prototype.then(finish) : finish(prototype);
     }
     return finish(undefined);
@@ -63,12 +68,14 @@ export function createPrimitiveConstructor(
     construct: (args, context) => {
       if (options.name === "String" && typeof args[0] === "symbol")
         throw new TypeError("Cannot convert a Symbol value to a string");
-      const value = options.call(args, context);
+      const saved = context?.reflectionFrame?.state as {phase: string; value: BoxedPrimitive} | undefined;
+      const value = saved?.phase === "prototype" ? saved.value : options.call(args, context);
       return value instanceof Promise
         ? value.then((result) => allocate(result, context))
         : allocate(value, context);
     }
   });
+  reflectionMethods.set(constructor, `${options.name}.create`);
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   Object.defineProperty(prototype, "constructor", {

@@ -27,7 +27,7 @@ import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
 import { EreLedger } from 'safe-bash-regex-engine/ere/limits';
 import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/errors';
 import { selectBrace } from './brace.js';
-import { variableKey, variableSpelling, isArrayVariable, sampleDynamic, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
+import { decimalInteger, variableKey, variableSpelling, isArrayVariable, sampleDynamic, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { ACCESS_MODES, compareFuseInodes, FsError, isErrnoCode, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, compareValues, quoteLiteral, type Value } from './value.js';
@@ -9709,15 +9709,15 @@ export class DurableExecution {
       } else if (escape === 'w' || escape === 'W') {
         let directory: Value = state.cwd;
         const home = read('HOME');
-        if (home.length && (equalValues(directory, home) || indexValue(directory, joinValues([home, '/'])) === 0)) directory = joinValues(['~', sliceValue(directory, home.length)]);
+        if (home.length && home !== '/' && (equalValues(directory, home) || indexValue(directory, joinValues([home, '/'])) === 0)) directory = joinValues(['~', sliceValue(directory, home.length)]);
         if (escape === 'W' && directory !== '/' && directory !== '~') {
           const separator = typeof directory === 'string' ? directory.lastIndexOf('/') : directory.lastIndexOf(47);
           directory = sliceValue(directory, separator + 1);
         } else if (escape === 'w') {
-          const length = read('PROMPT_DIRTRIM');
-          if (typeof length === 'string' && length.length > 0 && [...length].every(character => character >= '0' && character <= '9') && Number(length) > 0) {
-            const components = typeof directory === 'string' ? directory.split('/') : undefined;
-            if (components && components.length > Number(length) + 1) directory = (components[0] === '~' ? '~/' : '') + '.../' + components.slice(-Number(length)).join('/');
+          const length = decimalInteger(read('PROMPT_DIRTRIM'), work);
+          if (length !== null && length > 0n && typeof directory === 'string') {
+            const components = directory.split('/');
+            if (BigInt(components.length - 1) > length) directory = (components[0] === '~' ? '~/' : '') + '.../' + components.slice(-Number(length)).join('/');
           }
         }
         append(directory, true);

@@ -1334,7 +1334,9 @@ These reads pause before and after access and share the input/read budgets.
 unknown directives, byte widths, and localized standalone month names. Like Bash,
 a date escape expands to empty text when its result exceeds 127 bytes; completed
 text and the original timestamp survive a pause. `\w`/`\W` use the virtual working
-directory, `HOME` and `PROMPT_DIRTRIM`. Prompt nesting shares `maxSyntaxDepth`,
+directory, `HOME` and `PROMPT_DIRTRIM`. Trimming accepts signed decimal counts
+and Bash-compatible whitespace; `HOME=/` leaves the root directory as `/`.
+Prompt nesting shares `maxSyntaxDepth`,
 with a default ceiling of 128; cumulative work budgets also survive restore.
 
 Identity file acquisition has `before-file-open`, `file-open-started` and

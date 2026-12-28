@@ -146,7 +146,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   Object.defineProperty(variables, name, { value: { kind, elements, ...(nullElements?.length ? { nullElements } : {}), ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
 }
 
-function decimalInteger(value: Value, work: (amount: number) => void): bigint | null {
+export function decimalInteger(value: Value, work: (amount: number) => void): bigint | null {
   work(value.length + 1);
   if (typeof value !== 'string') return null;
   let start = 0, end = value.length, seed = 0n;

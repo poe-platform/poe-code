@@ -16162,3 +16162,23 @@ The next validated gap is PROMPT_DIRTRIM numeric admission: signed and
 whitespace-padded positive values are ignored. Working-directory APIs remain
 UTF-8 as required by the existing command context; raw cwd trimming is not
 reachable through that contract.
+
+### Prompt directory trimming accepts the shell's decimal count grammar
+
+Recorded Bash comparisons reproduced ignored positive counts containing a plus
+sign or permitted whitespace, and root HOME incorrectly displayed as a tilde.
+Prompt trimming now reuses the existing bounded signed-decimal parser, retaining
+its exact whitespace and 64-bit overflow behavior. The root HOME value no longer
+abbreviates the root directory. No state format, contract or dependency changed.
+
+**554 new tests**, the full **48,420 Node tests**, and **859 focused Bun tests**
+pass. Build, lint and source/test typechecks pass. Six signal scenarios exercise
+direct output and one-/three-byte pipelines with a raw hostname between directory
+escapes. Four four-process scenarios preserve completed directory text while a
+signal changes the trim count, for root/non-root cwd and escaped/raw source.
+
+The prompt-date fix is local **4eeebc52beaa2**, verified on remote main as
+**2a70b448532cddbb9b987db8cff8df3041359f09**. Root **52217695265** passed; publisher
+**52217695232** and Pages **52217695223** remain under observation. Printf publisher
+**52214330489** passed and released **0.0.431**; downloaded-artifact checks are in
+progress. The standalone package remains unconnected.

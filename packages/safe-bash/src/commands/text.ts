@@ -3,7 +3,7 @@ import "../shell/sync-extra-evaluators.js";
 import { compareByteArrays, encodeBytes, indexOfBytes } from "../byte-encoding.js";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { createBufferedOutput, FsError, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
-import { RETURN_EXIT_ONE, RETURN_EXIT_ZERO, assertInputRequirements, bufferLimit, codeOf, define, diagnostic, encoder, input, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
+import { RETURN_EXIT_ONE, RETURN_EXIT_ZERO, assertInputRequirements, bufferLimit, codeOf, define, diagnostic, input, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { inputRequirements, textOutputRequirements } from "./portable-requirements.js";
 import { hasYieldCheckpoint, runYieldCheckpoint } from "../contracts/yield.js";
@@ -147,16 +147,6 @@ class CutOutput {
       this.#used += length;
       offset += length;
       if (this.#used === this.#buffer.length) await this.flush();
-    }
-  }
-
-  async text(text: string): Promise<void> {
-    for (let offset = 0; offset < text.length;) {
-      let end = Math.min(offset + 4096, text.length);
-      const last = text.charCodeAt(end - 1);
-      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
-      await this.write(encoder.encode(text.slice(offset, end)));
-      offset = end;
     }
   }
 
@@ -391,7 +381,6 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
               totalCharge += 1;
               return work.charge(totalCharge);
             };
-            const sharedUtf8Decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             const canFastSliceCut = (byteSelection || mode === "c") && !complement && ranges.length <= 16;
             const processFastSliceRange = (buf: Uint8Array, lineStart: number, lineEnd: number): Promise<void> | undefined | null => {
               const lineLen = lineEnd - lineStart;
@@ -460,52 +449,40 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                     boundary = typeof bn === "number" ? bn : await bn;
                   }
                 }
-              } else if (byteSelection) {
-                let emitted = false;
-                let previousRange = -1;
-                for (let offset = 0; offset < lineBytes.length; offset += 4096) {
-                  const end = Math.min(lineBytes.length, offset + 4096);
-                  const checkpoint = work.charge(end - offset);
-                  if (checkpoint) await checkpoint;
-                  let start = -1;
-                  for (let index = offset; index < end; index++) {
-                    const range = selected(index + 1);
-                    if (range !== previousRange && start >= 0) { await writer.write(lineBytes.subarray(start, index)); start = -1; }
-                    if (range >= 0 && start < 0) {
-                      if (range !== previousRange && emitted && outputDelimiter !== undefined) await writer.write(outputDelimiterBytes);
-                      start = index;
-                      emitted = true;
-                    }
-                    previousRange = range;
-                  }
-                  if (start >= 0) await writer.write(lineBytes.subarray(start, end));
-                }
               } else {
-                const decoder = sharedUtf8Decoder;
                 let index = 0;
                 let emitted = false;
                 let previousRange = -1;
-                for (let offset = 0; offset < lineBytes.length; offset += 4096) {
+                for (let offset = 0; offset < lineBytes.length;) {
                   const end = Math.min(lineBytes.length, offset + 4096);
-                  const checkpoint = work.charge(end - offset);
-                  if (checkpoint) await checkpoint;
-                  const text = decoder.decode(lineBytes.subarray(offset, end), { stream: end < lineBytes.length });
                   let start = -1;
-                  let position = 0;
-                  for (const character of text) {
-                    const checkpoint = work.charge();
+                  while (offset < end) {
+                    let size = 1;
+                    if (!byteSelection) {
+                      const first = lineBytes[offset]!;
+                      size = first >= 0xc2 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 1;
+                      for (let byte = 1; byte < size; byte++) {
+                        const next = lineBytes[offset + byte];
+                        if (next === undefined || next < 0x80 || next > 0xbf || byte === 1 && (first === 0xe0 && next < 0xa0 || first === 0xed && next >= 0xa0 || first === 0xf0 && next < 0x90 || first === 0xf4 && next >= 0x90)) {
+                          // Each malformed byte occupies one position; copy its original bytes.
+                          size = 1;
+                          break;
+                        }
+                      }
+                    }
+                    const checkpoint = work.charge(size);
                     if (checkpoint) await checkpoint;
                     const range = selected(++index);
-                    if (range !== previousRange && start >= 0) { await writer.text(text.slice(start, position)); start = -1; }
+                    if (range !== previousRange && start >= 0) { await writer.writeRange(lineBytes, start, offset); start = -1; }
                     if (range >= 0 && start < 0) {
                       if (range !== previousRange && emitted && outputDelimiter !== undefined) await writer.write(outputDelimiterBytes);
-                      start = position;
+                      start = offset;
                       emitted = true;
                     }
-                    position += character.length;
+                    offset += size;
                     previousRange = range;
                   }
-                  if (start >= 0) await writer.text(text.slice(start));
+                  if (start >= 0) await writer.writeRange(lineBytes, start, offset);
                 }
               }
               const wd = writer.writeByte(recordDelimiter);

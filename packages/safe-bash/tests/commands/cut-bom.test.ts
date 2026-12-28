@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { chunks, fixture, run } from "./helpers.js";
 
 const cases = [
@@ -14,7 +15,7 @@ const cases = [
   { name: "unterminated BOM record", args: ["-c", "1-"], input: "efbbbf", output: "efbbbf0a" },
   { name: "CRLF framing", args: ["-c", "1-"], input: "efbbbf410d0a", output: "efbbbf410d0a" },
   { name: "NUL framing", args: ["-z", "-c", "1"], input: "efbbbf4100efbbbf42", output: "efbbbf00efbbbf00" },
-  { name: "replacement decoding remains nonfatal", args: ["-c", "1-"], input: "efbbbfff420a", output: "efbbbfefbfbd420a" },
+  { name: "malformed bytes remain unchanged", args: ["-c", "1-"], input: "efbbbfff420a", output: "efbbbfff420a" },
 ];
 
 for (const specimen of cases) for (const source of ["stdin", "single-byte chunks", "file"] as const) {
@@ -31,7 +32,7 @@ for (const specimen of cases) for (const source of ["stdin", "single-byte chunks
   });
 }
 
-test("cut BOM: code-point positions survive the existing 4096-byte decoder boundary", async () => {
+test("cut BOM: code-point positions survive the 4096-byte work boundary", async () => {
   const input = "\ufeff" + "a".repeat(4092) + "🙂éZ\n";
   const result = await run("cut", ["-c", "4094-4095"], { stdin: input });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -39,28 +40,25 @@ test("cut BOM: code-point positions survive the existing 4096-byte decoder bound
   assert.equal(result.stdoutBytes.toString("hex"), "f09f9982c3a90a");
 });
 
-test("cut BOM: cancellation after decoding preserves reason and closes input", async context => {
+test("cut BOM: cancellation while selecting characters preserves reason and closes input", async () => {
   const controller = new AbortController();
-  const reason = new Error("stop cut decode");
+  const reason = new Error("stop cut selection");
   let reads = 0;
   let closed = false;
-  let decoded = 0;
+  let checkpoints = 0;
   async function* input() {
     try {
       reads++;
-      yield Buffer.from("efbbbff09f99820a", "hex");
+      yield Buffer.from("\ufeff" + "🙂".repeat(4096) + "\n");
       reads++;
       yield Buffer.from("5a0a", "hex");
     } finally { closed = true; }
   }
-  const decode = TextDecoder.prototype.decode;
-  context.mock.method(TextDecoder.prototype, "decode", function(this: InstanceType<typeof TextDecoder>, ...args: Parameters<typeof decode>) {
-    const text = decode.apply(this, args);
-    if (text === "\ufeff🙂" || text === "🙂") { decoded++; controller.abort(reason); }
-    return text;
+  registerYieldCheckpoint(controller.signal, () => {
+    if (reads > 0) { checkpoints++; controller.abort(reason); }
   });
   await assert.rejects(run("cut", ["-c", "1-"], { stdin: input(), signal: controller.signal }), error => error === reason);
-  assert.equal(decoded, 1);
+  assert.equal(checkpoints, 1);
   assert.equal(reads, 1);
   assert.equal(closed, true);
 });

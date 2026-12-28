@@ -707,7 +707,14 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       if (resumeOffset && response.status === 416) {
         if (header(response.headers, "content-range") === `bytes */${resumeOffset}`) break attempts;
       }
-      if (resumeOffset && args.continueAt !== undefined && !append) throw new CurlError(33, "Server does not support resuming this transfer");
+      if (resumeOffset && args.continueAt !== undefined && !append) {
+        const length = args.ignoreContentLength ? undefined : header(response.headers, "content-length");
+        // A server may ignore Range when the local GET is already complete.
+        // Finish through cleanup and write-out without opening the output file.
+        if (response.status === 200 && method === "GET" && requestMethod === "GET" &&
+            length !== undefined && /^\d+$/.test(length) && Number(length) === resumeOffset) break;
+        throw new CurlError(33, "Server does not support resuming this transfer");
+      }
       if (response.status >= 400 && (args.fail || args.failWithBody)) failure = new CurlError(22, `HTTP response status ${response.status}`);
       const suppressBody = response.status === 304 || args.fail && failure !== undefined;
       const readBody = !(args.download && method === "HEAD") && !args.head && !suppressBody;

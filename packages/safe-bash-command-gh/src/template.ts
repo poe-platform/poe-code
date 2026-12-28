@@ -4,6 +4,7 @@ import { createYqQuerySession } from "safe-bash-query-engine";
 import { encodeUtf8 } from "./crypto-ssh.js";
 import { templatePrintf, templatePrint } from "./template-printf.js";
 import { templateTimeAgo, templateTimeFormat } from "./template-time.js";
+import stringWidth from "fast-string-width";
 type YqInput = Parameters<ReturnType<typeof createYqQuerySession>["run"]>[0];
 
 export function selectJsonFields(
@@ -211,7 +212,28 @@ function* evalSingleCall(
     case "truncate": {
       const len = Number(args[0] ?? 80);
       const str = String(args[1] ?? "");
-      return str.length > len ? str.slice(0, Math.max(0, len - 3)) + "..." : str;
+      // go-gh reserves an ellipsis only at widths of five columns or more.
+      const tail = len >= 5 ? "..." : "";
+      let width = 0, end = 0, prefixEnd = 0, prefixWidth = 0;
+      for (const char of str) {
+        yield;
+        width += stringWidth(char, { tabWidth: 0 });
+        if (width > len) {
+          const truncated = new FormatOutput(output.remaining, output.signal);
+          truncated.check(prefixEnd);
+          truncated.append(str.slice(0, prefixEnd));
+          truncated.append(tail);
+          // A wide character can leave one unused column before the cutoff.
+          if (prefixWidth + tail.length < len) truncated.append(" ");
+          return truncated.text;
+        }
+        end += char.length;
+        if (width <= len - tail.length) {
+          prefixEnd = end;
+          prefixWidth = width;
+        }
+      }
+      return str;
     }
     case "timeago":
       if (args.length !== 1) throw new Error("timeago expects one argument");

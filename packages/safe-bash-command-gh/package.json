@@ -26,6 +26,7 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
     "yaml": "2.9.0",
     "@noble/ciphers": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
     "@noble/hashes": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz"

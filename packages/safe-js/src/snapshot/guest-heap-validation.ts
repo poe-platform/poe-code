@@ -2009,6 +2009,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
+    if (node.operation === "BigInt.create") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", ...(progress.phase === "cost" ? ["value", "index"] : [])]);
+      if (node.phase !== "key" || !absent(node.key) || !["value", "cost"].includes(String(progress.phase)))
+        throw new TypeError("Invalid BigInt conversion phase.");
+      if (progress.phase === "cost") {
+        if (node.call !== undefined || node.conversion !== undefined ||
+            !(typeof progress.value === "string" || typeof progress.value === "boolean" || typeof progress.value === "number" || record(progress.value).kind === "number") ||
+            integer(progress.index) >= (typeof progress.value === "string" ? progress.value.length : 256))
+          throw new TypeError("Invalid BigInt conversion cost.");
+      } else if (node.conversion === undefined) throw new TypeError("Missing BigInt primitive conversion.");
+    }
     if (["String.create", "Number.create", "Boolean.create"].includes(String(node.operation))) {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase"], progress.phase === "prototype" ? ["value"] : []);

@@ -2424,6 +2424,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.iterable === true && ["step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
         throw new TypeError("Missing Array.from iterator.");
     }
+    if (node.operation === "Array.of") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Array.of frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["result", "property"]);
+      const phase = String(progress.phase), index = integer(progress.index);
+      if (!["construct", "step", "define", "check", "length", "finish"].includes(phase) || index > maxArrayLength)
+        throw new TypeError("Invalid Array.of position.");
+      if (phase === "construct") {
+        if (index !== 0 || progress.result !== undefined) throw new TypeError("Unexpected Array.of result.");
+      } else reference(progress.result, objectKinds);
+      if (["step", "check", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Array.of child call.");
+      if (progress.property !== undefined) {
+        if (phase !== "define" && phase !== "length") throw new TypeError("Unexpected Array.of property operation.");
+        reference(progress.property, ["object"]);
+      }
+    }
     if (node.operation === "TypedArray.from") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array from frame.");
       const progress = record(reference(node.state, ["object"]).entries);

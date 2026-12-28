@@ -101,6 +101,7 @@ export const reflectionPaths = {
   "Array.sort": ["Array", "prototype", "sort"],
   "Array.fromAsync": ["Array", "fromAsync"],
   "Array.from": ["Array", "from"],
+  "Array.of": ["Array", "of"],
   "Array.toSorted": ["Array", "prototype", "toSorted"],
   "Array.includes": ["Array", "prototype", "includes"],
   "Array.indexOf": ["Array", "prototype", "indexOf"],
@@ -159,7 +160,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
-  "Array.create", "Array.from", "ArrayBuffer.resize", "SharedArrayBuffer.grow", "SharedArrayBuffer.slice",
+  "Array.create", "Array.from", "Array.of", "ArrayBuffer.resize", "SharedArrayBuffer.grow", "SharedArrayBuffer.slice",
   "DataView.getInt8",
   "DataView.setInt8",
   "DataView.getUint8",

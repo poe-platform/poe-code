@@ -720,37 +720,63 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
     of: createSandboxClosure({ guest: true, sandbox: true, name: "of", length: 0,
       call: async (args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const target = context?.thisValue;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [...args, target, result]);
+        const target = context?.thisValue, frame = context?.reflectionFrame;
+        const initial = {phase: "construct", index: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; index: number; result?: SandboxValue; property?: PropertyOperationState;
+        };
+        const release = retainValues(budget, () => [...args, target, state as unknown as SandboxValue]);
+        const checkData = createDataCheckpoint(budget, context);
         try {
-          result = isSandboxClosure(target) && target.construct !== undefined
-            ? await invokeBuiltinClosure(target, [args.length], budget, context, undefined, true)
-            : createArrayFromConstructorArgs([args.length], budget);
-          const checkData = createDataCheckpoint(budget, context);
-          checkData(result, 0, true);
-          for (let index = 0; index < args.length; index += 1) {
-            budget.visitNode();
-            if (Array.isArray(result)) budget.allocateArrayLength(index + 1);
-            if (isNumericTypedArray(result) || typeof result === "object" && result !== null && guestProxyStates.has(result)) {
-              await defineDataProperty(result, String(index), {
-                value: args[index], writable: true, enumerable: true, configurable: true
-              }, budget, context);
-            } else {
-              defineOwnDataProperty(objectProperties(result, true), String(index), args[index]);
+          for (;;) {
+            switch (state.phase) {
+              case "construct":
+                state.result = isSandboxClosure(target) && target.construct !== undefined
+                  ? await invokeBuiltinClosure(target, [args.length], budget, context, undefined, true)
+                  : createArrayFromConstructorArgs([args.length], budget);
+                state.phase = "step";
+                checkData(state.result, 0, true);
+                break;
+              case "step":
+                if (state.index === args.length) {state.phase = "length"; break;}
+                budget.visitNode();
+                if (Array.isArray(state.result)) budget.allocateArrayLength(state.index + 1);
+                state.phase = "define";
+                break;
+              case "define": {
+                const result = state.result;
+                if (isNumericTypedArray(result) || typeof result === "object" && result !== null && guestProxyStates.has(result))
+                  await defineDataProperty(result, String(state.index), {
+                    value: args[state.index], writable: true, enumerable: true, configurable: true
+                  }, budget, context, true, state.property ??= {phase: "init"});
+                else defineOwnDataProperty(objectProperties(result, true), String(state.index), args[state.index]);
+                delete state.property;
+                state.phase = "check";
+                break;
+              }
+              case "check":
+                checkData(state.result, 0, true);
+                state.index++;
+                state.phase = "step";
+                break;
+              case "length":
+                await setSandboxProperty(state.result, "length", args.length, budget, true, context, true,
+                  Array.isArray(state.result) ? undefined : state.property ??= {phase: "init"});
+                delete state.property;
+                state.phase = "finish";
+                break;
+              case "finish":
+                checkData(state.result, 0, true);
+                return allocateProducedSandboxValue(state.result, budget);
+              default: throw new TypeError("Invalid Array.of phase.");
             }
-            checkData(result, 0, true);
           }
-          await setSandboxProperty(result, "length", args.length, budget, true, context);
-          checkData(result, 0, true);
-          return allocateProducedSandboxValue(result, budget);
-        } finally {
-          release();
-        }
+        } finally {release();}
       }
     })
   };
   reflectionMethods.set(statics.from, "Array.from");
+  reflectionMethods.set(statics.of, "Array.of");
   for (const [name, value] of Object.entries(statics))
     Object.defineProperty(properties, name, { value, writable: true, configurable: true });
   installArrayPrototype(realmBudget, prototype, constructor);

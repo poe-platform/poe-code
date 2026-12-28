@@ -883,7 +883,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
               const prefix = index === 0 ? addr : pad;
               outBuf += `${prefix}${formatRow(row, selected[index]!, isBigEndian, width, charsPerByte)}\n`;
             }
-            if (previous === undefined || previous.length !== row.length) previous = row.slice();
+            if (previous === undefined || previous.length !== row.length) previous = new Uint8Array(row);
             else previous.set(row);
             suppressed = false;
           }

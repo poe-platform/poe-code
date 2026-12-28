@@ -1,6 +1,7 @@
 import { type Budget } from "./budget.js";
 import { createNumberFormatter, numberFormatterOptions, numberFormatterResult } from "./numberformat-backend.js";
-import { objectToPrimitive } from "./string-coercion.js";
+import { objectToPrimitive, type PrimitiveConversionState } from "./string-coercion.js";
+import { retainValues } from "./resources.js";
 import type { SandboxCallContext, SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
 
 export type NumberFormatOptions = Record<string, string | number | boolean>;
@@ -22,14 +23,32 @@ export function numberFormatState(value: unknown) {
   return states.get(value)!;
 }
 
-export async function numberFormatValue(value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<number | bigint | string> {
-  const primitive = typeof value === "object" && value !== null
-    ? await objectToPrimitive(value, budget, context, new Set(), "number") : value;
-  if (typeof primitive === "string" || typeof primitive === "bigint") {
-    budget.visitNode(typeof primitive === "string" ? primitive.length : primitive.toString(16).length * 4);
-    return primitive;
-  }
-  return Number(primitive);
+export type NumberFormatValueState = {
+  phase: "primitive" | "cost"; index: number; value?: SandboxValue; conversion?: PrimitiveConversionState;
+};
+
+export async function numberFormatValue(value: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  state: NumberFormatValueState = {phase: "primitive", index: 0}): Promise<number | bigint | string> {
+  const release = retainValues(budget, () => [value, state]);
+  try {
+    if (state.phase === "primitive") {
+      state.value = typeof value === "object" && value !== null
+        ? await objectToPrimitive(value, budget, context, new Set(), "number", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      delete state.conversion;
+      state.phase = "cost";
+    }
+    const primitive = state.value;
+    if (typeof primitive === "string" || typeof primitive === "bigint") {
+      const size = typeof primitive === "string" ? primitive.length : primitive.toString(16).length * 4;
+      while (state.index < size) {
+        const cost = Math.min(size - state.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+        budget.visitNode(cost); state.index += cost;
+      }
+      return primitive;
+    }
+    return Number(primitive);
+  } finally { release(); }
 }
 
 export function formatNumberValue(receiver: unknown, method: "format" | "formatToParts" | "formatRange" | "formatRangeToParts", values: Array<number | bigint | string>, budget: Budget): SandboxValue {

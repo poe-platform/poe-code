@@ -6,6 +6,10 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.NumberFormat.format": ["%NumberFormatFormat%"],
+  "Intl.NumberFormat.formatToParts": ["Intl", "NumberFormat", "prototype", "formatToParts"],
+  "Intl.NumberFormat.formatRange": ["Intl", "NumberFormat", "prototype", "formatRange"],
+  "Intl.NumberFormat.formatRangeToParts": ["Intl", "NumberFormat", "prototype", "formatRangeToParts"],
   "Number.toLocaleString": ["Number", "prototype", "toLocaleString"],
   "BigInt.toLocaleString": ["BigInt", "prototype", "toLocaleString"],
   "Number.toString": ["Number", "prototype", "toString"],
@@ -222,6 +226,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
   "Number.toLocaleString", "BigInt.toLocaleString",
   "Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision", "BigInt.toString",
   "Intl.NumberFormat.create",

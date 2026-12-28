@@ -3869,7 +3869,7 @@ async function evaluateMemberExpression(
 
 function createMemberOperationContinuation(
   node: MemberExpression, member: Extract<MemberReference, {kind: "resolved"}>, context: EvaluationContext,
-  operation: "Reflect.get" | "Reflect.deleteProperty" = "Reflect.get"
+  operation: "Reflect.get" | "Reflect.deleteProperty" | "Reflect.set" = "Reflect.get"
 ) {
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
@@ -4004,6 +4004,7 @@ export function createPatternContext(
   scope = context.scope,
   evaluate = evaluateNode
 ): PatternContext {
+  if (context.generatorResume?.completed) context = {...context, generatorResume: undefined};
   const evaluationContext = { ...context, scope };
   return {
     strict: context.strict !== false,
@@ -4027,6 +4028,32 @@ export function createPatternContext(
             false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
         } finally {delete state.call;}
       },
+    assignMember: async (node, reference, value) => {
+      const member: Extract<MemberReference, {kind: "resolved"}> = {kind: "resolved", object: reference.object, property: reference.key,
+        ...(reference.privateName === undefined ? {} : {privateName: scope.resolvePrivateName(reference.privateName)}),
+        ...(Object.hasOwn(reference, "superReceiver") ? {superReceiver: {value: reference.superReceiver}} : {})};
+      const operation = createMemberOperationContinuation(node, member, evaluationContext, "Reflect.set");
+      const {frame, callContext, context: assignment} = operation;
+      if (frame.call === undefined && assignment.generatorResume?.checkpoint && !assignment.generatorResume.completed &&
+          assignment.generatorResume.yieldNodeId === node.nodeId && assignment.generatorYield !== undefined) {
+        assignment.captureGeneratorScope?.(assignment.scope, assignment.generatorBlockScopes, assignment.finallyCompletions,
+          assignment.generatorExpressionStates, assignment.statementCompletions);
+        const completion = await assignment.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        assignment.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+      try {
+        if (member.privateName !== undefined) await writePrivateValue(member.object, member.privateName, value, assignment, callContext);
+        else {
+          const key = await reflectionKey(member.property, assignment.budget, callContext);
+          if (member.superReceiver === undefined)
+            await setSandboxProperty(member.object, key, value, assignment.budget, true, callContext,
+              assignment.strict !== false, frame.property as PropertyOperationState);
+          else await setSuperProperty(member.object, member.superReceiver.value, key, value, assignment, callContext,
+            frame.property as PropertyOperationState);
+        }
+      } catch (error) {await suspendBudgetFailure(error, node, assignment); throw error;}
+    },
     prepareMemberReference: async pattern => {
       let reference: import("./patterns.js").AssignmentReference | undefined;
       const result = await evaluateMemberAccess(pattern, evaluationContext, async member => {

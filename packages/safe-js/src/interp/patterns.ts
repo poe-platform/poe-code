@@ -47,6 +47,7 @@ export type PatternContext = {
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
   invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue): Promise<SandboxValue>;
+  assignMember?(pattern: MemberExpression, reference: AssignmentReference, value: SandboxValue): Promise<void>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
     { ok: true; reference: AssignmentReference } | { ok: false; result: AsyncEvaluationResult }
   >;
@@ -166,7 +167,7 @@ async function bindAssignmentPattern(
   }
 
   const bindingContext = pattern.nodeId === undefined ||
-    (pattern.left.type !== "ArrayPattern" && pattern.left.type !== "ObjectPattern") ? context
+    (pattern.left.type !== "ArrayPattern" && pattern.left.type !== "ObjectPattern" && pattern.left.type !== "MemberExpression") ? context
     : context.withPatternState?.(pattern.nodeId, { kind: "pattern-source", value }) ?? context;
   const release = context.budget === undefined ? () => undefined : retainValues(context.budget, () => [value]);
   try {
@@ -415,6 +416,10 @@ async function bindMemberExpression(
   }
   if (!Object.hasOwn(reference, "superReceiver") && (reference.object === null || reference.object === undefined)) {
     throw new TypeError("Cannot assign properties of null or undefined.");
+  }
+  if (context.assignMember !== undefined) {
+    await context.assignMember(pattern, reference, value);
+    return {ok: true};
   }
   if (reference.privateName !== undefined) {
     if (context.setPrivateProperty === undefined) throw new TypeError("Private assignment context is unavailable.");

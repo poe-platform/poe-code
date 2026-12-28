@@ -4977,7 +4977,7 @@
     "safe-bash-command-realpath": "npm:@poe-platform/safe-bash-command-realpath@0.0.36",
     "safe-bash-pptx-engine": "npm:@poe-platform/safe-bash-pptx-engine@0.0.37",
     "safe-bash-command-cmp": "npm:@poe-platform/safe-bash-command-cmp@0.0.44",
-    "safe-bash-command-pathchk": "npm:@poe-platform/safe-bash-command-pathchk@0.0.51",
+    "safe-bash-command-pathchk": "npm:@poe-platform/safe-bash-command-pathchk@0.0.52",
     "safe-bash-command-md5sum": "npm:@poe-platform/safe-bash-command-md5sum@0.0.38",
     "safe-bash-command-mdq": "npm:@poe-platform/safe-bash-command-mdq@0.0.46",
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.41",

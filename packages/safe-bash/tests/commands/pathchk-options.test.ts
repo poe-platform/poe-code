@@ -40,3 +40,17 @@ test("pathchk options agree in direct execution and command substitutions", asyn
     assert.equal(substitution.stderr, direct.stderr, command);
   }
 });
+
+test("published pathchk diagnoses attached values in direct execution and substitutions", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pathchkCommands());
+  t.after(() => shell.dispose());
+  for (const [arg, option] of [["--port=1", "--portability"], ["--h=1", "--help"], ["--v=1", "--version"]]) {
+    const command = `pathchk ${arg} abc`;
+    for (const script of [command, `result="$(${command})"`]) {
+      const result = await shell.exec(script);
+      assert.equal(result.exitCode, 1, script);
+      assert.equal(result.stdout, "", script);
+      assert.equal(result.stderr, `pathchk: option '${option}' doesn't allow an argument\nTry 'pathchk --help' for more information.\n`, script);
+    }
+  }
+});

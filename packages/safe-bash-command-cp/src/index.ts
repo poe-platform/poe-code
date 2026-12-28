@@ -103,8 +103,12 @@ async function copy(
     let parentSource = dirname(source), parentTarget = dirname(target);
     let destination = await maybeStat(context, parentTarget);
     while (!destination) {
-      const metadata = await statFusePath(context.fs, parentSource, { signal: context.signal });
-      missing.push({ path: parentTarget, metadata });
+      // Dot components become traversable once their preceding directory exists.
+      // Keep the spelling so source and destination symlinks resolve normally.
+      if (basename(parentTarget) !== "." && basename(parentTarget) !== "..") {
+        const metadata = await statFusePath(context.fs, parentSource, { signal: context.signal });
+        missing.push({ path: parentTarget, metadata });
+      }
       parentSource = dirname(parentSource);
       const next = dirname(parentTarget);
       if (next === parentTarget) throw new FsError("ENOENT", { path: target });
@@ -113,6 +117,13 @@ async function copy(
     }
     if (destination.type !== "directory") throw new FsError("ENOTDIR", { path: parentTarget });
     for (const { path, metadata } of missing.reverse()) {
+      // A prior creation can also satisfy a later spelling such as tree/../tree.
+      const existing = await maybeStat(context, path);
+      if (existing) {
+        if (existing.type !== "directory") throw new FsError("ENOTDIR", { path });
+        destination = existing;
+        continue;
+      }
       await admitCopyPreservation(context, preserve, metadata, path, destination);
       const mode = destination.permissions === true && metadata.mode !== undefined
         ? metadata.mode & 0o777 & ~(preserve.has("mode") ? 0 : settings.umask) : undefined;

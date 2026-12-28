@@ -37,6 +37,64 @@ for (const source of ["a/b/f", "./a/b/f", "/work/a/b/f"]) {
   });
 }
 
+// Recorded GNU cp: --parents retains the traversed tree directory even when
+// the following .. places the copied file directly in out.
+for (const source of ["tree/../src", "./tree/../src", "tree/../tree/a", "tree/a", "./tree/a"]) {
+  for (const parents of [true, false]) {
+    test(`cp ${parents ? "--parents " : ""}${source} preserves source traversal and unrelated files`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work/tree", { recursive: true });
+      await mkdirFusePath(fs, "/work/out");
+      const files = { src: "SOURCE\n", "tree/a": "A\n", "tree/b": "B\n", dest: "OLD\n", "out/src": "PREVIOUS\n" };
+      for (const [path, contents] of Object.entries(files)) {
+        await writeFuseFile(fs, `/work/${path}`, new TextEncoder().encode(contents));
+        await setattrFusePath(fs, `/work/${path}`, { mtimeNs: 2000000000n });
+      }
+      const result = await run(fs, [...parents ? ["--parents"] : [], source, "out"]);
+      assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+      const copiesSrc = source.endsWith("/src");
+      const target = copiesSrc ? "out/src" : parents ? "out/tree/a" : "out/a";
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${target}`)), copiesSrc ? "SOURCE\n" : "A\n");
+      for (const [path, contents] of Object.entries(files)) {
+        if (path === target) continue;
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${path}`)), contents, path);
+        assert.equal((await statFusePath(fs, `/work/${path}`)).mtimeNs, 2000000000n, path);
+      }
+      for (const [path, names] of [
+        ["/work", ["dest", "out", "src", "tree"]],
+        ["/work/tree", ["a", "b"]],
+        ["/work/out", parents ? ["src", "tree"] : copiesSrc ? ["src"] : ["a", "src"]],
+        ...parents ? [["/work/out/tree", copiesSrc ? [] : ["a"]] as const] : [],
+      ] as const) {
+        assert.deepEqual((await readFuseDirectory(fs, path)).map(entry => new TextDecoder().decode(entry.name)).sort(), names, path);
+      }
+    });
+  }
+}
+
+for (const source of ["missing/../a/g", "a/g/../g"]) {
+  test(`cp --parents validates source traversal before creating ancestors: ${source}`, async () => {
+    const fs = await fixture();
+    const result = await run(fs, ["--parents", source, "d"]);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOENT|ENOTDIR/u);
+    assert.deepEqual(await readFuseDirectory(fs, "/work/d"), []);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/a/g")), "2\n");
+  });
+}
+
+test("cp --parents resolves a symlink before traversing its parent", async () => {
+  const fs = await fixture();
+  await symlinkFusePath(fs, "a/b", "/work/link");
+  await writeFuseFile(fs, "/work/g", new TextEncoder().encode("unrelated"));
+  const result = await run(fs, ["--parents", "link/../g", "d"]);
+  assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/d/g")), "2\n");
+  assert.equal((await statFusePath(fs, "/work/d/link", { followFinal: false })).type, "directory");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/g")), "unrelated");
+  assert.equal(await readlinkFusePath(fs, "/work/link"), "a/b");
+});
+
 test("cp --parents supports multiple sources, target-directory and no-clobber", async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["--parents", "-t", "d", "a/b/f", "a/g"])).exitCode, 0);

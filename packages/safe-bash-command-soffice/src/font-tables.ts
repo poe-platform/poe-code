@@ -10,7 +10,7 @@ import { docxBoldUnicodeFontData } from "./docx-bold-unicode-font-data.js";
 import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
 import { docxDejavuMonoFontData } from "./docx-dejavu-mono-font-data.js";
 import { pdfaFontData } from "./pdfa-font-data.js";
-import { pdfaCjkData } from "./pdfa-cjk-data.js";
+import { decodePdfaCjkFont } from "./pdfa-cjk-data.js";
 
 // Standard ESM keeps synchronous font selection portable to browsers and Workers.
 export const fontTables = {
@@ -27,5 +27,5 @@ export const fontTables = {
   docxMonoUnicodeFontData,
   docxDejavuMonoFontData,
   pdfaFontData,
-  pdfaCjkData
+  decodePdfaCjkFont
 };

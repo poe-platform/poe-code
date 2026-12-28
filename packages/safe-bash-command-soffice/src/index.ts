@@ -32,7 +32,6 @@ import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
 import {docxWord97Footnotes} from "./docx-word97-footnotes.js";
 import { writeWord97 } from "./word97-writer.js";
 import {docxWord97Story, type Word97Story} from "./docx-word97-story.js";
-import { decodeFontBytes } from "./font-bytes.js";
 import { fontTables } from "#font-tables";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxHardBlankGlyphs, docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
@@ -150,7 +149,7 @@ import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core"
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheet } from "./spreadsheet.js";
 import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
-import { PdfDocument, rgb, dictGet, dictSet, cosName, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, dictGet, dictSet, cosName, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
 export * from "./command.js";
 import { resolveLimits } from "./command.js";
@@ -2044,7 +2043,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family, bodyPaint);
-      if (selected === "cjk") return cjkFont ??= doc.embedFont(decodeFlate(decodeFontBytes(fontTables.pdfaCjkData)));
+      if (selected === "cjk") return cjkFont ??= doc.embedFont(fontTables.decodePdfaCjkFont());
       if (typeof selected !== "string") embedded = selected;
     }
     if (!embedded) return doc.embedStandardFont(docxFontName(typeof family === "object" ? undefined : family, bold, italic));

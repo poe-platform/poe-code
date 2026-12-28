@@ -1,6 +1,6 @@
 import { decodeFontBytes } from "./font-bytes.js";
 import { fontTables } from "#font-tables";
-import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, createStandard14FontDict, decodeFlate, dictGet, dictSet, embedTrueTypeFontInCos, parseTrueTypeFont, resolvePageFonts, STANDARD_14_FONTS, type ParsedCosDocument, type PdfCosDict, type PdfDocument, type PdfMetadataInfo, type Standard14FontName, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, createStandard14FontDict, dictGet, dictSet, embedTrueTypeFontInCos, parseTrueTypeFont, resolvePageFonts, STANDARD_14_FONTS, type ParsedCosDocument, type PdfCosDict, type PdfDocument, type PdfMetadataInfo, type Standard14FontName, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { pdfaProfile } from "./pdfa-profile.js";
 import { flattenPdfa, pdfaDictionary } from "./pdfa-flatten.js";
 
@@ -8,7 +8,7 @@ let cjkFont: ParsedTrueTypeFont | undefined;
 
 /** Preserve the writer's Adobe-Japan1 CIDs and UTF-16 CMap with embedded glyphs. */
 export function pdfaCjkFont(cos: ParsedCosDocument, dictionary: PdfCosDict): PdfCosDict {
-  cjkFont ??= parseTrueTypeFont(decodeFlate(decodeFontBytes(fontTables.pdfaCjkData)));
+  cjkFont ??= parseTrueTypeFont(fontTables.decodePdfaCjkFont());
   const resolved = resolvePageFonts(cos, cosDict({Font: cosDict({CJK: dictionary})})).get("CJK")!;
   const mapping = resolved.cidUnicode!;
   const embedded = cos.resolveDict(embedTrueTypeFontInCos(cos, cjkFont))!;

@@ -135,6 +135,20 @@ export function readComment(candidate: Candidate, name: string, yaml: YamlModule
   return text ? text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n") : "";
 }
 
+// Sequence transforms clone nodes, but a root footer lives on the document.
+// Retain it as node metadata without mutating the source or copying child footers.
+export async function copyDocumentFootComment(source: Candidate, node: Node, yaml: YamlModule, work: NativeWork): Promise<void> {
+  if (source.node !== source.document.doc.contents || !yaml.isSeq(source.node)
+    || work.commentEdits.get(node)?.foot_comment !== undefined) return;
+  const text = footer(source, yaml, work)?.text;
+  if (!text) return;
+  { const t = work.tick(text.length + 1); if (t) await t; }
+  work.commentEdits.set(node, {
+    ...work.commentEdits.get(node),
+    foot_comment: readComment(source, "foot_comment", yaml, work),
+  });
+}
+
 // Before removing entries, keep each footer on its owning key. The existing
 // comment metadata follows clones and is rendered only for surviving keys.
 export async function detachMapFootComments(parent: YAMLMap, document: NativeDocument, yaml: YamlModule, work: NativeWork): Promise<void> {

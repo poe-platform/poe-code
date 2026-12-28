@@ -5,7 +5,7 @@ import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
-import { readComment, assignComment, detachMapFootComments } from "./comments.js";
+import { readComment, assignComment, copyDocumentFootComment, detachMapFootComments } from "./comments.js";
 import { isTimestamp } from "./timestamp.js";
 import { timestampArithmetic } from "./timestamp-arithmetic.js";
 import { decodeFormat, encodeFormat, type MikeFormat } from "./formats.js";
@@ -1689,7 +1689,9 @@ export class Evaluator {
         continue;
       }
       if (name === "sort" || name === "sort_by") {
-        output.push(this.child(await this.sort(base, expression.args[0] ?? { kind: "identity" }, depth, variables), input)); continue;
+        const node = await this.sort(base, expression.args[0] ?? { kind: "identity" }, depth, variables);
+        await copyDocumentFootComment(base, node, yaml, this.work);
+        output.push(this.child(node, input)); continue;
       }
       if (name === "unique" || name === "unique_by" || name === "group_by") {
         if (!yaml.isSeq(base.node)) throw new MikeError(`only arrays are supported for ${name === "group_by" ? "group by" : "unique"}`);
@@ -1714,6 +1716,7 @@ export class Evaluator {
           } else if (name !== "group_by") continue;
           group.items.push(await cloneNode(member.node, yaml, this.work));
         }
+        if (name !== "group_by") await copyDocumentFootComment(base, node, yaml, this.work);
         output.push(this.child(node, input)); continue;
       }
       if (name === "flatten") {
@@ -1765,6 +1768,7 @@ export class Evaluator {
         const node = await cloneNode(base.node, yaml, this.work) as YAMLSeq;
         { const t = this.work.tick(node.items.length); if (t) await t; }
         node.items.reverse();
+        await copyDocumentFootComment(base, node, yaml, this.work);
         output.push(this.child(node, input)); continue;
       }
       if (name === "to_entries" || name === "from_entries") {

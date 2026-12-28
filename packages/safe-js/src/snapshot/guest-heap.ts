@@ -701,8 +701,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   const classOrigin = classOrigins.get(value);
   if (classOrigin !== undefined) {
-    if (!classOrigin.initialized || classOrigin.node.nodeId === undefined)
-      throw new TypeError("Class definitions must finish before they can be snapshotted.");
+    if (classOrigin.node.nodeId === undefined)
+      throw new TypeError("Classes require a captured source origin.");
     return { kind: "guest-class", astNodeId: classOrigin.node.nodeId, scope: encode(classOrigin.scope),
       ...(classOrigin.sourceReference === undefined ? {} : {sourceReference: encode(classOrigin.sourceReference)}),
       ...(dynamicNodeSources.has(classOrigin.node) ? {dynamicSource: encode(dynamicNodeSources.get(classOrigin.node))} : {}),
@@ -783,9 +783,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "unary" ? {kind: "unary", value: encode(expression.value),
               conversion: {...expression.conversion, hook: encode(expression.conversion.hook)},
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
-            : expression.kind === "class" ? { kind: "class", phase: expression.phase, index: expression.index, scope: encode(expression.scope), parent: encode(expression.parent),
+            : expression.kind === "class" ? {kind: "class", phase: expression.phase, index: expression.index,
+              scope: encode(expression.scope), parent: encode(expression.parent),
               prototypeParent: encode(expression.prototypeParent), keys: expression.keys.map(encode),
-              ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}) }
+              ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}),
+              ...(expression.classValue === undefined ? {} : {classValue: encode(expression.classValue)}),
+              ...(expression.initializerScope === undefined ? {} : {initializerScope: encode(expression.initializerScope)})}
             : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
               ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),

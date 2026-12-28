@@ -751,8 +751,7 @@ export async function evaluateNode(
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
   const checkpointRoot = context.checkpointRoot;
-  const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
-    context.functionEnvironment?.classInitializer !== true;
+  const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const resourceScope = (node.nodeId === undefined ? undefined : context.restoredGeneratorBlockScopes?.get(node.nodeId)) ??
     (resumedExpression?.kind === "for" ? resumedExpression.loopScope :

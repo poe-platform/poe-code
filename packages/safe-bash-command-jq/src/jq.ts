@@ -113,9 +113,10 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
       const value = Number.parseInt(operand(), 10) || 0;
       if (value < -1 || value > 7) throw new JqError("--indent takes a number between -1 and 7", 2);
       options.format.indent = value === -1 ? "\t" : " ".repeat(value);
+      options.format.pretty = true;
       continue;
     }
-    if (!ended && argument === "--tab") { options.format.indent = "\t"; continue; }
+    if (!ended && argument === "--tab") { options.format.indent = "\t"; options.format.pretty = true; continue; }
     if (!ended && argument === "--raw-output0") { options.rawOutput0 = true; options.raw = true; continue; }
     if (!ended && argument === "--unbuffered") { options.unbuffered = true; continue; }
     const flagStart = argument[1] ?? "";
@@ -129,7 +130,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
         else if (flag === "r") options.raw = true;
         else if (flag === "R") options.rawInput = true;
         else if (flag === "j") { options.joinOutput = true; options.raw = true; }
-        else if (flag === "c") options.format.indent = "";
+        else if (flag === "c") { options.format.indent = ""; options.format.pretty = false; }
         else if (flag === "a") options.format.ascii = true;
         else if (flag === "C") options.format.color = true;
         else if (flag === "M") options.monochrome = true;
@@ -223,9 +224,10 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
       const value = Number.parseInt(operand(), 10) || 0;
       if (value < -1 || value > 7) throw new JqError("--indent takes a number between -1 and 7", 2);
       options.format.indent = value === -1 ? "\t" : " ".repeat(value);
+      options.format.pretty = true;
       continue;
     }
-    if (!ended && argument === "--tab") { options.format.indent = "\t"; continue; }
+    if (!ended && argument === "--tab") { options.format.indent = "\t"; options.format.pretty = true; continue; }
     if (!ended && argument === "--raw-output0") { options.rawOutput0 = true; options.raw = true; continue; }
     if (!ended && argument === "--unbuffered") { options.unbuffered = true; continue; }
     const long: Readonly<Record<string, string>> = JQ_LONG_FLAGS;
@@ -241,7 +243,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
         else if (flag === "r") options.raw = true;
         else if (flag === "R") options.rawInput = true;
         else if (flag === "j") { options.joinOutput = true; options.raw = true; }
-        else if (flag === "c") options.format.indent = "";
+        else if (flag === "c") { options.format.indent = ""; options.format.pretty = false; }
         else if (flag === "a") options.format.ascii = true;
         else if (flag === "C") options.format.color = true;
         else if (flag === "M") options.monochrome = true;

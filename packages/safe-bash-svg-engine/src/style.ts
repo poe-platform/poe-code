@@ -91,6 +91,7 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
       }
     }
     if (result.fill?.trim().toLowerCase() === "initial") result.fill = "black";
+    if (result.stroke?.trim().toLowerCase() === "initial") result.stroke = "none";
     const size = result["font-size"];
     if (size) {
       const parent = length(inherited["font-size"], 16);

@@ -83,8 +83,12 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
     }
     for (const [name, winner] of winners) result[name] = winner.value;
     // CSS keywords ignore case and surrounding whitespace; XML identifiers do not.
-    for (const [name, value] of Object.entries(result)) if (value.trim().toLowerCase() === "inherit" && (lexer.getProperty(name) || name.startsWith("--"))) {
-      if (inherited[name] === undefined) delete result[name]; else result[name] = inherited[name]!;
+    for (const [name, value] of Object.entries(result)) {
+      const keyword = value.trim().toLowerCase();
+      if (keyword === "inherit" && (lexer.getProperty(name) || name.startsWith("--"))
+        || keyword === "unset" && (name === "fill" || name === "stroke")) {
+        if (inherited[name] === undefined) delete result[name]; else result[name] = inherited[name]!;
+      }
     }
     if (result.fill?.trim().toLowerCase() === "initial") result.fill = "black";
     const size = result["font-size"];

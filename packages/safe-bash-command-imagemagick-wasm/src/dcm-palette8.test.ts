@@ -39,7 +39,9 @@ for (const fixture of fixtures) for (const mode of ['prefix', 'suffix', 'stdin-p
 
 for (const invalid of ['truncated-table', 'unsupported-precision']) {
   test(`DICOM rejects ${invalid}`, async () => {
-    const input = Buffer.from(fixtures[1].input, 'base64');
+    const fixture = fixtures[1];
+    assert.ok(fixture);
+    const input = Buffer.from(fixture.input, 'base64');
     const descriptor = input.indexOf(Buffer.from([0x28, 0, 1, 0x11, 0x55, 0x53, 6, 0]));
     assert.ok(descriptor >= 0);
     input.writeUInt16LE(invalid === 'truncated-table' ? 7 : 12,

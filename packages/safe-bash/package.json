@@ -1546,11 +1546,12 @@
           "portable": true
         },
         "safe-bash-command-gh": {
-          "version": "0.0.69",
+          "version": "0.0.70",
           "dependencies": {
             "@noble/ciphers": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
             "@noble/hashes": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
+            "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.46",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
             "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.63",
@@ -4955,7 +4956,7 @@
     "safe-bash-command-split": "npm:@poe-platform/safe-bash-command-split@0.0.48",
     "safe-bash-command-unexpand": "npm:@poe-platform/safe-bash-command-unexpand@0.0.33",
     "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.54",
-    "safe-bash-command-gh": "npm:@poe-platform/safe-bash-command-gh@0.0.69",
+    "safe-bash-command-gh": "npm:@poe-platform/safe-bash-command-gh@0.0.70",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.95",
     "safe-bash-command-locale": "npm:@poe-platform/safe-bash-command-locale@0.0.49",
     "safe-bash-command-df": "npm:@poe-platform/safe-bash-command-df@0.0.62",

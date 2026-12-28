@@ -173,7 +173,8 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
   return { warnings, invalidNumeric };
 }
 function printConverted(tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): readonly MetadataTag[] {
-  if ((invocation.numeric || invocation.binary) && !invocation.escape && invocation.separator === undefined) return tags;
+  const separator = invocation.separator ?? (invocation.binary ? "\n" : !invocation.numeric ? invocation.listJoin : undefined);
+  if ((invocation.numeric || invocation.binary) && !invocation.escape && separator === undefined) return tags;
   resources.admit("work", tags.length * (invocation.valueConvTags.length + 1) * 64);
   resources.admit("retained", tags.length * 512);
   return tags.map(tag => {
@@ -186,14 +187,13 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
         if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
       }
     }
-    const separator = invocation.separator ?? (!invocation.numeric && !invocation.binary ? invocation.listJoin : undefined);
     if (separator !== undefined && tag.listValues) {
       const extent = tag.listValues.reduce((sum, value) => sum + value.length, 0) + Math.max(0, tag.listValues.length - 1) * separator.length;
       resources.admit("work", extent + tag.listValues.length);
       resources.admit("decoded", extent * 2);
       resources.admit("retained", extent * 5 + 512);
       const joined = { ...tag, value: tag.listValues.join(separator) };
-      if (invocation.separator !== undefined) { joined.raw = new TextEncoder().encode(joined.value); delete joined.listValues; }
+      if (invocation.separator !== undefined || invocation.binary) { joined.raw = new TextEncoder().encode(joined.value); delete joined.listValues; }
       tag = joined;
     }
     if (invocation.dateFormat !== undefined && !invocation.numeric && !invocation.binary && !tag.numeric && (tag.name.includes("Date") || tag.name === "LastPrinted")) {

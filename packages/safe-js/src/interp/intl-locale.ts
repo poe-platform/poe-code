@@ -43,7 +43,8 @@ export function localeMember(value: unknown, name: string): SandboxValue {
   const tag = localeTag(value);
   if (name === "language") return tag.split("-", 1)[0];
   if (name === "variants") return localeVariants(tag);
-  const keywords = unicodeKeywords(tag).keywords;
+  const extension = unicodeKeywords(tag);
+  const keywords = extension.keywords;
   if (Object.hasOwn(localeKeys, name)) return keywords.get(localeKeys[name]);
   if (name === "numeric") return keywords.get("kn") === "" || keywords.get("kn") === "true";
   if (Object.hasOwn(localeListKeys, name)) {
@@ -52,17 +53,22 @@ export function localeMember(value: unknown, name: string): SandboxValue {
   }
   let native = locales.get(value as object)!.native;
   if ((name === "getCalendars" || name === "getHourCycles" || name === "getWeekInfo") && native.region === undefined) {
-    const subdivision = keywords.get("sd");
-    if (subdivision !== undefined) {
-      const alphabetic = (character: string) => character >= "a" && character <= "z";
-      const digit = (character: string) => character >= "0" && character <= "9";
-      const prefix = [...subdivision.slice(0, 2)].every(alphabetic) ? 2 : 3;
-      if (subdivision.length > prefix && subdivision.length <= prefix + 4 &&
-          [...subdivision.slice(0, prefix)].every(prefix === 2 ? alphabetic : digit) &&
-          [...subdivision.slice(prefix)].every(character => alphabetic(character) || digit(character))) {
-        const region = new NativeLocale(`und-${subdivision.slice(0, prefix)}`).region;
-        native = new NativeLocale(tag, {region});
-      }
+    const region = subdivisionRegion(keywords.get("sd"));
+    if (region !== undefined) native = new NativeLocale(tag, {region});
+  }
+  if (name === "getCalendars" || name === "getHourCycles" || name === "getWeekInfo") {
+    const override = keywords.get("rg");
+    const region = subdivisionRegion(override);
+    // CLDR has world data for these queries and Latin American time data.
+    // Other numeric macroregions have no entry, so retain the base-region fallback.
+    if (region === "001" || region === "419" && name === "getHourCycles") {
+      native = new NativeLocale(tag, {region});
+    } else if (region !== undefined && !override!.startsWith(region.toLowerCase())) {
+      extension.keywords.set("rg", `${region.toLowerCase()}zzzz`);
+      const canonical = [...extension.parts.slice(0, extension.start + 1), ...extension.attributes,
+        ...[...extension.keywords].flatMap(([key, value]) => value === "" ? [key] : [key, value]),
+        ...extension.parts.slice(extension.end)].join("-");
+      native = new NativeLocale(canonical, {region: native.region});
     }
   }
   if (name === "getTextInfo") {
@@ -78,6 +84,17 @@ export function localeMember(value: unknown, name: string): SandboxValue {
     return { firstDay: info.firstDay, weekend: info.weekend };
   }
   return result as SandboxValue;
+}
+
+function subdivisionRegion(subdivision: string | undefined): string | undefined {
+  if (subdivision === undefined) return undefined;
+  const alphabetic = (character: string) => character >= "a" && character <= "z";
+  const digit = (character: string) => character >= "0" && character <= "9";
+  const prefix = [...subdivision.slice(0, 2)].every(alphabetic) ? 2 : 3;
+  if (subdivision.length <= prefix || subdivision.length > prefix + 4 ||
+      ![...subdivision.slice(0, prefix)].every(prefix === 2 ? alphabetic : digit) ||
+      ![...subdivision.slice(prefix)].every(character => alphabetic(character) || digit(character))) return undefined;
+  return new NativeLocale(`und-${subdivision.slice(0, prefix)}`).region;
 }
 
 function unicodeKeywords(tag: string): { parts: string[]; start: number; end: number; attributes: string[]; keywords: Map<string, string> } {

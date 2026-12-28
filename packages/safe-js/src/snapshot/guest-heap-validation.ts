@@ -1,3 +1,4 @@
+import {dateTimeOptions} from "../interp/date-locale.js";
 import {dateMethods} from "../interp/date.js";
 import {budgetCheckpointOperations, reflectionPaths} from "../interp/reflection-frame.js";
 import {builtinSources} from "../parse/function-source.js";
@@ -2335,9 +2336,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
-    if (node.operation === "Intl.getCanonicalLocales") {
+    const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
+    if (node.operation === "Intl.getCanonicalLocales" || dateLocale && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
-      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const saved = record(reference(node.state, ["object"]).entries);
+      const progress = dateLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
       fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
       const locales = array(reference(progress.locales, ["array"]).items);
       const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -2370,6 +2373,65 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Intl locales child call.");
+    }
+    if (dateLocale) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "time"], ["locales", "options"]);
+      if (!["step", "locales", "options"].includes(phase) ||
+          !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
+            typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
+        throw new TypeError("Invalid Date locale progress.");
+      if (phase === "step") {
+        if (progress.locales !== undefined || progress.options !== undefined || node.call !== undefined)
+          throw new TypeError("Unexpected Date locale state.");
+      } else {
+        const locales = record(reference(progress.locales, ["object"]).entries);
+        if (array(reference(locales.locales, ["array"]).items).some(value => typeof value !== "string"))
+          throw new TypeError("Invalid Date locale list.");
+      }
+      if (phase !== "options") {
+        if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
+      } else {
+        const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
+        fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
+        if (!["step", "get", "convert"].includes(String(options.phase)) || index >= dateTimeOptions.length)
+          throw new TypeError("Invalid Date locale option position.");
+        reference(options.input, objectKinds);
+        const completed = record(reference(options.options, ["object"]).entries);
+        const keys = dateTimeOptions.slice(0, index).map(([key]) => key);
+        if (Object.entries(completed).some(([key, value]) => !keys.includes(key) ||
+            !(typeof value === "string" || typeof value === "boolean" || typeof value === "number")))
+          throw new TypeError("Invalid Date locale completed options.");
+        if (options.phase === "get") reference(options.property, ["object"]);
+        else if (options.property !== undefined) throw new TypeError("Unexpected Date locale property.");
+        const conversion = (value: unknown) => {
+          const saved = record(reference(value, ["object"]).entries);
+          fields(saved, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(saved.phase)) || integer(saved.index) > 1)
+            throw new TypeError("Invalid Date locale conversion.");
+          if (saved.property !== undefined) reference(saved.property, ["object"]);
+          if (saved.visited !== undefined && saved.visited !== true) throw new TypeError("Invalid Date locale conversion entry.");
+        };
+        if (options.phase === "convert") {
+          const type = dateTimeOptions[index][1];
+          if (!Object.hasOwn(options, "current") || absent(options.current) || type === "boolean") throw new TypeError("Missing Date locale option.");
+          if (type === "number") {
+            conversion(options.conversion);
+            if (options.option !== undefined) throw new TypeError("Unexpected Date locale string.");
+          } else {
+            if (options.conversion !== undefined) throw new TypeError("Unexpected Date locale number.");
+            const option = record(reference(options.option, ["object"]).entries), cursor = integer(option.cursor);
+            fields(option, ["cursor"], ["text", "conversion"]);
+            if (option.text === undefined) {
+              if (cursor !== 0) throw new TypeError("Invalid Date locale string cursor.");
+              conversion(option.conversion);
+            } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
+              throw new TypeError("Invalid Date locale string progress.");
+          }
+        } else if (options.current !== undefined || options.conversion !== undefined || options.option !== undefined || options.phase === "step" && node.call !== undefined)
+          throw new TypeError("Unexpected Date locale option state.");
+      }
     }
     if (node.operation === "Date.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");

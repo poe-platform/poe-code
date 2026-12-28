@@ -183,7 +183,6 @@ export function createDateGlobal(
         if (!isSandboxDate(receiver))
           throw new TypeError(`Date#${name} requires a Date receiver.`);
         // Bounded native reads are already charged at their call site.
-        if (name.startsWith("toLocale")) budget.visitNode();
         if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
         if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
         const value = method.invoke(receiver, args);
@@ -193,7 +192,7 @@ export function createDateGlobal(
       }
     });
     methods.set(name, closure);
-    if (name.startsWith("set")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
+    if (name.startsWith("set") || name.startsWith("toLocale")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
   }
   reflectionMethods.set(methods.get("toJSON")!, "Date.toJSON");
   methods.set("toGMTString", methods.get("toUTCString")!);

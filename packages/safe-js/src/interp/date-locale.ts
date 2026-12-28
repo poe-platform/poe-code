@@ -1,15 +1,16 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import type { Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
-import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType } from "./intl-options.js";
+import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type LocaleListState, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
-import { sandboxNumber, sandboxString } from "./string-coercion.js";
+import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
 
 // ECMA-402 CreateDateTimeFormat: resolution options, zone, components, styles.
 // Read and validate each property before touching the next guest property.
-const dateTimeOptions: ReadonlyArray<readonly [string, IntlOptionType | "number" | "zone"]> = [
+export const dateTimeOptions: ReadonlyArray<readonly [string, IntlOptionType | "number" | "zone"]> = [
   ["localeMatcher", ["lookup", "best fit"]],
   ["calendar", "unicodeType"],
   ["numberingSystem", "unicodeType"],
@@ -32,37 +33,64 @@ const dateTimeOptions: ReadonlyArray<readonly [string, IntlOptionType | "number"
   ["timeStyle", ["full", "long", "medium", "short"]]
 ];
 
+type DateTimeOptionsState = {
+  phase: string; index: number; options: Record<string, string | number | boolean>;
+  input?: SandboxValue; current?: SandboxValue; property?: PropertyOperationState;
+  conversion?: PrimitiveConversionState; option?: IntlOptionState;
+};
+
 export async function readDateTimeFormatOptions(
   input: SandboxValue,
   budget: Budget,
   context?: SandboxCallContext,
-  rejectTimeZone = false
+  rejectTimeZone = false,
+  state: DateTimeOptionsState = {phase: "init", index: 0, options: Object.create(null)}
 ): Promise<Record<string, string | number | boolean>> {
-  const options: Record<string, string | number | boolean> = Object.create(null);
-  const release = retainValues(budget, () => [input, options]);
+  const release = retainValues(budget, () => [input, state]);
   try {
-    const inputOptions = intlOptionsObject(input, budget);
-    for (const [key, type] of dateTimeOptions) {
-      const value = await readIntlProperty(inputOptions, key, budget, context);
-      if (value === undefined) continue;
-      if (key === "timeZone" && rejectTimeZone)
-        throw new TypeError("ZonedDateTime locale formatting does not accept timeZone.");
-      if (type === "number") {
-        const number = await sandboxNumber(value, budget, context);
-        if (!Number.isFinite(number) || number < 1 || number > 3)
-          throw new RangeError("fractionalSecondDigits must be between 1 and 3.");
-        options[key] = Math.floor(number);
-      } else if (type === "zone") {
-        const text = await sandboxString(value, budget, context);
-        budget.visitNode(text.length);
-        // Validate before accessing later guest options, independently of
-        // host ICU support for fixed-offset identifiers.
-        const offset = canonicalizeIntlOffsetZone(text);
-        if (offset === undefined) new NativeDateTimeFormat("en", { timeZone: text });
-        options[key] = offset ?? text;
-      } else options[key] = await convertIntlOption(value, key, type, budget, context);
+    if (state.phase === "init") {
+      state.input = intlOptionsObject(input, budget);
+      state.phase = "step";
     }
-    return options;
+    while (state.index < dateTimeOptions.length) {
+      const [key, type] = dateTimeOptions[state.index];
+      if (state.phase === "step") {budget.visitNode(); state.phase = "get";}
+      if (state.phase === "get") {
+        state.current = await readIntlProperty(state.input, key, budget, context, state.property ??= {phase: "init"});
+        delete state.property;
+        state.phase = "convert";
+      }
+      const value = state.current;
+      if (value !== undefined) {
+        if (key === "timeZone" && rejectTimeZone)
+          throw new TypeError("ZonedDateTime locale formatting does not accept timeZone.");
+        if (type === "number") {
+          const number = await sandboxNumber(value, budget, context, false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          if (!Number.isFinite(number) || number < 1 || number > 3)
+            throw new RangeError("fractionalSecondDigits must be between 1 and 3.");
+          state.options[key] = Math.floor(number);
+        } else if (type === "zone") {
+          const option = state.option ??= {cursor: 0};
+          option.text ??= await sandboxString(value, budget, context, new Set(),
+            option.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          delete option.conversion;
+          const text = option.text;
+          while (option.cursor < text.length) {budget.visitNode(); option.cursor++;}
+          // Validate before accessing later guest options, independently of
+          // host ICU support for fixed-offset identifiers.
+          const offset = canonicalizeIntlOffsetZone(text);
+          if (offset === undefined) new NativeDateTimeFormat("en", { timeZone: text });
+          state.options[key] = offset ?? text;
+        } else state.options[key] = await convertIntlOption(value, key, type, budget, context, undefined, state.option ??= {cursor: 0});
+      }
+      delete state.current;
+      delete state.conversion;
+      delete state.option;
+      state.index++;
+      state.phase = "step";
+    }
+    return state.options;
   } finally { release(); }
 }
 
@@ -73,13 +101,22 @@ export async function formatDateLocale(
   budget: Budget,
   context?: SandboxCallContext
 ): Promise<string> {
-  if (Number.isNaN(time)) return budget.allocateString("Invalid Date");
-  let locales: string[] = [];
-  let options: Record<string, string | number | boolean> = Object.create(null);
-  const release = retainValues(budget, () => [locales, options]);
+  const frame = context?.reflectionFrame;
+  const state = (frame === undefined ? {phase: "step", time} : frame.state ??= {phase: "step", time}) as {
+    phase: string; time: number; locales?: LocaleListState; options?: DateTimeOptionsState;
+  };
+  const release = retainValues(budget, () => [state]);
   try {
-    locales = await canonicalizeGuestLocales(args[0], budget, context);
-    options = await readDateTimeFormatOptions(args[1], budget, context);
+    if (state.phase === "step") {budget.visitNode(); state.phase = "locales";}
+    if (Number.isNaN(state.time)) return budget.allocateString("Invalid Date");
+    if (state.phase === "locales") {
+      await canonicalizeGuestLocales(args[0], budget, context,
+        state.locales ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0});
+      state.phase = "options";
+    }
+    const locales = state.locales!.locales;
+    const options = await readDateTimeFormatOptions(args[1], budget, context, false,
+      state.options ??= {phase: "init", index: 0, options: Object.create(null)});
     const date = name !== "toLocaleTimeString";
     const clock = name !== "toLocaleDateString";
     if (options.dateStyle !== undefined || options.timeStyle !== undefined) {
@@ -94,6 +131,6 @@ export async function formatDateLocale(
       }
     }
     const formatter = new NativeDateTimeFormat(locales, options as Intl.DateTimeFormatOptions);
-    return budget.allocateString(formatter.format(time));
+    return budget.allocateString(formatter.format(state.time));
   } finally { release(); }
 }

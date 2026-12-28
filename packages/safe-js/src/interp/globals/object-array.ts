@@ -28,10 +28,10 @@ import { createSandboxBox } from "../boxed.js";
 import { createObjectGlobal, hasOwnSandboxProperty } from "./object.js";
 import { isGuestHostObject } from "../host-capabilities.js";
 import { isNumericTypedArray, isTypedArrayIndex, typedArrayStorage } from "../typed-array.js";
-import { typedArrayElement } from "./numeric-typed-array.js";
+import { budgetedBigInt } from "./bigint.js";
 import { setSandboxProperty } from "../interpreter.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, type SandboxIterator } from "../iteration.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { toPropertyKey } from "../property-key.js";
 import { createGroupBy } from "./group-by.js";
 import { createNumericParsers } from "./numeric-parsers.js";
@@ -1033,7 +1033,10 @@ export function defineDataProperty(
   throwOnFailure = true,
   progress: PropertyOperationState = {phase:"init"}
 ): undefined | boolean | Promise<undefined | boolean> {
-  if (progress.proxy === undefined) budget.visitNode();
+  if (progress.proxy === undefined && !progress.writeVisited) {
+    budget.visitNode();
+    progress.writeVisited = true;
+  }
   if (typeof target === "object" && target !== null && guestProxyStates.has(target)) {
     return defineGuestProxyProperty(target, key, descriptor, budget, context, progress).then(success => {
       if (!success && throwOnFailure) throw new TypeError("Proxy refused defineProperty.");
@@ -1056,10 +1059,24 @@ export function defineDataProperty(
       progress.phase = "element";
     }
     return (async () => {
-      const release = retainValues(budget, () => [target, value]);
+      const release = retainValues(budget, () => [target, value, progress as unknown as SandboxValue]);
       try {
-        const number = await typedArrayElement(value, typedArrayStorage(target).Native, budget, conversionContext,
-          progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+        const Native = typedArrayStorage(target).Native;
+        let number: number | bigint;
+        if (Native === BigInt64Array || Native === BigUint64Array) {
+          if (progress.phase === "element") {
+            const conversion = progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined};
+            progress.result = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, conversionContext, new Set(), "number", false, conversion) : value;
+            delete progress.conversion;
+            progress.index = 0;
+            progress.phase = "element-bigint";
+          }
+          number = budgetedBigInt(progress.result, budget, false, progress as {index: number});
+        } else {
+          number = await sandboxNumber(value, budget, conversionContext, false,
+            progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+        }
         // Conversion may detach or shrink storage; TypedArraySetElement then
         // succeeds without writing, rather than revalidating the definition.
         Reflect.set(target, key, number);

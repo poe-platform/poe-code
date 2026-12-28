@@ -784,11 +784,11 @@ function defaultExtras(entry: ZipEntry, central = false): Uint8Array {
 export function updateZipExtras(entry: ZipEntry, previous: ZipEntry | undefined, mode: "strip" | "all", limits: ArchiveLimits): ZipEntry {
   const retained: Uint8Array[] = [];
   for (const [original, central] of [[previous?.localExtra, false], [previous?.centralExtra, true]] as const) {
-    const fresh = mode === "strip" ? new Uint8Array() : defaultExtras(entry, central);
+    let metadataEntry = entry;
     const fields: Uint8Array[] = [];
-    let length = fresh.length;
+    let length = 0;
     if (mode === "all" && original) {
-      extras(original, previous!.rawName ?? pathBytes(previous!.name, limits), previous!.comment ?? new Uint8Array(), central, limits);
+      const metadata = extras(original, previous!.rawName ?? pathBytes(previous!.name, limits), previous!.comment ?? new Uint8Array(), central, limits);
       const view = new DataView(original.buffer, original.byteOffset, original.byteLength);
       for (let offset = 0; offset < original.length;) {
         const identifier = view.getUint16(offset, true);
@@ -796,6 +796,24 @@ export function updateZipExtras(entry: ZipEntry, previous: ZipEntry | undefined,
         // Sizes, timestamps, ownership and Unicode names/comments are rebuilt for the new entry.
         if (identifier !== 1 && identifier !== 0x9901 && identifier !== 0x5455 && identifier !== 0x7875 && identifier !== 0x7075 && identifier !== 0x6375) {
           let field = original.subarray(offset, next);
+          if (identifier === 0x000d || identifier === 0x5855) {
+            const modified = Math.floor(entry.modified.getTime() / 1000);
+            const accessed = entry.accessed === undefined ? NaN : Math.floor(entry.accessed.getTime() / 1000);
+            if (modified >= -0x80000000 && modified <= 0x7fffffff && accessed >= -0x80000000 && accessed <= 0x7fffffff) {
+              field = new Uint8Array(field);
+              const unix = new DataView(field.buffer);
+              unix.setInt32(4, accessed, true);
+              unix.setInt32(8, modified, true);
+            } else {
+              // Legacy fields require both times. Preserve their resolved owners
+              // in the rebuilt ownership field when the replacement has none.
+              if ((entry.uid === undefined || entry.gid === undefined) && metadata.uid !== undefined && metadata.gid !== undefined) {
+                metadataEntry = { ...entry, uid: metadata.uid, gid: metadata.gid };
+              }
+              offset = next;
+              continue;
+            }
+          }
           if (identifier === 0x000a) {
             field = new Uint8Array(field);
             const ntfs = new DataView(field.buffer);
@@ -816,6 +834,8 @@ export function updateZipExtras(entry: ZipEntry, previous: ZipEntry | undefined,
         offset = next;
       }
     }
+    const fresh = mode === "strip" ? new Uint8Array() : defaultExtras(metadataEntry, central);
+    length += fresh.length;
     number(length, Math.min(limits.maxPaxBytes, 65535), "extra field");
     const bytes = new Uint8Array(length);
     let offset = 0;

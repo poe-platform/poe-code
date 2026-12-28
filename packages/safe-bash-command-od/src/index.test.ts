@@ -271,9 +271,47 @@ for (const args of [["-S0"], ["-S0", "-An"], ["-S0", "-j1"]]) {
   });
 }
 
+for (const operands of [[], ["-"], ["/input"]]) {
+  for (const chunkSize of [1, 7, 65536]) {
+    test(`od terminates strings at the byte limit for ${JSON.stringify(operands)} with ${chunkSize}-byte chunks`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      const input = "abc\0def\0";
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+      for (const [count, stdout] of [
+        [0, ""], [2, ""], [3, "0000000 abc\n"], [4, "0000000 abc\n"],
+        [5, "0000000 abc\n"], [7, "0000000 abc\n0000004 def\n"],
+        [8, "0000000 abc\n0000004 def\n"], [20, "0000000 abc\n0000004 def\n"],
+      ] as const) {
+        assert.deepEqual(await run(["-S3", `-N${count}`, ...operands], fs, 1024, input, chunkSize), {
+          exitCode: 0, stdout, stderr: "",
+        }, `count ${count}`);
+      }
+      for (const input of ["abc", "abc\x01"]) {
+        await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+        for (const options of [[], ["-N20"]]) {
+          assert.deepEqual(await run(["-S3", ...options, ...operands], fs, 1024, input, chunkSize), {
+            exitCode: 0, stdout: "", stderr: "",
+          });
+        }
+      }
+    });
+  }
+}
+
+for (const [options, stdout] of [
+  [[], "0000010 abc\n"], [["-An"], "abc\n"], [["-Ad"], "0000008 abc\n"],
+  [["-Ax"], "000008 abc\n"],
+] as const) {
+  test(`od preserves skipped string addresses at the byte limit with ${options.join(" ")}`, async () => {
+    assert.deepEqual(await run(["-S3", "-j8", "-N3", ...options], createMemoryFuseFileSystem(), 1024, "ignored\0abc\0", 1), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
 for (const [count, stdout] of [
   [0, ""], [1, "0000000 \n"], [2, "0000000 \n0000001 \n"],
-  [3, "0000000 \n0000001 \n"], [4, "0000000 \n0000001 \n0000002 A\n"],
+  [3, "0000000 \n0000001 \n0000002 A\n"], [4, "0000000 \n0000001 \n0000002 A\n"],
 ] as const) {
   test(`od zero string threshold stops at a ${count}-byte limit`, { timeout: 1000 }, async () => {
     for (const chunkSize of [1, 65536]) {

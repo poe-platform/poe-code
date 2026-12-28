@@ -222,10 +222,10 @@ test("od skips across files, stdin and missing operands without rereading stdin"
 test("od string mode uses the bounded range and preserves addresses", async () => {
   const { fs, reads } = await measuredFile(32);
   await writeFuseFile(fs, "/input", Buffer.from("x".repeat(16) + "hello\0tail"));
-  assert.deepEqual(await run(fs, ["-Ad", "-S3", "-j16", "-N6", "/input"]), {
+  assert.deepEqual(await run(fs, ["-Ad", "-S3", "-j16", "-N5", "/input"]), {
     exitCode: 0, stdout: "0000016 hello\n", stderr: "",
   });
-  assert.deepEqual(reads, [{ offset: 16n, requested: 6, bytes: 6 }]);
+  assert.deepEqual(reads, [{ offset: 16n, requested: 5, bytes: 5 }]);
 });
 
 for (const skip of [32, 33]) {

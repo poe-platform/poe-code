@@ -836,6 +836,9 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
           offset += 1n;
         }
       }
+      if (range.count === 0n && length > 0 && length >= minimumStringLength) {
+        await output(context, `${start ? start + " " : ""}${text}\n`);
+      }
       return { exitCode };
     }
     const verbose = parsed.flags.has("v");

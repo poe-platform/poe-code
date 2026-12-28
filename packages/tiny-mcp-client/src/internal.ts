@@ -3519,10 +3519,10 @@ export type ParsedJsonRpcMessage =
     };
 
 export function serializeJsonRpcMessage(message: JsonRpcMessage): string {
-  if ("result" in message && !isJsonValue(message.result)) {
+  if ("result" in message && !isJsonValue(message.result, { maxNodes: Infinity, maxDepth: Infinity })) {
     throw new McpError(ERROR_INTERNAL, "Response result must contain only JSON values");
   }
-  if ("params" in message && message.params !== undefined && !isJsonValue(message.params)) {
+  if ("params" in message && message.params !== undefined && !isJsonValue(message.params, { maxNodes: Infinity, maxDepth: Infinity })) {
     throw new McpError(ERROR_INVALID_PARAMS, "Message params must contain only JSON values");
   }
   return `${JSON.stringify(message)}\n`;
@@ -3820,7 +3820,7 @@ export class JsonRpcMessageLayer {
       throw this.disposedError;
     }
 
-    if (params !== undefined && !isJsonValue(params)) {
+    if (params !== undefined && !isJsonValue(params, { maxNodes: Infinity, maxDepth: Infinity })) {
       throw new McpError(ERROR_INVALID_PARAMS, "Notification params must contain only JSON values");
     }
     if (!isValidParamsMetadata(params)) {
@@ -3862,7 +3862,7 @@ export class JsonRpcMessageLayer {
     if (timeoutMs !== null) validateRequestTimer(timeoutMs, "timeoutMs");
     if (this.exchangeControllers.size >= this.maxConcurrentRequests)
       throw new Error("JSON-RPC request capacity exceeded");
-    if (params !== undefined && !isJsonValue(params)) {
+    if (params !== undefined && !isJsonValue(params, { maxNodes: Infinity, maxDepth: Infinity })) {
       return Promise.reject(new McpError(ERROR_INVALID_PARAMS, "Request params must contain only JSON values"));
     }
     if (!isValidParamsMetadata(params) ||

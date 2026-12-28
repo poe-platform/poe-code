@@ -24,7 +24,7 @@ export function* findMermaidFencesSteps(source: string, budget: MermaidBudget) {
       let length = 0;
       while (line[length] === marker) length++;
       const info = line.slice(length).trim();
-      if (!opening && length >= 3) {
+      if (!opening && length >= 3 && (marker !== ":" || info === "mermaid")) {
         opening = { marker, length, start: offset, content: next, mermaid: info === "mermaid" };
       } else if (opening && marker === opening.marker && length >= opening.length && !info) {
         if (opening.mermaid) {

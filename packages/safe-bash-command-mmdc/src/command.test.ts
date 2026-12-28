@@ -536,6 +536,40 @@ it("renders Markdown fences into numbered images and preserves surrounding text"
   assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/notes.md")), source);
 });
 
+const containerDiagram = "flowchart LR\nA[Start] --> B[Finish]\n";
+const containerFence = "```mermaid\n" + containerDiagram + "```";
+const containerImage = "![diagram](./output-1.svg)";
+for (const [name, source, expected, diagrams] of [
+  ["note", `:::note\n\n${containerFence}\n\n:::\n`, `:::note\n\n${containerImage}\n\n:::\n`, 1],
+  ["titled tip", `:::tip[Diagram]\nBefore\n${containerFence}\nAfter\n:::\n`, `:::tip[Diagram]\nBefore\n${containerImage}\nAfter\n:::\n`, 1],
+  ["nested containers", `::::note\n:::tip\n${containerFence}\n:::\n::::\n`, `::::note\n:::tip\n${containerImage}\n:::\n::::\n`, 1],
+  ["inside and outside", `:::note\n${containerFence}\n:::\n\n\`\`\`mermaid\nflowchart LR\nC[Outside] --> D[Done]\n\`\`\`\n`, `:::note\n${containerImage}\n:::\n\n![diagram](./output-2.svg)\n`, 2],
+  ["plain fence", `${containerFence}\n`, `${containerImage}\n`, 1],
+  ["prose", `Before\n\n${containerFence}\n\nAfter\n`, `Before\n\n${containerImage}\n\nAfter\n`, 1],
+  ["colon Mermaid", `:::mermaid\n${containerDiagram}:::\n`, `${containerImage}\n`, 1],
+  ["tilde Mermaid", `~~~mermaid\n${containerDiagram}~~~\n`, `${containerImage}\n`, 1],
+  ["backtick example", `\`\`\`\`text\n:::note\n${containerFence}\n:::\n\`\`\`\`\n`, `\`\`\`\`text\n:::note\n${containerFence}\n:::\n\`\`\`\`\n`, 0],
+  ["tilde example", `~~~~text\n~~~mermaid\n${containerDiagram}~~~\n${containerFence}\n~~~~\n`, `~~~~text\n~~~mermaid\n${containerDiagram}~~~\n${containerFence}\n~~~~\n`, 0],
+  ["no diagrams", ":::note\nJust text\n:::\n", ":::note\nJust text\n:::\n", 0],
+  ["empty note", `:::note\n:::\n\n${containerFence}\n`, `:::note\n:::\n\n${containerImage}\n`, 1]
+] as const) {
+  it(`renders Markdown containers and fences: ${name}`, async () => {
+    const vfs = await createTestVfs({ "/vfs/notes.md": source });
+    const run = createMockContext(["-i", "notes.md", "-o", "output.md", "-q"], vfs);
+    assert.equal((await createMmdcCommand().execute(run.context)).exitCode, 0, run.stderrText());
+    assert.equal(run.stderrText(), "");
+    assert.equal(run.stdoutText(), "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.md")), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/notes.md")), source);
+    for (let number = 1; number <= diagrams; number++) {
+      const svg = new TextDecoder().decode(await readFuseFile(vfs.fs, `/vfs/output-${number}.svg`));
+      assert.ok(svg.startsWith("<svg"));
+      assert.ok(svg.includes(number === 1 ? "Start" : "Outside"));
+    }
+    await assert.rejects(readFuseFile(vfs.fs, `/vfs/output-${diagrams + 1}.svg`));
+  });
+}
+
 it("supports artefact directories, image formats, accessibility text, and typed SDK options", async () => {
   const source = '```mermaid\nflowchart LR\n accTitle: A "title"\n accDescr: A [diagram]\n A --> B\n```\n';
   const vfs = await createTestVfs({ "/vfs/notes.markdown": source });

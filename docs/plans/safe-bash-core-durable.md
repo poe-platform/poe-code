@@ -16285,3 +16285,49 @@ Fatal-cleanup Pages 52221211137 passed. Downloaded directory-trimming 0.0.433
 passed integrity/source/payload checks, fresh installation, 856 Node and 856 Bun
 tests, and four-process directory recovery. Its consumer and the sparse delivery
 checkouts were removed. The package remains unconnected.
+
+### Final runtime qualification in progress
+
+The full Bun suite passed all 49,410 tests across 539 files. Six one-byte streaming
+scenarios (fatal DEBUG cleanup, tested eval and skipped negation, each with
+ordinary/raw-byte source) passed with a fresh process at every event: 2,166
+restarts total. All pipeline tasks/endpoints were released at completion.
+The focused four-process scenarios also passed in Bun. Twelve alternating
+Node/Bun recoveries passed in both starting-runtime orders, including raw bytes.
+
+A further 64 signal-handler compositions matched Bash. Forty mapfile callback
+cases matched stdout and exit status; 18 native Bash 5.2.21 cases additionally
+printed its internal pop_var_context diagnostic. No corresponding runtime state
+failure was reproduced, so no change was made to imitate that diagnostic.
+
+Eval context is local 95b93f7303ce4, verified on remote main as
+511e1e43092d73db4d231a39027259c31030ef09. Root 52222756323 and Pages 52222756342
+passed. Publisher 52222756208 is queued behind fatal-cleanup 52221211264;
+the pending skipped-negation publication was superseded by this combined revision.
+Its sparse delivery checkout was removed. Downloaded-artifact verification will
+cover the published revisions independently of these source checks.
+
+### Signal-handler errors retain tested eval/source context
+
+Recorded comparisons found syntax/expansion failures in signal handlers losing
+the error suppression of a conditionally tested eval or source. The shared
+context traversal now distinguishes tested commands from tested input readers.
+Syntax, nounset, bad substitutions, array targets and pathname failures consult
+that inherited context. Recoverable readonly failures discard the handler's
+current input unit, preserving the interrupted caller and later commands.
+
+Checkpoint format is 331. Readonly discard targets are validated before execution.
+All 330 recorded handler compositions pass continuously and restored at every
+event (660 tests); two additional ordinary/raw-byte cases reject malformed
+unwind targets and statuses before effects. The full Node suite passed 50,070
+tests before those two additions; both added cases passed separately. All 974
+focused Bun tests, build, lint and source/test typechecks passed. Fresh-process
+and streaming qualification is in progress. The package remains standalone.
+
+Downloaded fatal-cleanup version 0.0.434 passed integrity/source/payload checks,
+fresh installation, Node/Bun regressions and fresh-process recovery. Its consumer
+was removed. The combined eval-context publication remains under observation.
+
+Node 26 also passed all 662 new tests. Four-process readonly recovery passed
+with ordinary and raw-byte function names in both Node and Bun, preserving every
+recorded effect exactly once across trap entry, discard selection and trap exit.

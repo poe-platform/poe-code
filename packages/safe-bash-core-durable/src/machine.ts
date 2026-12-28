@@ -229,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 330;
+  version: 331;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -596,7 +596,7 @@ export class DurableExecution {
       patternSteps += amount;
     } });
     this.#state = {
-      version: 330, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 331, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, inheritedEnvironment, exported, cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3326,7 +3326,7 @@ export class DurableExecution {
             if (target < 0) {
               const reader = state.frames.findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body');
               const owner = state.frames[reader], handler = state.frames.findLastIndex(entry => entry.kind === 'trap');
-              const ignored = (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
+              const ignored = this.#errorContext().evaluating || (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
                 if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') return true;
                 if (entry.kind !== 'and-or' || entry.command === 0) return false;
                 const list = this.#program[entry.script]!.lists[entry.list]!;
@@ -3956,7 +3956,7 @@ export class DurableExecution {
           if (frame.kind === 'bad-substitution' && (state.status === 1 || state.status === 2) && target < 0) {
             const reader = state.frames.findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body');
             const owner = state.frames[reader], handler = state.frames.findLastIndex(entry => entry.kind === 'trap');
-            const ignored = (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
+            const ignored = this.#errorContext().evaluating || (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
               if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') return true;
               if (entry.kind !== 'and-or' || entry.command === 0) return false;
               const list = this.#program[entry.script]!.lists[entry.list]!;
@@ -3986,7 +3986,7 @@ export class DurableExecution {
             const handler = state.frames.findLastIndex(entry => entry.kind === 'trap');
             // eval/source temporarily suppress errexit when their invocation is
             // tested. Ordinary function calls do not suppress expansion errors.
-            const ignored = (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
+            const ignored = this.#errorContext().evaluating || (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
               if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') return true;
               if (entry.kind !== 'and-or' || entry.command === 0) return false;
               const list = this.#program[entry.script]!.lists[entry.list]!;
@@ -7705,12 +7705,7 @@ export class DurableExecution {
   #syntaxFailure(grammar: boolean, source?: Extract<Frame, { kind: 'source' | 'eval' }>): void {
     const state = this.#task;
     if (source && state.errexit) {
-      const handler = state.frames.findLastIndex(entry => entry.kind === 'trap' || entry.kind === 'eval' && entry.callback);
-      const tested = state.frames.slice(handler + 1).some(entry => {
-        if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') return true;
-        if (entry.kind !== 'and-or' || entry.command === 0) return false;
-        return entry.command < this.#program[entry.script]!.lists[entry.list]!.commands.length || entry.invertedErrexit === true;
-      });
+      const tested = this.#errorContext().tested;
       const command = this.#program[source.script]!.lists[source.list]!.commands[source.command]!;
       if (!tested && !(command.negate && !subshellInvertsBody(this.#program, this.#task.frames, source.script))) {
         state.status = 2;
@@ -7748,18 +7743,18 @@ export class DurableExecution {
     return { kind: 'trap-enter', sequence: ++this.#state.sequence, offset: this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!.offset, signal: 'RETURN' };
   }
 
-  #testedCommand(): boolean {
+  #errorContext(): { tested: boolean; evaluating: boolean } {
     let tested = false, evaluating = false;
     for (const entry of this.#task.frames) {
       if (entry.kind === 'trap' || entry.kind === 'eval' && entry.callback) { tested = evaluating; continue; }
-      // A tested eval disables error handling throughout its nested execution,
+      // A tested eval/source disables error handling throughout nested execution,
       // including trap handlers which otherwise start a new error context.
-      if (entry.kind === 'eval') { evaluating ||= tested; continue; }
+      if (entry.kind === 'eval' || entry.kind === 'source') { evaluating ||= tested; continue; }
       if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') tested = true;
       if (entry.kind === 'and-or' && entry.command !== 0 &&
         (entry.command < this.#program[entry.script]!.lists[entry.list]!.commands.length || entry.invertedErrexit === true)) tested = true;
     }
-    return tested;
+    return { tested, evaluating };
   }
 
   #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number | null }, redirectFailure = false, statuses?: number[], errorHandled = false): FrameBoundary {
@@ -7789,7 +7784,7 @@ export class DurableExecution {
         Object.defineProperty(state.variables, 'PIPESTATUS', { value: { kind: 'indexed', elements: values.map((status, index) => [String(index), String(status)]) }, enumerable: true, writable: true, configurable: true });
       }
     }
-    const tested = this.#testedCommand();
+    const tested = this.#errorContext().tested;
     const stage = this.#state.tasks[this.#taskId];
     const scope = stage?.frames[stage.scope];
     const pipeline = scope?.kind === 'pipeline' ? this.#program[scope.script]!.lists[scope.list]!.commands[scope.command] : null;
@@ -8168,7 +8163,7 @@ export class DurableExecution {
   }
 
   #unboundStatus(): number {
-    return this.#task.errexit || this.#task.frames.some(frame => {
+    return this.#task.errexit && !this.#errorContext().evaluating || this.#task.frames.some(frame => {
       if ((frame.kind === 'declaration' || frame.kind === 'export') && frame.phase === 'compound') return true;
       if ((frame.kind === 'subshell' && !frame.redirecting && !frame.externalRedirection || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) return true;
       if (frame.kind !== 'pipeline' && frame.kind !== 'background') return false;
@@ -8253,9 +8248,14 @@ export class DurableExecution {
       if (assigned === name || state.readonlyVariables.includes(assigned)) break;
       this.#writeVariable(state.variables, assigned, value, amount => this.#patternWork(amount));
     }
-    const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+    let target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+    let action: 'exit' | 'discard' = 'exit';
+    if (target < 0 && (!state.errexit || this.#errorContext().evaluating) && state.frames.some(entry => entry.kind === 'trap' && entry.phase === 'body')) {
+      target = state.frames.findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body') + 1;
+      action = 'discard';
+    }
     state.status = 1;
-    state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'readonly', ...('reference' in frame && frame.reference !== undefined && frame.reference !== null ? { reference: frame.reference } : {}) });
+    state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action, status: 1, target, interrupt: 'readonly', ...('reference' in frame && frame.reference !== undefined && frame.reference !== null ? { reference: frame.reference } : {}) });
   }
 
   #syncGlobIgnore(): void {

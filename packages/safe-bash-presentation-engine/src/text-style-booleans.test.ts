@@ -11,7 +11,8 @@ const forms = [
   ["&#x9;true&#xA;", "\ttrue\n", true], ["&#xD;false&#x9;", "\rfalse\t", false],
   ["TRUE", "TRUE", null], ["&#xA0;true&#xA0;", "\u00a0true\u00a0", null], ["tr ue", "tr ue", null],
   ["", "", null], [" &#x9;&#xA;&#xD;", " \t\n\r", null],
-  ["true&#x9;false", "true\tfalse", null], ["&#x2003;true", "\u2003true", null]
+  ["true&#x9;false", "true\tfalse", null], ["&#x2003;true", "\u2003true", null],
+  ["true&#x2028;", "true\u2028", null], ["false&#x2029;", "false\u2029", null]
 ] as const;
 const cases = forms.flatMap(([form, token, value]) =>
   (["bold", "italic"] as const).flatMap(property =>

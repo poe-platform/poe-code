@@ -438,7 +438,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
           await status(`File ${name} is read-only; ${refuse ? "refusing to patch" : "trying to patch anyway"}\n`);
           if (refuse) {
             if (options.atomic) throw new ToolError(`read-only target: ${name}`, 1);
-            const destination = rejectName(outputToStdout ? "-" : name, paths);
+            const destination = rejectName(output ?? name, paths);
             const rejectPath = options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
             if (rejectPath !== undefined) {
               await authorizeOutputs([rejectPath], targets, paths.input, budget);
@@ -484,7 +484,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       const { outcomes, reversed, autoReversed, reverseMismatch } = applied;
       if (applied.skipped) {
         if (options.atomic && !options.forward) throw new ToolError(`reversed patch requires --batch or --reverse: ${name}`, 1);
-        const destination = rejectName(outputToStdout ? "-" : name, paths);
+        const destination = rejectName(output ?? name, paths);
         const rejectPath = options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
         if (rejectPath !== undefined) {
           await authorizeOutputs([rejectPath], targets, paths.input, budget);
@@ -526,7 +526,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       if (conflict) exitCode = 1;
       const backup = !options.dryRun && !outputToStdout && (options.alwaysBackup || options.backup && mismatch) && !touched.has(path) ? original ?? empty : undefined;
       const backupPath = backup === undefined ? prior?.backupPath : await backupName(path, budget, options);
-      const rejectDestination = rejectName(outputToStdout ? "-" : name, paths);
+      const rejectDestination = rejectName(output ?? name, paths);
       const rejectPath = !options.dryRun && !options.merge && failedCount && rejectDestination !== undefined ? resolvePath(context.cwd, rejectDestination) : undefined;
       const rejected = rejectPath === undefined ? undefined : await documents.load(rejectBytes(sourcePatch, outcomes, authorizedPatch.oldName, authorizedPatch.newName, authorizedPatch.indexName, reversed, budget, options.rejectFormat));
       await authorizeOutputs([outputPath, backupPath, rejectPath], targets, paths.input, budget);

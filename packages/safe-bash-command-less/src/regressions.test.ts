@@ -177,12 +177,13 @@ for (const factory of [createLessCommand, createMoreCommand]) {
       const output: number[] = [];
       const context = { ...run.context, stdin: (async function* () { yield bytes; })() };
       context.stdout.write = async chunk => { output.push(...chunk); };
-      const expected = (operands.length ? operands : ['-']).flatMap(file => [
+      const files = operands.length ? factory === createLessCommand ? [...new Set(operands)] : operands : ['-'];
+      const expected = files.flatMap(file => [
         ...(factory === createMoreCommand && (file !== '-' || operands.length > 1)
           ? new TextEncoder().encode(`::::::::::::::\n${file}\n::::::::::::::\n`) : []),
         ...bytes,
       ]);
-      assert.equal((await factory({ maxInputBytes: bytes.length * Math.max(1, operands.length) }).execute(context)).exitCode, 0);
+      assert.equal((await factory({ maxInputBytes: bytes.length * files.length }).execute(context)).exitCode, 0);
       assert.deepEqual(output, expected);
     });
   }

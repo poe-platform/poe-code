@@ -3033,7 +3033,7 @@ export class DurableExecution {
             await this.#diagnostic(joinValues([builtin, ': `', name, "': not a valid identifier\n"])); frame.status = 1;
           } else {
             let referenceRoot: string | undefined;
-            if (frame.namerefSet && !frame.namerefUnset && equals !== -1 && !frame.integer && !frame.retaining) {
+            if (frame.namerefSet && equals !== -1 && !frame.integer && !frame.retaining) {
               const target = sliceValue(argument, equals + 1);
               if (target.length) {
                 referenceRoot = typeof target === 'string' && identifier(target) ? target : this.#compileReference(target)?.name;
@@ -3092,13 +3092,21 @@ export class DurableExecution {
             if (bareReference && this.#namerefAttribute(name, frame.global)) {
               this.#setNameref(name, false, frame.global); delete variables[name];
             }
-            if (frame.namerefSet && !frame.namerefUnset) {
-              if (frame.integerSet && equals !== -1) {
-                if (bound) this.#setInteger(name, true, frame.global);
-                frame.status = 1; frame.index++; frame.phase = 'next'; continue;
-              }
+            if (frame.namerefSet && (equals !== -1 || !frame.namerefUnset)) {
               if (arrayKind || isArrayVariable(variables[name])) {
                 await this.#diagnostic(`${builtin}: ${name}: reference variable cannot be an array\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
+              }
+              if (frame.integerSet && !frame.integerUnset && equals !== -1) {
+                if (bound || frame.local) {
+                  this.#setInteger(name, true, frame.global);
+                  this.#setCase(name, null, frame.global);
+                  this.#declarationCase(name, frame.caseSet, frame.caseUnset, frame.global);
+                  this.#declarationExport(frame, name);
+                  if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
+                  if (frame.traceSet || frame.traceUnset) this.#setTraced(name, frame.traceSet && !frame.traceUnset, frame.global);
+                }
+                if (equals === argument.length - 1) await this.#diagnostic(`${builtin}: \`': not a valid identifier\n`);
+                frame.status = 1; frame.index++; frame.phase = 'next'; continue;
               }
               const target = equals === -1 ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task)
                 : joinValues([append ? readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) ?? '' : '', sliceValue(argument, equals + 1)]);

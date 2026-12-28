@@ -15784,3 +15784,35 @@ The next recorded mismatch concerns incompatible integer/nameref declarations:
 failed assignments can still retain requested export and other attributes, while
 empty targets require their own diagnostic. The reference cases are retained for
 an independent regression and fix.
+
+### Retain attributes on incompatible nameref declarations — 2026-12-28
+
+The first 160-case matrix reproduced **216 failures / 320 tests**. Incompatible
+integer/nameref assignments now preserve the old value while applying the requested
+integer, export, readonly, case and trace attributes. New locals retain their
+attributes too. Empty operands report their identifier error; array rejection
+precedes attribute mutation. Attribute-removal flags and existing case attributes
+follow the recorded Bash behavior. Snapshot format remains **323**.
+
+The final **670-test regression**, full **35,937 Node tests**, **3,671 focused Bun
+tests**, lint, source/test typechecks and build pass. Four four-process recoveries
+pause after target expansion, deliver a signal, and retain the original local
+value, export attribute and failure status after restoration. Empty-target
+pipelines preserve the diagnostic and declaration listing with one- and three-byte
+buffers. An intermediate full run captured the additional case-attribute failure;
+the final source and complete suite pass after the correction.
+
+Nameref-validation local **0a9bc987dc7d5** is verified on remote main as
+**c0de32fb82b331cc1e4d3e9e3ea66d3bb7e87677**. Root **52197243452** passed;
+publisher **52197243442** failed parsing registry metadata before package checks.
+The next package push will request publication of both changes. Readonly-export
+publisher **52196397012** was cancelled in favor of that newer revision.
+Hidden-export publisher **52195653142** passed as **0.0.421**; its root run
+**52195653204** was cancelled. The downloaded artifact passes **7,555 Node and
+7,555 Bun tests**; fresh-process checks remain in progress. Downloaded **0.0.420**
+verification completed successfully, including integrity/source binding, payload,
+fresh installation and recovery checks. No consumer pins changed.
+
+The next independent audit confirms conversion failures when existing integer or
+case attributes survive successful nameref conversion. Recorded global, inherited
+local and hidden-global cases include append failures and attribute removals.

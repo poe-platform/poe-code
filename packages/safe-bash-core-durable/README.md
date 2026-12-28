@@ -3143,7 +3143,9 @@ associative array elements. `declare +n ref` clears the reference attribute;
 `${!ref}` returns the target name. Declaration listings preserve the raw reference.
 Invalid explicit targets are rejected before a new local can hide an existing
 binding. Self-referential local targets retain their warning order, including
-indexed targets and declarations rejected by readonly protection.
+indexed targets and declarations rejected by readonly protection. Rejected
+integer/nameref assignments preserve the existing value and still apply the
+requested variable attributes, matching Bash.
 
 ```bash
 values=(first second)

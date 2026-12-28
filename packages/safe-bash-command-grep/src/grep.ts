@@ -53,6 +53,7 @@ class PooledGrepLine implements GrepLine {
   }
 }
 const EMPTY_GREP_ROWS: readonly GrepLine[] = Object.freeze([]);
+const EMPTY_GREP_BYTES = new Uint8Array(0);
 trustedInputRows.add(EMPTY_GREP_ROWS);
 const syncResolved = Symbol.for("safe-bash.syncResolved");
 function isSyncResolved(promise: unknown): boolean {
@@ -151,6 +152,7 @@ async function forEachGrepLineBatch(
       const chunk = step.value;
       if (!onChunk(chunk)) return;
       let start = 0;
+      let pooledLines = 0;
       let nul = binaryCount ? chunk.indexOf(0) : -1;
       let lineEnd = chunk.indexOf(separator);
       let next = lineEnd;
@@ -212,6 +214,7 @@ async function forEachGrepLineBatch(
         ) {
           const activeBatch = fallbackBatch ?? grepLinePool.slice(0, poolCount);
           trustedInputRows.add(activeBatch);
+          pooledLines = Math.max(pooledLines, poolCount);
           const cont = onBatch(activeBatch, next < 0);
           const keepGoing = cont instanceof Promise ? await cont : cont;
           if (fallbackBatch) fallbackBatch.length = 0;
@@ -223,6 +226,7 @@ async function forEachGrepLineBatch(
       if (start < chunk.length) {
         (pending ??= new RecordBuffer(lineLimit)).append(chunk, start);
       }
+      for (let index = 0; index < pooledLines; index++) grepLinePool[index]!.reset(EMPTY_GREP_BYTES, 0, 0, false, false);
     }
     if (pending && pending.size) {
       if (!fallbackBatch) {

@@ -1,6 +1,6 @@
 import type { Budget } from "./budget.js";
 import type { SandboxMap, SandboxSet, SandboxValue, SandboxObject } from "./values.js";
-import { getSandboxPrototype, setSandboxPrototype } from "./object-model.js";
+import { createOrdinaryObject, getSandboxPrototype, setSandboxPrototype } from "./object-model.js";
 import { createIteratorResult } from "./iterator-result.js";
 
 export const collectionIteratorPrototypes = new WeakMap<Budget, Partial<Record<"map" | "set", SandboxObject>>>();
@@ -31,17 +31,18 @@ export function createSandboxCollectionIterator(
   method: CollectionIterationMethod,
   budget?: Budget
 ): SandboxCollectionIterator {
-  const iterator = restoreSandboxCollectionIterator({ collection, collectionKind: collection.kind, method, index: 0, exhausted: false });
   const prototype = budget === undefined ? undefined : collectionIteratorPrototypes.get(budget.realm)?.[collection.kind];
-  if (prototype !== undefined) setSandboxPrototype(iterator, prototype, budget);
-  return iterator;
+  return restoreSandboxCollectionIterator(
+    { collection, collectionKind: collection.kind, method, index: 0, exhausted: false },
+    prototype === undefined ? undefined : createOrdinaryObject(prototype)
+  );
 }
 
 // A registered placeholder lets snapshot readers resolve collection/iterator cycles.
 // Initialize its cursor only after the source collection has been fully restored.
 export function restoreSandboxCollectionIterator(
   snapshot: CollectionIteratorSnapshot,
-  target: SandboxCollectionIterator = Object.create(null) as SandboxCollectionIterator
+  target: object = Object.create(null)
 ): SandboxCollectionIterator {
   const { collection, collectionKind, method, index, exhausted } = snapshot;
   if (collection !== undefined && collection.kind !== collectionKind)
@@ -54,7 +55,7 @@ export function restoreSandboxCollectionIterator(
       throw new TypeError("Collection iterator cursor exceeds its source.");
   }
   states.set(target, { collection: exhausted ? undefined : collection, collectionKind, method, exhausted, iterator });
-  return target;
+  return target as SandboxCollectionIterator;
 }
 
 export function collectionIteratorState(value: SandboxCollectionIterator): Readonly<IteratorState> {

@@ -659,7 +659,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const cursor = stringIteratorState(value);
     return { kind: "string-iterator", input: encode(cursor.input), index: cursor.index, state: captureObjectState(value, encode)! };
   }
-  if (isSandboxCollectionIterator(value) && hasGuestObjectState(value)) {
+  if (isSandboxCollectionIterator(value) && (hasGuestObjectState(value) || hasExplicitSandboxPrototype(value))) {
     const cursor = snapshotCollectionIterator(value);
     return { kind: "guest-collection-iterator", collectionKind: cursor.collectionKind, method: cursor.method,
       collection: encode(cursor.collection), index: cursor.index, exhausted: cursor.exhausted, state: captureObjectState(value, encode)! };

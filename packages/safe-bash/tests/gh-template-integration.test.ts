@@ -12,7 +12,7 @@ test("bundled gh formats API data and rejects unknown template functions", async
   try {
     const result = await shell.exec(`gh api repos/owner/repo --template '{{printf "%s|%s" .title (timefmt "2006-01-02" .date)}}'`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, 'Fix|2024-02-03\n');
+    assert.equal(result.stdout, 'Fix|2024-02-03');
     assert.equal(result.stderr, '');
     const invalid = await shell.exec(`gh api repos/owner/repo --template '{{unknown .title}}'`);
     assert.equal(invalid.exitCode, 1);

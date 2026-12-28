@@ -16182,3 +16182,31 @@ The prompt-date fix is local **4eeebc52beaa2**, verified on remote main as
 **52217695232** and Pages **52217695223** remain under observation. Printf publisher
 **52214330489** passed and released **0.0.431**; downloaded-artifact checks are in
 progress. The standalone package remains unconnected.
+
+### DEBUG handler inheritance respects explicit subshell boundaries
+
+Recorded Bash cases reproduced inherited RETURN traps firing in functions called
+from DEBUG handlers. Function entry now saves and suppresses the inherited RETURN
+handler during active DEBUG execution, while a newly installed RETURN handler
+still runs. Explicit parenthesized subshells reset active DEBUG suppression;
+command substitutions, pipeline stages, background jobs and process substitutions
+retain it. Existing call frames already serialize the saved handlers, so the
+checkpoint format remains 328.
+
+The 162 new continuous/restored cases pass, along with all 48,582 Node tests and
+2,189 focused Bun tests. The prior directory-trimming revision also passed the
+full 48,420-test Bun suite. A separate fatal DEBUG audit reproduced loss of active
+handler context during errexit cleanup; its 60 failing tests are the next change.
+
+Directory trimming is local e0ea1ddccec13, verified on remote main as
+ff7245edb68f0f2df6568879a1dadf4bdfe5aa48. Root 52218488326 and Pages 52218488291
+passed; publisher 52218488213 is in progress. Prompt-date publisher 52217695232
+and Pages 52217695223 passed. Downloaded 0.0.432 passed integrity, source revision,
+payload, fresh installation, Node/Bun regression and four-process recovery checks.
+Printf 0.0.431 passed the corresponding downloaded-artifact checks, including
+99 Node and 99 Bun tests. Both temporary consumers were removed.
+
+Build, lint and source/test typechecks also passed. Two four-process recoveries
+pause inside DEBUG and nested function returns, preserving command invocation
+counts and running the inherited RETURN handler exactly once after DEBUG ends.
+The second recovery uses a raw-byte function name.

@@ -5596,8 +5596,11 @@ export class DurableExecution {
             state.positional = [...frame.args];
             this.#enterCallStack(frame, frame.name);
             if (!state.errtrace) { frame.errorTrap = state.traps.ERR ?? null; delete state.traps.ERR; }
-            if (!state.functrace && !frame.traced) {
+            const debugScope = state.frames.findLastIndex(entry => entry.kind === 'subshell' && (entry.phase === 'body' || entry.phase === 'finish'));
+            if (!state.functrace && !frame.traced || state.frames.slice(debugScope + 1).some(entry => entry.kind === 'trap' && entry.signal === 'DEBUG')) {
               frame.returnTrap = state.traps.RETURN ?? null; delete state.traps.RETURN;
+            }
+            if (!state.functrace && !frame.traced) {
               frame.debugTrap = state.traps.DEBUG ?? null; delete state.traps.DEBUG;
             }
             frame.phase = "start";
@@ -7681,7 +7684,8 @@ export class DurableExecution {
     }
     frame.debugged = true;
     const trap = state.traps.DEBUG;
-    if (!trap?.source.length || state.frames.some(entry => entry.kind === 'trap' && entry.signal === 'DEBUG')) return;
+    const debugScope = state.frames.findLastIndex(entry => entry.kind === 'subshell' && (entry.phase === 'body' || entry.phase === 'finish'));
+    if (!trap?.source.length || state.frames.slice(debugScope + 1).some(entry => entry.kind === 'trap' && entry.signal === 'DEBUG')) return;
     state.frames.push({ ...trap, kind: 'trap', signal: 'DEBUG', phase: 'enter', body: null, status: state.status, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) });
     this.#eventSource = this.#source(trap.script);
     return { kind: 'trap-enter', sequence: ++this.#state.sequence, offset: this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!.offset, signal: 'DEBUG' };

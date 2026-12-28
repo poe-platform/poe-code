@@ -7,7 +7,7 @@ import { createBoundFunction } from "../bound-function.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createSandboxDateTimeFormat, formatDateTimeValue, dateTimeFormatState, isTemporalDateTimeInput } from "../intl-datetimeformat.js";
 import { readDateTimeFormatOptions, type DateTimeOptionsState } from "../date-locale.js";
-import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState } from "../intl-options.js";
+import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { sandboxNumber } from "../string-coercion.js";
@@ -92,20 +92,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
   reflectionMethods.set(constructor, "Intl.DateTimeFormat.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false, configurable: false });
-  Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
-    guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
-    call: async ([input, options], context) => {
-      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const locales = await canonicalizeGuestLocales(input, budget, context);
-      const release = retainValues(budget, () => [locales]);
-      try {
-        const source = intlOptionsObject(options, budget);
-        const raw = await readIntlProperty(source, "localeMatcher", budget, context);
-        const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
-      } finally { release(); }
-    }
-  }), writable: true, configurable: true });
+  Object.defineProperty(properties, "supportedLocalesOf", {value: createIntlSupportedLocalesOf(realmBudget, "Intl.DateTimeFormat.supportedLocalesOf", supportedLocalesOf), writable: true, configurable: true});
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.DateTimeFormat", configurable: true },

@@ -2438,12 +2438,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
+    const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
     const dateTimeConstructor = node.operation === "Intl.DateTimeFormat.create";
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
-    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || dateTimeConstructor) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || dateTimeConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
       const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale || dateTimeConstructor ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+      const progress = dateLocale || dateTimeConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
       fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
       const locales = array(reference(progress.locales, ["array"]).items);
       const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -2476,6 +2477,35 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Intl locales child call.");
+    }
+    if (supportedLocales) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid supported locales frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "locales"], ["source", "current", "property", "option"]);
+      if (!["locales", "step", "get", "convert"].includes(phase)) throw new TypeError("Invalid supported locales phase.");
+      const locales = record(reference(progress.locales, ["object"]).entries);
+      if (array(reference(locales.locales, ["array"]).items).some(value => typeof value !== "string")) throw new TypeError("Invalid supported locales list.");
+      if (phase === "locales") {
+        if (progress.source !== undefined) throw new TypeError("Unexpected supported locales options.");
+      } else reference(progress.source, objectKinds);
+      if (phase === "get") reference(progress.property, ["object"]);
+      else if (progress.property !== undefined) throw new TypeError("Unexpected supported locales property.");
+      if (phase === "convert") {
+        if (!Object.hasOwn(progress, "current") || absent(progress.current)) throw new TypeError("Missing locale matcher value.");
+        const option = record(reference(progress.option, ["object"]).entries), cursor = integer(option.cursor);
+        fields(option, ["cursor"], ["text", "conversion"]);
+        if (option.text === undefined) {
+          if (cursor !== 0) throw new TypeError("Invalid locale matcher cursor.");
+          const conversion = record(reference(option.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid locale matcher conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid locale matcher conversion entry.");
+        } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
+          throw new TypeError("Invalid locale matcher text.");
+      } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
+        throw new TypeError("Unexpected locale matcher state.");
     }
     if (dateLocale || dateTimeConstructor) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");

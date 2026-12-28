@@ -1,8 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { astGrepCommands } from "../../src/commands/ast-grep/index.js";
+
+test("bundled ast-grep rewrites only calls with the required trailing comma", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(astGrepCommands());
+  try {
+    await writeFuseFile(fs, "/a.ts", new TextEncoder().encode("f(x);\nf(y,);\n"));
+    const result = await shell.exec("sg run -p 'f($X,)' --strictness smart -r 'g($X)' -U a.ts");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "Applied 1 changes\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/a.ts")), "f(x);\ng(y);\n");
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
 
 test("bundled ast-grep exposes contextual, strictness and kind matchers", async () => {
   const fs = createMemoryFuseFileSystem();

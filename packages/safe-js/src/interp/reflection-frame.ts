@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.DisplayNames.of": ["Intl", "DisplayNames", "prototype", "of"],
   "Intl.supportedValuesOf": ["Intl", "supportedValuesOf"],
   "Intl.Collator.create": ["Intl", "Collator"],
   "Intl.Collator.supportedLocalesOf": ["Intl", "Collator", "supportedLocalesOf"],
@@ -210,6 +211,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.sort", "Array.toSorted",
   "Array.includes", "Array.indexOf", "Array.lastIndexOf", "Array.at",
+  "Intl.DisplayNames.of",
   "Intl.supportedValuesOf",
   "Intl.Collator.create",
   "Intl.Locale.create", "Intl.Locale.maximize", "Intl.Locale.minimize",

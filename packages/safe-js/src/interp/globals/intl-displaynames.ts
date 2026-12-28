@@ -1,3 +1,4 @@
+import {reflectionMethods} from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
@@ -62,19 +63,28 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
       }
     }), writable: true, configurable: true }
   });
-  Object.defineProperty(prototype, "of", { value: createSandboxClosure({
+  const of = createSandboxClosure({
       guest: true, sandbox: true, name: "of", length: 1,
       call: async ([input], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         displayNamesState(receiver);
-        const release = retainValues(budget, () => [receiver, input]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {index: 0}) as {index: number; code?: string};
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [receiver, input, state]);
         try {
-          const code = await sandboxString(input, budget, context);
-          budget.visitNode(code.length);
-          return allocateProducedSandboxValue(displayName(receiver, code), budget);
+          if (state.code === undefined) {
+            state.code = await sandboxString(input, budget, context, new Set(),
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            if (frame !== undefined) delete frame.conversion;
+          }
+          while (state.index < state.code.length) {budget.visitNode(); state.index++;}
+          return allocateProducedSandboxValue(displayName(receiver, state.code), budget);
         } finally { release(); }
       }
-    }), writable: true, configurable: true });
+    });
+  reflectionMethods.set(of, "Intl.DisplayNames.of");
+  Object.defineProperty(prototype, "of", {value: of, writable: true, configurable: true});
   return constructor;
 }

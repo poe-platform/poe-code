@@ -2438,6 +2438,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
+    if (node.operation === "Intl.DisplayNames.of") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DisplayNames input frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["index"], ["code"]);
+      if (progress.code === undefined) {
+        if (index !== 0 || node.conversion === undefined) throw new TypeError("Invalid DisplayNames conversion.");
+      } else if (typeof progress.code !== "string" || index > progress.code.length || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid DisplayNames cursor.");
+    }
     if (node.operation === "Intl.supportedValuesOf") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid supported values frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);

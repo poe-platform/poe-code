@@ -3365,39 +3365,22 @@ function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet
     }
     return;
   }
-  if (isSandboxSharedArrayBuffer(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    budget.allocateArrayLength(sharedArrayBufferStorage(value).maxByteLength);
-    for (const [key,descriptor] of arrayBufferDataProperties(value)) {
-      if (typeof key==="string") budget.allocateString(key);
-      allocateSandboxValue(descriptor.value,budget,seen);
-    }
-    return;
-  }
   if (typeof value === "string") {
     budget.allocateString(value);
     return;
   }
 
-  if (isSandboxDataView(value)) {
+  if (isSandboxDataView(value) || isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)) {
     if (seen.has(value)) return;
     seen.add(value);
-    allocateSandboxValue(dataViewBuffer(value), budget, seen);
-    for (const [key, descriptor] of dataViewDataProperties(value)) {
+    if (isSandboxDataView(value)) allocateSandboxValue(dataViewBuffer(value), budget, seen);
+    else budget.allocateArrayLength(isSandboxSharedArrayBuffer(value) ? sharedArrayBufferStorage(value).maxByteLength
+      : arrayBufferOptions(value)?.maxByteLength ?? arrayBufferLength(value));
+    for (const key of Reflect.ownKeys(value)) {
       if (typeof key === "string") budget.allocateString(key);
-      allocateSandboxValue(descriptor.value, budget, seen);
-    }
-    return;
-  }
-
-  if (isSandboxArrayBuffer(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    budget.allocateArrayLength(arrayBufferOptions(value)?.maxByteLength ?? arrayBufferLength(value));
-    for (const [key, descriptor] of arrayBufferDataProperties(value)) {
-      if (typeof key === "string") budget.allocateString(key);
-      allocateSandboxValue(descriptor.value, budget, seen);
+      else if (key.description !== undefined) budget.allocateString(key.description);
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
     }
     return;
   }

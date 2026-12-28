@@ -6,6 +6,37 @@ import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import { createSedCommand } from "./index.js";
 
+test("sed in-place reuses its sole owned output chunk", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const input = new Uint8Array(65537).fill(120);
+  input[input.length - 1] = 10;
+  await writeFuseFile(fs, "/input", input);
+  const copy = t.mock.method(Uint8Array.prototype, "set");
+  const context: CommandContext = {
+    command: "sed", args: ["-i.bak", "b", "/input"], cwd: "/", env: {}, fs,
+    stdin: toByteSource(""), signal: new AbortController().signal, registerCleanup() {},
+    stdout: { async write() { assert.fail("unexpected stdout"); } },
+    stderr: { async write(chunk) { assert.fail(Buffer.from(chunk).toString()); } },
+  };
+  let charged = 0, copied = false;
+  bindFileOutputBudget(context, sink => ({ async write(chunk) {
+    copied = copy.mock.calls.some(call => call.this === chunk);
+    copy.mock.restore();
+    charged += chunk.byteLength;
+    await sink.write(chunk);
+  } }));
+  try {
+    assert.equal((await createSedCommand().execute(context)).exitCode, 0);
+    assert.equal(charged, input.byteLength);
+    assert.equal(copied, false, "single owned chunk was copied into a join buffer");
+    assert.deepEqual(await readFuseFile(fs, "/input"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.bak"), input);
+  } finally {
+    copy.mock.restore();
+    await fs.destroy();
+  }
+});
+
 for (const program of ["s/tenant=blue/tenant=gold/", "s/tenant=blue/tenant=gold/;s/end/END/"]) {
   test(`sed in-place retains every byte across output buffer reuse: ${program}`, async () => {
     const fs = createMemoryFuseFileSystem();

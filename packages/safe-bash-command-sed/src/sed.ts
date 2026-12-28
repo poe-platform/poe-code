@@ -1570,6 +1570,7 @@ Apply a sed program to standard input or virtual files.
             outputState.stdoutUnterminated = false;
             const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined, target.file);
             await outputState.flushStdout?.();
+            if (chunks.length === 1) return { result, data: chunks[0]! };
             const data = new Uint8Array(length);
             let offset = 0;
             for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }

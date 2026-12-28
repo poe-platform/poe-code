@@ -193,7 +193,15 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
         if (property === 'language') return await nonempty(token) ? result(token) : result(null, 'invalid-language');
         if (enums[property]) { const value = await small(token); return value !== undefined && enums[property]!.includes(value) ? result(property === 'strike' ? scalar({ noStrike: 'none', sngStrike: 'single', dblStrike: 'double' }[value]!) : token) : result(null, 'invalid-character-format'); }
         if (property === 'baseline' || property === 'spacing') { const value = await number(token, true, property === 'baseline' ? 100000 : 400000); return value === undefined ? result(null, 'invalid-character-format') : result(value / (property === 'baseline' ? 1000 : 100)); }
-        if (property !== 'size') { const value = await small(token, 5); return value !== undefined && ['0', '1', 'true', 'false'].includes(value) ? result(value === '1' || value === 'true') : result(null, 'invalid-boolean'); }
+        if (property !== 'size') {
+          let value = '', trailing = false;
+          for await (const character of characters(token())) {
+            if (' \t\r\n'.includes(character)) { if (value) trailing = true; continue; }
+            if (trailing || value.length + character.length > 5) return result(null, 'invalid-boolean');
+            value += character;
+          }
+          return ['0', '1', 'true', 'false'].includes(value) ? result(value === '1' || value === 'true') : result(null, 'invalid-boolean');
+        }
         const value = await number(token, false, 400000); return value !== undefined && value >= 100 ? result(value / 100) : result(null, 'invalid-font-size');
       }
       if (font) {

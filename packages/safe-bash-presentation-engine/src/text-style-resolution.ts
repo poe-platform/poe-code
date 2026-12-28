@@ -209,10 +209,12 @@ function resolveProperty(
           ? result(value / (property === "baseline" ? 1000 : 100))
           : result(null, "invalid-character-format");
       }
-      if (property !== "size")
-        return ["0", "1", "true", "false"].includes(token)
-          ? result(token === "1" || token === "true")
+      if (property !== "size") {
+        const value = token.match(/^[ \t\r\n]*(0|1|true|false)[ \t\r\n]*$/)?.[1];
+        return value !== undefined
+          ? result(value === "1" || value === "true")
           : result(null, "invalid-boolean");
+      }
       return token.length > 0 &&
         [...token].every((c) => c >= "0" && c <= "9") &&
         Number(token) >= 100 &&

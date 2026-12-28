@@ -45,7 +45,7 @@ type ClassItem =
   | { readonly kind: "set"; readonly op: "&&" | "--" | "~~"; readonly left: Extract<AstNode, { type: "class" }>; readonly right: Extract<AstNode, { type: "class" }> }
   | { readonly kind: "shorthand"; readonly unicode: boolean; readonly id: "d" | "D" | "w" | "W" | "s" | "S" }
   | { readonly kind: "unicode"; readonly matcher: (char: string) => boolean; readonly negated: boolean }
-  | { readonly kind: "posix"; readonly name: string; readonly unicode: boolean };
+  | { readonly kind: "posix"; readonly name: string; readonly unicode: boolean; readonly unicodeFold: boolean };
 
 type AstNode =
   | { readonly type: "atomic"; readonly child: AstNode }
@@ -183,7 +183,8 @@ function evalClassNode(
       matched = item.op === "&&" ? left && right : item.op === "--" ? left && !right : left !== right;
       if (matched) break;
     } else if (item.kind === "posix") {
-      if (matchPosixClass(item.name, cp, node.insensitive, item.unicode)) {
+      // Rust POSIX membership is ASCII, but its case-fold closure can include Unicode.
+      if (matchPosixClass(item.name, item.unicodeFold ? target : cp, node.insensitive, item.unicode)) {
         matched = true;
         break;
       }
@@ -357,9 +358,10 @@ function parsePattern(
         }
         if (name === "space") hasCrossLinePotential = true;
         pos = closeIdx + 2;
-        const unicode = kind === "grep" && !perl && (name === "alpha" || name === "alnum" || name === "lower" || name === "upper");
-        if (unicode) needsVm = true;
-        return { item: { kind: "posix", name, unicode }, ereText: `[:${name}:]`, isSingleChar: false };
+        const unicodeFold = kind === "rg" && !perl && unicode;
+        const unicodeClass = kind === "grep" && !perl && (name === "alpha" || name === "alnum" || name === "lower" || name === "upper");
+        if (unicodeClass) needsVm = true;
+        return { item: { kind: "posix", name, unicode: unicodeClass, unicodeFold }, ereText: `[:${name}:]`, isSingleChar: false };
       }
       if (ch === "[" && kind === "rg" && !perl) {
         if (++classOperations > 256) throw new SearchError("character class nesting limit exceeded");

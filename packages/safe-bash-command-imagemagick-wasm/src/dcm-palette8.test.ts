@@ -9,6 +9,7 @@ before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)
 
 // Recorded six-color palettes with byte and word entries; both the first
 // two indices and the full table are checked against independently calculated colors.
+// The same six 16-bit palette entries must work with 8-bit and 16-bit pixel indices.
 for (const fixture of fixtures) for (const mode of ['prefix', 'suffix', 'stdin-prefix', 'stdin-detect']) {
   test(`DICOM ${fixture.id} via ${mode}`, async () => {
     const input = Buffer.from(fixture.input, 'base64');

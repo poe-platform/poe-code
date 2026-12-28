@@ -131,6 +131,7 @@ export async function acquireSandboxIterator(
   signal?: AbortSignal,
   acquisition?: IteratorAcquisition
 ): Promise<SandboxIterator | undefined> {
+  if (value === null || value === undefined) return undefined;
   if (asyncProtocol && acquisition?.fromSync) {
     const iterator = await acquireSandboxIterator(value, budget, context, false, signal, acquisition);
     return iterator === undefined ? undefined : asyncFromSyncIterator(iterator, budget, signal, context);

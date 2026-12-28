@@ -1070,11 +1070,12 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     let information: "help" | "version" | undefined;
     const files: string[] = [];
     const expressions: string[] = [];
+    const longOptions = ["--help", "--version", "--standard", "--warn", "--mathlib", "--expression", "--quiet", "--interactive"];
     // GNU bc splits BC_ENV_ARGS on spaces, without shell expansion or quoting.
     for (const args of [(context.env.BC_ENV_ARGS ?? "").split(" ").filter(Boolean), context.args]) {
       let ended = false;
       for (let idx = 0; idx < args.length; idx++) {
-        const arg = args[idx]!;
+        let arg = args[idx]!;
         if (ended) {
           files.push(arg);
           continue;
@@ -1082,6 +1083,12 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         if (arg === "--") {
           ended = true;
           continue;
+        }
+        if (arg.startsWith("--")) {
+          const equals = arg.indexOf("=");
+          const name = equals < 0 ? arg : arg.slice(0, equals);
+          const matches = longOptions.filter(option => option.startsWith(name));
+          if (matches.length === 1) arg = matches[0]! + (equals < 0 ? "" : arg.slice(equals));
         }
         if (arg === "--help" || arg === "--version") {
           information = arg === "--help" ? "help" : "version";

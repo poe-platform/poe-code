@@ -120,7 +120,54 @@ test("bc reads environment options and virtual files before argument files witho
   assert.deepEqual(await evaluate("scale\n"), { exitCode: 0, stdout: "0\n", stderr: "" });
 });
 
-for (const args of [["-h"], ["--help"], ["-v"], ["--version"]]) {
+// Recorded GNU bc 1.07.1 results for long-option prefixes and full spellings.
+for (const [args, output] of [
+  [["--m"], ".50000000000000000000\n"],
+  [["--math"], ".50000000000000000000\n"],
+  [["--mathl"], ".50000000000000000000\n"],
+  [["--mathlib"], ".50000000000000000000\n"],
+  [["--s"], "0\n"], [["--stand"], "0\n"], [["--standard"], "0\n"],
+  [["--w"], "0\n"], [["--war"], "0\n"], [["--warn"], "0\n"],
+  [["--q"], "0\n"], [["--qui"], "0\n"], [["--quiet"], "0\n"],
+  [["--qui", "--i"], "0\n"], [["--quiet", "--interactive"], "0\n"],
+] as const) {
+  test(`bc accepts unique long-option prefixes: ${args.join(" ")}`, async () => {
+    assert.deepEqual(await evaluate("1/2\n", [...args]), { exitCode: 0, stdout: output, stderr: "" });
+  });
+}
+
+test("bc abbreviated standard and warning options retain extension diagnostics", async () => {
+  assert.deepEqual(await evaluate("print 3\n2+2\n", ["--stand"]), {
+    exitCode: 0, stdout: "4\n", stderr: "(standard_in) 1: Error: print statement\n",
+  });
+  assert.deepEqual(await evaluate("print 3\n2+2\n", ["--war"]), {
+    exitCode: 0, stdout: "34\n", stderr: "(standard_in) 1: (Warning) print statement\n",
+  });
+});
+
+test("bc accepts prefixes in environment arguments and keeps option terminators", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/--math", new TextEncoder().encode("scale\n"));
+  assert.deepEqual(await evaluate("1/2\n", ["--", "--math"], { fs, env: { BC_ENV_ARGS: "--math --" } }), {
+    exitCode: 0, stdout: "20\n.50000000000000000000\n", stderr: "",
+  });
+});
+
+test("bc retains expression arguments when expanding long-option prefixes", async () => {
+  for (const args of [["--e", "1+2"], ["--expr=1+2"], ["--expression=1+2"]]) {
+    assert.deepEqual(await evaluate("4\n", args), { exitCode: 0, stdout: "3\n", stderr: "" });
+  }
+});
+
+test("bc rejects unknown long options and extra characters after known names", async () => {
+  for (const arg of ["--unknown", "--mathlibs", "--helpx", "--=1", "--math=1"]) {
+    assert.deepEqual(await evaluate("1/2\n", [arg]), {
+      exitCode: 2, stdout: "", stderr: "bc: invalid option -- '-'\n",
+    });
+  }
+});
+
+for (const args of [["-h"], ["--h"], ["--hel"], ["--help"], ["-v"], ["--v"], ["--vers"], ["--version"]]) {
   test(`bc ${args[0]} exits before reading input or files`, async () => {
     const stdin = (async function* () { assert.fail("informational options must not read stdin"); yield new Uint8Array(); })();
     const result = await evaluate("", [...args, "/missing"], { stdin });

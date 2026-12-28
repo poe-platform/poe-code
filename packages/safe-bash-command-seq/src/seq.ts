@@ -166,12 +166,14 @@ function binaryDecimal(coefficient: bigint, scale: number, denominator?: bigint)
   if (exponent >= 0 ? numerator < denominator << BigInt(exponent) : numerator << BigInt(-exponent) < denominator) exponent--;
   // GNU seq on x86_64 uses long double: round to 64 significant binary bits,
   // ties to even, without passing operands or intermediate values through Number.
-  let power = exponent - 63;
+  // Subnormals have a fixed quantum of 2^-16445, down to ties-to-even zero.
+  let power = Math.max(exponent - 63, -16445);
   if (power >= 0) denominator <<= BigInt(power);
   else numerator <<= BigInt(-power);
   let value = numerator / denominator;
   const remainder = numerator % denominator;
   if (remainder * 2n > denominator || remainder * 2n === denominator && value % 2n !== 0n) value++;
+  if (value === 0n) return { coefficient: 0n, scale: 0 };
   while (power < 0 && value % 2n === 0n) { value /= 2n; power++; }
   if (coefficient < 0n) value = -value;
   return power >= 0 ? { coefficient: value << BigInt(power), scale: 0 }
@@ -179,11 +181,10 @@ function binaryDecimal(coefficient: bigint, scale: number, denominator?: bigint)
 }
 
 async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: Uint8Array, numeric: ReturnType<typeof numericLocale>, session: Session): Promise<void> {
-  const firstDecimal = binaryDecimal(first.coefficient, first.scale), incrementDecimal = binaryDecimal(increment.coefficient, increment.scale), lastDecimal = binaryDecimal(last.coefficient, last.scale);
-  const scale = Math.max(firstDecimal.scale, incrementDecimal.scale, lastDecimal.scale);
+  const scale = Math.max(first.scale, increment.scale, last.scale);
   const denominator = 10n ** BigInt(scale);
   const align = (value: { coefficient: bigint; scale: number }): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
-  const firstCoefficient = first.infinity ?? align(firstDecimal), incrementCoefficient = increment.infinity ?? align(incrementDecimal), finish = last.infinity ?? align(lastDecimal);
+  const firstCoefficient = first.infinity ?? align(first), incrementCoefficient = increment.infinity ?? align(increment), finish = last.infinity ?? align(last);
   if (incrementCoefficient > 0n ? firstCoefficient > finish : firstCoefficient < finish) return;
   const canBatch = session.limits.maxOutputBytes === Infinity && session.limits.maxChunkBytes >= 16384 && session.limits.maxSteps === Infinity;
   let batch: Uint8Array[] = [];
@@ -207,7 +208,7 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
       // This is our bounded formatted output, not another user operand.
       const value = decimal(numeric.thousands ? text.replaceAll(numeric.thousands, "") : text, numeric);
       const endpoint = binaryDecimal(value.coefficient, value.scale);
-      if (endpoint.coefficient * 10n ** BigInt(lastDecimal.scale) !== lastDecimal.coefficient * 10n ** BigInt(endpoint.scale)) break;
+      if (endpoint.coefficient * 10n ** BigInt(last.scale) !== last.coefficient * 10n ** BigInt(endpoint.scale)) break;
     }
     const parts = [format.prefix, bytesFrom(text), format.suffix];
     if (index) parts.unshift(separator);
@@ -315,15 +316,31 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     if (!operands.length) throw new UsageError("missing operand\nTry 'seq --help' for more information.");
     if (operands.length > 3) throw new UsageError(`extra operand '${operands[3]}'\nTry 'seq --help' for more information.`);
     if (equalWidth && formatBytes !== undefined) throw new UsageError("format string may not be specified when printing equal width strings");
-    const first = decimal(operands.length === 1 ? "1" : operands[0]!, numeric, session);
-    const increment = decimal(operands.length === 3 ? operands[1]! : "1", numeric, session);
-    const last = decimal(operands.at(-1)!, numeric, session);
+    let first = decimal(operands.length === 1 ? "1" : operands[0]!, numeric, session);
+    let increment = decimal(operands.length === 3 ? operands[1]! : "1", numeric, session);
+    let last = decimal(operands.at(-1)!, numeric, session);
+    const inputScale = Math.max(0, first.scale, increment.scale, last.scale);
+    for (const value of [first, increment, last]) {
+      session.check(value.coefficient.toString().length + inputScale - value.scale, limits.maxNumericDigits + 1, "numeric digit");
+    }
+    // Keep the arbitrary-size integer path; floating operands must be converted
+    // before validation, including overflow caused by rounding the significand.
+    if (formatBytes !== undefined || operands.some(text => !/^[+-]?\d+$/u.test(text.trimStart()))) {
+      const convert = (value: Decimal, text: string): Decimal => {
+        if (value.infinity !== undefined) return value;
+        const converted = binaryDecimal(value.coefficient, value.scale);
+        if (converted.scale === 0 && (converted.coefficient < 0n ? -converted.coefficient : converted.coefficient) >= 1n << 16384n) {
+          throw new UsageError(`invalid floating point argument: '${escapeText(text, "display").replaceAll("'", "\\'")}'\nTry 'seq --help' for more information.`);
+        }
+        return { ...value, ...converted, negativeZero: value.negativeZero || value.coefficient < 0n && converted.coefficient === 0n };
+      };
+      first = convert(first, operands.length === 1 ? "1" : operands[0]!);
+      increment = convert(increment, operands.length === 3 ? operands[1]! : "1");
+      last = convert(last, operands.at(-1)!);
+    }
     if (increment.infinity === undefined && increment.coefficient === 0n) throw new UsageError(`invalid Zero increment value: '${operands[1]}'\nTry 'seq --help' for more information.`);
     const scale = Math.max(0, first.scale, increment.scale, last.scale);
-    const align = (value: Decimal): bigint => {
-      session.check(value.coefficient.toString().length + scale - value.scale, limits.maxNumericDigits + 1, "numeric digit");
-      return value.coefficient * 10n ** BigInt(scale - value.scale);
-    };
+    const align = (value: Decimal): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
     let current = align(first);
     const step = align(increment), finish = align(last);
     const precision = Math.max(first.precision, increment.precision);

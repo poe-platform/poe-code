@@ -254,7 +254,7 @@ async function sameContent(operation: Operation, source: FusePath, sourceStat: F
   } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; return false; }
 }
 
-async function installFile(operation: Operation, sourceDisplay: Uint8Array, destinationDisplay: Uint8Array): Promise<void> {
+async function installFile(operation: Operation, sourceDisplay: Uint8Array, destinationDisplay: Uint8Array, installed: Map<string, FuseInode>): Promise<void> {
   const { context, args, modes, settings, maxFileBytes } = operation;
   const fsOptions = { signal: context.signal };
   if (args.parents) await directories(operation, dirname(destinationDisplay), false);
@@ -269,10 +269,15 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
   catch (error) { throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error); }
   if (sourceStat.type === "file" && maxFileBytes !== Infinity && sourceStat.size > BigInt(maxFileBytes)) throw failure(`cannot copy ${quote(sourceDisplay)}`, new FsError("EFBIG"));
   let target: FuseStat | undefined;
+  const key = destinationDisplay.join(","), previous = installed.get(key);
   try {
     target = await maybeStat(context, destination);
     if (target?.type === "directory") throw new InstallError(`cannot overwrite directory ${quote(destinationDisplay)} with non-directory ${quote(sourceDisplay)}`);
     if (args.compare && target && await sameContent(operation, source, sourceStat, destination, target)) return;
+    if (previous && target && args.backup !== "numbered"
+      && (await resolveFusePath(context.fs, destination, { ...fsOptions, followFinal: false })).ino === previous) {
+      throw new InstallError(`will not overwrite just-created ${quote(destinationDisplay)} with ${quote(sourceDisplay)}`);
+    }
     if (target?.type === "file") {
       const entry = await resolveFusePath(context.fs, destination, fsOptions);
       const left = entry.canonicalPath.bytes(), right = sourceEntry.canonicalPath.bytes();
@@ -422,6 +427,8 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
   }
   context.signal.throwIfAborted();
   if (cleanupFailure) throw cleanupFailure.reason;
+  const stat = await maybeStat(context, destination);
+  if (stat) installed.set(key, (await resolveFusePath(context.fs, destination, { ...fsOptions, followFinal: false })).ino);
 }
 
 
@@ -487,14 +494,7 @@ export function createInstallCommand(options: InstallCommandsOptions = {}): Comm
         for (const source of sources) {
           const destination = targetDirectory === undefined ? args.files[1]! : concatenate([targetDirectory, ...(targetDirectory.at(-1) === 47 ? [] : [Uint8Array.of(47)]), basename(source)]);
           try {
-            const path = destination.length ? pathOf(context, destination) : "", key = destination.join(","), previous = installed.get(key);
-            if (previous && args.backup !== "numbered") {
-              const current = await maybeStat(context, path);
-              if (current && (await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal })).ino === previous) throw new InstallError(`will not overwrite just-created ${quote(destination)} with ${quote(source)}`);
-            }
-            await installFile(operation, source, destination);
-            const stat = await maybeStat(context, path);
-            if (stat) installed.set(key, (await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal })).ino);
+            await installFile(operation, source, destination, installed);
           }
           catch (error) { await report(error); exitCode = 1; }
         }

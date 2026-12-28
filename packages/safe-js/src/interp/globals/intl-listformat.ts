@@ -34,6 +34,8 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
       const release = retainValues(budget, () => [selected, locales, converted]);
       try {
         locales = await canonicalizeGuestLocales(input, budget, context);
+        if (options !== undefined && (options === null || typeof options !== "object"))
+          throw new TypeError("Intl.ListFormat options must be an object.");
         const source = intlOptionsObject(options, budget);
         for (const [key, type] of optionTypes) {
           const raw = await readIntlProperty(source, key, budget, context);

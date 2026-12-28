@@ -12,7 +12,10 @@ const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fix
 for (const fixture of fixtures) it(`preserves both JavaScript page range routes: ${fixture.name}/${fixture.args.join(" ")}`, async () => {
   const bytes = Buffer.from(fixture.pdf, "base64");
   const args = fixture.args;
-  const expected = [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")];
+  // These shared fixtures recorded the old integer-prefix acceptance.
+  const expected = ["1tail", "2.5", " 2", "\uFEFF2"].includes(args[1] ?? "")
+    ? [99, `Invalid ${args[0]} page number\n`, Buffer.alloc(0)]
+    : [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")];
   const files = new Map([["in.pdf", bytes]]);
   const buffered = await runPdfinfoCli(args, files);
   assert.deepEqual([buffered.exitCode, buffered.stderr, Buffer.from(buffered.stdout)],

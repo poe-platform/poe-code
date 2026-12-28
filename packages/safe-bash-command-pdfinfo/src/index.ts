@@ -129,7 +129,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     if (arg === "-f") {
       const next = argv[++i];
       const val = Number.parseInt(next ?? "", 10);
-      if (!Number.isFinite(val)) {
+      if (!Number.isFinite(val) || !/^[+-]?[0-9]+(?![\s\S])/.test(next ?? "")) {
         res.error = "Invalid -f page number\n";
         res.errorExitCode = 99;
         return res;
@@ -138,7 +138,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (arg === "-l") {
       const next = argv[++i];
       const val = Number.parseInt(next ?? "", 10);
-      if (!Number.isFinite(val)) {
+      if (!Number.isFinite(val) || !/^[+-]?[0-9]+(?![\s\S])/.test(next ?? "")) {
         res.error = "Invalid -l page number\n";
         res.errorExitCode = 99;
         return res;

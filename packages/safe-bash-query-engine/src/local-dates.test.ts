@@ -4,6 +4,45 @@ import { createYqQuerySession } from "./query-core.js";
 import { Interpreter } from "./interpreter.js";
 import { Budget, resolveJqLimits } from "./limits.js";
 import { parse } from "./parser.js";
+import { localtime } from "./dates.js";
+
+for (const [zone, input, expected, formatted] of [
+  ["EST5", 0, [1969, 11, 31, 19, 0, 0, 3, 364], "19:00 -0500"],
+  ["EST5", 1719835200, [2024, 6, 1, 7, 0, 0, 1, 182], "07:00 -0500"],
+  ["JST-9", 0, [1970, 0, 1, 9, 0, 0, 4, 0], "09:00 +0900"],
+  ["JST-9", 1719835200, [2024, 6, 1, 21, 0, 0, 1, 182], "21:00 +0900"],
+  ["UTC0", 0, [1970, 0, 1, 0, 0, 0, 4, 0], "00:00 +0000"],
+  ["UTC0", 1719835200, [2024, 6, 1, 12, 0, 0, 1, 182], "12:00 +0000"],
+  ["UTC+3", 0, [1969, 11, 31, 21, 0, 0, 3, 364], "21:00 -0300"],
+  ["UTC+3", 1719835200, [2024, 6, 1, 9, 0, 0, 1, 182], "09:00 -0300"],
+  ["<+0530>-5:30", 0, [1970, 0, 1, 5, 30, 0, 4, 0], "05:30 +0530"],
+  ["<+0530>-5:30", 1719835200, [2024, 6, 1, 17, 30, 0, 1, 182], "17:30 +0530"],
+  ["EST5EDT,M3.2.0/2,M11.1.0/2", 0, [1969, 11, 31, 19, 0, 0, 3, 364], "19:00 -0500"],
+  ["EST5EDT,M3.2.0/2,M11.1.0/2", 1719835200, [2024, 6, 1, 8, 0, 0, 1, 182], "08:00 -0400"],
+  ["UTC", 0, [1970, 0, 1, 0, 0, 0, 4, 0], "00:00 +0000"],
+  ["UTC", 1719835200, [2024, 6, 1, 12, 0, 0, 1, 182], "12:00 +0000"],
+  ["Asia/Tokyo", 0, [1970, 0, 1, 9, 0, 0, 4, 0], "09:00 +0900"],
+  ["Asia/Tokyo", 1719835200, [2024, 6, 1, 21, 0, 0, 1, 182], "21:00 +0900"],
+  ["America/New_York", 0, [1969, 11, 31, 19, 0, 0, 3, 364], "19:00 -0500"],
+  ["America/New_York", 1719835200, [2024, 6, 1, 8, 0, 0, 1, 182], "08:00 -0400"],
+] as const) {
+  test(`local date functions use TZ=${zone} at ${input}`, async () => {
+    const previous = process.env.TZ;
+    const budget = new Budget(resolveJqLimits(), new AbortController().signal);
+    const variables = new Map();
+    const interpreter = new Interpreter(budget, variables, undefined, { TZ: zone });
+    const ast = parse('localtime, strflocaltime("%H:%M %z")', variables, budget);
+    const values = [];
+    for await (const value of interpreter.run(ast, input)) values.push(value);
+    assert.deepEqual(values, [expected, formatted]);
+    assert.equal(process.env.TZ, previous);
+  });
+}
+
+test("POSIX localtime preserves fractional seconds around the epoch", () => {
+  assert.deepEqual(localtime(-0.5, "EST5"), [1969, 11, 31, 19, 0, 0.5, 3, 364]);
+  assert.deepEqual(localtime(0.25, "JST-9"), [1970, 0, 1, 9, 0, 0.25, 4, 0]);
+});
 
 test("localtime defaults to UTC for standalone sessions", async () => {
   const previous = process.env.TZ;

@@ -2,7 +2,7 @@ import { sourceInput } from './source-input.js';
 import { PredicateCheck, filePredicateOperators, type PredicateCheckBinding, type PredicateCheckCheckpoint, type PredicateCheckRecovery } from './predicate-check.js';
 import type { DirectoryChangeState } from './directory-change.js';
 import { DirectoryCheck, type DirectoryCheckBinding, type DirectoryCheckCheckpoint, type DirectoryCheckRecovery } from './directory-check.js';
-import { printfTime } from 'safe-bash-command-printf/printf-time';
+import { promptTime } from './prompt-time.js';
 import { cataloguePaths, catalogueTranslation, type TranslationLocale } from './locale.js';
 import type { Translation } from './parse.js';
 import { callerContext } from './caller.js';
@@ -9732,15 +9732,15 @@ export class DurableExecution {
         const byte = Number.parseInt(octal, 8) & 255;
         if (byte) append(valueFromBytes(Uint8Array.of(byte)));
       } else if (escape === 'd' || escape === 't' || escape === 'T' || escape === '@' || escape === 'A' || escape === 'D' && sliceValue(input, index + 1, index + 2) === '{') {
-        let format = escape === 'd' ? '%a %b %d' : escape === 't' ? '%H:%M:%S' : escape === 'T' ? '%I:%M:%S' : escape === '@' ? '%I:%M %p' : '%H:%M';
+        let format: Value = escape === 'd' ? '%a %b %d' : escape === 't' ? '%H:%M:%S' : escape === 'T' ? '%I:%M:%S' : escape === '@' ? '%I:%M %p' : '%H:%M';
         if (escape === 'D') {
           const end = indexValue(input, '}', index + 2);
           const stop = end < 0 ? input.length : end;
-          format = valueString(sliceValue(input, index + 2, stop)) || '%X'; index = stop;
+          format = sliceValue(input, index + 2, stop); if (!format.length) format = '%X'; index = stop;
         }
         const env: Record<string, string> = {};
-        for (const name of ['LC_ALL', 'LC_TIME', 'LANG', 'TZ']) { const value = read(name); if (typeof value === 'string') env[name] = value; }
-        append(await printfTime(format, BigInt(Math.floor(frame.now / 1000)), env, this.#options.signal ?? new AbortController().signal), true);
+        for (const name of ['LC_ALL', 'LC_TIME', 'LANG', 'TZ']) { const value = read(name); setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(valueBytes(value))); }
+        append(await promptTime(format, BigInt(Math.floor(frame.now / 1000)), env, this.#options.signal ?? new AbortController().signal, work), true);
       } else append(joinValues(['\\', escape]));
     }
     frame.cursor = input.length; return joinValues(parts);

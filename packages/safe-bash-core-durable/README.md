@@ -1330,7 +1330,10 @@ Identity escapes use the virtual filesystem and supplied environment.
 These reads pause before and after access and share the input/read budgets.
 `\l` uses `TTY` (or `tty`), `\s` uses `argv0`, and `\v`/`\V` use the virtual
 `BASH_VERSION` (default `5.2.0`). Clock escapes and `\D{format}` use the supplied
-`TZ` and time locale, defaulting to UTC and C. `\w`/`\W` use the virtual working
+`TZ` and time locale, defaulting to UTC and C. Date formats preserve raw bytes,
+unknown directives, byte widths, and localized standalone month names. Like Bash,
+a date escape expands to empty text when its result exceeds 127 bytes; completed
+text and the original timestamp survive a pause. `\w`/`\W` use the virtual working
 directory, `HOME` and `PROMPT_DIRTRIM`. Prompt nesting shares `maxSyntaxDepth`,
 with a default ceiling of 128; cumulative work budgets also survive restore.
 

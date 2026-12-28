@@ -16126,3 +16126,39 @@ Its consumer was removed. The durable package remains unconnected.
 
 Next validated gap: prompt time expansion drops unknown strftime directives
 (e.g. %Q) and rejects literal non-UTF-8 bytes inside \D{...}.
+
+### Prompt dates preserve strftime bytes, fields and localized names
+
+Reproduced dropped unknown directives, rejected raw format bytes, incorrect
+padding/modifiers and byte-valued locale omission in prompt date escapes.
+Prompt dates now parse byte-valued directives and retain unknown spelling.
+Widths count bytes; numeric, composite and timezone fields follow recorded Bash
+behavior, including years beyond 9999. The runtime includes standalone month
+names for the 29 existing locale profiles whose alternate names differ; era
+and alternate-digit fields use the pinned formatter. Case flags preserve libc's
+byte mapping. No dependency or consumer pins changed.
+
+An 860-case native raw-byte audit exposed the additional 127-byte prompt date
+buffer limit. Overflow now yields an empty date expansion, matching Bash,
+without allocating the requested padding. Cumulative parsing work stays bounded.
+All 860 audit cases now match. Unit tests use recorded outputs only.
+
+**8,475 new tests**, the full **47,866 Node tests**, and **9,075 focused Bun
+tests** pass. Build, lint and source/test typechecks pass. Two four-process
+recoveries preserve completed raw bytes and the original timestamp while a
+signal changes the timezone and locale; later fields select the new standalone
+month name. One-/three-byte pipelines recover at every boundary as well.
+Snapshot format remains **328** because prompt frames already retain this state.
+
+The printf environment fix is local **dc8378a3aaff0**, verified on remote main as
+**1addd5a96c9cceaaeffb7c834955c3d6c21b0042**. Root **52214330433** and Pages
+**52214330382** passed; publisher **52214330489** is in progress. Downloaded
+**0.0.430** (publisher **52213187586**, root **52213187682**, Pages **52213187496**
+all passed) passed integrity/gitHead/payload checks, fresh installation,
+**816 Node and 816 Bun tests**, and four-process recovery. Its consumer was
+removed. The package remains unconnected.
+
+The next validated gap is PROMPT_DIRTRIM numeric admission: signed and
+whitespace-padded positive values are ignored. Working-directory APIs remain
+UTF-8 as required by the existing command context; raw cwd trimming is not
+reachable through that contract.

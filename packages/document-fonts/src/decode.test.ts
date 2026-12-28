@@ -29,3 +29,12 @@ it("rejects a wrong decoded length before expanding bundled font data", async ()
   const { default: font } = await import("../dist/latin/LiberationSans-Regular.js");
   expect(() => decodeFont({ ...font, size: font.size + 1 })).toThrow("Invalid bundled font length");
 });
+
+it("keeps the seven shared font archives below 1.85 MB", async () => {
+  let bytes = 0;
+  for (const name of Object.keys(faces)) {
+    const { default: font } = await import("../dist/latin/" + name + ".js");
+    bytes += atob(font.zip).length;
+  }
+  expect(bytes).toBeLessThan(1_850_000);
+});

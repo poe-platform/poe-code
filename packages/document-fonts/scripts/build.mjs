@@ -1,9 +1,9 @@
 import fs from "node:fs";
-import { deflateSync } from "node:zlib";
+import { deflateRawSync, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { buildSync } from "esbuild";
-import { zipSync } from "fflate";
+import { Zip, ZipPassThrough } from "fflate";
 import { CJK_FONT_BLOCKS } from "../src/cjk-blocks.js";
 import { createCjkPatch } from "./cjk-patch.mjs";
 
@@ -31,9 +31,20 @@ export async function buildFonts() {
   for (const name of fs.readdirSync(new URL("assets", root)).sort()) {
     if (!name.endsWith(".ttf")) continue;
     const font = fs.readFileSync(new URL("assets/" + name, root));
-    const zipped = zipSync({ "font.ttf": font }, { level: 9, mtime: new Date(1980, 0, 1) });
+    const chunks = [];
+    const archive = new Zip((error, chunk) => {
+      if (error) throw error;
+      chunks.push(chunk);
+    });
+    const entry = new ZipPassThrough("font.ttf");
+    entry.compression = 8;
+    entry.mtime = new Date(1980, 0, 1);
+    entry.process = (chunk, final) => entry.ondata(null, deflateRawSync(chunk, { level: 9, memLevel: 6 }), final);
+    archive.add(entry);
+    entry.push(font, true);
+    archive.end();
     fs.writeFileSync(new URL("dist/latin/" + name.slice(0, -4) + ".js", root), "export default " + JSON.stringify({
-      size: font.length, zip: Buffer.from(zipped).toString("base64")
+      size: font.length, zip: Buffer.concat(chunks).toString("base64")
     }) + ";\n");
   }
 }

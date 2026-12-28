@@ -251,3 +251,48 @@ test("uniq does not expose retained records to a mutating file writer", async t 
   assert.ok(published.length > 2);
   assert.ok(published.every(bytes => bytes.every(byte => byte === 0)));
 });
+
+for (const fragmented of [false, true]) for (const delayed of [false, true]) {
+  test(`uniq -i compares long keys without folded maps and preserves ownership (fragmented=${fragmented}, -uD=${delayed})`, async t => {
+    const fs = await fixture();
+    t.after(() => fs.destroy());
+    const length = 65543;
+    const storage = fragmented ? new Uint8Array(length + 1) : Buffer.alloc(length + 1);
+    const output: Uint8Array[] = [];
+    let closed = 0;
+    let fullLineMaps = 0;
+    const map = Uint8Array.prototype.map;
+    t.mock.method(Uint8Array.prototype, "map", function (this: Uint8Array, ...args: Parameters<typeof map>) {
+      if (this.length === length) fullLineMaps++;
+      return map.apply(this, args);
+    });
+    const result = await textCommands().find(command => command.name === "uniq")!.execute({
+      command: "uniq", args: ["--ignore-case", delayed ? "-uD" : "--group=both"],
+      cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() {
+        try {
+          for (const byte of [97, 65, 97]) {
+            storage.fill(byte);
+            storage[length] = 10;
+            if (fragmented) { yield storage.subarray(0, 4096); yield storage.subarray(4096); }
+            else yield storage;
+          }
+        } finally { closed++; storage.fill(0); }
+      } },
+      stdout: { async write(bytes) {
+        output.push(new Uint8Array(bytes));
+        if (!delayed) storage.fill(98);
+        bytes.fill(0);
+        await new Promise<void>(resolve => setImmediate(resolve));
+      } },
+      stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } },
+    });
+    const lines = [97, 65, 97].map(byte => Buffer.concat([Buffer.alloc(length, byte), Buffer.from("\n")]));
+    const expected = delayed ? Buffer.concat(lines.slice(0, 2))
+      : Buffer.concat([Buffer.from("\n"), ...lines, Buffer.from("\n")]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(closed, 1);
+    assert.deepEqual(Buffer.concat(output), expected);
+    assert.equal(fullLineMaps, 0, "repeated long records must not allocate folded full-line maps");
+  });
+}

@@ -732,6 +732,17 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
     }
     return offset;
   };
+  let compareKeys = compareByteArrays;
+  if (ignoreCase) {
+    const fold = (byte: number) =>
+      byte >= 0x61 && byte <= 0x7a || latin1 && byte >= 0xe0 && byte <= 0xfe && byte !== 0xf7 ? byte - 0x20 : byte;
+    compareKeys = (left, right) => {
+      for (let index = 0; index < left.length; index++) {
+        if (fold(left[index]!) !== fold(right[index]!)) return 1;
+      }
+      return 0;
+    };
+  }
   const key = (bytes: Uint8Array) => {
     if (identityKey) return bytes;
     let offset = 0;
@@ -741,10 +752,7 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
       while (offset < bytes.length && uniqFieldBlankWidth(bytes, offset, byteLocale) === 0) offset++;
     }
     offset = advanceCharacters(bytes, offset, skipCharacters);
-    const result = bytes.subarray(offset, width === Infinity ? undefined : advanceCharacters(bytes, offset, width));
-    return ignoreCase ? result.map(byte =>
-      byte >= 0x61 && byte <= 0x7a || latin1 && byte >= 0xe0 && byte <= 0xfe && byte !== 0xf7 ? byte - 0x20 : byte
-    ) : result;
+    return bytes.subarray(offset, width === Infinity ? undefined : advanceCharacters(bytes, offset, width));
   };
   const records = (async function* (): ByteSource {
     let previous: Uint8Array | undefined;
@@ -797,7 +805,7 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
     const processLine = (lineBytes: Uint8Array, owned: boolean) => {
       context.signal.throwIfAborted();
       const currentKey = key(lineBytes);
-      if (previousKey && previousKey.length === currentKey.length && compareByteArrays(previousKey, currentKey) === 0) {
+      if (previousKey && previousKey.length === currentKey.length && compareKeys(previousKey, currentKey) === 0) {
         count++;
         if (expanded) {
           if (allRepeated && count === 2) {
@@ -810,14 +818,14 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
           if (onlyUnique) {
             previous = lineBytes;
             previousOwned = owned;
-            previousKey = currentKey;
+            previousKey = ignoreCase && !owned ? new Uint8Array(currentKey) : currentKey;
           }
         }
       } else {
         if (!expanded && previous !== undefined && selected()) emitLine(previous, previousOwned);
         previous = lineBytes;
         previousOwned = owned;
-        previousKey = currentKey;
+        previousKey = ignoreCase && !owned ? new Uint8Array(currentKey) : currentKey;
         count = 1;
         if (groupMethod !== undefined) {
           if (method === "prepend" || method === "both" || emittedGroup) writeByte(delimiter);

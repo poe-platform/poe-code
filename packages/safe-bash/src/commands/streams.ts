@@ -1158,7 +1158,8 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       const singleByte = locale === "C" || locale === "POSIX";
       const posix = Object.hasOwn(context.env, "POSIXLY_CORRECT");
       let width = 1;
-      if (totalMode !== "only" && (names.length > 1 || selected.length > 1)) {
+      // GNU wc keeps stdin filename lists at the streaming column width.
+      if (files0From !== "-" && totalMode !== "only" && (names.length > 1 || selected.length > 1)) {
         let totalSize = 0n;
         for (const name of names) {
           if (shellValueText(name) === "") continue;

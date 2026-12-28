@@ -2381,6 +2381,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (phase === "step" && node.call !== undefined) throw new TypeError("Unexpected property definitions child call.");
     }
+    if (node.operation === "Date.UTC") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion === undefined)
+        throw new TypeError("Invalid Date.UTC frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["parts"]);
+      const parts = array(reference(progress.parts, ["array"]).items);
+      if (parts.length >= 7 || parts.some(value => typeof value !== "number" && record(value).kind !== "number"))
+        throw new TypeError("Invalid Date.UTC components.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

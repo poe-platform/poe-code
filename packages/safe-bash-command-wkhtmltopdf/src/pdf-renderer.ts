@@ -877,6 +877,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         }
         if (block.kind === "code") {
             const fontSize = textSize(block.textStyle?.fontSize ?? 9.5);
+            const face = font ?? createStandardFontHandle("Courier");
+            const tabWidth = 8 * face.widthOfTextAtSize(" ", fontSize);
             const lineHeight = fontSize * 13 / 9.5;
             const rawLines = (block.text ?? "").split("\n");
             // A terminal newline ends the last line without creating another one.
@@ -906,13 +908,31 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 const x = contentLeft + 6;
                 memoryBudget?.reserve(256);
                 currentActions.push(function* (page, _doc, grayscale) {
-                    yield* drawText(page, signal, rawLine, {
-                        x,
-                        y: drawY,
-                        size: fontSize,
-                        font: font ?? "Courier",
-                        color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.15, 0.15, 0.2, grayscale),
-                    });
+                    let advance = 0;
+                    for (const match of rawLine.matchAll(/\t|[^\t]+/g)) {
+                        signal.throwIfAborted();
+                        yield;
+                        const text = match[0];
+                        if (text === "\t") {
+                            // Tab stops start at this line's origin, using the selected font's space.
+                            // Tolerate roundoff at an exact stop; zero-sized text has no advance.
+                            if (tabWidth > 0) advance = (Math.floor(advance / tabWidth + 1e-10) + 1) * tabWidth;
+                            continue;
+                        }
+                        yield* drawText(page, signal, text, {
+                            x: x + advance,
+                            y: drawY,
+                            size: fontSize,
+                            font: face,
+                            color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.15, 0.15, 0.2, grayscale),
+                        });
+                        if (match.index + text.length === rawLine.length) break;
+                        for (let offset = 0; offset < text.length; offset += 1024) {
+                            signal.throwIfAborted();
+                            yield;
+                            advance += face.widthOfTextAtSize(text.slice(offset, offset + 1024), fontSize);
+                        }
+                    }
                 });
                 cursorY -= lineHeight;
             }

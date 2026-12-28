@@ -1,5 +1,6 @@
 const sharedPrototype = globalThis.SharedArrayBuffer?.prototype ?? Object.create(null);
 import type { Budget } from "../budget.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import { accessorAdapter } from "../accessors.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
@@ -8,7 +9,7 @@ import {reflectionMethods} from "../reflection-frame.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber } from "../string-coercion.js";
+import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSharedArrayBufferStorage, isSandboxSharedArrayBuffer, sharedArrayBufferPrototypes, sharedArrayBufferStorage } from "../shared-array-buffer.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
@@ -22,31 +23,58 @@ export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosur
     construct:async (args,context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       context=sharedBufferContext(context,budget);
-      let selected:SandboxValue;
-      let maximum:SandboxValue;
-      const release=retainValues(budget,()=>[...args,selected,maximum]);
+      const frame = context?.reflectionFrame;
+      const initial = {phase: "length"};
+      const state = (frame === undefined ? initial : frame.state ??= initial) as {
+        phase: string; length?: number; maximum?: number; current?: SandboxValue; prototype?: SandboxValue; result?: SharedArrayBuffer;
+        conversion?: PrimitiveConversionState; property?: PropertyOperationState; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      const release = retainValues(budget, () => [state as unknown as SandboxValue, ...args]);
       try {
-        const number=await sandboxNumber(args[0],budget,context);
-        const length=Number.isNaN(number)?0:Math.trunc(number);
-        if (!Number.isSafeInteger(length)||length<0) throw new RangeError("Invalid shared buffer length.");
-        let capacity:number|undefined;
-        if (args[1]!==null && typeof args[1]==="object") {
-          maximum=await sandboxGetProperty(args[1],"maxByteLength",args[1],budget,context);
-          if (maximum!==undefined) {
-            const value=await sandboxNumber(maximum,budget,context);
-            capacity=Number.isNaN(value)?0:Math.trunc(value);
-            if (!Number.isSafeInteger(capacity)||capacity<length) throw new RangeError("Invalid shared buffer capacity.");
-          }
+        if (state.phase === "length") {
+          const number = await sandboxNumber(args[0], budget, context, false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          state.length = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+          if (state.length < 0 || !Number.isSafeInteger(state.length)) throw new RangeError("Invalid SharedArrayBuffer length.");
+          delete state.conversion;
+          state.phase = "options";
         }
-        const target=context?.newTarget??constructor;
-        selected=await sandboxGetProperty(target,"prototype",target,budget,context);
-        if (selected===null||typeof selected!=="object") selected=getFunctionRealmPrototype(target,"SharedArrayBuffer",prototype);
-        const result=createSharedArrayBufferStorage(length,capacity,budget);
-        setSandboxPrototype(result,selected,budget);
-        return result;
+        if (state.phase === "options") {
+          if (args[1] !== null && typeof args[1] === "object")
+            state.current = await context.getProperty!(args[1], "maxByteLength", undefined, state.property ??= {phase: "init"});
+          delete state.property;
+          state.phase = "maximum";
+        }
+        if (state.phase === "maximum") {
+          if (state.current !== undefined) {
+            const number = await sandboxNumber(state.current, budget, context, false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            state.maximum = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+            if (!Number.isSafeInteger(state.maximum) || state.maximum < state.length!)
+              throw new RangeError("Invalid SharedArrayBuffer maximum length.");
+          }
+          delete state.conversion;
+          delete state.current;
+          state.phase = "prototype";
+        }
+        if (state.phase === "prototype") {
+          const target = context?.newTarget ?? constructor;
+          state.prototype = await context.getProperty!(target, "prototype", undefined, state.property ??= {phase: "init"});
+          if (state.prototype === null || typeof state.prototype !== "object")
+            state.prototype = getFunctionRealmPrototype(target, "SharedArrayBuffer", prototype);
+          delete state.property;
+          state.phase = "allocate";
+        }
+        if (state.phase === "allocate") {
+          state.result = createSharedArrayBufferStorage(state.length!, state.maximum, budget);
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});
+        return state.result!;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor,"SharedArrayBuffer.create");
   Object.defineProperty(materializeFunctionProperties(constructor),"prototype",{value:prototype,writable:false});
   Object.defineProperties(prototype,{
     constructor:{value:constructor,writable:true,configurable:true},
@@ -142,6 +170,6 @@ function sharedBufferContext(context:SandboxCallContext|undefined,budget:Budget)
   const bridge:SandboxCallContext={...caller,
     invokeClosure:context?.invokeClosure??((callee,args,receiver,construct,newTarget)=>
       invokeBuiltinClosure(callee,args,budget,caller,receiver,construct,newTarget)),
-    getProperty:context?.getProperty??((value,key)=>sandboxGetProperty(value,key,value,budget,bridge))};
+    getProperty:context?.getProperty??((value,key,_source,progress)=>sandboxGetProperty(value,key,value,budget,bridge,undefined,progress))};
   return bridge;
 }

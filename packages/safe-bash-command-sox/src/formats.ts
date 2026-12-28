@@ -275,6 +275,11 @@ export function writeFormat(
             (bits === 8 ? "" : type === "wav" ? "le" : "be"));
   const duration = pcm.channels[0]!.length;
   const samples = duration * pcm.channels.length;
+  const companded = codec === "pcm_mulaw" || codec === "pcm_alaw";
+  if (companded) {
+    if (samples > maxOutputBytes) throw new Error("Output byte limit exceeded");
+    charge(samples);
+  }
   const narrow = (type === "raw" || id === "aiff") &&
     ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
   const defaultAiffComment = id === "aiff" && type !== "aifc" && codec.startsWith("pcm_s") &&
@@ -303,6 +308,26 @@ export function writeFormat(
     charge(samples);
     if (defaultAiffComment) charge(pcmBytes);
   }
+  const encoded = companded ? memory.allocate(samples, () => new Uint8Array(samples)) : undefined;
+  if (encoded) {
+    const alaw = codec === "pcm_alaw";
+    const scale = alaw ? 4096 : 8192;
+    for (let frame = 0; frame < duration; frame++) {
+      if (frame % 4096 === 0) charge(0);
+      for (let channel = 0; channel < pcm.channels.length; channel++) {
+        // SoX raw.c narrows to 13/14 bits with a positive half-step before
+        // G.711 companding. FFmpeg's PCM16 midpoint tables differ here.
+        const sample = Math.max(-scale, Math.min(scale - 1, Math.round(pcm.channels[channel]![frame]! * scale)));
+        const mask = alaw ? (sample < 0 ? 0x55 : 0xd5) : (sample < 0 ? 0x7f : 0xff);
+        const magnitude = alaw ? (sample < 0 ? -sample - 1 : sample) : Math.min(8159, Math.abs(sample)) + 33;
+        // Segment ends are 31, 63, ... for A-law and 63, 127, ... for mu-law.
+        const segment = Math.max(0, (alaw ? 27 : 26) - Math.clz32(magnitude));
+        const code = segment >= 8 ? 0x7f
+          : (segment << 4) | ((magnitude >> (alaw ? Math.max(1, segment) : segment + 1)) & 15);
+        encoded[frame * pcm.channels.length + channel] = code ^ mask;
+      }
+    }
+  }
   const doc: MediaDocument = {
     containerFormat: type,
     timescale: pcm.sampleRate,
@@ -324,10 +349,11 @@ export function writeFormat(
             codecName: codec,
             sampleRate: pcm.sampleRate,
             channels: pcm.channels.length,
-            bitsPerSample: bits
+            bitsPerSample: companded ? 8 : bits
           }
         ],
-        samples: [],
+        samples: encoded ? [{ data: encoded, size: encoded.length, dts: 0, pts: 0, cts: 0,
+          duration, isKeyframe: true, sampleDescriptionIndex: 1 }] : [],
         decodedAudio: {
           sampleRate: pcm.sampleRate,
           channels: pcm.channels.length,
@@ -353,9 +379,12 @@ export function writeFormat(
         }
       }
     }
-    return format.serialize(doc, {
-      audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
+    const result = format.serialize(doc, {
+      audioCodec: companded ? "copy" : codec, sampleFormat: bits > 16 ? "s32" : "s16",
+      limits: { maxOutputBytes }
     });
+    if (encoded) memory.free([encoded]);
+    return result;
   });
   if (defaultAiffComment) {
     // SoX owns this default; the shared AIFF writer also serves FFmpeg.

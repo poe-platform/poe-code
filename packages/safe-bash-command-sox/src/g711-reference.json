@@ -1,0 +1,29 @@
+{
+  "reference": "SoX 14.4.2 (Ubuntu 14.4.2+git20190427-4build4), -D -t raw -r 8000 -c 1 -e signed-integer -b BITS -L - -t raw -e LAW -b 8 -",
+  "sweeps": [
+    {
+      "encoding": "mu-law",
+      "bits": 16,
+      "samples": 65536,
+      "sha256": "cd03795221187036041e2c68724ebbcc497e1844823ff4ab4ac6e61bc5948fb3"
+    },
+    {
+      "encoding": "mu-law",
+      "bits": 32,
+      "samples": 49154,
+      "sha256": "8437616e74cf7d25b65f1e5e3a92ed73042efecc6d6269deec58d60e8b8ca04f"
+    },
+    {
+      "encoding": "a-law",
+      "bits": 16,
+      "samples": 65536,
+      "sha256": "9ad77510792fe7c8192acff6bf30d3fe660e5644727b703881516fa61dbabdeb"
+    },
+    {
+      "encoding": "a-law",
+      "bits": 32,
+      "samples": 24578,
+      "sha256": "b9a8090918574e80d998e8f3bb3e84463122d6a21b87abc33e174b4e18538deb"
+    }
+  ]
+}

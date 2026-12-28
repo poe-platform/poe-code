@@ -98,6 +98,26 @@ function argumentError(configuration: Settings, context: CommandContext, message
   return status(configuration, context, encoder.encode(`timeout: ${message}\nTry 'timeout --help' for more information.\n`), 125);
 }
 
+function durationOperand(bytes: Uint8Array): string {
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let result = "";
+  for (let index = 0; index < bytes.length;) {
+    const byte = bytes[index]!;
+    const size = byte >= 0xc2 && byte <= 0xdf ? 2
+      : byte >= 0xe0 && byte <= 0xef ? 3
+      : byte >= 0xf0 && byte <= 0xf4 ? 4 : 1;
+    try {
+      result += decoder.decode(bytes.subarray(index, index + size));
+      index += size;
+    } catch {
+      // Escape each malformed byte without conflating it with a real U+FFFD.
+      result += `\\${byte.toString(8).padStart(3, "0")}`;
+      index++;
+    }
+  }
+  return result;
+}
+
 function optionsObject(value: unknown): Record<PropertyKey, unknown> | undefined {
   if (value === undefined) return undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Timeout options must be an object");
@@ -219,7 +239,8 @@ function definition(configuration: Settings): CommandDefinition {
           const duration = token === "--kill-after" ? originalArgs[++offset] : token.slice(13);
           if (duration === undefined) return argumentError(configuration, context, `option '${originalToken}' requires an argument`);
           const killAfter = parseDuration(duration, locale);
-          if (killAfter.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${duration}’`);
+          if (killAfter.kind === "invalid") return argumentError(configuration, context,
+            `invalid time interval ‘${durationOperand(ownedArguments?.bytes(offset)?.subarray(originalToken.indexOf("=") + 1) ?? encoder.encode(duration))}’`);
           if (killAfter.kind === "overflow") return argumentError(configuration, context, `duration ‘${duration}’ exceeds supported range`);
           killAfterMilliseconds = killAfter.milliseconds;
           offset++;
@@ -246,7 +267,8 @@ function definition(configuration: Settings): CommandDefinition {
               const duration = token.slice(position + 1) || originalArgs[++offset];
               if (duration === undefined) return argumentError(configuration, context, `option requires an argument -- '${flag}'`);
               const killAfter = parseDuration(duration, locale);
-              if (killAfter.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${duration}’`);
+              if (killAfter.kind === "invalid") return argumentError(configuration, context,
+                `invalid time interval ‘${durationOperand(ownedArguments?.bytes(offset)?.subarray(token.length > position + 1 ? position + 1 : 0) ?? encoder.encode(duration))}’`);
               if (killAfter.kind === "overflow") return argumentError(configuration, context, `duration ‘${duration}’ exceeds supported range`);
               killAfterMilliseconds = killAfter.milliseconds;
               break;
@@ -274,7 +296,8 @@ function definition(configuration: Settings): CommandDefinition {
       const durationToken = originalArgs[offset];
       if (durationToken === undefined) return argumentError(configuration, context, "missing operand");
       const parsed = parseDuration(durationToken, locale);
-      if (parsed.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${durationToken}’`);
+      if (parsed.kind === "invalid") return argumentError(configuration, context,
+        `invalid time interval ‘${durationOperand(ownedArguments?.bytes(offset) ?? encoder.encode(durationToken))}’`);
       if (parsed.kind === "overflow") return argumentError(configuration, context, `duration ‘${durationToken}’ exceeds supported range`);
       const command = originalArgs[offset + 1];
       if (command === undefined) return argumentError(configuration, context, `missing operand after ‘${durationToken}’`);

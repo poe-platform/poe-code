@@ -6,11 +6,12 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createPdfuniteCommand, runPdfuniteCli } from "./index.js";
 
-function fixture(name: string, metadata: "direct" | "indirect" | "absent") {
+function fixture(name: string, metadata: "direct" | "indirect" | "absent", filenames: Record<string, string | null>) {
   const document = PdfDocument.create(); document.addPage(); document.setTitle("Document info is omitted");
   const value = (node: PdfCosNode) => metadata === "indirect" ? document.cos.allocateObject(node) : node;
   const stream = cosStream(new TextEncoder().encode(name), { compress: true, dict: cosDict({ Type: cosName("EmbeddedFile") }) });
-  const spec = cosDict({ Type: cosName("Filespec"), F: cosString(name), EF: cosDict({ F: document.cos.allocateObject(stream) }) });
+  const spec = cosDict({ Type: cosName("Filespec"), EF: cosDict({ F: document.cos.allocateObject(stream) }) });
+  for (const [field, filename] of Object.entries(filenames)) dictSet(spec, field, value(filename === null ? { kind: "null" } : cosString(filename)));
   if (metadata !== "absent") {
     dictSet(spec, "Desc", value(cosString(`Description Ω ${name}`)));
     dictSet(stream.dict, "Subtype", value(cosName("text/plain")));
@@ -20,9 +21,15 @@ function fixture(name: string, metadata: "direct" | "indirect" | "absent") {
   return document.save();
 }
 
-for (const mode of ["buffered", "retained"] as const) for (const metadata of ["direct", "indirect", "absent"] as const) for (const count of [1, 2]) {
-  it(`${mode} preserves ${metadata} attachment metadata from ${count} inputs`, async () => {
-    const names = ["first", "second"].slice(0, count), files = new Map(names.map(name => [name, fixture(name, metadata)]));
+const cases: { metadata: "direct" | "indirect" | "absent"; filenames: Record<string, string | null> }[] = [
+  ...(["direct", "indirect", "absent"] as const).map(metadata => ({ metadata, filenames: { F: "fallback.txt", UF: "展示 Ω.txt" } })),
+  ...([{ F: "fallback.txt", UF: "display.txt" }, { F: "same.txt", UF: "same.txt" }, { F: "", UF: "display.txt" },
+    { F: "fallback.txt" }, { UF: "display.txt" }, { F: "fallback.txt", UF: null }, { F: null, UF: "display.txt" }] satisfies Record<string, string | null>[])
+    .map(filenames => ({ metadata: "direct" as const, filenames })),
+];
+for (const mode of ["buffered", "retained"] as const) for (const { metadata, filenames } of cases) for (const count of [1, 2]) {
+  it(`${mode} preserves ${JSON.stringify(filenames)} and ${metadata} attachment metadata from ${count} inputs`, async () => {
+    const names = ["first", "second"].slice(0, count), files = new Map(names.map(name => [name, fixture(name, metadata, filenames)]));
     const args = [...names, "out.pdf"];
     let output: Uint8Array;
     if (mode === "buffered") {
@@ -43,6 +50,10 @@ for (const mode of ["buffered", "retained"] as const) for (const metadata of ["d
     assert.equal(pairs.length, count * 2);
     for (let index = 0; index < count; index++) {
       const spec = cos.resolveDict(pairs[index * 2 + 1])!, ef = cos.resolveDict(dictGet(spec, "EF"))!;
+      for (const field of ["F", "UF"]) {
+        const filename = cos.resolve(dictGet(spec, field));
+        assert.equal(filename?.kind === "string" ? decodePdfString(filename) : filename?.kind === "null" ? null : filename, filenames[field]);
+      }
       const stream = cos.resolve(dictGet(ef, "F"))!; assert.equal(stream.kind, "stream"); if (stream.kind !== "stream") throw new Error("Missing attachment stream");
       assert.equal(new TextDecoder().decode(cos.decodeStream(stream)), names[index]);
       const description = cos.resolve(dictGet(spec, "Desc")), subtype = cos.resolve(dictGet(stream.dict, "Subtype"));

@@ -8,18 +8,22 @@ const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/saf
 vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
 const { createPdfuniteCommand, runPdfuniteCli } = await import("../packages/safe-bash-command-pdfunite/src/index.js");
 
-type Attachment = { key: string; filename: string; text: string };
-const first = { key: "report-A", filename: "report.txt", text: "First" };
-const second = { key: "report-B", filename: "report.txt", text: "Second" };
-const sameKey = { key: "report-A", filename: "other.txt", text: "Other" };
-const distinct = { key: "report-C", filename: "other.txt", text: "Other" };
+type Attachment = { key: string; filename: string | null | undefined; unicodeFilename: string | null | undefined; text: string };
+const first = { key: "report-A", filename: "report.txt", unicodeFilename: "report.txt", text: "First" };
+const second = { key: "report-B", filename: "report.txt", unicodeFilename: "report.txt", text: "Second" };
+const sameKey = { key: "report-A", filename: "other.txt", unicodeFilename: "other.txt", text: "Other" };
+const distinct = { key: "report-C", filename: "other.txt", unicodeFilename: "other.txt", text: "Other" };
 
-function input(rows: Attachment[]) {
+function input(rows: Attachment[], indirect: boolean) {
   const doc = PdfDocument.create(); doc.addPage([100, 100]);
   const pairs: PdfCosNode[] = [];
-  for (const { key, filename, text } of rows) {
+  for (const { key, filename, unicodeFilename, text } of rows) {
     const stream = doc.cos.allocateObject(cosStream(new TextEncoder().encode(text)));
-    const spec = doc.cos.allocateObject(cosDict({ Type: cosName("Filespec"), F: cosString(filename), UF: cosString(filename), EF: cosDict({ F: stream }) }));
+    const fields: Record<string, PdfCosNode> = { Type: cosName("Filespec"), Desc: cosString(`Description ${text}`), EF: cosDict({ F: stream }) };
+    if (filename !== undefined) fields.F = filename === null ? { kind: "null" } : cosString(filename);
+    if (unicodeFilename !== undefined) fields.UF = unicodeFilename === null ? { kind: "null" } : cosString(unicodeFilename);
+    if (indirect) for (const key of ["F", "UF", "Desc"]) if (fields[key]) fields[key] = doc.cos.allocateObject(fields[key]);
+    const spec = doc.cos.allocateObject(cosDict(fields));
     pairs.push(cosString(key), spec);
   }
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray(pairs) }) }));
@@ -27,7 +31,7 @@ function input(rows: Attachment[]) {
   return doc.save();
 }
 
-const cases = [
+const cases: { name: string; sources: Attachment[][]; expected: Attachment[] }[] = [
   { name: "different keys sharing a filename", sources: [[first], [second]], expected: [first, second] },
   { name: "different keys in one source", sources: [[first, second]], expected: [first, second] },
   { name: "first value of a shared key", sources: [[first], [sameKey]], expected: [first] },
@@ -36,9 +40,23 @@ const cases = [
   { name: "sorted keys across sources", sources: [[second], [first]], expected: [first, second] },
 ];
 
-for (const retained of [false, true]) for (const { name, sources, expected } of cases) {
-  it(`preserves ${name} (retained=${retained})`, async () => {
-    const files = new Map(sources.map((rows, i) => [`input${i}.pdf`, input(rows)]));
+for (const [label, filename, unicodeFilename] of [
+  ["distinct", "fallback.txt", "display.txt"],
+  ["Unicode", "fallback.txt", "展示 Ω.txt"],
+  ["equal", "same.txt", "same.txt"],
+  ["empty fallback", "", "display.txt"],
+  ["F only", "fallback.txt", undefined],
+  ["UF only", undefined, "display.txt"],
+  ["null UF", "fallback.txt", null],
+  ["null F", null, "display.txt"],
+] as const) for (const count of [1, 2]) {
+  const row: Attachment = { key: "report-A", filename, unicodeFilename, text: "First" };
+  cases.push({ name: `${label} filenames from ${count} inputs`, sources: count === 1 ? [[row]] : [[row], [sameKey, second]], expected: count === 1 ? [row] : [row, second] });
+}
+
+for (const retained of [false, true]) for (const indirect of [false, true]) for (const { name, sources, expected } of cases) {
+  it(`preserves ${name} (retained=${retained}, indirect=${indirect})`, async () => {
+    const files = new Map(sources.map((rows, i) => [`input${i}.pdf`, input(rows, indirect)]));
     const args = [...files.keys(), "out.pdf"];
     let bytes: Uint8Array;
     if (retained) {
@@ -66,9 +84,14 @@ for (const retained of [false, true]) for (const { name, sources, expected } of 
       const ef = doc.cos.resolveDict(dictGet(spec, "EF"))!;
       const stream = doc.cos.resolve(dictGet(ef, "F"))!;
       expect(stream.kind).toBe("stream");
-      const filename = string(dictGet(spec, "UF"));
-      expect(string(dictGet(spec, "F"))).toBe(filename);
-      rows.push({ key: string(pairs[i]), filename, text: stream.kind === "stream" ? new TextDecoder().decode(doc.cos.decodeStream(stream)) : "" });
+      function filenameField(field: string) {
+        const node = doc.cos.resolve(dictGet(spec, field));
+        return node?.kind === "null" ? null : node === undefined ? undefined : string(node);
+      }
+      const filename = filenameField("F"), unicodeFilename = filenameField("UF");
+      const text = stream.kind === "stream" ? new TextDecoder().decode(doc.cos.decodeStream(stream)) : "";
+      expect(string(dictGet(spec, "Desc"))).toBe(`Description ${text}`);
+      rows.push({ key: string(pairs[i]), filename, unicodeFilename, text });
     }
     expect(rows).toEqual(expected);
     expect(doc.pageCount).toBe(sources.length);

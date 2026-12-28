@@ -29,7 +29,8 @@ function resolveLimits(options: PdfuniteCommandsOptions): Partial<PdfuniteLimits
 
 interface DetachedEmbeddedFile {
   readonly key: string;
-  readonly name: string;
+  readonly filename: PdfCosNode | undefined;
+  readonly unicodeFilename: PdfCosNode | undefined;
   readonly data: Uint8Array;
   readonly description: PdfCosNode | undefined;
   readonly metadata: PdfCosDict;
@@ -52,8 +53,10 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
     if (!fsDict) return;
     if (treeKey === undefined && seenFilespecs.has(fsDict)) return;
     seenFilespecs.add(fsDict);
-    const ufNode = cos.resolve(dictGet(fsDict, "UF") ?? dictGet(fsDict, "F"));
-    const name = ufNode?.kind === "string" ? decodePdfString(ufNode) : fallbackName;
+    const filename = dictGet(fsDict, "F"), unicodeFilename = dictGet(fsDict, "UF");
+    const preferred = cos.resolve(unicodeFilename);
+    const nameNode = preferred?.kind === "string" ? preferred : cos.resolve(filename);
+    const name = nameNode?.kind === "string" ? decodePdfString(nameNode) : fallbackName;
     const key = treeKey ?? name;
     const efDict = cos.resolveDict(dictGet(fsDict, "EF"));
     const streamNode = efDict
@@ -72,7 +75,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
         const value = dictGet(streamNode.dict, field);
         if (value) dictSet(metadata, field, copyMetadata(value));
       }
-      results.push({ key, name, data: cos.decodeStream(streamNode), description: description && copyMetadata(description), metadata });
+      results.push({ key, filename: filename && copyMetadata(filename), unicodeFilename: unicodeFilename && copyMetadata(unicodeFilename), data: cos.decodeStream(streamNode), description: description && copyMetadata(description), metadata });
     }
   };
 
@@ -319,10 +322,10 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }));
                 const filespec = cosDict({
                     Type: cosName("Filespec"),
-                    F: cosString(att.name),
-                    UF: cosString(att.name),
                     EF: cosDict({ F: efRef, UF: efRef }),
                 });
+                if (att.filename) dictSet(filespec, "F", att.filename);
+                if (att.unicodeFilename) dictSet(filespec, "UF", att.unicodeFilename);
                 if (att.description) dictSet(filespec, "Desc", att.description);
                 const fsRef = merged.cos.allocateObject(filespec);
                 namesPairs.push({ key: cosString(att.key), value: fsRef });

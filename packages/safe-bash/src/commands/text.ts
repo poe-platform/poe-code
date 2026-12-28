@@ -734,6 +734,7 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
   };
   const records = (async function* (): ByteSource {
     let previous: Uint8Array | undefined;
+    let previousOwned = false;
     let previousKey: Uint8Array | undefined;
     let count = 0;
     let emittedGroup = false;
@@ -743,10 +744,17 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
     const outCap = 65536;
     let outBuf = new Uint8Array(outCap);
     let outUsed = 0;
-    const flushChunks: Uint8Array[] = [];
-    const writeBytes = (bytes: Uint8Array) => {
+    const flushChunks: (Uint8Array | { bytes: Uint8Array; offset: number })[] = [];
+    const writeBytes = (bytes: Uint8Array, owned: boolean) => {
       let offset = 0;
       while (offset < bytes.length) {
+        // Only completed, private records may be read after a sink has run.
+        // Borrowed input keeps its eager snapshot before the first output await.
+        if (owned && outUsed === 0 && bytes.length - offset >= outCap) {
+          flushChunks.push({ bytes, offset });
+          offset += outCap;
+          continue;
+        }
         const avail = outBuf.length - outUsed;
         const take = Math.min(avail, bytes.length - offset);
         outBuf.set(bytes.subarray(offset, offset + take), outUsed);
@@ -767,12 +775,12 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
         outUsed = 0;
       }
     };
-    const emitLine = (lineBytes: Uint8Array) => {
+    const emitLine = (lineBytes: Uint8Array, owned: boolean) => {
       if (hasCount) writeUniqCountBytes(writeByte, count);
-      writeBytes(lineBytes);
+      writeBytes(lineBytes, owned);
       writeByte(delimiter);
     };
-    const processLine = (lineBytes: Uint8Array) => {
+    const processLine = (lineBytes: Uint8Array, owned: boolean) => {
       context.signal.throwIfAborted();
       const currentKey = key(lineBytes);
       if (previousKey && previousKey.length === currentKey.length && compareByteArrays(previousKey, currentKey) === 0) {
@@ -780,24 +788,26 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
         if (expanded) {
           if (allRepeated && count === 2) {
             if (method === "prepend" || (method === "separate" && emittedGroup)) writeByte(delimiter);
-            if (!onlyUnique) emitLine(previous!);
+            if (!onlyUnique) emitLine(previous!, previousOwned);
             emittedGroup = true;
           }
           // GNU -D -u emits each repeated record only when its successor arrives.
-          emitLine(onlyUnique ? previous! : lineBytes);
+          emitLine(onlyUnique ? previous! : lineBytes, onlyUnique ? previousOwned : owned);
           if (onlyUnique) {
             previous = lineBytes;
+            previousOwned = owned;
             previousKey = currentKey;
           }
         }
       } else {
-        if (!expanded && previous !== undefined && selected()) emitLine(previous);
+        if (!expanded && previous !== undefined && selected()) emitLine(previous, previousOwned);
         previous = lineBytes;
+        previousOwned = owned;
         previousKey = currentKey;
         count = 1;
         if (groupMethod !== undefined) {
           if (method === "prepend" || method === "both" || emittedGroup) writeByte(delimiter);
-          emitLine(previous);
+          emitLine(previous, previousOwned);
           emittedGroup = true;
         }
       }
@@ -809,14 +819,19 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
         while (start < chunk.length) {
           const offset = chunk.indexOf(delimiter, start);
           if (offset < 0) break;
-          const lineBytes = pending.size === 0 ? chunk.subarray(start, offset) : pending.finish(undefined, chunk, start, offset);
+          const owned = pending.size !== 0;
+          const lineBytes = owned ? pending.finish(undefined, chunk, start, offset) : chunk.subarray(start, offset);
           if (lineBytes.length > bufferLimit) throw new FsError("EFBIG", { message: "line buffer limit exceeded" });
-          processLine(lineBytes);
-          while (flushChunks.length) yield flushChunks.shift()!;
+          processLine(lineBytes, owned);
+          while (flushChunks.length) {
+            const queued = flushChunks.shift()!;
+            yield queued instanceof Uint8Array ? queued : new Uint8Array(queued.bytes.subarray(queued.offset, queued.offset + outCap));
+          }
           start = offset + 1;
         }
         if (previous && pending.size === 0 && previous.buffer === chunk.buffer) {
           previous = new Uint8Array(previous);
+          previousOwned = true;
           if (previousKey?.buffer === chunk.buffer) previousKey = key(previous);
         }
         pending.append(chunk, start);
@@ -826,15 +841,21 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
         }
       }
       if (pending.size) {
-        processLine(pending.finish(undefined));
-        while (flushChunks.length) yield flushChunks.shift()!;
+        processLine(pending.finish(undefined), true);
+        while (flushChunks.length) {
+          const queued = flushChunks.shift()!;
+          yield queued instanceof Uint8Array ? queued : new Uint8Array(queued.bytes.subarray(queued.offset, queued.offset + outCap));
+        }
       }
     } finally {
       pending.clear();
     }
-    if (!expanded && previous !== undefined && selected()) emitLine(previous);
+    if (!expanded && previous !== undefined && selected()) emitLine(previous, previousOwned);
     if (emittedGroup && (method === "append" || method === "both")) writeByte(delimiter);
-    while (flushChunks.length) yield flushChunks.shift()!;
+    while (flushChunks.length) {
+      const queued = flushChunks.shift()!;
+      yield queued instanceof Uint8Array ? queued : new Uint8Array(queued.bytes.subarray(queued.offset, queued.offset + outCap));
+    }
     if (outUsed > 0) yield outBuf.subarray(0, outUsed);
   })();
   try {

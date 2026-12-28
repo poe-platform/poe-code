@@ -1049,8 +1049,15 @@ async function lookupArray(receiver: SandboxValue, method: "includes" | "indexOf
         if (!present) { state.index += reverse ? -1 : 1; state.phase = "loop"; continue; }
         state.phase = "get";
       }
-      const entry = await read(state.index);
-      state.property = {phase: "init"};
+      // Finish saved getters and prototype walks before considering a new own property.
+      const own = Array.isArray(state.receiver) && state.property.phase === "init" && state.property.lookup === undefined
+        ? Object.getOwnPropertyDescriptor(state.receiver, state.index) : undefined;
+      let entry: SandboxValue;
+      if (own !== undefined && "value" in own) entry = own.value as SandboxValue;
+      else {
+        entry = await read(state.index);
+        state.property = {phase: "init"};
+      }
       if (entry === args[0] || includes && Number.isNaN(entry) && Number.isNaN(args[0])) return includes ? true : state.index;
       state.index += reverse ? -1 : 1; state.phase = "loop";
     }

@@ -3266,6 +3266,16 @@ pub fn execute_git_cli_with_input(
             let deleted_mode = sub_args.contains(&"-d") || sub_args.contains(&"--deleted");
             let nul_term = sub_args.contains(&"-z");
             let sep_ch = if nul_term { '\0' } else { '\n' };
+            let quote_high_bytes = get_config(fs, &gitdir, "core.quotePath")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(true);
+            let quote_path = |path: &str| {
+                if nul_term {
+                    path.to_string()
+                } else {
+                    crate::cli_files::quote_path(path, quote_high_bytes)
+                }
+            };
             let filter_paths: Vec<String> = positionals
                 .iter()
                 .map(|arg| repository_path(&repo_root, &effective_cwd, arg))
@@ -3287,7 +3297,7 @@ pub fn execute_git_cli_with_input(
                     }
                     out.push_str(&format!(
                         "{:06o} {} {}\t{}{sep_ch}",
-                        e.mode, e.oid, e.flags.stage, e.path
+                        e.mode, e.oid, e.flags.stage, quote_path(&e.path)
                     ));
                 }
                 return CliResult::ok(out);
@@ -3326,7 +3336,7 @@ pub fn execute_git_cli_with_input(
                     {
                         continue;
                     }
-                    out.push_str(&format!("{path}{sep_ch}"));
+                    out.push_str(&format!("{}{sep_ch}", quote_path(&path)));
                 }
                 return CliResult::ok(out);
             }
@@ -3339,7 +3349,7 @@ pub fn execute_git_cli_with_input(
                         {
                             continue;
                         }
-                        out.push_str(&format!("{f}{sep_ch}"));
+                        out.push_str(&format!("{}{sep_ch}", quote_path(&f)));
                     }
                     CliResult::ok(out)
                 }

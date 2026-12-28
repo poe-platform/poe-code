@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 async function render(fs: ReturnType<typeof createMemoryFuseFileSystem>, padding: string) {
   let stderr = "";
@@ -39,7 +40,7 @@ test("bundled drawtext boxborderw expands the box while preserving the glyph", a
   t.after(() => fs.destroy());
   const input = new Uint8Array(128 * 96 * 3);
   await writeFuseFile(fs, "/in", input);
-  await writeFuseFile(fs, "/DejaVuSans.ttf", readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url)));
+  await writeFuseFile(fs, "/DejaVuSans.ttf", decodeFont(dejavuSans));
   const plain = await render(fs, "");
   assert.deepEqual(await render(fs, ":boxborderw=0"), plain);
   const padded = await render(fs, ":boxborderw=5");

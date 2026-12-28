@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 test("bundled drawtext honors explicit box width and height with transparent text", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   await writeFuseFile(fs, "/in", new Uint8Array(64 * 32 * 3));
-  await writeFuseFile(fs, "/font.ttf", readFileSync(new URL(
-    "../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url)));
+  await writeFuseFile(fs, "/font.ttf", decodeFont(dejavuSans));
   for (const [width, height] of [[20, 10], [30, 12]] as const) {
     let stderr = "";
     const result = await createFfmpegCommand().execute({

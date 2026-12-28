@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 test("bundled ffmpeg rejects unknown drawtext FreeType flags and accepts valid flags", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/in", Buffer.alloc(128 * 96 * 3));
-    await writeFuseFile(fs, "/DejaVuSans.ttf", await readFile(new URL(
-      "../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url)));
+    await writeFuseFile(fs, "/DejaVuSans.ttf", decodeFont(dejavuSans));
     for (const flags of ["not_a_freetype_flag", "default", "no_hinting+no_bitmap"]) {
       const stderr: Uint8Array[] = [];
       const result = await createFfmpegCommand().execute({

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import dejavuSans from "@poe-code/document-fonts/latin/DejaVuSans";
+import { decodeFont } from "@poe-code/document-fonts/decode";
 
 const width = 128;
 const height = 96;
 const input = new Uint8Array(width * height * 3);
-const font = readFileSync(new URL("../../safe-bash-svg-engine/assets/DejaVuSans.ttf", import.meta.url));
+const font = decodeFont(dejavuSans);
 
 async function render(options = "") {
   const fs = createMemoryFuseFileSystem();

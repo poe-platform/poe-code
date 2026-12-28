@@ -137,6 +137,28 @@ test("nproc rejects trailing whitespace in --ignore while accepting leading whit
   }
 });
 
+// Recorded GNU coreutils 9.4 and 9.12 results, LC_ALL=C and OMP_NUM_THREADS=7.
+// Only C whitespace may precede the optional plus and decimal digits.
+for (const [prefix, accepted] of [
+  ["", true], [" ", true], ["\t", true], ["\n", true],
+  ["\v", true], ["\f", true], ["\r", true], ["\u0085", false],
+  ["\u00a0", false], ["\u1680", false], ["\u2000", false], ["\u2003", false],
+  ["\u2028", false], ["\u2029", false], ["\u202f", false], ["\u205f", false],
+  ["\u3000", false], ["\ufeff", false],
+] as const) {
+  for (const form of ["equals", "separate"]) {
+    test(`nproc --ignore ${form} with leading ${JSON.stringify(prefix)}`, async () => {
+      for (const number of ["2", "+2"]) {
+        const value = prefix + number;
+        const args = form === "equals" ? [`--ignore=${value}`] : ["--ignore", value];
+        assert.deepEqual(await runNproc(args, { LC_ALL: "C", OMP_NUM_THREADS: "7" }), accepted
+          ? { exitCode: 0, stdout: "5\n", stderr: "" }
+          : { exitCode: 1, stdout: "", stderr: `nproc: invalid number: '${value}'\n` });
+      }
+    });
+  }
+}
+
 // GNU coreutils 9.7 on 64-bit platforms uses unsigned long counts. gnulib
 // parse_omp_threads requires a digit after whitespace and saturates overflow.
 test("nproc preserves unsigned 64-bit counts and exact subtraction", async () => {

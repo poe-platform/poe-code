@@ -177,8 +177,8 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
             await writeOutput(context, context.stderr, `nproc: option '${name}' requires an argument\nTry 'nproc --help' for more information.\n`);
             return { exitCode: 1 };
           }
-          // Require the absolute end: `$` also accepts a final line break.
-          if (!/^[+]?\d+(?![\s\S])/.test(valStr.trimStart())) {
+          // C-locale leading whitespace only; `$` would accept a final line break.
+          if (!/^[ \t\n\v\f\r]*[+]?\d+(?![\s\S])/.test(valStr)) {
             await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }

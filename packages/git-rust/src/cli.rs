@@ -3286,7 +3286,7 @@ pub fn execute_git_cli_with_input(
                         continue;
                     }
                     let include = (others_mode && st == 0 && w == 2 && (!exclude_std || !crate::is_ignored(fs, &repo_root, Some(&gitdir), &path)))
-                        || (modified_mode && st != 0 && w == 2)
+                        || (modified_mode && st != 0 && w != st)
                         || (deleted_mode && st != 0 && w == 0);
                     if include {
                         out.push_str(&format!("{path}{sep_ch}"));

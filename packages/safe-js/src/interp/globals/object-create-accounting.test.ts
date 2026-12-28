@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { run } from "../../run.js";
 import { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { getSandboxPrototype, markDescriptorObject } from "../object-model.js";
@@ -92,4 +93,10 @@ it("reads accessor captures freshly after warming Object.create snapshots", asyn
   Object.freeze(value);
   expect(Reflect.defineProperty(value, "hidden", { value: "replacement" })).toBe(false);
   expect(measureSandboxData([value])).toBe(before + 1000);
+});
+
+it.each(["null", "Object.prototype"])("keeps public Object.create results natively cloneable: %s", async prototype => {
+  const result = await run(`return Object.create(${prototype}, {value: {value: 7, enumerable: true}});`);
+  expect(result.ok).toBe(true);
+  expect(structuredClone(result.returnValue)).toEqual({value: 7});
 });

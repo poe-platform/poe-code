@@ -916,7 +916,8 @@ export function getSandboxDataProperty(
 }
 
 export function createOrdinaryObject(prototype: object | null, properties: SandboxObject = {}): SandboxObject {
-  const value = { ...properties };
+  const value = nativeIntrinsicObjectHas(properties) && runResources.getStore()?.nativeDataResults !== true
+    ? createIntrinsicObject({...properties}) : {...properties};
   storePrototype(value, prototype);
   if (prototype !== null) defaultPrototypeLinks.set(value, prototype);
   return value;

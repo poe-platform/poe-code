@@ -71,7 +71,7 @@ export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = I
       result += character;
       if (character === "\r") column = 0;
       else if (character === "\b") column = Math.max(0, column - 1);
-      else column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
     }
   }
   return result;

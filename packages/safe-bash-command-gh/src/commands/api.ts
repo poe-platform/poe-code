@@ -48,6 +48,15 @@ function cacheDuration(value: string): number {
   return sign * total;
 }
 
+function fieldType(value: unknown): string {
+  if (value === null) return "<nil>";
+  if (Array.isArray(value)) return "[]interface {}";
+  if (typeof value === "object") return "map[string]interface {}";
+  if (typeof value === "boolean") return "bool";
+  if (typeof value === "number") return "int";
+  return typeof value;
+}
+
 function setNestedField(target: Record<string, unknown>, keyPath: string, value: unknown): void {
   const bracketMatch = /^([^[\]]+)((?:\[[^\]]*\])+)$/u.exec(keyPath);
   const rootKey = bracketMatch?.[1] ?? keyPath;
@@ -58,6 +67,9 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
     throw new Error(`invalid field key: ${keyPath}`);
   }
   if (!bracketMatch) {
+    if (Object.hasOwn(target, keyPath)) {
+      throw new Error(`unexpected override existing field under ${JSON.stringify(keyPath)}`);
+    }
     target[keyPath] = value;
     return;
   }
@@ -71,36 +83,33 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
     const obj = cursor as Record<string, unknown>;
 
     if (seg === "") {
-      if (!Object.hasOwn(obj, currentKey) || !Array.isArray(obj[currentKey])) {
+      if (!Object.hasOwn(obj, currentKey)) {
         obj[currentKey] = [];
+      } else if (!Array.isArray(obj[currentKey])) {
+        throw new Error(`expected array type under ${JSON.stringify(currentKey)}, got ${fieldType(obj[currentKey])}`);
       }
       const arr = obj[currentKey] as unknown[];
       if (isLast) {
         arr.push(value);
       } else {
-        const nextKey = segments[++i]!;
-        const last = arr.at(-1);
-        // Siblings and array values share the last object; a repeated scalar
-        // or map field starts the next object, matching gh's field grouping.
-        const reuseLast = last !== null && typeof last === "object" && !Array.isArray(last)
-          && (!Object.hasOwn(last, nextKey) || Array.isArray((last as Record<string, unknown>)[nextKey]));
-        const nextContainer: Record<string, unknown> = reuseLast ? last as Record<string, unknown> : {};
-        if (!reuseLast) arr.push(nextContainer);
+        const nextContainer: Record<string, unknown> = {};
+        arr.push(nextContainer);
         cursor = nextContainer;
-        currentKey = nextKey;
-        if (i === segments.length - 1) nextContainer[currentKey] = value;
       }
     } else {
+      if (!Object.hasOwn(obj, currentKey)) {
+        obj[currentKey] = {};
+      } else if (obj[currentKey] === null || typeof obj[currentKey] !== "object" || Array.isArray(obj[currentKey])) {
+        throw new Error(`expected map type under ${JSON.stringify(currentKey)}, got ${fieldType(obj[currentKey])}`);
+      }
+      const map = obj[currentKey] as Record<string, unknown>;
       if (isLast) {
-        if (!Object.hasOwn(obj, currentKey) || !obj[currentKey] || typeof obj[currentKey] !== "object") {
-          obj[currentKey] = {};
+        if (Object.hasOwn(map, seg)) {
+          throw new Error(`unexpected override existing field under ${JSON.stringify(seg)}`);
         }
-        (obj[currentKey] as Record<string, unknown>)[seg] = value;
+        map[seg] = value;
       } else {
-        if (!Object.hasOwn(obj, currentKey) || !obj[currentKey] || typeof obj[currentKey] !== "object") {
-          obj[currentKey] = {};
-        }
-        cursor = obj[currentKey] as Record<string, unknown>;
+        cursor = map;
         currentKey = seg;
       }
     }

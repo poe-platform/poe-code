@@ -21,9 +21,10 @@ export function installCollectionPrototypes(realmBudget: Budget, mapConstructor:
       return callMapMethod(receiver, name, args, {
         budget,
         callClosure: (closure, values, _stack, thisValue) => invokeBuiltinClosure(closure, values, budget, context, thisValue)
-      }, context?.stack ?? []);
+      }, context?.stack ?? [], context?.reflectionFrame);
     }
   })]));
+  reflectionMethods.set(mapMethods.getOrInsertComputed, "Map.getOrInsertComputed");
   const setMethods = Object.fromEntries([...setMethodNames].filter(name => name !== "keys").map(name => [name, createSandboxClosure({
     guest: true, sandbox: true, name, length: Set.prototype[name].length,
     call: (args, context) => {

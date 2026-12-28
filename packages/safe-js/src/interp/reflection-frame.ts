@@ -6,6 +6,8 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Map.getOrInsertComputed": ["Map", "prototype", "getOrInsertComputed"],
+  "WeakMap.getOrInsertComputed": ["WeakMap", "prototype", "getOrInsertComputed"],
   "Intl.ListFormat.create": ["Intl", "ListFormat"],
   "BigInt.asIntN": ["BigInt", "asIntN"],
   "BigInt.asUintN": ["BigInt", "asUintN"],
@@ -237,6 +239,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Map.getOrInsertComputed", "WeakMap.getOrInsertComputed",
   "Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
   "Intl.PluralRules.select", "Intl.PluralRules.selectRange",
   "Intl.PluralRules.create",

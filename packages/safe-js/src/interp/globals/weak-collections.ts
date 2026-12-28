@@ -1,3 +1,4 @@
+import { reflectionMethods } from "../reflection-frame.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -70,7 +71,7 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
       [Symbol.toStringTag]: { value: name, configurable: true }
     });
     for (const method of [adderName, "delete", "has", ...(kind === "map" ? ["get", "getOrInsert", "getOrInsertComputed"] : [])]) {
-      Object.defineProperty(prototype, method, { writable: true, configurable: true, value: createSandboxClosure({
+      const closure = createSandboxClosure({
         guest: true, sandbox: true, name: method,
         length: method === "set" || method === "getOrInsert" || method === "getOrInsertComputed" ? 2 : 1,
         call: ([key, value], context) => {
@@ -80,11 +81,12 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
           if (state?.kind !== kind) throw new TypeError(`Incompatible ${name} receiver.`);
           const weakKey = canHoldWeakTarget(key, budget) ? key : undefined;
           const insert = method === "getOrInsert" || method === "getOrInsertComputed";
+          const frame = context?.reflectionFrame;
           if (method === adderName || insert) {
             if (weakKey === undefined) throw new TypeError("Invalid weak collection key.");
             if (method === "getOrInsertComputed" && !isSandboxClosure(value))
               throw new TypeError("WeakMap.prototype.getOrInsertComputed requires a callback function.");
-            if (insert && state.entries.has(weakKey)) return state.entries.get(weakKey)!.value;
+            if (insert && frame?.state === undefined && state.entries.has(weakKey)) return state.entries.get(weakKey)!.value;
             const store = (stored: SandboxValue) => {
               const added = state.entries.has(weakKey) ? 0 : 1;
               if (budget.limits.arrayLength !== undefined && state.references.size + added > budget.limits.arrayLength) {
@@ -102,10 +104,14 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
               return insert ? stored : receiver;
             };
             if (method === "getOrInsertComputed") {
-              let computed: SandboxValue;
-              const release = retainValues(budget, () => [receiver, key, value, computed]);
+              const progress = (frame?.state ?? {phase: "call", value: undefined}) as {phase: string; value: SandboxValue};
+              if (frame !== undefined) frame.state = progress;
+              const release = retainValues(budget, () => [receiver, key, value, progress]);
+              if (progress.phase === "store") {
+                try { return store(progress.value); } finally { release(); }
+              }
               return invokeBuiltinClosure(value as SandboxClosure, [key], budget, context, undefined)
-                .then(result => { computed = result; return store(result); })
+                .then(result => { progress.value = result; progress.phase = "store"; return store(result); })
                 .finally(release);
             }
             return store(value);
@@ -114,7 +120,9 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
           if (method === "has") return weakKey !== undefined && state.entries.has(weakKey);
           return weakKey !== undefined && deleteWeakEntry(receiver as object, weakKey);
         }
-      }) });
+      });
+      if (method === "getOrInsertComputed") reflectionMethods.set(closure, "WeakMap.getOrInsertComputed");
+      Object.defineProperty(prototype, method, { writable: true, configurable: true, value: closure });
     }
     setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
     registerIntrinsicFunction(realmBudget, constructor);

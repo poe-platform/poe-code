@@ -2894,6 +2894,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid ListFormat iterator snapshot.");
       } else if (phase !== "acquire") throw new TypeError("Missing ListFormat iterator.");
     }
+    if (node.operation === "Map.getOrInsertComputed" || node.operation === "WeakMap.getOrInsertComputed") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "value"]);
+      if (node.phase !== "key" || !absent(node.key) || !["call", "store"].includes(String(progress.phase)) ||
+          node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
+        throw new TypeError("Invalid computed map insertion progress.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

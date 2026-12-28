@@ -1,3 +1,4 @@
+import type { ReflectionFrame } from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import {
   createSandboxClosure,
@@ -74,7 +75,7 @@ export function getMapMember(
     call: (args, context) => {
       const receiver = context?.thisValue;
       if (!isSandboxMap(receiver)) throw new TypeError(`Map#${property} requires a Map receiver.`);
-      return callMapMethod(receiver, property, args, options, context?.stack ?? []);
+      return callMapMethod(receiver, property, args, options, context?.stack ?? [], context?.reflectionFrame);
     },
     name: property
   });
@@ -85,7 +86,8 @@ export async function callMapMethod(
   methodName: MapMethodName,
   args: readonly SandboxValue[],
   options: MapMethodOptions,
-  stack: readonly string[] = []
+  stack: readonly string[] = [],
+  frame?: ReflectionFrame
 ): Promise<SandboxValue> {
   switch (methodName) {
     case "get":
@@ -96,20 +98,23 @@ export async function callMapMethod(
       if (methodName === "getOrInsertComputed" && !isSandboxClosure(callback))
         throw new TypeError("Map.prototype.getOrInsertComputed requires a callback function.");
       const key = args[0] === 0 ? 0 : args[0];
-      if (target.entries.has(key)) return target.entries.get(key);
-      let value: SandboxValue = args[1];
-      const release = retainValues(options.budget, () => [target, key, callback, value]);
+      if (frame?.state === undefined && target.entries.has(key)) return target.entries.get(key);
+      const state = (frame?.state ?? {phase: methodName === "getOrInsertComputed" ? "call" : "store", value: args[1]}) as {phase: string; value: SandboxValue};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(options.budget, () => [target, key, callback, state]);
       try {
-        if (methodName === "getOrInsertComputed")
-          value = await options.callClosure(callback as SandboxClosure, [key], stack);
+        if (state.phase === "call") {
+          state.value = await options.callClosure(callback as SandboxClosure, [key], stack);
+          state.phase = "store";
+        }
         // The callback can create, delete or replace this key. Update the live
         // entry in place, preserving its current insertion order.
         assertCollectionMutable(target);
         const exists = target.entries.has(key);
         options.budget.allocateCollectionEntries(target.entries.size + (exists ? 0 : 1));
         if (!exists) updateKeyedCollectionCallbacks(target, "add", key);
-        target.entries.set(key, value);
-        return value;
+        target.entries.set(key, state.value);
+        return state.value;
       } finally { release(); }
     }
     case "set": {

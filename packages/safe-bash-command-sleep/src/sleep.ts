@@ -1,23 +1,35 @@
-import type { CommandDefinition } from "safe-bash-contracts";
+import { getCommandArguments, type CommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
 const usageHint = "Try 'sleep --help' for more information.";
 
-function quote(value: string, utf8: boolean, checkBudget?: () => void): string {
+function quote(value: Uint8Array, utf8: boolean, checkBudget?: () => void): string {
   const escapes: Readonly<Record<number, string>> = { 7: "a", 8: "b", 9: "t", 10: "n", 11: "v", 12: "f", 13: "r" };
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let result = utf8 ? "‘" : "'";
-  for (const character of value) {
+  for (let index = 0; index < value.length;) {
     checkBudget?.();
+    const byte = value[index]!;
+    let length = 1;
+    let character = String.fromCharCode(byte);
+    if (utf8 && byte >= 0xc2 && byte <= 0xf4) {
+      const size = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
+      try {
+        character = decoder.decode(value.subarray(index, index + size));
+        length = size;
+      } catch { /* Malformed UTF-8 is quoted one original byte at a time. */ }
+    }
     const point = character.codePointAt(0)!;
     if (point === 92 || !utf8 && point === 39 || utf8 && character === "’") result += `\\${character}`;
-    else if (point < 32 || point >= 127 && (!utf8 || point <= 159)) {
-      for (const byte of new TextEncoder().encode(character)) result += `\\${escapes[byte] ?? byte.toString(8).padStart(3, "0")}`;
+    else if (point < 32 || point >= 127 && (length === 1 || point <= 159)) {
+      for (const byte of value.subarray(index, index + length)) result += `\\${escapes[byte] ?? byte.toString(8).padStart(3, "0")}`;
     } else result += character;
+    index += length;
   }
   return result + (utf8 ? "’" : "'");
 }
 
-function duration(arguments_: readonly string[], locale: string, utf8: boolean, checkBudget?: () => void): number {
+function duration(arguments_: CommandArguments, locale: string, utf8: boolean, checkBudget?: () => void): number {
   let decimal = ".";
   const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
   if (language !== "C" && language !== "POSIX") {
@@ -29,21 +41,21 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean, 
     } catch { /* Invalid or unsupported locales retain the C decimal point. */ }
   }
   let seconds = 0;
-  const invalid: string[] = [];
-  for (const value of arguments_) {
+  const invalid: number[] = [];
+  for (const [index, value] of arguments_.args.entries()) {
     checkBudget?.();
     const infinity = value.replace(/^[ \t\n\r\v\f]*/, "");
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
     if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
     const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value.replace(decimal, "."));
-    if (!match) { invalid.push(value); continue; }
+    if (!match) { invalid.push(index); continue; }
     const hexadecimal = /^0[xX]([\da-fA-F]*)(?:\.([\da-fA-F]*))?(?:[pP]([+-]?\d+))?$/.exec(match[2]!);
     let operand: number;
     if (hexadecimal) {
       const fraction = hexadecimal[2] ?? "";
       let coefficient = BigInt(`0x${hexadecimal[1]}${fraction}`);
       if (!coefficient) continue;
-      if (match[1] === "-") { invalid.push(value); continue; }
+      if (match[1] === "-") { invalid.push(index); continue; }
       const exponent = BigInt(hexadecimal[3] ?? "0") - 4n * BigInt(fraction.length);
       const bits = BigInt(coefficient.toString(2).length);
       // Bound expansion for arbitrarily large exponents before converting to double.
@@ -56,14 +68,14 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean, 
       }
     } else {
       // Check the coefficient before floating-point underflow can turn it into zero.
-      if (match[1] === "-" && /^[^eE]*[1-9]/.test(match[2]!)) { invalid.push(value); continue; }
+      if (match[1] === "-" && /^[^eE]*[1-9]/.test(match[2]!)) { invalid.push(index); continue; }
       operand = Number(match[2]);
     }
     const multiplier = match[3] === "d" ? 86400 : match[3] === "h" ? 3600 : match[3] === "m" ? 60 : 1;
     seconds += operand * multiplier;
   }
   if (invalid.length) throw new CommandFailure(
-    invalid.map(value => `invalid time interval ${quote(value, utf8, checkBudget)}`).join("\nsleep: ") + `\n${usageHint}`);
+    invalid.map(index => `invalid time interval ${quote(arguments_.bytes(index)!, utf8, checkBudget)}`).join("\nsleep: ") + `\n${usageHint}`);
   return seconds * 1000;
 }
 
@@ -122,11 +134,11 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
     const messagesLocale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
     const utf8 = messagesLocale.toLowerCase().replaceAll("-", "").includes("utf8");
     let informational: string | undefined;
-    let operands = context.args;
+    let operands = getCommandArguments(context);
     for (const [index, argument] of context.args.entries()) {
       context.checkBudget?.();
       if (argument === "--") {
-        operands = [...context.args.slice(0, index), ...context.args.slice(index + 1)];
+        operands = operands.slice(0, index).concat(operands.slice(index + 1));
         break;
       }
       if (argument.startsWith("--")) {

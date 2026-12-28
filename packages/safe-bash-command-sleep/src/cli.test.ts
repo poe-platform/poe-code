@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createCommandArguments, shellValueBytes, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createSleepCommand } from "./index.js";
 
 // Recorded GNU diagnostics (LC_ALL=C), also specified by coreutils v9.7 sleep.c.
 // Help follows v9.7; version identifies the virtual implementation honestly.
 const hint = "Try 'sleep --help' for more information.\n";
-const cases: { args: string[]; stderr: string; exitCode?: number; env?: Record<string, string> }[] = [
+const cases: { args: ShellValue[]; stderr: string; exitCode?: number; env?: Record<string, string> }[] = [
  { args: [], stderr: "sleep: missing operand\n" + hint },
  { args: ["bad", "0", "worse"], stderr: "sleep: invalid time interval 'bad'\nsleep: invalid time interval 'worse'\n" + hint },
  // Recorded GNU coreutils 9.7-3 C-locale output for NBSP-prefixed infinity.
@@ -35,8 +35,33 @@ const cases: { args: string[]; stderr: string; exitCode?: number; env?: Record<s
  { args: ["0", "0s", "0m"], stderr: "", exitCode: 0 },
 ];
 
+// Recorded GNU coreutils 9.4/9.10 byte diagnostics in C and C.UTF-8.
+for (const [hex, escaped, unicode = escaped] of [
+ ["ff", "\\377"], ["80", "\\200"], ["c3", "\\303"],
+ ["c0af", "\\300\\257"], ["eda080", "\\355\\240\\200"],
+ ["61ff62", "a\\377b"], ["efbfbd", "\\357\\277\\275", "�"],
+ ["cebb", "\\316\\273", "λ"], ["610a62", "a\\nb"],
+ ["610962", "a\\tb"], ["615c62", "a\\\\b"], ["612762", "a\\'b", "a'b"],
+ // Recorded locally with GNU coreutils 9.4: truncated/out-of-range UTF-8,
+ // mixed valid and malformed bytes, the closing quote, and a four-byte scalar.
+ ["e282", "\\342\\202"], ["f4908080", "\\364\\220\\200\\200"],
+ ["c3a9ffefbfbd", "\\303\\251\\377\\357\\277\\275", "é\\377�"],
+ ["e28099", "\\342\\200\\231", "\\’"], ["f09f9880", "\\360\\237\\230\\200", "😀"],
+] as const) {
+ for (const locale of ["C", "C.UTF-8"]) {
+  cases.push({
+   args: ["0", "--", shellValueFromBytes(Buffer.from(hex, "hex")), "0", "bad"],
+   env: { LC_ALL: locale },
+   stderr: (locale === "C"
+    ? `sleep: invalid time interval '${escaped}'\nsleep: invalid time interval 'bad'\n`
+    : `sleep: invalid time interval ‘${unicode}’\nsleep: invalid time interval ‘bad’\n`) + hint,
+  });
+ }
+}
+
 for (const { args, stderr: expected, exitCode = 1, env = { LC_ALL: "C" } } of cases) {
- test(`sleep CLI ${JSON.stringify(args)}`, async () => {
+ const label = args.map(value => typeof value === "string" ? value : { hex: Buffer.from(shellValueBytes(value)).toString("hex") });
+ test(`sleep CLI ${JSON.stringify(label)} in ${env.LC_ALL ?? "C"}`, async () => {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createSleepCommand({ scheduler: {

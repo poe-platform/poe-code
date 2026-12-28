@@ -59,7 +59,7 @@ for (const path of ["convert", "retained", "command"]) {
     expect(blocks[0].c[1][0][1].t).toBe("BulletList");
   });
   it(`keeps malformed markers and code literal through ${path}`, async () => {
-    for (const marker of ["(a.", "(1.", "(iv.", "()", "((a))", "(a)b", "(iiii)", "(1234567890)"]) {
+    for (const marker of ["(a.", "(1.", "(iv.", "()", "((a))", "(a)b", "(iiii)", "(1234567890)", "(K)"]) {
       expect(JSON.parse(await render(`${marker} text\n`)).blocks[0].t).toBe("Para");
     }
     expect(JSON.parse(await render("```\n(a) First\n```\n")).blocks[0]).toEqual(

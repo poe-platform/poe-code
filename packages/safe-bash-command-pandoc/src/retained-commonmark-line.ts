@@ -88,7 +88,7 @@ export class RetainedCommonMarkLine {
       let value = 0;
       while (end - begin < 10) {const digit = await this.at(end); if (digit === undefined || digit < "0" || digit > "9") break; value = value * 10 + Number(digit); end++;}
       if (end === begin && fancy) {
-        const next = await this.at(begin + 1), lower = char?.toLowerCase();
+        const next = await this.at(begin + 1), lower = char && char >= "A" && char <= "Z" ? char.toLowerCase() : char;
         const alpha = char === lower ? 3 : 4, roman = char === lower ? 1 : 2;
         // A single letter starts an alphabetic list, except i/I.
         // Continuations retain the enclosing list's alphabetic or Roman style.

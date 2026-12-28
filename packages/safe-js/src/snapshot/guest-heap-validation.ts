@@ -3142,8 +3142,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           if (typeof expression.prefix !== "string") throw new TypeError("Invalid template prefix.");
         } else if (expression.kind === "object") {
-          fields(expression, ["kind", "value", "index"], ["key", "current"]);
-          if (Object.hasOwn(expression, "current")) reference(expression.current, ["guest-function"]);
+          fields(expression, ["kind", "value", "index"], ["key", "current", "lookup"]);
+          if (expression.lookup !== undefined) {
+            const lookup = record(expression.lookup);
+            fields(lookup, [], ["value", "depth"]);
+            if (!Object.hasOwn(expression, "current") || expression.key !== "__proto__" ||
+                Object.hasOwn(lookup, "value") !== Object.hasOwn(lookup, "depth")) throw new TypeError("Invalid object prototype progress.");
+            if (lookup.depth !== undefined) {
+              if (integer(lookup.depth) < 1) throw new TypeError("Invalid object prototype depth.");
+              if (lookup.value !== null) reference(lookup.value, objectKinds);
+            }
+            if (expression.current !== null) reference(expression.current, objectKinds);
+          } else if (Object.hasOwn(expression, "current")) reference(expression.current, ["guest-function"]);
           integer(expression.index);
           reference(expression.value, ["object", "guest-object"]);
         } else if (expression.kind === "array") {

@@ -127,7 +127,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; conversion?: true; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
-    | { kind: "object"; index: number; key: boolean; accessor?: number };
+    | { kind: "object"; index: number; key: boolean; accessor?: number; prototype?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
@@ -371,7 +371,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           } else {
             for (const part of ["key", "value"]) pending.push({ value: property[part], blocks, finalizers: frame.finalizers,
               expressions: new Map([...frame.expressions, [id, { kind: "object", index, key: part === "value",
-                ...(part === "value" && property.kind !== undefined ? {accessor: (property.value as {nodeId: number}).nodeId} : {}) }]]) });
+                ...(part === "value" && property.kind !== undefined ? {accessor: (property.value as {nodeId: number}).nodeId} : {}),
+                ...(part === "value" && property.kind === undefined && !property.computed && !property.shorthand &&
+                  ((property.key as {name?: string}).name ?? (property.key as {value?: unknown}).value) === "__proto__" &&
+                  !(property.value as {method?: boolean}).method ? {prototype: (property.value as {nodeId: number}).nodeId} : {}) }]]) });
           }
         });
         continue;
@@ -742,8 +745,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           expected.superReceiver !== Object.hasOwn(expression, "superReceiver"))) ||
         (expected.kind === "member" && expected.superReceiver !== Object.hasOwn(expression, "superReceiver")) ||
         (expected.kind === "object" && (expected.key !== Object.hasOwn(expression, "key") ||
-          Object.hasOwn(expression, "current") && ((!checkpoint && record.syncFrame === undefined) || expected.accessor !== record.yieldNodeId ||
-            (heap[String((expression.current as {id: number}).id)] as {astNodeId: number}).astNodeId !== expected.accessor))))
+          Object.hasOwn(expression, "current") && ((!checkpoint && record.syncFrame === undefined) ||
+            (expression.lookup !== undefined ? expected.prototype !== record.yieldNodeId :
+              expected.accessor !== record.yieldNodeId ||
+              (heap[String((expression.current as {id: number}).id)] as {astNodeId: number}).astNodeId !== expected.accessor)))))
       throw new TypeError("Invalid generator AST identity: unrelated expression continuation");
   }
 }

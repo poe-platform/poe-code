@@ -1847,7 +1847,7 @@ function measureSandboxDataWithSeen(
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
-                if (expression.kind === "iterator-acquire") visit(expression.lookup?.value, depth + 1);
+                if (expression.kind === "iterator-acquire" || expression.kind === "object") visit(expression.lookup?.value, depth + 1);
                 if (expression.kind === "for-in") visit(expression.traversal, depth + 1);
                 if ("conversion" in expression && expression.conversion !== undefined) {
                   visit(expression.conversion.hook, depth + 1);

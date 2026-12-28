@@ -1110,7 +1110,7 @@ async function evaluateObjectExpression(
     const prototype = getSandboxPrototype(object, context.budget);
     if (prototype !== null) setSandboxPrototype(object, prototype, context.budget);
   }
-  const state: { kind: "object"; value: SandboxObject; index: number; key?: PropertyKey; current?: SandboxValue } = {
+  const state: { kind: "object"; value: SandboxObject; index: number; key?: PropertyKey; current?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number} } = {
     kind: "object", value: object, index: restored?.kind === "object" ? restored.index : 0
   };
   if (restored?.kind === "object" && Object.hasOwn(restored, "key")) {
@@ -1119,15 +1119,16 @@ async function evaluateObjectExpression(
     state.key = restored.key;
   }
   if (restored?.kind === "object" && Object.hasOwn(restored, "current")) state.current = restored.current;
+  if (restored?.kind === "object" && restored.lookup !== undefined) state.lookup = {...restored.lookup};
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
-  const release = retainValues(context.budget, () => [object, state.current]);
+  const release = retainValues(context.budget, () => [object, state.current, state.lookup?.value]);
   try {
     const startIndex = state.index;
     for (let index = startIndex; index < node.properties.length; index++) {
       state.index = index;
-      if (index !== startIndex) { delete state.key; delete state.current; }
+      if (index !== startIndex) { delete state.key; delete state.current; delete state.lookup; }
       const property = node.properties[index];
       if (property.type === "SpreadElement") {
         const spreadEntries = await evaluateObjectSpread(property, context);
@@ -1167,12 +1168,9 @@ async function evaluateObjectExpression(
         return value;
       }
 
-      if (property.kind !== undefined) {
-        if (!isSandboxClosure(value.value)) throw new TypeError("An accessor must be callable.");
+      const prototypeSetter = isObjectPrototypeSetterProperty(property, key.value);
+      if (property.kind !== undefined || prototypeSetter && (value.value === null || typeof value.value === "object")) {
         state.current = value.value;
-        Object.defineProperty(materializeFunctionProperties(value.value), "name", {
-          value: `${property.kind} ${propertyFunctionName(key.value)}`
-        });
         try {
           if (context.generatorResume?.checkpoint && !context.generatorResume.completed &&
               context.generatorResume.yieldNodeId === property.value.nodeId && context.generatorYield !== undefined) {
@@ -1182,21 +1180,23 @@ async function evaluateObjectExpression(
             context.generatorResume.completed = true;
             if (completion.type === "throw") throw completion.value;
           }
-          await defineDataProperty(object, key.value, {
-            [property.kind]: accessorAdapter(value.value, property.kind),
-            configurable: true,
-            enumerable: true
-          }, context.budget, createCoercionContext(context));
+          if (property.kind !== undefined) {
+            if (!isSandboxClosure(value.value)) throw new TypeError("An accessor must be callable.");
+            Object.defineProperty(materializeFunctionProperties(value.value), "name", {
+              value: `${property.kind} ${propertyFunctionName(key.value)}`
+            });
+            await defineDataProperty(object, key.value, {
+              [property.kind]: accessorAdapter(value.value, property.kind),
+              configurable: true,
+              enumerable: true
+            }, context.budget, createCoercionContext(context));
+          } else {
+            setSandboxPrototype(object, value.value as object | null, context.budget, true, state.lookup ??= {});
+          }
         } catch (error) { await suspendBudgetFailure(error, property.value, context); }
         continue;
       }
-
-      if (isObjectPrototypeSetterProperty(property, key.value)) {
-        if (value.value === null || typeof value.value === "object") {
-          setSandboxPrototype(object, value.value as object | null, context.budget);
-        }
-        continue;
-      }
+      if (prototypeSetter) continue;
 
       defineSandboxProperty(object, key.value, value.value);
     }

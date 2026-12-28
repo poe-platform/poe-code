@@ -333,7 +333,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Promise.create", "Proxy.construct", "Proxy.apply",
   "String.create", "Number.create", "Boolean.create", "BigInt.create",
   "BigInt.asIntN", "BigInt.asUintN",
-  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "String.iterator", "MapIterator.next", "SetIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
+  "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "String.iterator", "MapIterator.next", "SetIterator.next", "Promise.resolve", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",
   "Promise.all", "Promise.allSettled", "Promise.race", "Promise.any",

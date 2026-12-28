@@ -304,7 +304,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       return promise instanceof Promise ? promise.then(created) : created(promise);
     };
     if (progress.resolve !== undefined || progress.executor !== undefined || !isSandboxPromise(value)) return finish(undefined);
-    const actualConstructor = readPromiseProperty(value, "constructor", prototype, budget, context);
+    const actualConstructor = readPromiseProperty(value, "constructor", prototype, budget, context, frame?.property as PropertyOperationState);
     return actualConstructor instanceof Promise
       ? actualConstructor.then(finish) : finish(actualConstructor);
   };
@@ -1059,7 +1059,7 @@ export function prepareAwaitedPromise(
     return prefix instanceof Promise ? prefix.then(() => progress.promise!) : progress.promise!;
   };
   if (progress.promise !== undefined || !isSandboxPromise(value)) return finish(undefined);
-  const actual = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context);
+  const actual = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context, frame?.property as PropertyOperationState);
   return actual instanceof Promise ? actual.then(finish) : finish(actual);
 }
 

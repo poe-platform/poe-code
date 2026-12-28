@@ -138,7 +138,7 @@ export type Frame = (
   | { kind: 'alias'; script: number; list: number; command: number; phase: 'list' | 'apply' | 'finish'; args: Value[]; options: AliasOptions; rows: Alias[]; index: number; status: number }
   | { kind: 'enable'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: EnableOptions; names: { name: string; disabled: boolean }[] | null; index: number; status: number }
   | { kind: 'printf'; script: number; list: number; command: number; phase: 'format' | 'assign' | 'write' | 'finish'; prefix: true;
-      args: Value[]; assignments: Variables; env: Record<string, string>; limits: PrintfLimits; cursor: PrintfState;
+      args: Value[]; assignments: Variables; env: Record<string, Value>; limits: PrintfLimits; cursor: PrintfState;
       destination: Value | null; output: number[]; bytes: number; terminated: boolean; target: { name: Value; value: Value; count: boolean } | null; status: number }
   | { kind: 'integer-value'; addend?: string; script: number; list: number; command: number; phase: 'enter' | 'evaluate' | 'finish' | 'error'; prefix: true; evaluation: ArithmeticState | null }
   | { kind: 'getopts'; script: number; list: number; command: number; phase: 'scan' | 'index' | 'argument' | 'destination' | 'finish'; spec: Value; name: Value; input: Value[]; report: boolean; reset: boolean; argv0?: Value; start: GetoptsState | null; result: GetoptsResult | null; status: number }
@@ -229,7 +229,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; base?: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 327;
+  version: 328;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -596,7 +596,7 @@ export class DurableExecution {
       patternSteps += amount;
     } });
     this.#state = {
-      version: 327, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 328, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], shellSignals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, arithmeticExpanded: false, assoc_expand_once: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, inheritedEnvironment, exported, cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -6880,9 +6880,11 @@ export class DurableExecution {
         if (frame.kind === 'printf') {
           if (frame.phase === 'format') {
             const arguments_ = createCommandArguments(frame.args.map(value => typeof value === 'string' ? value : shellValueFromBytes(valueBytes(value))));
+            const env: Record<string, string> = {};
+            for (const [name, value] of Object.entries(frame.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(valueBytes(value)));
             let event: Awaited<ReturnType<typeof advancePrintf>>;
             try {
-              event = await advancePrintf({ command: 'printf', args: arguments_.args, argumentValues: arguments_, env: frame.env, cwd: state.cwd, fs: this.#options.fs,
+              event = await advancePrintf({ command: 'printf', args: arguments_.args, argumentValues: arguments_, env, cwd: state.cwd, fs: this.#options.fs,
                 signal: this.#options.signal ?? new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
                 checkBudget: () => this.#patternWork(1),
                 stdout: { write: async bytes => {
@@ -7231,10 +7233,10 @@ export class DurableExecution {
             await this.#diagnostic('printf: usage: printf [-v var] format [arguments]\n'); exitCode = 2;
           }
           if (!exitCode) {
-            const variables = { ...state.variables, ...frame.assignments }, env: Record<string, string> = {};
+            const variables = { ...state.variables, ...frame.assignments }, env: Record<string, Value> = {};
             for (const name of ['LC_ALL', 'LC_CTYPE', 'LC_NUMERIC', 'LC_TIME', 'LANG', 'TZ']) {
               const value = readVariable(variables, name, amount => this.#patternWork(amount), state.namerefs.filter(name => !Object.hasOwn(frame.assignments, name)), this.#task);
-              if (value !== undefined) env[name] = valueString(value);
+              if (value !== undefined) env[name] = value;
             }
             state.frames[state.frames.length - 1] = { kind: 'printf', script: frame.script, list: frame.list, command: frame.command, phase: 'format', prefix: true,
               args: frame.args.slice(index), assignments: frame.assignments, env, limits: { ...printfCommandLimits.get(this.#options.commands.get('printf')!.execute)! },

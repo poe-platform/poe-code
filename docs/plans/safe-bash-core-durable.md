@@ -16100,3 +16100,29 @@ The builtin fix, local **b68d6a6a98966**, is verified on remote main as
 passed. Its downloaded artifact passed hash/gitHead/payload checks, fresh install,
 **1,096 Node and 1,096 Bun tests**, and fresh-process recovery; its consumer was
 removed. The package remains unconnected.
+
+### Printf captures byte-valued locale environments
+
+Reproduced an encoding exception when any printf locale or time-zone binding
+contained non-UTF-8 bytes, including overridden or unused values. Printf frames
+now retain shell values and materialize the existing Contracts environment with
+owned bytes. Unsupported time zones still produce the formatter's normal shell
+diagnostic. Snapshot format **328** validates the captured values.
+
+**48 new tests** cover all six environment names through ordinary, prefix and
+nameref bindings, every-boundary recovery, signal interruption in direct and
+one-/three-byte pipelines, and malformed snapshot rejection. The full **39,391
+Node tests**, **379 focused Bun tests**, build, lint and source/test typechecks
+pass. Two four-process recoveries preserve the captured locale and byte count
+through a signal that changes LC_ALL, with escaped and raw-byte source.
+
+The imported-environment change is local **63cfb449ab485**, verified on remote
+main as **d6eb54d393d31ef8a28c6d5156eac6de95b8266e**. Root **52213187682** and
+Pages **52213187496** passed; publisher **52213187586** remains in progress.
+The prior builtin publisher **52211564314**, root **52211564364** and Pages
+**52211564240** passed. Downloaded **0.0.429** passed integrity/gitHead/payload
+checks, fresh installation, Node/Bun regression tests and four-process recovery.
+Its consumer was removed. The durable package remains unconnected.
+
+Next validated gap: prompt time expansion drops unknown strftime directives
+(e.g. %Q) and rejects literal non-UTF-8 bytes inside \D{...}.

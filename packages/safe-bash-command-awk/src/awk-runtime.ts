@@ -146,6 +146,7 @@ export class AwkRuntime {
   private pipes: AwkPipes | undefined;
   private environInitialized = false;
   private functab: AwkArray | undefined;
+  private procinfo: AwkArray | undefined;
   private mainReader: Reader | undefined;
   private argument = 1;
   private sawFile = false;
@@ -284,6 +285,11 @@ export class AwkRuntime {
       }
       else if (name === "ENVIRON" && !this.environInitialized) this.ensureEnviron();
       else if (name === "FUNCTAB" && !this.program.compatibility && !this.functab) this.ensureFunctab();
+      else if (name === "PROCINFO" && !this.program.compatibility && !this.procinfo) {
+        this.procinfo = new AwkArray();
+        this.bindArray(this.variables, "PROCINFO", this.procinfo);
+        this.arraySet(this.procinfo, "FS", string(this.fpatActive ? "FPAT" : this.fieldWidths ? "FIELDWIDTHS" : "FS"));
+      }
     }
     const value = this.store(name).get(name) ?? unset;
     if (value === this.symtab) this.syncSpecialVars();
@@ -317,11 +323,17 @@ export class AwkRuntime {
       if (coerced !== original) value = numeric(coerced);
     }
     if (value.kind === "string" || value.kind === "numeric") this.budget.check(value.text);
-    this.retention.admit(textSize(store.get(name)), textSize(value));
+    const previous = store.get(name);
+    this.retention.admit(textSize(previous), textSize(value));
     const owned = ownScalar(value);
     store.set(name, owned);
     if (store === this.variables && (name === "FS" || !this.program.compatibility && (name === "FIELDWIDTHS" || name === "FPAT"))) {
+      const method = this.fpatActive ? "FPAT" : this.fieldWidths ? "FIELDWIDTHS" : "FS";
       this.setFieldWidths(name === "FIELDWIDTHS" ? this.asText(owned) : undefined);
+      // GNU preserves user metadata when reassigning the active, unchanged selector.
+      if (this.procinfo && (method !== name || this.asText(scalar(previous ?? unset)) !== this.asText(owned))) {
+        this.arraySet(this.procinfo, "FS", string(name));
+      }
     }
     if (store === this.variables) {
       if (name === "FS") { this.fsText = this.asText(owned); this.fpatActive = false; }

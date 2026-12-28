@@ -71,7 +71,7 @@ test("literal regex split preserves pattern quotas and cancellation", async () =
     budget, new AwkRetention(Infinity), [], []);
   const reason = new Error("cancel split");
   let checkpoints = 0;
-  budget.checkpointSync = () => { if (++checkpoints === 2) throw reason; };
+  budget.checkpointSync = () => { if (++checkpoints === 2) throw reason; return undefined; };
   await assert.rejects(runtime["split"]("a,".repeat(512), new BytePattern(",", true, false, "awk")), error => error === reason);
 });
 

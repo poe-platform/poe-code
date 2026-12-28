@@ -198,7 +198,9 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
         }
       } else char = scalar();
       if (!unicode && char.codePointAt(0)! > 127) fail("Unicode not allowed in byte character classes");
-      return { accepts: candidate => candidate === char, scalar: char };
+      // Fold literal members too, but retain the original scalar for ranges.
+      const folded = dialect === "rust-regex" && insensitive ? simpleCaseFold(char) : char;
+      return { accepts: candidate => candidate === folded, scalar: char };
     };
     const union = (): ((char: string) => boolean) => {
       const terms: ((char: string) => boolean)[] = [];

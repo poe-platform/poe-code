@@ -14292,7 +14292,7 @@ export class Runtime {
               attributeMemberCount = binding ? binding.assigned ? binding.values.size : 1
                 : this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1);
             }
-            const emptyMembers = attributeMemberCount === 0 || part.transform === "A" && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
+            const emptyMembers = attributeMemberCount === 0 || (part.transform === "A" || part.transform === "K") && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
             if (emptyMembers && quoteGroup) {
               io[valueScope]?.reserve(32, 0);
               emptyNameGroups ??= new Set<object>();

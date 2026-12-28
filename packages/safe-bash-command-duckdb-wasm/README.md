@@ -50,6 +50,9 @@ TIME values use time-of-day text with exact fractional seconds; TIMETZ values
 also preserve their original UTC offset, including in nested values.
 Intervals retain their year/month, day and exact time components as text,
 including mixed signs and zero intervals.
+MAP keys use DuckDB's nested text syntax for structs, lists and maps, preserving
+their entry boundaries in JSON and in the nested JSON fields of CSV output.
+UNION keys also retain their tag as a named field to keep equal-looking members distinct.
 
 Interactive dot commands, file globs, JavaScript UDFs, networking and additional
 extensions are unavailable. Use explicit filenames or SQL lists of filenames.

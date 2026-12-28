@@ -240,6 +240,39 @@ export async function createMedia(options) {
       };
       const timezoneFormats = new Map();
       const arrowTypes = new WeakMap();
+      const quoteKey = text => "'" + text.replace(/[\\']/g, '\\$&') + "'";
+      const mapKey = (data, row, field, nested = false) => {
+        if (!data.getValid(row)) return 'NULL';
+        const { type } = data;
+        // Format compound keys before decoding them into JS objects: coercion
+        // loses struct/list boundaries and object properties reorder map entries.
+        if (DataType.isStruct(type)) return '{' + type.children.map((child, index) =>
+          quoteKey(child.name) + ': ' + mapKey(data.children[index], row, child, true)).join(', ') + '}';
+        if (DataType.isMap(type)) {
+          const entries = data.children[0], parts = [];
+          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) {
+            parts.push(mapKey(entries.children[0], index, entries.type.children[0], true) + '='
+              + mapKey(entries.children[1], index, entries.type.children[1], true));
+          }
+          return '{' + parts.join(', ') + '}';
+        }
+        if (DataType.isList(type) || DataType.isFixedSizeList(type)) {
+          const start = DataType.isList(type) ? data.valueOffsets[row] : row * type.listSize;
+          const end = DataType.isList(type) ? data.valueOffsets[row + 1] : start + type.listSize;
+          return '[' + Array.from({ length: end - start }, (_entry, index) =>
+            mapKey(data.children[0], start + index, type.children[0], true)).join(', ') + ']';
+        }
+        if (DataType.isUnion(type)) {
+          const index = type.typeIdToChildIndex[data.typeIds[row]];
+          const child = type.children[index];
+          // VARCHAR drops UNION tags, which can make distinct SQL keys equal.
+          return '{' + quoteKey(child.name) + ': ' + mapKey(data.children[index], data.valueOffsets?.[row] ?? row, child, true) + '}';
+        }
+        const text = String(value(data, row, field));
+        // DuckDB's nested VARCHAR spelling quotes empty/NULL-like strings,
+        // boundary whitespace and structural punctuation; escapes inside quotes.
+        return nested && /^$|^null$|^[\t\n\v\f\r ]|[\t\n\v\f\r ]$|["'(),:=[\]{}]/i.test(text) ? quoteKey(text) : text;
+      };
       const value = (data, row, field) => {
         if (!data.getValid(row)) return null;
         const { type } = data;
@@ -341,7 +374,7 @@ export async function createMedia(options) {
         if (DataType.isStruct(type)) return Object.fromEntries(type.children.map((child, index) => [child.name, value(data.children[index], row, child)]));
         if (DataType.isMap(type)) {
           const entries = data.children[0], result = [];
-          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) result.push([value(entries.children[0], index, entries.type.children[0]), value(entries.children[1], index, entries.type.children[1])]);
+          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) result.push([mapKey(entries.children[0], index, entries.type.children[0]), value(entries.children[1], index, entries.type.children[1])]);
           return Object.fromEntries(result);
         }
         if (DataType.isList(type) || DataType.isFixedSizeList(type)) {

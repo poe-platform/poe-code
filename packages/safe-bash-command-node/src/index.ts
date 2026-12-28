@@ -271,12 +271,18 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const args = selected.args;
       let source: string;
       let filename = '[stdin]';
+      const argv = ['/virtual/bin/node'];
       const print = selected.print;
       if (selected.source !== undefined) { source = selected.source; filename = '[eval]'; }
       else if (selected.file !== '-') {
         if (inputType) throw new UsageError('--input-type can only be used with eval or stdin');
         filename = resolvePath(cwd, path(selected.file)); source = decoder.decode(await read(filename, true));
-      } else source = decoder.decode(await readInput(true));
+        argv.push(filename);
+      } else {
+        source = decoder.decode(await readInput(true));
+        if (!selected.implicitStdin) argv.push('-');
+      }
+      argv.push(...args);
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
       if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
@@ -1002,7 +1008,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
-      const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename, moduleMode });
+      const configuration = JSON.stringify({ cwd: context.cwd, env, argv, filename, moduleMode });
       const { default: platformSource } = await import('#node-platform');
       if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration}, ${JSON.stringify(platformSource)});`, 'safe-bash-node');

@@ -1,7 +1,7 @@
 import { UsageError } from 'safe-bash-io-engine/internal';
 import type { Invocation } from '../safejs/options.js';
 
-export function nodeInvocation(args: readonly string[], metadata: import("../safejs/types.js").SafeJsRuntime<unknown>["node"], sourceMapsSupported = true): Invocation {
+export function nodeInvocation(args: readonly string[], metadata: import("../safejs/types.js").SafeJsRuntime<unknown>["node"], sourceMapsSupported = true): Invocation & { implicitStdin?: boolean } {
   let source: string | undefined;
   let print = false;
   let check = false;
@@ -82,5 +82,5 @@ export function nodeInvocation(args: readonly string[], metadata: import("../saf
   }
   if (source !== undefined) return { source, file: print ? "<node -p>" : "<node -e>", args: args.slice(index), print, help: false, preloads, sourceMaps, nodeOptions, envFiles, ...(inputType ? { inputType } : {}) };
   if (inputType === "commonjs" && args[index] !== undefined && args[index] !== "-") throw new UsageError("--input-type can only be used with eval, print or stdin source");
-  return { file: args[index] ?? "-", args: args.slice(index + 1), print: false, help: false, check, preloads, sourceMaps, nodeOptions, envFiles, ...(inputType ? { inputType } : {}) };
+  return { file: args[index] ?? "-", implicitStdin: args[index] === undefined, args: args.slice(index + 1), print: false, help: false, check, preloads, sourceMaps, nodeOptions, envFiles, ...(inputType ? { inputType } : {}) };
 }

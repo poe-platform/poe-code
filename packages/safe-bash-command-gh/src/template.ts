@@ -1,4 +1,5 @@
 import { FormatOutput, formatJson } from "./format-output.js";
+import { shellValueByteLength } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { createYqQuerySession } from "safe-bash-query-engine";
 import { encodeUtf8 } from "./crypto-ssh.js";
@@ -263,6 +264,7 @@ function* evalSingleCall(
       let value = args[0];
       for (const key of args.slice(1)) {
         if (value === null || value === undefined || (typeof value !== "object" && typeof value !== "string")) throw new Error("cannot index template value");
+        if (typeof value === "string") value = encodeUtf8(value);
         value = Object.hasOwn(Object(value), String(key)) ? (value as Record<string, unknown>)[String(key)] : undefined;
       }
       return value;
@@ -280,7 +282,8 @@ function* evalSingleCall(
     case "len":
     case "length": {
       const v = args[0];
-      if (Array.isArray(v) || typeof v === "string") return v.length;
+      if (typeof v === "string") return shellValueByteLength(v);
+      if (Array.isArray(v)) return v.length;
       if (v && typeof v === "object") return Object.keys(v as object).length;
       return 0;
     }

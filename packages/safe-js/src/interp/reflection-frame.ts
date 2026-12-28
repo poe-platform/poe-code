@@ -6,6 +6,16 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.Collator.supportedLocalesOf": ["Intl", "Collator", "supportedLocalesOf"],
+  "Intl.DateTimeFormat.supportedLocalesOf": ["Intl", "DateTimeFormat", "supportedLocalesOf"],
+  "Intl.DisplayNames.supportedLocalesOf": ["Intl", "DisplayNames", "supportedLocalesOf"],
+  "Intl.DurationFormat.supportedLocalesOf": ["Intl", "DurationFormat", "supportedLocalesOf"],
+  "Intl.ListFormat.supportedLocalesOf": ["Intl", "ListFormat", "supportedLocalesOf"],
+  "Intl.NumberFormat.supportedLocalesOf": ["Intl", "NumberFormat", "supportedLocalesOf"],
+  "Intl.PluralRules.supportedLocalesOf": ["Intl", "PluralRules", "supportedLocalesOf"],
+  "Intl.RelativeTimeFormat.supportedLocalesOf": ["Intl", "RelativeTimeFormat", "supportedLocalesOf"],
+  "Intl.Segmenter.supportedLocalesOf": ["Intl", "Segmenter", "supportedLocalesOf"],
+
   "Intl.DateTimeFormat.format": ["%DateTimeFormatFormat%"],
   "Intl.DateTimeFormat.formatToParts": ["Intl", "DateTimeFormat", "prototype", "formatToParts"],
   "Intl.DateTimeFormat.formatRange": ["Intl", "DateTimeFormat", "prototype", "formatRange"],
@@ -197,6 +207,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Intl.Locale.create", "Intl.Locale.maximize", "Intl.Locale.minimize",
+  "Intl.Collator.supportedLocalesOf", "Intl.DateTimeFormat.supportedLocalesOf", "Intl.DisplayNames.supportedLocalesOf", "Intl.DurationFormat.supportedLocalesOf", "Intl.ListFormat.supportedLocalesOf", "Intl.NumberFormat.supportedLocalesOf", "Intl.PluralRules.supportedLocalesOf", "Intl.RelativeTimeFormat.supportedLocalesOf", "Intl.Segmenter.supportedLocalesOf",
   "Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString",
   "Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts",
   "Intl.DateTimeFormat.create", "Intl.getCanonicalLocales", "Date.create", "Date.toJSON", "Date.now", "Date.parse", "Date.UTC", "Object.create", "Object.defineProperties", "Object.fromEntries",

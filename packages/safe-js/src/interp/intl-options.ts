@@ -1,3 +1,4 @@
+import { reflectionMethods, type ReflectionOperation } from "./reflection-frame.js";
 import type { Budget } from "./budget.js";
 import { canonicalizeLocaleTag, isSandboxLocale, localeTag } from "./intl-locale.js";
 import { createSandboxBox } from "./boxed.js";
@@ -7,7 +8,7 @@ import { readPropertyDescriptor } from "./accessors.js";
 import { retainValues } from "./resources.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
-import { allocateProducedSandboxValue, type SandboxCallContext, type SandboxObject, type SandboxValue } from "./values.js";
+import { allocateIntrinsicData, createSandboxClosure, allocateProducedSandboxValue, type SandboxCallContext, type SandboxObject, type SandboxValue } from "./values.js";
 
 const canonicalLocales = Intl.getCanonicalLocales;
 export type IntlOptionType = readonly string[] | "boolean" | "unicodeType";
@@ -146,4 +147,41 @@ export async function convertIntlOption(value: SandboxValue, key: string, type: 
   // A consumer can preserve its native diagnostic using only the converted primitive.
   invalid?.(text);
   throw new RangeError(`Invalid ${key} option.`);
+}
+
+export function createIntlSupportedLocalesOf(realmBudget: Budget, operation: ReflectionOperation, native: (locales: string[], options: {localeMatcher?: "lookup" | "best fit"}) => string[]) {
+  const closure = createSandboxClosure({
+    guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
+    call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "locales", locales: {phase: "init", locales: [], length: 0, index: 0, cursor: 0}}) as {
+        phase: string; locales: LocaleListState; source?: SandboxValue; current?: SandboxValue;
+        property?: PropertyOperationState; option?: IntlOptionState;
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [state]);
+      try {
+        if (state.phase === "locales") {
+          await canonicalizeGuestLocales(input, budget, context, state.locales);
+          state.phase = "options";
+        }
+        if (state.phase === "options") {
+          state.source = intlOptionsObject(options, budget);
+          state.phase = "step";
+        }
+        if (state.phase === "step") {budget.visitNode(); state.phase = "get";}
+        if (state.phase === "get") {
+          state.current = await readIntlProperty(state.source, "localeMatcher", budget, context, state.property ??= {phase: "init"});
+          delete state.property;
+          state.phase = "convert";
+        }
+        const matcher = state.current === undefined ? undefined : await convertIntlOption(state.current, "localeMatcher", ["lookup", "best fit"], budget, context, undefined,
+          state.option ??= {cursor: 0});
+        return allocateIntrinsicData(native(state.locales.locales, {localeMatcher: matcher as "lookup" | "best fit" | undefined}), budget);
+      } finally { release(); }
+    }
+  });
+  reflectionMethods.set(closure, operation);
+  return closure;
 }

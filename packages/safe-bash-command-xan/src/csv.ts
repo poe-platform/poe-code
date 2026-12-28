@@ -174,7 +174,7 @@ export class Scanner {
         if (p) await p;
       }
       rowHeld = false;
-      return ownedRow(cells, width, offset, this.count, this.budget);
+      return ownedRow(this.dialect === "sort" ? cells.slice() : cells, width, offset, this.count, this.budget);
     } catch (error) {
       for (const value of cells) { value.decoded.free(); value.raw.free(); this.budget.release(32); }
       throw error;

@@ -75,8 +75,8 @@ it.each(["raw", "aiff"])("saturates PCM24 %s and preserves exact stereo samples"
 it.each(["raw", "aiff"])("rejects oversized PCM24 %s before serialization", type => {
   const source = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(0.5)] },
     { bitsPerSample: 32, tags: { title: "é🎵" } });
-  // AIFF: FORM + COMM + SSND = 54, NAME = 8 + 6, padded audio = 4.
-  const size = type === "raw" ? 3 : 72;
+  // AIFF: FORM + COMT + COMM + SSND = 88, NAME = 8 + 6, padded audio = 4.
+  const size = type === "raw" ? 3 : 106;
   const serializer = allMediaAsts().find(format => format.id === (type === "raw" ? "s24le" : type))!.serialize;
   expect(() => processAudio([source], [], { type, bits: 24 }, { maxSamples: 10, maxOutputBytes: size - 1 }))
     .toThrow("Output byte limit exceeded");

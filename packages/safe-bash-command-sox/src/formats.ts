@@ -277,12 +277,15 @@ export function writeFormat(
   const samples = duration * pcm.channels.length;
   const narrow = (type === "raw" || id === "aiff") &&
     ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
+  const defaultAiffComment = id === "aiff" && type !== "aifc" && codec.startsWith("pcm_s") &&
+    tags.comment === undefined && options.comment === undefined;
   let pcmBytes = 0;
-  if (narrow || (type === "aifc" && codec.startsWith("pcm_s")) ||
+  if (narrow || defaultAiffComment || (type === "aifc" && codec.startsWith("pcm_s")) ||
       (type === "raw" && (floating || options.encoding === "unsigned-integer"))) {
     pcmBytes = samples * bits / 8;
     if (id === "aiff") {
       pcmBytes += (type === "aifc" ? 72 : 54) + pcmBytes % 2;
+      if (defaultAiffComment) pcmBytes += 34; // COMT header, one record and 16-byte text.
       for (const value of [tags.title, tags.custom?.author, tags.copyright, tags.comment]) {
         if (!value) continue;
         charge(value.length);
@@ -298,6 +301,7 @@ export function writeFormat(
     if (!Number.isSafeInteger(pcmBytes) || pcmBytes > maxOutputBytes)
       throw new Error("Output byte limit exceeded");
     charge(samples);
+    if (defaultAiffComment) charge(pcmBytes);
   }
   const doc: MediaDocument = {
     containerFormat: type,
@@ -353,6 +357,22 @@ export function writeFormat(
       audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
     });
   });
+  if (defaultAiffComment) {
+    // SoX owns this default; the shared AIFF writer also serves FFmpeg.
+    const result = memory.allocate(pcmBytes, () => new Uint8Array(pcmBytes));
+    result.set(bytes.subarray(0, 12));
+    result.set(bytes.subarray(12), 46);
+    const view = new DataView(result.buffer);
+    view.setUint32(4, result.length - 8);
+    view.setUint32(12, 0x434f4d54); // COMT
+    view.setUint32(16, 26);
+    view.setUint16(20, 1);
+    view.setUint32(22, Math.floor(Date.now() / 1000) + 2082844800); // Seconds since 1904.
+    view.setUint16(28, 16); // Marker ID at 26 remains zero.
+    new TextEncoder().encodeInto("Processed by SoX", result.subarray(30, 46));
+    memory.free([bytes]);
+    bytes = result;
+  }
   if (id === "au" && Object.keys(tags).length === 0) {
     // SoX supplies a default annotation for untagged audio. Keep this policy
     // outside the shared FFmpeg serializer and admit the enlarged file first.

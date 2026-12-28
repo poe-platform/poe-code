@@ -42,8 +42,8 @@ it.each(["raw", "aiff"])("admits %s headers and payload before allocating output
   const input = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(.5)] }, {
     bitsPerSample: 32, tags: { title: "é🎵" }
   });
-  // AIFF: 54 fixed bytes + NAME (8 header + 6 UTF-8 bytes) + 1 sample + 1 pad.
-  const size = type === "raw" ? 1 : 70;
+  // AIFF: 88 fixed bytes including COMT + NAME (8 + 6 UTF-8 bytes) + sample + pad.
+  const size = type === "raw" ? 1 : 104;
   expect(() => processAudio([input], [], { type, bits: 8 }, {
     maxSamples: 100, maxOutputBytes: size - 1
   })).toThrow("Output byte limit exceeded");
@@ -65,7 +65,7 @@ it("rejects AIFF metadata beyond the output cap before reserving encoding storag
 it.each(["aif", "aifc"])("narrows both stereo channels for the %s alias", type => {
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(-1.5 / 32768), Float64Array.of(.5 / 32768)] };
   const memory = new AudioMemory();
-  const bytes = writeFormat(pcm, { type }, {}, 16, false, memory, type === "aifc" ? 76 : 58, () => {});
+  const bytes = writeFormat(pcm, { type }, {}, 16, false, memory, type === "aifc" ? 76 : 92, () => {});
   const audio = aiffAst().parse(bytes).tracks[0]!.decodedAudio!;
   expect(audio.channelData.map(channel => Array.from(channel, sample => sample * 32768)))
     .toEqual([[-1], [1]]);

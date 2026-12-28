@@ -2303,6 +2303,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           progress.phase === "arguments" && compilation.index !== 0 || progress.phase === "compile" && node.conversion !== undefined)
         throw new TypeError("Invalid dynamic function compilation progress.");
     }
+    if (String(node.operation).startsWith("DataView.") && node.operation !== "DataView.create") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DataView access frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"], ["offset", "value", "index"]);
+      const phase = String(progress.phase), setter = String(node.operation).startsWith("DataView.set");
+      if (!["offset", "value", "bigint"].includes(phase) || !setter && (phase === "value" || phase === "bigint"))
+        throw new TypeError("Invalid DataView access phase.");
+      if (phase === "offset") {
+        if (progress.offset !== undefined) throw new TypeError("Unexpected DataView access offset.");
+      } else integer(progress.offset);
+      if (phase === "bigint") {
+        if (!String(node.operation).startsWith("DataView.setBig") || node.call !== undefined || node.conversion !== undefined ||
+            !(typeof progress.value === "string" || typeof progress.value === "boolean") ||
+            integer(progress.index) >= (typeof progress.value === "string" ? progress.value.length : 256))
+          throw new TypeError("Invalid DataView BigInt conversion cost.");
+      } else if (progress.index !== undefined) throw new TypeError("Unexpected DataView BigInt conversion position.");
+      if ((phase === "offset" || phase === "value" || !setter) && Object.hasOwn(progress, "value"))
+        throw new TypeError("Unexpected DataView access value.");
+      if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
+    }
     if (node.operation === "BigInt.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", ...(progress.phase === "cost" ? ["value", "index"] : [])]);

@@ -1,5 +1,5 @@
 import type {PropertyOperationState} from "../property-operation-state.js";
-import {reflectionMethods} from "../reflection-frame.js";
+import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
 import {invokeBuiltinClosure} from "../builtin-call.js";
 import {sandboxGetProperty} from "../guest-proxy-get.js";
 import type { Budget } from "../budget.js";
@@ -11,9 +11,9 @@ import { accessorAdapter } from "../accessors.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
-import { sandboxBigInt } from "./bigint.js";
+import { budgetedBigInt } from "./bigint.js";
 import { f16round } from "./math.js";
 
 const methods = Object.fromEntries(["Int8", "Uint8", "Int16", "Uint16", "Int32", "Uint32", "Float32", "Float64", "BigInt64", "BigUint64"].flatMap(type =>
@@ -135,14 +135,41 @@ export function createDataViewGlobal(realmBudget: Budget): SandboxClosure {
           const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const receiver = context?.thisValue;
           if (!isSandboxDataView(receiver)) throw new TypeError("DataView method requires a DataView receiver.");
-          const release = retainValues(budget, () => [receiver, ...args]);
+          const frame = context?.reflectionFrame;
+          const initial = {phase: "offset"};
+          const state = (frame === undefined ? initial : frame.state ??= initial) as {
+            phase: string; offset?: number; value?: SandboxValue; index?: number;
+          };
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue, frame?.conversion?.hook, frame?.conversion?.property]);
           try {
-            const offset = await dataViewIndex(args[0], budget, context);
-            const value = setter ? name.startsWith("setBig") ? await sandboxBigInt(args[1], budget, context)
-              : await sandboxNumber(args[1], budget, context) : undefined;
-            return Reflect.apply(method, receiver, setter ? [offset, value, Boolean(args[2])] : [offset, Boolean(args[1])]) as SandboxValue;
+            if (state.phase === "offset") {
+              state.offset = await dataViewIndex(args[0], budget, context, frame === undefined ? undefined :
+                frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+              if (frame !== undefined) delete frame.conversion;
+              state.phase = setter ? "value" : "apply";
+            }
+            if (state.phase === "value") {
+              const conversion = frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+              if (name.startsWith("setBig")) {
+                state.value = args[1] !== null && typeof args[1] === "object"
+                  ? await objectToPrimitive(args[1], budget, context, new Set(), "number", false, conversion) : args[1];
+                state.index = 0;
+                state.phase = "bigint";
+              } else {
+                state.value = await sandboxNumber(args[1], budget, context, false, conversion);
+                state.phase = "apply";
+              }
+              if (frame !== undefined) delete frame.conversion;
+            }
+            if (state.phase === "bigint") {
+              state.value = budgetedBigInt(state.value, budget, false, state as {index: number});
+              delete state.index;
+              state.phase = "apply";
+            }
+            return Reflect.apply(method, receiver, setter ? [state.offset, state.value, Boolean(args[2])] : [state.offset, Boolean(args[1])]) as SandboxValue;
           } finally { release(); }
         } }) });
+    reflectionMethods.set(prototype[name] as SandboxClosure, `DataView.${name}` as ReflectionOperation);
   }
   setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
   dataViewPrototypes.set(realmBudget.realm, prototype);

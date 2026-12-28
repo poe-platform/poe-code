@@ -1,7 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import type { CommandDefinition } from "safe-bash-contracts";
+import { FsError, type CommandDefinition } from "safe-bash-contracts";
 import { options, UsageError } from "safe-bash-io-engine/internal";
-import { command, records, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
+import { command, InputFailure, records, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
 function localeEncoding(locale: string): "ascii" | "utf8" | TextDecoder {
   if (locale === "C" || locale === "POSIX") return "ascii";
@@ -104,22 +104,30 @@ With no FILE, read standard input.
           await session.output(slice);
         }
       };
-      for await (const { bytes: record, terminated } of records(source, session, flushOut, delimiter)) {
-        const size = record.length + (terminated ? 1 : 0);
-        // Batches flush at 8192 bytes, leaving room for another short record.
-        const buffered = canBatch && size <= 8192;
-        const revBytes = buffered ? outBuf : new Uint8Array(size);
-        if (!await reverseInto(record, encoding, session, revBytes, buffered ? outLen : 0, terminated ? delimiter : undefined)) {
-          await flushOut();
-          throw new PublicDiagnostic("fgetwc() failed: Invalid or incomplete multibyte or wide character");
+      try {
+        for await (const { bytes: record, terminated } of records(source, session, flushOut, delimiter)) {
+          const size = record.length + (terminated ? 1 : 0);
+          // Batches flush at 8192 bytes, leaving room for another short record.
+          const buffered = canBatch && size <= 8192;
+          const revBytes = buffered ? outBuf : new Uint8Array(size);
+          if (!await reverseInto(record, encoding, session, revBytes, buffered ? outLen : 0, terminated ? delimiter : undefined)) {
+            await flushOut();
+            throw new PublicDiagnostic("fgetwc() failed: Invalid or incomplete multibyte or wide character");
+          }
+          if (buffered) {
+            outLen += size;
+            if (!flushedFirst || outLen >= 8192) await flushOut();
+          } else {
+            await flushOut();
+            await session.output(revBytes);
+          }
         }
-        if (buffered) {
-          outLen += size;
-          if (!flushedFirst || outLen >= 8192) await flushOut();
-        } else {
+      } catch (error) {
+        if (error instanceof InputFailure && error.original instanceof FsError && error.original.code === "EISDIR") {
           await flushOut();
-          await session.output(revBytes);
+          throw new PublicDiagnostic("fgetwc() failed: Is a directory");
         }
+        throw error;
       }
       await flushOut();
     }, operands.length > 0);

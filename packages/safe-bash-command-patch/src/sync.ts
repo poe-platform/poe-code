@@ -157,6 +157,11 @@ export function evalSyncPatch(
       const rawPrefix = hl[0];
       const prefix = reverse ? (rawPrefix === "+" ? "-" : rawPrefix === "-" ? "+" : rawPrefix) : rawPrefix;
       const body = hl.slice(1);
+      if (prefix === " " || prefix === "-") {
+        const oldUnterminated = lines[idx + 1]?.startsWith("\\ No newline") ?? false;
+        const targetUnterminated = origPos === origLines.length - 1 && !origText.endsWith("\n");
+        if (oldUnterminated !== targetUnterminated) return undefined;
+      }
       if (prefix === " ") {
         if (remOld <= 0 || remNew <= 0 || origLines[origPos] !== body) return undefined;
         outLines.push(body);

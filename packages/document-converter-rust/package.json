@@ -30,7 +30,8 @@
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "devDependencies": {
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz"
   },
   "poeCode": {
     "bundle": {

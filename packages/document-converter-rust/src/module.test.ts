@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {expect, it, vi} from "vitest";
-import {gzipSync} from "node:zlib";
+import {brotliCompressSync} from "node:zlib";
 
 it.each([
   ["bun", "module.bun.js"],
@@ -36,7 +36,7 @@ it.each([
 
 it("inflates the embedded WASM only when requested and preserves executable bytes", async () => {
   const bytes = Buffer.from("AGFzbQEAAAABBQFgAAF/AwIBAAcKAQZhbnN3ZXIAAAoGAQQAQSoL", "base64");
-  const loaded = vi.fn(() => ({ wasmGzipBase64: gzipSync(bytes).toString("base64") }));
+  const loaded = vi.fn(() => ({ wasmBrotliBase64: brotliCompressSync(bytes).toString("base64") }));
   vi.doMock("./wasm.js", loaded);
   try {
     const { loadWasm } = await import("./module.js");

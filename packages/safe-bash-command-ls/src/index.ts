@@ -322,7 +322,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const operand = typeof name === "string" ? name : new TextDecoder().decode(quoteName(name, "escape", utf8, false, context.checkBudget));
       await diagnostic(context, error, operand);
     };
-    interface ListingEntry { path: FusePath; display: Name; stat: FuseStat | Pick<DirectoryEntry, "type">; width?: number }
+    interface ListingEntry { path: FusePath; display: Name; stat: FuseStat | Pick<DirectoryEntry, "type">; width?: number; linkedDirectory?: boolean }
     let outputWritten = false;
     const inspect = async (path: FusePath, display: Name, operand = false, parent?: FuseInode): Promise<ListingEntry> => {
       context.checkBudget?.();
@@ -359,6 +359,21 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       await yieldTurn(context.signal);
       context.checkBudget?.();
       if (sort === "none") return;
+      if (groupDirectoriesFirst) for (const [index, entry] of entries.entries()) {
+        if (index % 128 === 0) await yieldTurn(context.signal);
+        context.checkBudget?.();
+        if (entry.stat.type !== "symlink") continue;
+        admitFilesystemModes(context, "ls", ["entry"]);
+        // Resolve in the original filesystem view, but retain the link's own
+        // metadata for indicators, long output, secondary sorting and recursion.
+        try {
+          entry.linkedDirectory = (await statFusePath(context.fs, entry.path, { signal: context.signal })).type === "directory";
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR" && codeOf(error) !== "ELOOP") throw error;
+        }
+        context.signal.throwIfAborted();
+      }
       if (sort === "width") {
         let characters = 0;
         for (const entry of entries) {
@@ -414,7 +429,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (groupDirectoriesFirst) entries.sort((left, right) => {
         context.signal.throwIfAborted();
         context.checkBudget?.();
-        return left.stat.type === "directory" ? (right.stat.type === "directory" ? 0 : -1) : right.stat.type === "directory" ? 1 : 0;
+        const leftDirectory = left.stat.type === "directory" || left.linkedDirectory;
+        const rightDirectory = right.stat.type === "directory" || right.linkedDirectory;
+        return leftDirectory ? (rightDirectory ? 0 : -1) : rightDirectory ? 1 : 0;
       });
       await yieldTurn(context.signal);
     };

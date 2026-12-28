@@ -2047,10 +2047,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
         (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid reflection key conversion.");
     }
-    if (node.call === undefined && node.operation === "Proxy.construct") {
+    if (node.call === undefined && (node.operation === "Proxy.construct" || node.operation === "Proxy.apply")) {
       if (!absent(node.state) || record(reference(node.property, ["object"]).entries).proxy !== undefined &&
           record(reference(record(reference(node.property, ["object"]).entries).proxy, ["object"]).entries).ready === true)
-        throw new TypeError("Invalid Proxy constructor lookup checkpoint.");
+        throw new TypeError("Invalid Proxy trap lookup checkpoint.");
     } else if (node.call === undefined && ["Function.apply", "Reflect.apply", "Reflect.construct"].includes(String(node.operation))) {
       const progress = record(reference(node.state, ["object"]).entries);
       const items = progress.phase === "items" || progress.phase === "item";

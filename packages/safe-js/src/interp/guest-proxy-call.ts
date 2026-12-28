@@ -10,8 +10,10 @@ export async function prepareGuestProxyCall(
   context: SandboxCallContext | undefined, thisValue: SandboxValue, progress: PropertyOperationState = {phase: "init"}
 ): Promise<TailCallHandoff> {
   if (!isSandboxClosure(proxy)) throw new TypeError("Proxy target is not callable.");
-  if (progress.proxy === undefined) requireActiveGuestProxy(proxy);
-  budget.visitNode();
+  if (progress.proxy === undefined) {
+    requireActiveGuestProxy(proxy);
+    budget.visitNode();
+  }
   let argumentsList: SandboxValue[] | undefined;
   const release = retainValues(budget, () => [proxy, thisValue, ...args, argumentsList]);
   try {

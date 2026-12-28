@@ -2134,6 +2134,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && ["Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid reflection mutation continuation.");
       reference(node.property, ["object"]);
+    } else if (node.call === undefined && ["Object.seal", "Object.freeze", "Object.isSealed", "Object.isFrozen"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid object integrity continuation.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "keys", "index"], ["property", "writable"]);
+      const mutation = node.operation === "Object.seal" || node.operation === "Object.freeze";
+      if (!(mutation ? ["prevent", "keys", "descriptor", "define"] : ["extensible", "keys", "descriptor"]).includes(String(progress.phase)))
+        throw new TypeError("Invalid object integrity phase.");
+      const keys = array(reference(progress.keys, ["array"]).items);
+      for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
+      if (integer(progress.index) > keys.length ||
+          (progress.phase === "prevent" || progress.phase === "extensible" || progress.phase === "keys") && keys.length !== 0)
+        throw new TypeError("Invalid object integrity position.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.writable !== undefined && (progress.writable !== false || node.operation !== "Object.freeze" || progress.phase !== "define"))
+        throw new TypeError("Invalid object integrity descriptor.");
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

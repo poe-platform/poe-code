@@ -16,7 +16,7 @@ function createBrowserWorker(NativeWorker: typeof Worker, resolveBlob: typeof re
           eval: true, workerData: { source, name: options.name, bootstrap },
         });
         worker.on("message", data => this.onmessage?.({ data }));
-        worker.on("error", error => this.onerror?.({ message: error.message }));
+        worker.on("error", error => this.onerror?.({ message: (error as Error).message }));
         return worker;
       });
     }
@@ -47,12 +47,12 @@ export const browserMedia = {
   async fetch(input: URL | string) {
     const url = new URL(input);
     assert.equal(url.origin, "https://portable.invalid");
-    const assets = new Map([
-      ["jq", "safe-bash-command-jq-wasm"],
-      ["ffmpeg", "safe-bash-command-ffmpeg-wasm"],
-      ["ffprobe", "safe-bash-command-ffmpeg-wasm"],
-      ["magick", "safe-bash-command-imagemagick-wasm"],
-    ].flatMap(([name, pkg]) => ["cjs", "wasm"].map(extension => [
+    const assets = new Map<string, string>([
+      ["jq", "safe-bash-command-jq-wasm", "wasm"],
+      ["ffmpeg", "safe-bash-command-ffmpeg-wasm", "wasm.br"],
+      ["ffprobe", "safe-bash-command-ffmpeg-wasm", "wasm.patch.gz"],
+      ["magick", "safe-bash-command-imagemagick-wasm", "wasm.br"],
+    ].flatMap(([name, pkg, wasmExtension]) => ["cjs", wasmExtension].map(extension => [
       `/runtime/${name}.${extension}`, path.join(installedPackage(pkg!), "dist/runtime", `${name}.${extension}`),
     ] as const)));
     const asset = assets.get(url.pathname);

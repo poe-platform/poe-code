@@ -1296,7 +1296,8 @@ export async function getOwnEnumerableProperties(
       delete state.property;state.phase="descriptor";
     }
     for(;state.index<state.keys.length;state.index++) {
-      budget.visitNode();const key=state.keys[state.index];
+      if(state.phase==="descriptor" && state.property===undefined)budget.visitNode();
+      const key=state.keys[state.index];
       if(typeof key!=="string")continue;
       if(state.phase==="descriptor") {
         const enumerable=proxy?(await sandboxGetOwnPropertyDescriptor(value,key,budget,context,state.property ??= {phase:"init"}))?.enumerable

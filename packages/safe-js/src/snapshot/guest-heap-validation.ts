@@ -2105,6 +2105,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const index = integer(progress.index);
       if (array(reference(progress.values, ["array"]).items).length !== index ||
           (items ? index >= integer(progress.length) : index !== 0)) throw new TypeError("Invalid argument preparation position.");
+    } else if (node.call === undefined && node.operation === "Import") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid import preparation frame.");
+      if (!absent(node.state)) {
+        const progress = record(reference(node.state, ["object"]).entries);
+        fields(progress, ["phase", "keys", "entries", "index"], ["property"]);
+        if (!["keys", "descriptor", "value"].includes(String(progress.phase))) throw new TypeError("Invalid import attribute enumeration.");
+        const keys = array(reference(progress.keys, ["array"]).items);
+        for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
+        const entries = array(reference(progress.entries, ["array"]).items);
+        const index = integer(progress.index);
+        if (index > keys.length || entries.length > index) throw new TypeError("Invalid import attribute position.");
+        for (const entry of entries) if (array(reference(entry, ["array"]).items).length !== 2) throw new TypeError("Invalid import attribute entry.");
+        if (progress.property !== undefined) reference(progress.property, ["object"]);
+      }
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

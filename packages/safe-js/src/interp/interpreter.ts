@@ -439,32 +439,42 @@ const dispatchTable: DispatchTable = {
     const capability = state.capability as import("../modules/registry.js").SourceImportCapability;
     const rejectNative = pendingPromiseRejectors.get(capability.promise)!;
     try {
-      if (state.phase === "specifier") {
-        state.specifier = await sandboxString(state.source,context.budget,callContext,new Set(),
-          frame.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
-        delete frame.conversion;
-        state.phase = "with";
-      }
-      if (state.phase === "with") {
-        if (state.options !== undefined) {
-          if (typeof state.options !== "object" || state.options === null) throw new TypeError("Import options must be an object.");
-          state.attributes = await callContext.getProperty!(state.options,"with",callContext.sourceReference,frame.property as PropertyOperationState);
-        }
-        state.phase = "attributes";
-      }
       const importAttributes: Array<[string, string]> = [];
-      if (state.attributes !== undefined) {
-        if (typeof state.attributes !== "object" || state.attributes === null) throw new TypeError("Import attributes must be an object.");
-        const values = await getOwnEnumerableProperties(state.attributes,"key+value",context.budget,callContext);
-        retained.push(values);
-        for (const [key,value] of values as Array<[string,SandboxValue]>) {
-          if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
-          importAttributes.push([key,value]);
+      try {
+        if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+            context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+            context.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
         }
-        for (const [key] of importAttributes) {
-          if (key !== "type") throw new TypeError(`Unsupported import attribute '${key}'.`);
+        if (state.phase === "specifier") {
+          state.specifier = await sandboxString(state.source,context.budget,callContext,new Set(),
+            frame.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+          delete frame.conversion;
+          state.phase = "with";
         }
-      }
+        if (state.phase === "with") {
+          if (state.options !== undefined) {
+            if (typeof state.options !== "object" || state.options === null) throw new TypeError("Import options must be an object.");
+            state.attributes = await callContext.getProperty!(state.options,"with",callContext.sourceReference,frame.property as PropertyOperationState);
+          }
+          state.phase = "attributes";
+        }
+        if (state.attributes !== undefined) {
+          if (typeof state.attributes !== "object" || state.attributes === null) throw new TypeError("Import attributes must be an object.");
+          const values = await getOwnEnumerableProperties(state.attributes,"key+value",context.budget,callContext);
+          retained.push(values);
+          for (const [key,value] of values as Array<[string,SandboxValue]>) {
+            if (typeof value !== "string") throw new TypeError("Import attribute values must be strings.");
+            importAttributes.push([key,value]);
+          }
+          for (const [key] of importAttributes) {
+            if (key !== "type") throw new TypeError(`Unsupported import attribute '${key}'.`);
+          }
+        }
+      } catch (error) {await suspendBudgetFailure(error, node, context);}
       const specifier = state.specifier!;
       const environment = context.scope.lookupModuleEnvironment();
       if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);

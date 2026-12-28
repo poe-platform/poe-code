@@ -2725,11 +2725,40 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if ((expression.kind === "array-pattern" || expression.kind === "spread" ? false : expression.async) !== protocol) throw new TypeError("Invalid iterator protocol.");
           }
         } else if (expression.kind === "for-in") {
-          fields(expression, ["kind", "object", "keys", "index", "scope"], ["phase"]);
-          if (Object.hasOwn(expression, "phase") && !["left", "body"].includes(String(expression.phase))) throw new TypeError("Invalid for-in phase.");
+          fields(expression, ["kind", "object", "keys", "index", "scope"], ["phase", "traversal", "call"]);
+          if (Object.hasOwn(expression, "phase") && !["keys", "check", "left", "body"].includes(String(expression.phase))) throw new TypeError("Invalid for-in phase.");
+          const collecting = expression.phase === "keys";
+          const traversing = collecting || expression.phase === "check";
           if (array(expression.keys).some(key => typeof key !== "string") ||
-              integer(expression.index) >= array(expression.keys).length) throw new TypeError("Invalid for-in continuation.");
+              (collecting ? integer(expression.index) !== 0 : integer(expression.index) >= array(expression.keys).length)) throw new TypeError("Invalid for-in continuation.");
           reference(expression.scope, ["scope-frame"]);
+          if (expression.traversal !== undefined) {
+            if (!traversing || node.yieldNodeId !== Number(id)) throw new TypeError("Invalid for-in traversal position.");
+            const traversal = record(reference(expression.traversal, ["object"]).entries);
+            fields(traversal, ["current", "depth", "phase"], ["seen", "property"]);
+            if (traversal.current !== null) reference(traversal.current, objectKinds);
+            integer(traversal.depth);
+            if (![collecting ? "keys" : "descriptor", "prototype"].includes(String(traversal.phase))) throw new TypeError("Invalid for-in traversal phase.");
+            if (collecting) {
+              const seen = record(reference(traversal.seen, ["object"]).entries);
+              if (Object.values(seen).some(value => value !== true)) throw new TypeError("Invalid visited for-in keys.");
+            } else if (traversal.seen !== undefined) throw new TypeError("Unexpected for-in key collection.");
+            if (traversal.property !== undefined) reference(traversal.property, ["object"]);
+          } else if (traversing) throw new TypeError("Missing for-in traversal.");
+          if (expression.call !== undefined) {
+            if (!traversing) throw new TypeError("Invalid for-in operation position.");
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
+            sourceReference(call.sourceReference);
+            callable(call.callee); reference(call.args, ["array"]);
+            if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid for-in call frame.");
+            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+            for (const flag of ["tail", "getter"]) if (call[flag] !== undefined && call[flag] !== true) throw new TypeError("Invalid for-in call flag.");
+            if (call.property !== undefined) reference(call.property, ["object"]);
+            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+          } else if (traversing && node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+            throw new TypeError("Missing for-in checkpoint.");
         } else if (expression.kind === "switch") {
           fields(expression, ["kind", "phase", "index", "statementIndex", "value", "scope"]);
           if (!["test", "body"].includes(String(expression.phase))) throw new TypeError("Invalid switch phase.");
@@ -3053,7 +3082,7 @@ export function validateGuestHeapGraphs(
     }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

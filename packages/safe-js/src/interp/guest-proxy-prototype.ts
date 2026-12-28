@@ -12,7 +12,7 @@ import { isGuestHostObject } from "./host-capabilities.js";
 export function sandboxGetPrototypeOf(value: SandboxValue, budget: Budget, context?: SandboxCallContext, progress: PropertyOperationState = {phase:"init"}): SandboxValue | Promise<SandboxValue> {
   if (!isGuestHostObject(value)) objectProperties(value);
   if (!guestProxyStates.has(value as object)) return getSandboxPrototype(value as object, budget) as SandboxValue;
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value as object, "getPrototypeOf", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxGetPrototypeOf(target, budget, context, progress.child ??= {phase:"init"});
     if (progress.phase === "init") {

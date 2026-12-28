@@ -2523,7 +2523,9 @@ function restoreGuestGenerator(
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue) }
         : expression.kind === "for-in" ? { ...expression, keys: [...expression.keys], object: deserializeValue(expression.object, state) as SandboxValue,
-          scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
+          scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
+          ...(expression.traversal === undefined ? {} : {traversal: deserializeValue(expression.traversal, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))}) }
         : expression.kind === "for" ? { kind: "for", phase: expression.phase,
           loopScope: state.guestScopes.get((expression.loopScope as SerializedReferenceValue).id)!,
           activeScope: state.guestScopes.get((expression.activeScope as SerializedReferenceValue).id)! }

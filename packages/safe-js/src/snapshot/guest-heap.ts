@@ -871,7 +871,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               value: encode(expression.value), current: encode(expression.current), scope: encode(expression.scope),
               ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: encode(expression.closeCompletion.value)}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? { kind: "unsupported" }, encode) }
-            : expression.kind === "for-in" ? { ...expression, keys: [...expression.keys], object: encode(expression.object), scope: encode(expression.scope) }
+            : expression.kind === "for-in" ? { kind: "for-in", phase: expression.phase, index: expression.index,
+              keys: [...expression.keys], object: encode(expression.object), scope: encode(expression.scope),
+              ...(expression.traversal === undefined ? {} : {traversal: encode(expression.traversal)}),
+              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)}) }
             : expression.kind === "for" ? { kind: "for", phase: expression.phase, loopScope: encode(expression.loopScope), activeScope: encode(expression.activeScope) }
             : expression.kind === "identifier-assignment" ? { kind: "identifier-assignment", current: encode(expression.current),
               ...mapBinaryConversionState(expression, encode),

@@ -773,6 +773,7 @@ export async function evaluateNode(
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
+    resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
@@ -2747,79 +2748,88 @@ async function evaluateForInStatement(
   node: ForInStatement,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const restored = context.generatorResume === undefined || node.nodeId === undefined
+  const restored = context.generatorResume === undefined || context.generatorResume.completed || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && restored.kind !== "for-in") throw new TypeError("Invalid for-in continuation.");
   const right = restored === undefined ? await evaluateForInOfHead(node, context)
-    : { kind: "normal" as const, value: restored.object };
-  if (right.kind !== "normal") {
-    return right;
-  }
-
+    : {kind: "normal" as const, value: restored.object};
+  if (right.kind !== "normal") return right;
   const object = forInObject(right.value);
-  if (object === undefined) {
-    return { kind: "normal", hasValue: context.evalCompletion === true, value: undefined };
-  }
+  if (object === undefined) return {kind: "normal", hasValue: context.evalCompletion === true, value: undefined};
 
+  const state: Extract<GeneratorExpressionState, {kind: "for-in"}> = restored === undefined
+    ? {kind: "for-in", phase: "keys", object: right.value, keys: [], index: 0, scope: context.scope}
+    : {...restored, phase: restored.phase ?? "body", keys: [...restored.keys]};
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
+    generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
+  const services = {...createCoercionContext(context),
+    ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, context, context.callStack))};
   const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
-  let keys: string[] = [];
-  const release = retainValues(context.budget, () => [right.value, object as SandboxValue, keys]);
+  const release = retainValues(context.budget, () => [state.object, state.keys, state.traversal]);
   try {
-  const restoredIteration = consumeRestoredLoopIteration(node, context);
-  keys = restored?.keys ?? (
-    restoredIteration === undefined || typeof restoredIteration === "number"
-      ? await forInKeys(object, context.budget, createCoercionContext(context))
-      : restoredIteration.values.map(String));
-  const restoredIndex = restored?.index ?? (
-    typeof restoredIteration === "number" ? restoredIteration : (restoredIteration?.index ?? 0));
-  for (let index = restoredIndex; index < keys.length; index += 1) {
-    context.activeLoopIterations.set(node.nodeId ?? -1, { index, values: keys });
-    const key = keys[index]!;
-    const resuming = restored !== undefined && index === restored.index;
-    if (!resuming && !await hasForInProperty(object, key, context.budget, createCoercionContext(context))) {
-      continue;
+    if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const resumed = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (resumed.type === "throw") throw resumed.value;
     }
-
-    const scope = resuming ? restored.scope : context.scope.child();
-    const phaseContext = (phase: "left" | "body"): EvaluationContext => ({
-      ...context,
-      ...(context.generatorYield === undefined || node.nodeId === undefined ? {} : {
-        generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
-          [node.nodeId, { kind: "for-in", phase, object: right.value, keys, index, scope }]])
-      })
-    });
-    if (!resuming || restored.phase === "left") {
-      const binding = await bindIterationVariable(node.left, key, scope, phaseContext("left"));
-      if (!binding.ok) {
-        context.activeLoopIterations.delete(node.nodeId ?? -1);
-        return binding.result;
+    if (state.phase === "keys") {
+      const restoredIteration = consumeRestoredLoopIteration(node, context);
+      if (restoredIteration !== undefined && typeof restoredIteration !== "number") {
+        state.keys = restoredIteration.values.map(String);
+        state.index = restoredIteration.index;
+      } else {
+        const traversal = (state.traversal ??= {current: object as SandboxValue, depth: 0, phase: "keys", seen: Object.create(null)}) as ForInTraversal;
+        await forInKeys(object, context.budget, services, traversal, state.keys);
+        if (typeof restoredIteration === "number") state.index = restoredIteration;
       }
+      delete state.traversal;
+      state.phase = "check";
     }
-
-    const iterationContext = createLoopIterationContext(phaseContext("body"), scope);
-    emitLoopIterationBreakpoint(node, iterationContext);
-    const evaluated = await evaluateNode(node.body, iterationContext);
-    const result = completion?.update(evaluated) ?? evaluated;
-    if (isMatchingBreak(result, loopLabels(node))) {
-      context.activeLoopIterations.delete(node.nodeId ?? -1);
-      return completion?.normal() ?? normalEmptyResult();
+    for (; state.index < state.keys.length; state.index++) {
+      const key = state.keys[state.index]!;
+      context.activeLoopIterations.set(node.nodeId ?? -1, {index: state.index, values: state.keys});
+      if (state.phase === "check") {
+        const traversal = (state.traversal ??= {current: object as SandboxValue, depth: 0, phase: "descriptor"}) as ForInTraversal;
+        const present = await hasForInProperty(object, key, context.budget, services, traversal);
+        delete state.traversal;
+        if (!present) continue;
+        state.scope = context.scope.child();
+        state.phase = "left";
+      }
+      if (state.phase === "left") {
+        const binding = await bindIterationVariable(node.left, key, state.scope, context);
+        if (!binding.ok) {context.activeLoopIterations.delete(node.nodeId ?? -1); return binding.result;}
+        state.phase = "body";
+      }
+      const iterationContext = createLoopIterationContext(context, state.scope);
+      emitLoopIterationBreakpoint(node, iterationContext);
+      const evaluated = await evaluateNode(node.body, iterationContext);
+      const result = completion?.update(evaluated) ?? evaluated;
+      if (isMatchingBreak(result, loopLabels(node))) {
+        context.activeLoopIterations.delete(node.nodeId ?? -1);
+        return completion?.normal() ?? normalEmptyResult();
+      }
+      state.phase = "check";
+      state.scope = context.scope;
+      if (isMatchingContinue(result, loopLabels(node))) continue;
+      if (result.kind !== "normal") {context.activeLoopIterations.delete(node.nodeId ?? -1); return result;}
     }
-    if (isMatchingContinue(result, loopLabels(node))) {
-      continue;
-    }
-    if (result.kind !== "normal") {
-      context.activeLoopIterations.delete(node.nodeId ?? -1);
-      return result;
-    }
+    context.activeLoopIterations.delete(node.nodeId ?? -1);
+    return completion?.normal() ?? normalEmptyResult();
+  } catch (error) {
+    if (state.phase === "keys" || state.phase === "check") await suspendBudgetFailure(error, node, context);
+    throw error;
   }
-
-  context.activeLoopIterations.delete(node.nodeId ?? -1);
-  return completion?.normal() ?? normalEmptyResult();
-  } finally {
-    release();
-    completion?.close();
-  }
+  finally {release(); completion?.close();}
 }
+
+type ForInTraversal = {
+  current: SandboxValue; depth: number; phase: "keys" | "descriptor" | "prototype";
+  seen?: SandboxObject; property?: PropertyOperationState;
+};
 
 function forInObject(value: SandboxValue): object | undefined {
   if (value === null || value === undefined || typeof value === "function") return undefined;
@@ -2831,69 +2841,67 @@ function forInObject(value: SandboxValue): object | undefined {
   return prototype === null || prototype === Object.prototype ? value : undefined;
 }
 
-async function forInKeys(object: object, budget: Budget, context: SandboxCallContext): Promise<string[]> {
-  if (isGuestHostObject(object) && hostObjectPrototypeRoot(object) === undefined) return getHostObjectKeys(object);
-  const keys: string[] = [];
-  const seen = new Set<string>();
-  let depth = 0;
-  let current: object | null = object;
-  const release = retainValues(budget, () => [object as SandboxValue, current as SandboxValue, keys]);
-  try {
-  for (; current !== null; current = await sandboxGetPrototypeOf(current as SandboxValue, budget, context) as object | null) {
-    if (depth > 0) budget.visitNode();
-    assertSandboxDataDepth(depth++);
-    if (isGuestHostObject(current)) {
-      for (const key of getHostObjectKeys(current)) {
-        if (!seen.has(key)) { seen.add(key); keys.push(key); }
+async function forInKeys(object: object, budget: Budget, context: SandboxCallContext, progress: ForInTraversal, keys: string[]): Promise<void> {
+  if (isGuestHostObject(object) && hostObjectPrototypeRoot(object) === undefined) {keys.push(...getHostObjectKeys(object)); return;}
+  const seen = progress.seen!;
+  while (progress.current !== null) {
+    assertSandboxDataDepth(progress.depth);
+    const current = progress.current as object;
+    if (progress.phase === "keys") {
+      if (isGuestHostObject(current)) {
+        for (const key of getHostObjectKeys(current)) {
+          if (!Object.hasOwn(seen, key)) {seen[key] = true; keys.push(key);}
+        }
+      } else if (guestProxyStates.has(current)) {
+        for (const key of await sandboxOwnKeys(current as SandboxValue, budget, context, progress.property ??= {phase: "init"})) {
+          if (typeof key !== "string" || Object.hasOwn(seen, key)) continue;
+          seen[key] = true;
+          keys.push(key);
+        }
+      } else {
+        const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? materializeFunctionProperties(current) : isSandboxClosure(current) ? current.properties ?? {} : isSandboxRegex(current) ? getRegexProperties(current) : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
+        for (const key of Object.getOwnPropertyNames(properties)) {
+          if (Object.hasOwn(seen, key)) continue;
+          seen[key] = true;
+          if (Object.getOwnPropertyDescriptor(properties, key)?.enumerable) keys.push(key);
+        }
       }
-      continue;
+      delete progress.property;
+      progress.phase = "prototype";
     }
-    if (guestProxyStates.has(current)) {
-      for (const key of await sandboxOwnKeys(current as SandboxValue, budget, context)) {
-        if (typeof key !== "string" || seen.has(key)) continue;
-        seen.add(key);
-        keys.push(key);
-      }
-      continue;
-    }
-    const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? materializeFunctionProperties(current) : isSandboxClosure(current) ? current.properties ?? {} : isSandboxRegex(current) ? getRegexProperties(current) : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
-    for (const key of Object.getOwnPropertyNames(properties)) {
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (Object.getOwnPropertyDescriptor(properties, key)?.enumerable) keys.push(key);
-    }
-  }
-  return keys;
-  } finally {
-    release();
+    progress.current = await sandboxGetPrototypeOf(current as SandboxValue, budget, context, progress.property ??= {phase: "init"});
+    delete progress.property;
+    progress.phase = "keys";
+    progress.depth++;
+    if (progress.current !== null) budget.visitNode();
   }
 }
 
-async function hasForInProperty(object: object, key: string, budget: Budget, context: SandboxCallContext): Promise<boolean> {
+async function hasForInProperty(object: object, key: string, budget: Budget, context: SandboxCallContext, progress: ForInTraversal): Promise<boolean> {
   if (isGuestHostObject(object) && hostObjectPrototypeRoot(object) === undefined) return hasHostObjectMember(object, key, true);
-  let depth = 0;
-  let current: object | null = object;
-  const release = retainValues(budget, () => [object as SandboxValue, current as SandboxValue, key]);
-  try {
-  for (; current !== null; current = await sandboxGetPrototypeOf(current as SandboxValue, budget, context) as object | null) {
-    if (depth > 0) budget.visitNode();
-    assertSandboxDataDepth(depth++);
-    if (isGuestHostObject(current)) {
-      if (hasHostObjectMember(current, key)) return hasHostObjectMember(current, key, true);
-      continue;
+  while (progress.current !== null) {
+    assertSandboxDataDepth(progress.depth);
+    const current = progress.current as object;
+    if (progress.phase === "descriptor") {
+      if (isGuestHostObject(current)) {
+        if (hasHostObjectMember(current, key)) return hasHostObjectMember(current, key, true);
+      } else if (guestProxyStates.has(current)) {
+        const descriptor = await sandboxGetOwnPropertyDescriptor(current as SandboxValue, key, budget, context, progress.property ??= {phase: "init"});
+        if (descriptor !== undefined) return descriptor.enumerable === true;
+      } else {
+        const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? materializeFunctionProperties(current) : isSandboxClosure(current) ? current.properties ?? {} : isSandboxRegex(current) ? getRegexProperties(current) : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
+        if (Object.hasOwn(properties, key)) return true;
+      }
+      delete progress.property;
+      progress.phase = "prototype";
     }
-    if (guestProxyStates.has(current)) {
-      const descriptor = await sandboxGetOwnPropertyDescriptor(current as SandboxValue, key, budget, context);
-      if (descriptor !== undefined) return descriptor.enumerable === true;
-      continue;
-    }
-    const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxPromise(current) ? getPromiseProperties(current) : isGuestClosure(current) ? materializeFunctionProperties(current) : isSandboxClosure(current) ? current.properties ?? {} : isSandboxRegex(current) ? getRegexProperties(current) : isSandboxMap(current) || isSandboxSet(current) ? getCollectionProperties(current) : current;
-    if (Object.hasOwn(properties, key)) return true;
+    progress.current = await sandboxGetPrototypeOf(current as SandboxValue, budget, context, progress.property ??= {phase: "init"});
+    delete progress.property;
+    progress.phase = "descriptor";
+    progress.depth++;
+    if (progress.current !== null) budget.visitNode();
   }
   return false;
-  } finally {
-    release();
-  }
 }
 
 function isArrayIndexKey(key: string): boolean {

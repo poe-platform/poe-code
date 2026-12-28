@@ -15,7 +15,7 @@ export function sandboxOwnKeys(
   const properties = objectProperties(value);
   if (!guestProxyStates.has(value as object))
     return [...Object.getOwnPropertyNames(properties), ...ownSandboxSymbolKeys(value)];
-  budget.visitNode();
+  if (progress.proxy === undefined) budget.visitNode();
   return withGuestProxyTrap(value as object, "ownKeys", budget, context, async ({ target, handler, trap }) => {
     if (trap === undefined) return sandboxOwnKeys(target, budget, context, progress.child ??= {phase:"init"});
     const release = retainValues(budget, () => [progress, progress.fields, progress.keys, progress.targetKeys, progress.protectedKeys, progress.result]);
@@ -42,7 +42,7 @@ export function sandboxOwnKeys(
       // The trap's result remains reachable while its array-like entries are read.
       if (progress.phase === "entries") {
         for (let index=progress.keys!.length; index<progress.length!; index++) {
-          budget.visitNode();
+          if (progress.child === undefined) budget.visitNode();
           const key=await context!.getProperty!(progress.fields!,String(index),context!.sourceReference,progress.child ??= {phase:"init"});
           if(typeof key!=="string" && typeof key!=="symbol")throw new TypeError("Proxy ownKeys entries must be strings or symbols.");
           delete progress.child; progress.keys!.push(key);
@@ -58,15 +58,20 @@ export function sandboxOwnKeys(
         progress.targetKeys=await sandboxOwnKeys(target,budget,context,progress.child ??= {phase:"init"});
         delete progress.child; progress.index=0; progress.phase="descriptors";
       }
-      for(;progress.index!<progress.targetKeys!.length;progress.index!++) {
-        budget.visitNode();const key=progress.targetKeys![progress.index!];
-        const descriptor=await sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
-        delete progress.child;
-        if(descriptor!==undefined && !descriptor.configurable)progress.protectedKeys!.push(key);
+      if (progress.phase === "descriptors") {
+        for(;progress.index!<progress.targetKeys!.length;progress.index!++) {
+          if (progress.child === undefined) budget.visitNode();
+          const key=progress.targetKeys![progress.index!];
+          const descriptor=await sandboxGetOwnPropertyDescriptor(target,key,budget,context,progress.child ??= {phase:"init"});
+          delete progress.child;
+          if(descriptor!==undefined && !descriptor.configurable)progress.protectedKeys!.push(key);
+        }
+        progress.phase="validate";progress.index=0;
       }
       const unique=new Set(progress.keys);
-      for(const key of progress.extensible?progress.protectedKeys!:progress.targetKeys!) {
-        budget.visitNode();if(!unique.has(key))throw new TypeError("Proxy ownKeys omitted a protected target key.");
+      const required=progress.extensible?progress.protectedKeys!:progress.targetKeys!;
+      for(;progress.index!<required.length;progress.index!++) {
+        budget.visitNode();if(!unique.has(required[progress.index!]))throw new TypeError("Proxy ownKeys omitted a protected target key.");
       }
       if(!progress.extensible && unique.size!==progress.targetKeys!.length)throw new TypeError("Proxy ownKeys added keys to a non-extensible target.");
       return progress.keys!;

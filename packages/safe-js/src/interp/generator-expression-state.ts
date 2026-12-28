@@ -42,7 +42,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
       call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       closeCompletion?: Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & {value: T; stackFrames?: string[]};
       async: boolean; value: T; current: T; index: number; scope: S; iterator: I }
-  | { kind: "for-in"; phase?: "left" | "body"; object: T; keys: string[]; index: number; scope: S }
+  | { kind: "for-in"; phase?: "keys" | "check" | "left" | "body"; object: T; keys: string[]; index: number; scope: S; traversal?: T; call?: SavedCall<T> }
   | { kind: "for"; phase: "init" | "test" | "body" | "update" | "dispose"; loopScope: S; activeScope: S }
   | ({ kind: "binary"; left: T; frame?: T } & BinaryConversionState<T>)
   | { kind: "dynamic-import"; source: T; phase?: "specifier" | "with" | "attributes";

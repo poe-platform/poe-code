@@ -1848,6 +1848,7 @@ function measureSandboxDataWithSeen(
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if (expression.kind === "iterator-acquire") visit(expression.lookup?.value, depth + 1);
+                if (expression.kind === "for-in") visit(expression.traversal, depth + 1);
                 if ("conversion" in expression && expression.conversion !== undefined) visit(expression.conversion.hook, depth + 1);
                 if ("unscopables" in expression) visit(expression.unscopables, depth + 1);
                 if ("globalEnvironment" in expression) for (const root of expression.globalEnvironment?.retainedDataRoots() ?? []) visit(root, depth + 1);
@@ -1891,7 +1892,7 @@ function measureSandboxDataWithSeen(
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
                 if ("sourceReference" in expression) visit(expression.sourceReference, depth + 1);
-                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
+                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-in" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);

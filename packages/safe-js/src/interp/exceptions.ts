@@ -37,9 +37,8 @@ import { internalSymbols } from "./internal-symbols.js";
 import { containsResumeTarget } from "./resume-target.js";
 import { evaluateResourceScope, resourceSuspension } from "./resource-management.js";
 import { syntaxDiagnostics } from "../parse/syntax-diagnostic.js";
-import type { AsyncSuspensionContext } from "./async.js";
+import type { AsyncEvaluationContext } from "./async.js";
 import { StatementCompletion } from "./statement-completion.js";
-import type { GeneratorExpressionState } from "./generator-expression-state.js";
 
 const capturedExceptionBrand = Symbol("CapturedException");
 export const referenceErrorDiagnostics = new WeakSet<object>();
@@ -90,21 +89,7 @@ type CapturedException = {
   readonly [capturedExceptionBrand]: true;
 };
 
-type ExceptionContext = AsyncSuspensionContext & {
-  evalCompletion?: boolean;
-  onSuspend?: () => void;
-  signal?: AbortSignal;
-  budget: Budget;
-  callStack: readonly string[];
-  scope: Scope;
-  generatorYield?: unknown;
-  generatorResume?: { yieldNodeId: number; completed?: boolean };
-  generatorBlockScopes?: ReadonlyMap<number, Scope>;
-  restoredGeneratorBlockScopes?: ReadonlyMap<number, Scope>;
-  generatorExpressionStates?: ReadonlyMap<number, GeneratorExpressionState>;
-  restoredGeneratorExpressionStates?: ReadonlyMap<number, GeneratorExpressionState>;
-  finallyCompletions?: ReadonlyMap<number, CompletionResult>;
-  restoredFinallyCompletions?: ReadonlyMap<number, CompletionResult>;
+type ExceptionContext = AsyncEvaluationContext & {
   toPropertyKey?: (value: SandboxValue) => string | symbol | Promise<string | symbol>;
   getProperty?: (value: SandboxValue, key: PropertyKey) => SandboxValue | Promise<SandboxValue>;
 };

@@ -8,6 +8,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "String.create": ["String"],
   "Number.create": ["Number"],
+  "BigInt.create": ["BigInt"],
   "Boolean.create": ["Boolean"],
   "DisposableStack.use": ["DisposableStack", "prototype", "use"],
   "AsyncDisposableStack.use": ["AsyncDisposableStack", "prototype", "use"],
@@ -100,7 +101,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Function.apply", "Reflect.apply", "Reflect.construct",
   "Promise.create", "Proxy.construct",
-  "String.create", "Number.create", "Boolean.create",
+  "String.create", "Number.create", "Boolean.create", "BigInt.create",
   "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",

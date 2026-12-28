@@ -4,6 +4,7 @@ import { createIntrinsicObject, installBoxedPrototype, materializeFunctionProper
 import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from "../values.js";
 import { formatNumberLocale } from "../number-locale.js";
+import { reflectionMethods } from "../reflection-frame.js";
 
 export async function sandboxBigInt(value: SandboxValue, budget: Budget, context?: SandboxCallContext, allowNumber = false, progress?: PrimitiveConversionState): Promise<bigint> {
     const primitive = value !== null && typeof value === "object"
@@ -11,12 +12,17 @@ export async function sandboxBigInt(value: SandboxValue, budget: Budget, context
     return budgetedBigInt(primitive, budget, allowNumber);
 }
 
-export function budgetedBigInt(primitive: SandboxValue, budget: Budget, allowNumber = false): bigint {
+export function budgetedBigInt(primitive: SandboxValue, budget: Budget, allowNumber = false, progress?: {index: number}): bigint {
     if (typeof primitive === "bigint") return primitive;
     if (typeof primitive !== "string" && typeof primitive !== "boolean" && !(allowNumber && typeof primitive === "number"))
       throw new TypeError("Cannot convert value to BigInt.");
     const size = typeof primitive === "string" ? primitive.length : 256;
-    budget.visitNode(size);
+    if (progress === undefined) budget.visitNode(size);
+    else while (progress.index < size) {
+      const cost = Math.min(size - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+      budget.visitNode(cost);
+      progress.index += cost;
+    }
     const allocation = {};
     budget.setRetainedDataUsage(allocation, size);
     try { return BigInt(primitive); }
@@ -27,11 +33,23 @@ export function createBigIntGlobal(realmBudget: Budget) {
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "BigInt", length: 1,
     construct: () => { throw new TypeError("BigInt cannot be constructed."); },
-    call: ([value], context) => {
+    call: async ([value], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      return sandboxBigInt(value, budget, context, true);
+      const frame = context?.reflectionFrame;
+      if (frame === undefined) return sandboxBigInt(value, budget, context, true);
+      frame.state ??= {phase: "value"};
+      if ((frame.state as {phase: string}).phase === "value") {
+        const primitive = value !== null && typeof value === "object"
+          ? await objectToPrimitive(value, budget, context, new Set(), "number", false,
+            frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+        frame.state = {phase: "cost", value: primitive, index: 0};
+        delete frame.conversion;
+      }
+      const progress = frame.state as {value: SandboxValue; index: number};
+      return budgetedBigInt(progress.value, budget, true, progress);
     }
   });
+  reflectionMethods.set(constructor, "BigInt.create");
   const prototype = createIntrinsicObject();
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },

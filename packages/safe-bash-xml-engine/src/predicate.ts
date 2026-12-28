@@ -222,6 +222,9 @@ async function* comparisonValues(value: Value, budget: XmlBudget, storage?: Page
 async function compare(left: Value, right: Value, operator: Operator, budget: XmlBudget, storage?: PagedStorage): Promise<boolean> {
   if (operator === "or") return boolean(left) || boolean(right);
   if (operator === "and") return boolean(left) && boolean(right);
+  // XPath compares a node set with a Boolean by existence, including relations.
+  if (isSelection(left) && typeof right === "boolean") left = boolean(left);
+  if (isSelection(right) && typeof left === "boolean") right = boolean(right);
   const equality = operator === "=" || operator === "!=";
   if (equality && (typeof left === "boolean" || typeof right === "boolean"))
     return operator === "=" ? boolean(left) === boolean(right) : boolean(left) !== boolean(right);

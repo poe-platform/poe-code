@@ -187,3 +187,65 @@ test("bc resets option termination between environment arguments and argv", asyn
     exitCode: 0, stdout: "20\n", stderr: "",
   });
 });
+
+// Recorded with GNU bc 1.07.1, LC_ALL=C; all files here use the virtual filesystem.
+for (const name of ["-l", "--help", "--version", "--unknown", "--"]) {
+  test(`bc POSIXLY_CORRECT reads ${name} as a file after the first operand`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/p", new TextEncoder().encode("1\n"));
+    await writeFuseFile(fs, "/" + name, new TextEncoder().encode("2\n"));
+    for (const POSIXLY_CORRECT of ["1", ""]) {
+      assert.deepEqual(await evaluate("3\nscale\n", ["p", name], { fs, env: { POSIXLY_CORRECT } }), {
+        exitCode: 0, stdout: "1\n2\n3\n0\n", stderr: "",
+      });
+    }
+  });
+}
+
+for (const name of ["-l", "--help", "--version"]) {
+  test(`bc POSIXLY_CORRECT reports missing file ${name} after prior output`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/p", new TextEncoder().encode("1\n"));
+    assert.deepEqual(await evaluate("3\n", ["p", name], { fs, env: { POSIXLY_CORRECT: "1" } }), {
+      // Keep Safe Bash's filesystem diagnostic; GNU reports the same failure and prior output.
+      exitCode: 1, stdout: "1\n", stderr: `bc: ENOENT: no such file or directory, lookup '/${name}'\n`,
+    });
+  });
+}
+
+test("bc preserves option permutation unless POSIXLY_CORRECT is set", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/p", new TextEncoder().encode("1\n"));
+  await writeFuseFile(fs, "/-l", new TextEncoder().encode("2\n"));
+  for (const args of [["p", "-l"], ["-s", "p", "-l"], ["--standard", "p", "-l"]]) {
+    assert.deepEqual(await evaluate("3\nscale\n", args, { fs }), {
+      exitCode: 0, stdout: "1\n3\n20\n", stderr: "",
+    });
+  }
+  for (const option of ["--help", "--version"]) {
+    const result = await evaluate("3\n", ["p", option], { fs });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, option === "--help" ? /^Usage: bc/ : /^bc \(Safe Bash\)/);
+  }
+});
+
+for (const [args, env, output] of [
+  [["-l", "p"], { POSIXLY_CORRECT: "1" }, "1\n3\n20\n"],
+  [["--", "p", "-l"], {}, "1\n2\n3\n0\n"],
+  [["--", "p", "-l"], { POSIXLY_CORRECT: "1" }, "1\n2\n3\n0\n"],
+  [["-l"], { POSIXLY_CORRECT: "1", BC_ENV_ARGS: "p -l" }, "1\n2\n3\n20\n"],
+  [["p", "-l"], { POSIXLY_CORRECT: "1", BC_ENV_ARGS: "-l" }, "1\n2\n3\n20\n"],
+  [["-l"], { POSIXLY_CORRECT: "1", BC_ENV_ARGS: "-- p" }, "1\n3\n20\n"],
+  [[], { BC_ENV_ARGS: "p -l" }, "1\n3\n20\n"],
+] as const) {
+  test(`bc option ordering controls: ${JSON.stringify({ args, env })}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    for (const [name, program] of [["p", "1\n"], ["-l", "2\n"]]) {
+      await writeFuseFile(fs, "/" + name, new TextEncoder().encode(program));
+    }
+    assert.deepEqual(await evaluate("3\nscale\n", [...args], { fs, env }), {
+      exitCode: 0, stdout: output, stderr: "",
+    });
+  });
+}

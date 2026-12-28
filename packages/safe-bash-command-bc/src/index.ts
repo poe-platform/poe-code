@@ -1122,6 +1122,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           continue;
         }
         files.push(arg);
+        if (context.env.POSIXLY_CORRECT !== undefined) ended = true;
       }
       if (information) break;
     }

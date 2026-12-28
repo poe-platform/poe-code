@@ -506,9 +506,9 @@ export class Pattern {
   private readonly rustRegex: boolean;
 
   constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "nl" | "awk" | "jq" | "jq-utf16" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
-    // GNU nl leaves RE_NO_EMPTY_RANGES unset in its basic syntax profile.
-    const emptyRanges = dialect === "nl";
-    if (emptyRanges) this.dialect = dialect = "sed";
+    // GNU nl allows empty ranges and repeated stars in its basic syntax profile.
+    const nlSyntax = dialect === "nl";
+    if (nlSyntax) this.dialect = dialect = "sed";
     this.utf16 = dialect === "jq-utf16";
     if (this.utf16) this.dialect = dialect = "jq";
     this.recordSeparator = dialect === "sed" && modifiers.includes("z") ? "\0" : "\n";
@@ -681,7 +681,7 @@ export class Pattern {
           }
           const end = readBracketChar();
           if (collation ? collation.compare(start, end) > 0 : start > end) {
-            if (emptyRanges) continue;
+            if (nlSyntax) continue;
             throw new ProgramError("reversed character range");
           }
           const inRange = (character: string): boolean => [...character].length === 1 && (collation
@@ -771,7 +771,7 @@ export class Pattern {
       if (!extended && (node.type === "begin" || node.type === "end")) return node;
       do {
         const quantifier = source[offset];
-        if (dialect === "sed" && !extended && quantifier === "*" && node.type === "repeat") {
+        if (dialect === "sed" && !nlSyntax && !extended && quantifier === "*" && node.type === "repeat") {
           throw new ProgramError("invalid repetition in basic regular expression");
         }
         if (quantifier === "*" || quantifier === "+" || quantifier === "?") {

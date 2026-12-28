@@ -41,7 +41,7 @@ it.each(["invalid-body", "missing-context", "missing-flag", "invalid-flag", "ext
   }
 );
 
-it.each(["run", "interpreter"])("preserves fatal eval compilation limits during %s restore", async route => {
+it.each(["run", "interpreter"])("preserves execution steps while reconstructing eval source during %s restore", async route => {
   const source = route === "run" ? 'const f=eval("()=>7");await 0;return f()' : "return 0";
   let wire;
   if (route === "run") {
@@ -56,13 +56,13 @@ it.each(["run", "interpreter"])("preserves fatal eval compilation limits during 
   const budget = new Budget({maxSteps: 1000});
   const operation = budget.acquireCompileOwner();
   try {
-    let failure: unknown;
-    try {
+    expect(() => {
       if (route === "run") restoreRun(wire, {source}, operation.owner);
       else restore(wire, {source, budget}, operation.owner);
-    } catch (error) {failure = error;}
-    expect(failure).toBeInstanceOf(SandboxError);
-    expect(failure).toMatchObject({code: "budgetExceeded", budget: "steps"});
+    }).not.toThrow();
+    expect(budget.stepsUsed).toBe(0);
+    budget.visitNode(1000);
+    expect(() => budget.visitNode()).toThrow(SandboxError);
   } finally {operation.release();}
 });
 

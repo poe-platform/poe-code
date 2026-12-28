@@ -4,8 +4,26 @@ import { hashSource } from "./parse/hash.js";
 import { restore } from "./restore.js";
 import { run } from "./run.js";
 import { SnapshotValidationError } from "./snapshot/validation.js";
+import {Budget} from "./interp/budget.js";
 
 describe("restore", () => {
+  it.each(["source mismatch", "invalid dynamic source"])("resumes step accounting after %s", failure => {
+    const budget = new Budget({maxSteps: 2});
+    const operation = budget.acquireCompileOwner();
+    budget.visitNode();
+    const snapshot = {version: 2, sourceHash: hashSource("1"),
+      ...(failure === "source mismatch" ? {} : {heap: {1: {
+        kind: "guest-source", functionKind: "normal", parameters: "", body: "return ("
+      }}})};
+    try {
+      expect(() => restore(snapshot, {source: failure === "source mismatch" ? "2" : "1"}, operation.owner)).toThrow(expect.objectContaining(failure === "source mismatch"
+        ? {name: "SnapshotMismatchError"} : {name: "SnapshotValidationError", code: "invalidValue", path: '$.heap["1"]'}));
+      expect(budget.stepsUsed).toBe(1);
+      budget.visitNode();
+      expect(() => budget.visitNode()).toThrow(expect.objectContaining({code: "budgetExceeded", budget: "steps"}));
+    } finally {operation.release();}
+  });
+
   it.each([
     [{ clock: { next: -1 } }, "$.clock.next"],
     [{ random: { seed: 1, state: -1 } }, "$.random.state"]

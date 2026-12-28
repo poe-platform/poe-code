@@ -326,7 +326,7 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
             }
             items.push(assembled);
           }
-          result.push(block.start === null ? { t: "BulletList", c: items } : { t: "OrderedList", c: [[block.start, block.style ?? "Decimal", block.marker === ")" ? "OneParen" : "Period"], items] });
+          result.push(block.start === null ? { t: "BulletList", c: items } : { t: "OrderedList", c: [[block.start, block.style ?? "Decimal", block.marker === "(" ? "TwoParens" : block.marker === ")" ? "OneParen" : "Period"], items] });
           break;
         }
       }

@@ -82,24 +82,28 @@ export class RetainedCommonMarkLine {
     let end = offset, start = NaN, style = 0, char = await this.at(end);
     if (char === "-" || char === "+" || char === "*") end++;
     else {
+      const parenthesized = fancy && char === "(";
+      if (parenthesized) char = await this.at(++end);
+      const begin = end;
       let value = 0;
-      while (end - offset < 10) {const digit = await this.at(end); if (digit === undefined || digit < "0" || digit > "9") break; value = value * 10 + Number(digit); end++;}
-      if (end === offset && fancy) {
-        const next = await this.at(offset + 1);
-        // A single lowercase letter starts an alphabetic list, except i.
+      while (end - begin < 10) {const digit = await this.at(end); if (digit === undefined || digit < "0" || digit > "9") break; value = value * 10 + Number(digit); end++;}
+      if (end === begin && fancy) {
+        const next = await this.at(begin + 1), lower = char?.toLowerCase();
+        const alpha = char === lower ? 3 : 4, roman = char === lower ? 1 : 2;
+        // A single letter starts an alphabetic list, except i/I.
         // Continuations retain the enclosing list's alphabetic or Roman style.
-        if (char && char >= "a" && char <= "z" && (next === "." || next === ")") &&
-            (listStyle === 3 || char !== "i" && (listStyle !== 1 || !"vxlcdm".includes(char)))) {
-          value = char.charCodeAt(0) - 96; style = 3; end++;
+        if (lower && lower >= "a" && lower <= "z" && (next === "." || next === ")") &&
+            (listStyle === alpha || lower !== "i" && (listStyle !== roman || !"vxlcdm".includes(lower)))) {
+          value = lower.charCodeAt(0) - 96; style = alpha; end++;
         } else {
           let label = "";
-          while (end - offset < 16) {const c = await this.at(end); if (!c || !"ivxlcdmIVXLCDM".includes(c)) break; label += c; end++;}
+          while (end - begin < 16) {const c = await this.at(end); if (!c || !"ivxlcdmIVXLCDM".includes(c)) break; label += c; end++;}
           const number = romanListNumber(label); if (number === undefined) return;
           value = number; style = label === label.toLowerCase() ? 1 : 2;
         }
       }
-      if (end === offset || (!style && end - offset > 9) || await this.at(end) !== "." && await this.at(end) !== ")") return;
-      start = value; char = await this.at(end++);
+      if (end === begin || (!style && end - begin > 9) || (parenthesized ? await this.at(end) !== ")" : await this.at(end) !== "." && await this.at(end) !== ")")) return;
+      start = value; char = parenthesized ? "(" : await this.at(end); end++;
     }
     if (end !== this.length && await this.at(end) !== " ") return;
     const padding = await this.spaces(end), empty = end + padding === this.length, content = end + (empty || padding > 4 ? Math.min(padding, 1) : padding);

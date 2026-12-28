@@ -377,6 +377,13 @@ export class Formatter {
   private ready(): boolean {
     return this.columns.some(column => column.status === "open" || column.status === "feed" || this.store && column.remaining > 0 && column.lines.length > 0);
   }
+  private pageWarning(): string | undefined {
+    // EOF must be discovered while skipping, not while reading the selected page.
+    if (this.pageNumber < this.options.firstPage && this.columns.every(column => column.status === "closed")) {
+      return `pr: starting page number ${this.options.firstPage} exceeds page count ${this.pageNumber}\n`;
+    }
+    return undefined;
+  }
   private async storePage(date: string, name: string): Promise<void> {
     // The next page can retain arbitrarily long lines before producing output.
     if (this.lifecycle.hasPendingStdout()) await this.lifecycle.flush();
@@ -507,10 +514,12 @@ export class Formatter {
       if (printed && this.options.extremities) this.append(this.options.formFeed ? "\f" : this.repeat("\n", left + 5));
       else if (this.options.keepFF && this.printFeed) { this.append("\f"); this.printFeed = false; }
       if (this.flushSyncOrAsync()) return false;
+      if (this.columns.every(column => column.status === "closed")) break;
       this.pageNumber++;
       for (const column of this.columns) if (column.status === "held") column.status = "open";
     }
-    return true;
+    // The synchronous evaluator only returns stdout; diagnostics require execution.
+    return this.pageWarning() === undefined;
   }
   async run(readers: Reader[], date: string, name: string): Promise<void> {
     // Leave room for the next 8 KiB rendering fragment, its final input clump,
@@ -527,7 +536,12 @@ export class Formatter {
         numbered: this.options.numbered && (!this.options.merge || index === 0), start,
         lines: [], current: 0, remaining: 0 });
     }
-    try { await this.pages(date, name); await this.lifecycle.flush(); }
+    try {
+      await this.pages(date, name);
+      const warning = this.pageWarning();
+      if (warning) await this.lifecycle.write(warning, true);
+      await this.lifecycle.flush();
+    }
     catch (error) { if (error instanceof PrReadError) { await this.flush(); await this.lifecycle.flush(); } throw error; }
   }
   private async pages(date: string, name: string): Promise<void> {
@@ -574,6 +588,7 @@ export class Formatter {
       if (printed && this.options.extremities) this.append(this.options.formFeed ? "\f" : this.repeat("\n", left + 5));
       else if (this.options.keepFF && this.printFeed) { this.append("\f"); this.printFeed = false; }
       await this.flush();
+      if (this.columns.every(column => column.status === "closed")) return;
       this.pageNumber++;
       for (const column of this.columns) if (column.status === "held") column.status = "open";
     }

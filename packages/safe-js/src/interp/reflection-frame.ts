@@ -210,6 +210,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Array.reverse", "Array.pop", "Array.shift", "Array.unshift", "Array.splice",
   "Array.sort", "Array.toSorted",
   "Intl.Collator.compare",
   "Array.includes", "Array.indexOf", "Array.lastIndexOf", "Array.at",

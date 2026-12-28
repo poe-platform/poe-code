@@ -148,13 +148,9 @@ test('Calc imports SpreadsheetML stylesheets and preserves XLSX cells', async ()
   } finally { await fs.destroy(); }
 });
 
-for (const selection of [0, -1, 2]) {
-  for (const inputs of [['book.ods'], ['book.ods', 'other.ods'], ['missing.ods', 'book.ods', 'other.ods']]) {
-    test(`CSV sheet selection ${selection} completes for ${inputs.join(', ')}`, async () => {
-      const fs = createMemoryFuseFileSystem();
-      const book = zipSync({
-        mimetype: strToU8('application/vnd.oasis.opendocument.spreadsheet'),
-        'content.xml': strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+const book = zipSync({
+  mimetype: strToU8('application/vnd.oasis.opendocument.spreadsheet'),
+  'content.xml': strToU8(`<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
   xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
   xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">
@@ -169,12 +165,54 @@ for (const selection of [0, -1, 2]) {
     </table:table-row></table:table>
   </office:spreadsheet></office:body>
 </office:document-content>`),
-        'META-INF/manifest.xml': strToU8(`<?xml version="1.0"?>
+  'META-INF/manifest.xml': strToU8(`<?xml version="1.0"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
   <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>
   <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
 </manifest:manifest>`),
-      }, { level: 0 });
+}, { level: 0 });
+
+for (const { name, input, sheets } of [
+  { name: 'simple.csv', input: strToU8('Name,Value\nAlpha,42\n'), sheets: [
+    { name: 'simple', rows: [[['String', 'Name'], ['String', 'Value']], [['String', 'Alpha'], ['Number', '42']]] },
+  ] },
+  { name: 'book.ods', input: book, sheets: [
+    { name: 'First', rows: [[['String', 'Alpha'], ['Number', '12']]] },
+    { name: 'Second', rows: [[['String', 'Beta'], ['Number', '34']]] },
+  ] },
+]) {
+  test(`Calc exports ${name} to SpreadsheetML with sheet names and typed cells`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    let reserved = 0;
+    try {
+      await mkdirFusePath(fs, '/work');
+      await writeFuseFile(fs, '/work/' + name, input);
+      const result = await execute(['--headless', '--convert-to', 'xml:MS Excel 2003 XML', name], {}, {
+        fs, env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      });
+      assert.equal(result.exitCode, 0, result.stderr);
+      const output = name.replace(/\.[^.]+$/, '.xml');
+      const xml = strFromU8(await readFuseFile(fs, '/work/' + output));
+      assert.match(xml, /<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/);
+      assert.match(xml, /xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"/);
+      assert.deepEqual([...xml.matchAll(/<ss:Worksheet ss:Name="([^"]+)"[^>]*>(.*?)<\/ss:Worksheet>/gs)].map(sheet => ({
+        name: sheet[1],
+        rows: [...sheet[2]!.matchAll(/<Row\b[^>]*>(.*?)<\/Row>/gs)].map(row =>
+          [...row[1]!.matchAll(/<Data ss:Type="([^"]+)"[^>]*>(.*?)<\/Data>/gs)].map(cell => [cell[1], cell[2]])),
+      })), sheets);
+      assert.deepEqual(await readFuseFile(fs, '/work/' + name), input, 'input unchanged');
+      assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => strFromU8(entry.name)).sort(),
+        [name, output].sort(), 'output present and scratch retired');
+      assert.equal(reserved, 0, 'memory reservations released');
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const selection of [0, -1, 2]) {
+  for (const inputs of [['book.ods'], ['book.ods', 'other.ods'], ['missing.ods', 'book.ods', 'other.ods']]) {
+    test(`CSV sheet selection ${selection} completes for ${inputs.join(', ')}`, async () => {
+      const fs = createMemoryFuseFileSystem();
       try {
         await mkdirFusePath(fs, '/work');
         const present = inputs.filter(input => input !== 'missing.ods');

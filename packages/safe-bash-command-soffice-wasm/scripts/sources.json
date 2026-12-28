@@ -5,6 +5,11 @@
   "emscripten": "4.0.10",
   "xslt": {
     "import/spreadsheetml/spreadsheetml2ooo.xsl": "94116852e183b97fa37bed4dde3e42b779e2f61ef07be3e85f844f279453db96",
+    "export/spreadsheetml/ooo2spreadsheetml.xsl": "ed8163b194b18e11ec67b0f0f625861775f2337ac93ab88bd1d0c3a3a300b0ed",
+    "export/spreadsheetml/table.xsl": "b4897a8bf465d51303cfb9ae4bb8eae364f9eedec40547031d6614d85bbb927d",
+    "export/spreadsheetml/style_mapping.xsl": "af8b9b48a23813fb512968a1294cf061693098635a524742536e6a00a6ffc865",
+    "export/spreadsheetml/styles.xsl": "28d5292b83bf57d0150039f047d71de84c4223e44332abf24bcc37173b7975d1",
+    "export/spreadsheetml/formular.xsl": "8c876c52cc6f7c0b7c0822a73a849d2b3425c4a21f6e84c03ed695b3697d9385",
     "common/measure_conversion.xsl": "71a0027ffa672018d7ca352ad9701577c4c2960a19b5434f7833e61c3f826844"
   },
   "assets": {

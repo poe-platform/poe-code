@@ -13,6 +13,10 @@ for (const [name, pattern, input, stdout, stderr = "", exitCode = 0] of [
   ["more", "^ab*$", "skip\nabbb\ntail\n", "abbb\ntail\n"],
   ["more", "^a+b$", "aaab\ntail\n", "aaab\ntail\n", "more: Pattern not found\n", 1],
   ["less", "^a+b$", "skip\naaab\na+b\n", "aaab\na+b\n"],
+  ["less", "^a**$", "skip\naaa\ntail\n", "aaa\ntail\n"],
+  ["less", "^a***$", "skip\naaa\ntail\n", "aaa\ntail\n"],
+  ["less", "^a+*$", "skip\naaa\ntail\n", "aaa\ntail\n"],
+  ["less", "^a{1,2}*$", "skip\naaa\ntail\n", "aaa\ntail\n"],
 ] satisfies ["less" | "more", string, string, string, string?, number?][]) {
   test(`${name} startup search ${pattern} in ${JSON.stringify(input)}`, async t => {
     const fs = createMemoryFuseFileSystem();
@@ -31,4 +35,23 @@ for (const [name, pattern, input, stdout, stderr = "", exitCode = 0] of [
     });
     assert.deepEqual(await readFuseFile(fs, "/input"), bytes);
   });
+}
+
+for (const locale of ["C", "C.UTF-8"]) {
+  for (const pattern of ["a**", "a***", String.raw`a\+*`, String.raw`a\{1,2\}*`, "["]) {
+    test(`more rejects invalid BRE ${pattern} in ${locale}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      let output = "", errors = "";
+      const result = await createPagerCommand("more").execute({
+        command: "more", args: [`+/${pattern}`], cwd: "/", env: { LC_ALL: locale }, fs,
+        signal: new AbortController().signal, stdin: toByteSource("skip\nabc\ntail\n"),
+        stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 1);
+      assert.equal(output, "");
+      assert.match(errors, /^more: .+\n$/);
+    });
+  }
 }

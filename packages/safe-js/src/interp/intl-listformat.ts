@@ -1,5 +1,11 @@
 import type { SandboxObject } from "./values.js";
 
+export const listFormatOptions = [
+  ["localeMatcher", ["lookup", "best fit"]],
+  ["type", ["conjunction", "disjunction", "unit"]],
+  ["style", ["long", "short", "narrow"]]
+] as const;
+
 const NativeListFormat = Intl.ListFormat;
 const resolvedOptions = NativeListFormat.prototype.resolvedOptions;
 const format = NativeListFormat.prototype.format;

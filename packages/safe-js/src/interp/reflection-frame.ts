@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.ListFormat.create": ["Intl", "ListFormat"],
   "Intl.PluralRules.select": ["Intl", "PluralRules", "prototype", "select"],
   "Intl.PluralRules.selectRange": ["Intl", "PluralRules", "prototype", "selectRange"],
   "Intl.PluralRules.create": ["Intl", "PluralRules"],
@@ -232,6 +233,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
   "Intl.PluralRules.select", "Intl.PluralRules.selectRange",
   "Intl.PluralRules.create",
+  "Intl.ListFormat.create",
   "Number.toLocaleString", "BigInt.toLocaleString",
   "Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision", "BigInt.toString",
   "Intl.NumberFormat.create",

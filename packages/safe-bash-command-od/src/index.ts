@@ -471,8 +471,8 @@ function formats(text: string): Format[] {
   return result;
 }
 
-function floating(value: number, size: number): string {
-  if (Number.isNaN(value)) return "nan";
+function floating(value: number, size: number, negative: boolean): string {
+  if (Number.isNaN(value)) return negative ? "-nan" : "nan";
   if (!Number.isFinite(value)) return value < 0 ? "-inf" : "inf";
   if (Object.is(value, -0)) return "-0";
   const minimumNormal = size === 4 ? 2 ** -126 : 2 ** -1022;
@@ -566,7 +566,8 @@ function formatRow(row: Uint8Array, format: Format, bigEndian: boolean, rowWidth
       bytes.set(row.subarray(offset, offset + format.size));
       const view = new DataView(bytes.buffer);
       const value = format.size === 4 ? view.getFloat32(0, !bigEndian) : view.getFloat64(0, !bigEndian);
-      text += ` ${floating(value, format.size).padStart(format.size === 4 ? 15 : 24)}`;
+      const negative = (bytes[bigEndian ? 0 : format.size - 1]! & 0x80) !== 0;
+      text += ` ${floating(value, format.size, negative).padStart(format.size === 4 ? 15 : 24)}`;
       continue;
     }
     if (format.kind === "c") {
@@ -802,16 +803,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       await statFusePath(context.fs, pathOf(context, parsed.operands[0]), { signal: context.signal });
     }
     const charsPerByte = selected.reduce((width, format) => Math.max(width, (fieldWidth(format) + 1) / format.size), 0);
-    const minimumStringLength = validatedOption(
-      parsed,
-      "S",
-      text => {
-        const number = numeric(text, true);
-        if (number < 1) throw new UsageError("minimum string length must be positive");
-        return number;
-      },
-      3n,
-    );
+    const minimumStringLength = validatedOption(parsed, "S", text => numeric(text, true), 3n);
     const range: InputRange = { skip, count, opened: count === 0n && skip === 0n };
     let offset = skip;
     let previous: Uint8Array | undefined;
@@ -829,8 +821,8 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       let start = "";
       for await (const chunk of sources(context, parsed.operands, maxInputBytes, onFileError, range)) {
         for (const byte of chunk) {
+          if (!length) start = address();
           if (byte >= 32 && byte <= 126) {
-            if (!length) start = address();
             text += String.fromCharCode(byte);
             length++;
           } else {

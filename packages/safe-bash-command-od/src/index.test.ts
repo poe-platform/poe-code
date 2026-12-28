@@ -14,12 +14,15 @@ test("od command definition exports standard contract", () => {
 import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectText, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 
-async function run(args: string[], fs: FuseFileSystem, maxInputBytes = 1024, input = "") {
+async function run(args: string[], fs: FuseFileSystem, maxInputBytes = 1024, input = "", chunkSize = 65536) {
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const result = await createOdCommand({ limits: { maxInputBytes } }).execute({
     command: "od", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs,
-    stdin: (async function* () { yield new TextEncoder().encode(input); })(), stdout: stdout.writable, stderr: stderr.writable,
+    stdin: (async function* () {
+      const bytes = new TextEncoder().encode(input);
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);
+    })(), stdout: stdout.writable, stderr: stderr.writable,
     signal: new AbortController().signal,
   });
   await stdout.close();
@@ -197,6 +200,47 @@ for (const args of [["-S", "3"], ["-S3"], ["--strings"]]) {
 test("od requires the short string-length argument", async () => {
   assert.equal((await run(["-S"], createMemoryFuseFileSystem())).exitCode, 2);
 });
+
+for (const [args, mixed] of [
+  [["-S0"], "0000000 \n0000001 A\n0000003 abc\n"],
+  [["-S", "0"], "0000000 \n0000001 A\n0000003 abc\n"],
+  [["--strings=0"], "0000000 \n0000001 A\n0000003 abc\n"],
+  [["-S1"], "0000001 A\n0000003 abc\n"],
+  [["-S3"], "0000003 abc\n"],
+] as const) {
+  for (const chunkSize of [1, 7, 65536]) {
+    test(`od string threshold ${args.join(" ")} with ${chunkSize}-byte chunks`, async () => {
+      for (const [input, stdout] of [["\0A\0abc\0", mixed], ["abc\0", "0000000 abc\n"], ["abc", ""]]) {
+        assert.deepEqual(await run([...args], createMemoryFuseFileSystem(), 1024, input, chunkSize), {
+          exitCode: 0, stdout, stderr: "",
+        });
+      }
+    });
+  }
+}
+
+for (const args of [["-S0"], ["-S0", "-An"], ["-S0", "-j1"]]) {
+  test(`od resets empty string addresses with ${args.join(" ")}`, async () => {
+    const stdout = args.includes("-An") ? "\n\nA\n\n\n" :
+      (args.includes("-j1") ? "" : "0000000 \n") + "0000001 \n0000002 A\n0000004 \n0000006 \n";
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), 1024, "\0\0A\0\0\x01\0", 1), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
+for (const [count, stdout] of [
+  [0, ""], [1, "0000000 \n"], [2, "0000000 \n0000001 \n"],
+  [3, "0000000 \n0000001 \n"], [4, "0000000 \n0000001 \n0000002 A\n"],
+] as const) {
+  test(`od zero string threshold stops at a ${count}-byte limit`, { timeout: 1000 }, async () => {
+    for (const chunkSize of [1, 65536]) {
+      assert.deepEqual(await run(["-S0", `-N${count}`], createMemoryFuseFileSystem(), 1024, "\0\0A\0\0", chunkSize), {
+        exitCode: 0, stdout, stderr: "",
+      });
+    }
+  });
+}
 
 for (const [operand, skip] of [["+1", 1], ["+10", 8], ["+10.", 10], ["+0xA", 10], ["+0xb", 11], ["+1b", 512]] as const) {
   for (const file of [false, true]) {

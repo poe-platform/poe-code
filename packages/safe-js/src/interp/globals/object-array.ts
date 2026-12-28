@@ -552,29 +552,46 @@ export function createObjectArrayGlobals(options: {
 function createArrayGlobal(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicArray();
   const objectToString = Object.getOwnPropertyDescriptor(getSandboxPrototype(Object.create(null), realmBudget)!, "toString")!.value as SandboxClosure;
-  const constructor = createSandboxClosure({
-    guest: true,
-    sandbox: true,
-    call: (args, executionContext) => {
-      const budget = realmBudget.forExecution(executionContext?.execution?.budget ?? realmBudget);
-      return createArrayFromConstructorArgs(args, budget);
-    },
-    construct: async (args, context) => {
-      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const target = context?.newTarget;
-      const parent = target === undefined || target === constructor ? prototype
-        : context?.getProperty === undefined ? await readPropertyDescriptor(
-            getSandboxPropertyDescriptor(target, "prototype", budget) ?? { value: undefined }, target, context)
-          : await context.getProperty(target, "prototype");
-      const selected = typeof parent === "object" && parent !== null ? parent
-        : getFunctionRealmPrototype(target, "Array", prototype);
-      const value = createArrayFromConstructorArgs(args, budget);
-      if (selected !== prototype) setSandboxPrototype(value, selected, budget);
-      return value;
-    },
-    name: "Array",
-    length: 1
-  });
+  const create = (args: readonly SandboxValue[], context?: SandboxCallContext): SandboxValue | Promise<SandboxValue> => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+    const target = context?.newTarget, frame = context?.reflectionFrame;
+    const initial = {phase: "prototype"};
+    const state = (frame === undefined ? initial : frame.state ??= initial) as {
+      phase: string; prototype?: SandboxValue; result?: SandboxArray;
+      property?: PropertyOperationState; lookup?: {value?: SandboxValue; depth?: number};
+    };
+    const release = retainValues(budget, () => [target, ...args, state as unknown as SandboxValue]);
+    const finish = (): SandboxArray => {
+      if (state.phase === "allocate") {
+        state.result = createArrayFromConstructorArgs(args, budget);
+        state.phase = "install";
+      }
+      setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});
+      return state.result!;
+    };
+    const select = (parent: SandboxValue): SandboxArray => {
+      state.prototype = typeof parent === "object" && parent !== null ? parent : getFunctionRealmPrototype(target, "Array", prototype);
+      delete state.property;
+      state.phase = "allocate";
+      return finish();
+    };
+    try {
+      let result: SandboxValue | Promise<SandboxValue>;
+      if (state.phase !== "prototype") result = finish();
+      else if (target === undefined || target === constructor) result = select(prototype);
+      else {
+        const parent = context?.getProperty === undefined ? readPropertyDescriptor(
+          getSandboxPropertyDescriptor(target, "prototype", budget) ?? {value: undefined}, target, context)
+          : context.getProperty(target, "prototype", context.sourceReference, state.property ??= {phase: "init"});
+        result = parent instanceof Promise ? parent.then(select) : select(parent);
+      }
+      if (result instanceof Promise) return result.finally(release);
+      release();
+      return result;
+    } catch (error) {release(); throw error;}
+  };
+  const constructor = createSandboxClosure({guest: true, sandbox: true, call: create, construct: create, name: "Array", length: 1});
+  reflectionMethods.set(constructor, "Array.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   Object.defineProperty(properties, Symbol.species, {

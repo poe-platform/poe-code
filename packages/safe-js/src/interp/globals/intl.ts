@@ -1,3 +1,4 @@
+import {currencies} from "../../intl-data/dist/numberformat.js";
 import { retainValues } from "../resources.js";
 import type { Budget } from "../budget.js";
 import { createLocaleConstructor } from "./intl-locale.js";
@@ -43,6 +44,7 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
         }
         while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}
         const values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
+        if (state.text === "currency") values.push(...currencies);
         if (state.text === "unit") values.push("microsecond", "nanosecond");
         if (state.text === "timeZone") {
           values.push("UTC");
@@ -50,7 +52,7 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
             if (offset !== 0) values.push(`Etc/GMT${offset > 0 ? "+" : ""}${offset}`);
           }
         }
-        return allocateIntrinsicData(state.text === "unit" || state.text === "timeZone" ? [...new Set(values)].sort() : values, executionBudget);
+        return allocateIntrinsicData(state.text === "unit" || state.text === "timeZone" || state.text === "currency" ? [...new Set(values)].sort() : values, executionBudget);
       } finally { release(); }
     }
   };

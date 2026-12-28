@@ -28,7 +28,7 @@ it.each([
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
-it.each(["calendar", "collation", "currency", "numberingSystem", "unit"] as const)(
+it.each(["calendar", "collation", "numberingSystem", "unit"] as const)(
   "returns a fresh native-supported %s list", async key => {
     const result = await run(`const first=Intl.supportedValuesOf('${key}');const second=Intl.supportedValuesOf('${key}');return [first,first!==second]`);
     expect(result).toMatchObject({ ok: true, returnValue: [Intl.supportedValuesOf(key), true] });

@@ -327,7 +327,8 @@ function expand(id) {
     "  const entries = [];\n  for (let index = 1; index < node.length; index += 2) entries.push([expand(node[index]), expand(node[index + 1])]);\n" +
     "  return Object.fromEntries(entries);\n}\nexport const localeData = Object.freeze({\n" +
     roots.map(([locale, id]) => `${JSON.stringify(locale)}: () => (expand(${id}))`).join(",\n") +
-    "\n});\n";
+    "\n});\nexport const currencies = Object.freeze(" +
+    JSON.stringify([...new Set(values.flatMap(value => Object.keys(value.data.currencies ?? {})))].sort()) + ");\n";
 }
 
 export function isolatePluralRulesEngine(source, license) {
@@ -449,7 +450,7 @@ async function generate() {
   const unitLicense = await readFile(resolve(unitDirectory, "LICENSE"), "utf8");
   const source = numberFormatDataModule(values, `${license}\n\nSupplemental unit data:\n${unitLicense}`);
   await writeFile(resolve(output, "numberformat.js"), source);
-  await writeFile(resolve(output, "numberformat.d.ts"), 'import type { NumberFormat } from "@formatjs/intl-numberformat";\nexport declare const localeData: Readonly<Record<string, () => Parameters<typeof NumberFormat.__addLocaleData>[0]>>;\n');
+  await writeFile(resolve(output, "numberformat.d.ts"), 'import type { NumberFormat } from "@formatjs/intl-numberformat";\nexport declare const localeData: Readonly<Record<string, () => Parameters<typeof NumberFormat.__addLocaleData>[0]>>;\nexport declare const currencies: readonly string[];\n');
   const engine = isolateNumberFormatEngine(await readFile(require.resolve("@formatjs/intl-numberformat"), "utf8"), license);
   await writeFile(resolve(output, "numberformat-engine.js"), engine);
   await writeFile(resolve(output, "numberformat-engine.d.ts"), 'export { NumberFormat } from "@formatjs/intl-numberformat";\n');

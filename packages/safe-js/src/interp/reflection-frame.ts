@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.DisplayNames.create": ["Intl", "DisplayNames"],
   "Intl.DisplayNames.of": ["Intl", "DisplayNames", "prototype", "of"],
   "Intl.Collator.compare": ["%CollatorCompare%"],
   "Intl.supportedValuesOf": ["Intl", "supportedValuesOf"],
@@ -214,7 +215,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.sort", "Array.toSorted",
   "Intl.Collator.compare",
   "Array.includes", "Array.indexOf", "Array.lastIndexOf", "Array.at",
-  "Intl.DisplayNames.of",
+  "Intl.DisplayNames.create", "Intl.DisplayNames.of",
   "Intl.supportedValuesOf",
   "Intl.Collator.create",
   "Intl.Locale.create", "Intl.Locale.maximize", "Intl.Locale.minimize",

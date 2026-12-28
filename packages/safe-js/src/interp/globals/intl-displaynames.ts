@@ -1,22 +1,16 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty } from "../intl-options.js";
-import { createSandboxDisplayNames, displayName, displayNamesState } from "../intl-displaynames.js";
+import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
+import { createSandboxDisplayNames, displayName, displayNamesState, readDisplayNamesOptions, type DisplayNamesOptionsState } from "../intl-displaynames.js";
 import { sandboxString } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.DisplayNames.supportedLocalesOf;
-const optionTypes = [
-  ["localeMatcher", ["lookup", "best fit"]],
-  ["style", ["long", "short", "narrow"]],
-  ["type", ["language", "region", "script", "currency", "calendar", "dateTimeField"]],
-  ["fallback", ["code", "none"]],
-  ["languageDisplay", ["dialect", "standard"]]
-] as const;
 
 export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
@@ -25,30 +19,43 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
     call: () => { throw new TypeError("Constructor DisplayNames requires 'new'."); },
     construct: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const target = context?.newTarget;
-      let selected = target === undefined || target === constructor ? prototype
-        : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
-        : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? { value: undefined }, target, context);
-      if (selected === null || typeof selected !== "object")
-        selected = getFunctionRealmPrototype(target, "Intl.DisplayNames", prototype);
-      let locales: string[] = [];
-      const converted: Record<string, string> = Object.create(null);
-      const release = retainValues(budget, () => [selected, locales, converted]);
+      const frame = context?.reflectionFrame;
+      const state = (frame === undefined ? {phase: "prototype"} : frame.state ??= {phase: "prototype"}) as {
+        phase: string; prototype?: SandboxValue; property?: PropertyOperationState;
+        locales?: LocaleListState; options?: DisplayNamesOptionsState; result?: SandboxValue;
+        lookup?: {value?: SandboxValue; depth?: number};
+      };
+      const release = retainValues(budget, () => [state]);
       try {
-        locales = await canonicalizeGuestLocales(input, budget, context);
-        if (options === undefined) throw new TypeError("DisplayNames requires options.");
-        const source = intlOptionsObject(options, budget);
-        for (const [key, type] of optionTypes) {
-          const raw = await readIntlProperty(source, key, budget, context);
-          if (key === "type" && raw === undefined) throw new TypeError("DisplayNames requires a type.");
-          if (raw !== undefined) converted[key] = await convertIntlOption(raw, key, type, budget, context) as string;
+        if (state.phase === "prototype") {
+          const target = context?.newTarget;
+          const selected = target === undefined || target === constructor ? prototype
+            : context?.getProperty !== undefined ? await context.getProperty(target, "prototype", context.sourceReference, state.property ??= {phase: "init"})
+            : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? {value: undefined}, target, context);
+          state.prototype = selected !== null && typeof selected === "object" ? selected
+            : getFunctionRealmPrototype(target, "Intl.DisplayNames", prototype);
+          delete state.property;
+          state.phase = "locales";
         }
-        const value = createSandboxDisplayNames(locales, converted as unknown as Intl.DisplayNamesOptions);
-        setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
-        return allocateProducedSandboxValue(value, budget);
+        if (state.phase === "locales") {
+          await canonicalizeGuestLocales(input, budget, context,
+            state.locales ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0});
+          state.phase = "options";
+        }
+        if (state.phase === "options") {
+          const converted = await readDisplayNamesOptions(options, budget, context,
+            state.options ??= {phase: "init", index: 0, options: Object.create(null)});
+          state.result = createSandboxDisplayNames(state.locales!.locales, converted as unknown as Intl.DisplayNamesOptions);
+          delete state.locales;
+          delete state.options;
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, state.prototype as object, budget, true, state.lookup ??= {});
+        return allocateProducedSandboxValue(state.result!, budget);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "Intl.DisplayNames.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false, configurable: false });
   Object.defineProperty(properties, "supportedLocalesOf", {value: createIntlSupportedLocalesOf(realmBudget, "Intl.DisplayNames.supportedLocalesOf", supportedLocalesOf), writable: true, configurable: true});

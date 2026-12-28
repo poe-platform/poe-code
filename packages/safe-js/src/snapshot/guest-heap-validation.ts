@@ -13,7 +13,7 @@ import { createSandboxLocale, localeTag } from "../interp/intl-locale.js";
 import { createSandboxCollator, collatorState, collatorOptions } from "../interp/intl-collator.js";
 import { createSandboxListFormat, listFormatState } from "../interp/intl-listformat.js";
 import { createSandboxRelativeTimeFormat, relativeTimeFormatState } from "../interp/intl-relativetimeformat.js";
-import { createSandboxDisplayNames, displayNamesState } from "../interp/intl-displaynames.js";
+import { createSandboxDisplayNames, displayNamesState, displayNamesOptions } from "../interp/intl-displaynames.js";
 import { createSandboxPluralRules, pluralRulesState, type ResolvedPluralRulesOptions } from "../interp/intl-pluralrules.js";
 import { resolveDurationLocale } from "../interp/intl-duration-locale.js";
 import { createSandboxSegmenter, createSandboxSegments, findContainingSegment, segmenterState, segmentState } from "../interp/intl-segmenter.js";
@@ -2469,7 +2469,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
     const collatorConstructor = node.operation === "Intl.Collator.create";
-    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor;
+    const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
+    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
     if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
@@ -2551,7 +2552,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, [collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
+          reference(progress.result, [displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
@@ -2575,7 +2576,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
       } else {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
-        const optionTypes = collatorConstructor ? collatorOptions : dateTimeOptions;
+        const optionTypes = displayNamesConstructor ? displayNamesOptions : collatorConstructor ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
         if (!["step", "get", "convert"].includes(String(options.phase)) || index >= optionTypes.length)
           throw new TypeError("Invalid Date locale option position.");

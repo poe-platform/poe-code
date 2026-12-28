@@ -34,7 +34,8 @@ test('upstream vips converts PNG, JPEG, TIFF and WebP and preserves image dimens
       assert.equal((await run('vipsheader', ['-f', 'height', filename], fs)).stdout.trim(), '16');
     }
     assert.equal((await run('vips', ['avg', '/input.ppm'], fs)).stdout.trim(), '85.000000');
-    assert.equal((await run('vips', ['copy', '/input.ppm', '/native.v'], fs)).exitCode, 0);
+    // Omit EXIF resolution metadata so it cannot override the native header edit.
+    assert.equal((await run('vips', ['copy', '/input.ppm', '/native.v[keep=none]'], fs)).exitCode, 0);
     const edited = await run('vipsedit', ['--xres=123', '/native.v'], fs);
     assert.equal(edited.exitCode, 0, edited.stderr);
     assert.equal((await run('vipsheader', ['-f', 'xres', '/native.v'], fs)).stdout.trim(), '123');

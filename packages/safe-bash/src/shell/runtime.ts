@@ -13564,24 +13564,23 @@ export class Runtime {
       const operator = part.operator.at(-1)!;
       if ((operator === "+" && !missing) || (operator !== "+" && missing)) {
         const operandIO = this.parameterOperandIO(part.alternate!, state, io);
-        let alternate: string;
         const altWord = !hereDocument && !part.quoted && operator === "="
           ? { ...part.alternate!, parts: expandTildes(part.alternate!.parts, state, this.budget) }
           : part.alternate!;
         if (operator === "=" && arrayStore(state)?.get(part.name)) {
-          alternate = "";
           await this.arrayZero(state, part.name, io, async () => {
-            retained = await this.arrayJoin(requireArrays(state).owner, await this.valueWord(altWord, state, operandIO, false, false, hereString, false, undefined, hereDocument || part.quoted || operator === "="), "");
-            return retained;});
-          value = shellValueText(retained!);
-          return part.length ? this.valueLength(retained!, state, io) : retained!;
+            return this.arrayJoin(requireArrays(state).owner, await this.valueWord(altWord, state, operandIO, false, false, hereString, false, undefined, hereDocument || part.quoted || operator === "="), "");});
+          const assigned = requireArrays(state).get(part.name)!;
+          retained = assigned.getValue(assigned.associative ? assigned.keys.get("30")!.index : 0) ?? "";
+          return part.length ? this.valueLength(retained, state, io) : retained;
         }
         retained = concatShellValues(await this.valueWord(altWord, state, operandIO, false, false, hereString, false, undefined, hereDocument || part.quoted || operator === "="), io[valueScope]);
-        alternate = shellValueText(retained);
+        const alternate = shellValueText(retained);
         if (operator === "?") throw new ParameterExpansionFailure(`${part.name}: ${alternate || (part.operator.startsWith(":") ? "parameter null or not set" : "parameter not set")}`, io.diagnosticLine ?? part.line);
         if (operator === "=") {
           if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name)) throw new PublicDiagnostic("Cannot assign special parameter");
           await this.writeVariable(state, part.name, retained, io);
+          retained = stateMonitor(state)?.values.get(part.name, state.variables[part.name] ?? "") ?? state.variables[part.name] ?? "";
         }
         value = alternate;
       } else if (operator === "+") { value = ""; retained = ""; }

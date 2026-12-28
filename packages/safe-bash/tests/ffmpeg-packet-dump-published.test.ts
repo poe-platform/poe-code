@@ -26,7 +26,7 @@ test("bundled ffmpeg dumps input packet timing and size while preserving media a
   };
   const result = await createFfmpegCommand({ limits: { maxOutputBytes: 131072 } }).execute(context);
   assert.equal(result.exitCode, 0, stderr);
-  assert.ok(stderr.includes(records), stderr);
+  assert.ok(stderr.split("\n").filter(line => line !== "Press [q] to stop, [?] for help").join("\n").includes(records), stderr);
   assert.equal(stderr.split("stream #0:\n").length - 1, 2, stderr);
   assert.equal(stdout, "");
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), input);

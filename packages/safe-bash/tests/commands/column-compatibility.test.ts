@@ -37,3 +37,20 @@ test("bundled column preserves a quoted empty separator through shell parsing", 
     assert.equal(result.stderr, "");
   }
 });
+
+test("bundled column preserves literal input tabs through shell arguments and redirection", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(columnCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  for (const command of ["column -c 0", "column -t -s ''", "column -t -s :"]) {
+    const result = await shell.exec(`${command} > /result`, { stdin: "a\tb\n界\tc\n" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.deepEqual(await readFuseFile(fs, "/result"), new TextEncoder().encode("a\tb\n界\tc\n"));
+  }
+  const delimited = await shell.exec("column -t", { stdin: "a\tb\n" });
+  assert.equal(delimited.exitCode, 0, delimited.stderr);
+  assert.equal(delimited.stdout, "a  b\n");
+  assert.equal(delimited.stderr, "");
+});

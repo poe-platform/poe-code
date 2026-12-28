@@ -35,6 +35,7 @@ export const reflectionPaths = {
   "Reflect.apply": ["Reflect", "apply"],
   "Reflect.construct": ["Reflect", "construct"],
   "Array.sort": ["Array", "prototype", "sort"],
+  "Array.fromAsync": ["Array", "fromAsync"],
   "Array.toSorted": ["Array", "prototype", "toSorted"],
   "Array.includes": ["Array", "prototype", "includes"],
   "Array.indexOf": ["Array", "prototype", "indexOf"],

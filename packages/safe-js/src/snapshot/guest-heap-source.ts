@@ -1,4 +1,5 @@
 import { createExecutionRoot } from "../parse/execution-root.js";
+import {builtinSources} from "../parse/function-source.js";
 import type { CompileOwner } from "../interp/budget.js";
 import type { ParseResult } from "../parse.js";
 import { ParseError } from "../parse/format-error.js";
@@ -16,6 +17,11 @@ export function validateGuestHeapSource(heap: Record<string, unknown>, ast: unkn
   const dynamicSources = new Map<number, DynamicSource>();
   for (const [id, value] of entries) {
     const record = value as Record<string, unknown>;
+    if (record.kind === "builtin-source") {
+      const source = builtinSources.get(String(record.name));
+      if (source === undefined) throw new TypeError("Unknown built-in source revision.");
+      dynamicSources.set(Number(id), source);
+    }
     if (record.kind === "guest-source" || record.kind === "guest-script") {
       try {
         const compiled = record.kind === "guest-script"

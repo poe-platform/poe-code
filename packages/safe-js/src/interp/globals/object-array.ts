@@ -18,9 +18,6 @@ import { getGeneratorProperties } from "../generator-properties.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor, retainedAccessorClosures } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { awaitSandboxValue } from "../cancel.js";
-import { executeAsyncFunction } from "../async.js";
-import { suspendJob } from "../jobs.js";
 import { restoreSandboxArrayIterator } from "../array-iterator.js";
 import { nextArrayIterator } from "../methods/array-iterator.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
@@ -33,7 +30,7 @@ import { isGuestHostObject } from "../host-capabilities.js";
 import { isNumericTypedArray, isTypedArrayIndex, typedArrayStorage } from "../typed-array.js";
 import { typedArrayElement } from "./numeric-typed-array.js";
 import { setSandboxProperty } from "../interpreter.js";
-import { acquireSandboxIterator, closeIterator, getSandboxAsyncIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, type SandboxIterator } from "../iteration.js";
+import { acquireSandboxIterator, closeIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, type SandboxIterator } from "../iteration.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import { toPropertyKey } from "../property-key.js";
 import { createGroupBy } from "./group-by.js";
@@ -695,13 +692,8 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return arrayFromSandboxValues(args, budget, context);
     } }),
-    fromAsync: createSandboxClosure({ guest: true, sandbox: true, name: "fromAsync", length: 1,
-      call: (args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return executeAsyncFunction(
-        onSuspend => arrayFromSandboxValues(args, budget, context, onSuspend), budget, undefined, context);
-      }
-    }),
+    // Installed after the remaining realm intrinsics are available.
+    fromAsync: undefined,
     of: createSandboxClosure({ guest: true, sandbox: true, name: "of", length: 0,
       call: async (args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -1111,20 +1103,9 @@ function isAssignableSandboxTarget(
 async function arrayFromSandboxValues(
   args: readonly SandboxValue[],
   budget: Budget,
-  context?: SandboxCallContext,
-  onSuspend?: () => void
+  context?: SandboxCallContext
 ): Promise<SandboxValue> {
   budget = budget.forExecution(context?.execution?.budget ?? budget);
-  const asyncProtocol = onSuspend !== undefined;
-  const awaitAsync = async <T>(pending: Promise<T>): Promise<T> => {
-    onSuspend!();
-    const leaveAwait = budget.enterAwait();
-    try {
-      return await suspendJob(pending);
-    } finally {
-      leaveAwait();
-    }
-  };
   const [items, mapFn, thisValue] = args;
   if (mapFn !== undefined && !isSandboxClosure(mapFn)) {
     throw new TypeError("Array.from mapping callback must be a function.");
@@ -1139,7 +1120,7 @@ async function arrayFromSandboxValues(
   // Observable iterator methods must be captured before construction but called
   // afterwards. Legacy low-level contexts can still use implicit built-in iteration.
   let observableMethod = false;
-  if (!asyncProtocol && context?.getProperty !== undefined && !isGuestHostObject(items)) {
+  if (context?.getProperty !== undefined && !isGuestHostObject(items)) {
     let proxy = false;
     const descriptor = getSandboxPropertyDescriptor(
       typeof items === "object" ? items : getBoxedPrototype(items, budget),
@@ -1152,8 +1133,8 @@ async function arrayFromSandboxValues(
       !isSandboxClosure(iteratorMethod) && typeof iteratorMethod !== "function")
     throw new TypeError("Iterator method must be callable.");
   let iterator = observableMethod ? undefined : context === undefined
-    ? asyncProtocol ? getSandboxAsyncIterator(items, budget) : getSandboxIterator(items, budget)
-    : await acquireSandboxIterator(items, budget, context, asyncProtocol);
+    ? getSandboxIterator(items, budget)
+    : await acquireSandboxIterator(items, budget, context, false);
   const iterable = observableMethod ? iteratorMethod !== null && iteratorMethod !== undefined : iterator !== undefined;
   const constructor = context?.thisValue;
   let result: SandboxValue;
@@ -1217,15 +1198,13 @@ async function arrayFromSandboxValues(
         await closeOnThrow(error);
       }
       if (iterator !== undefined) {
-        const pending = Promise.resolve(iterator.next());
-        const next = await (asyncProtocol ? awaitAsync(pending) : pending);
+        const next = await iterator.next();
         if (typeof next !== "object" || next === null)
           throw new TypeError("Iterator result must be an object.");
         if ((await readIteratorResult(iterator, next, "done")).value) break;
         currentValue = (await readIteratorResult(iterator, next, "value")).value;
       } else {
         currentValue = await read(index);
-        if (asyncProtocol) currentValue = await awaitAsync(awaitSandboxValue(currentValue, undefined, budget, context));
       }
       try {
         if (Array.isArray(result)) budget.allocateArrayLength(index + 1);
@@ -1237,7 +1216,6 @@ async function arrayFromSandboxValues(
             context,
             thisValue
           );
-          if (asyncProtocol) currentValue = await awaitAsync(awaitSandboxValue(currentValue, undefined, budget, context));
         }
         const key = String(index);
         const growth =

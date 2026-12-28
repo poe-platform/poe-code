@@ -1,4 +1,5 @@
 import {reflectionPaths} from "../interp/reflection-frame.js";
+import {builtinSources} from "../parse/function-source.js";
 import {iteratorHelperPaths} from "../interp/iterator-helper-frame.js";
 import {nativeStringPaths} from "../interp/native-string-frame.js";
 import { realmScopeIntrinsics } from "../interp/function-realm.js";
@@ -103,6 +104,12 @@ function absent(value: unknown): boolean {
 }
 
 export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown>, maxArrayLength = Infinity): boolean {
+  if (record(raw).kind === "builtin-source") {
+    const source = record(raw);
+    fields(source, ["kind", "name"]);
+    if (typeof source.name !== "string" || !builtinSources.has(source.name)) throw new TypeError("Unknown built-in source revision.");
+    return true;
+  }
   if (record(raw).kind === "guest-script") {
     const source = record(raw);
     fields(source, ["kind", "body", "context"]);
@@ -1460,7 +1467,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (Object.hasOwn(node, "realm") && (node.templateNodeId === undefined || !Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid template realm identity.");
     if (node.dynamicSource !== undefined) {
-      reference(node.dynamicSource, ["guest-source", "guest-script"]);
+      reference(node.dynamicSource, ["guest-source", "guest-script", "builtin-source"]);
       if (node.templateNodeId === undefined) throw new TypeError("Dynamic template source requires a template identity.");
     }
     if (Object.hasOwn(node, "nullPrototype") && node.nullPrototype !== false)
@@ -1491,7 +1498,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid class realm identity.");
-    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
+    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script", "builtin-source"]);
     if (node.privateMethods !== undefined) privateState(node.privateMethods, true);
     if (integer(node.astNodeId) < 1) throw new TypeError("Invalid class AST identity.");
     reference(node.scope, ["scope-frame"]);
@@ -1966,7 +1973,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid function realm identity.");
     if (integer(node.astNodeId) < (node.dynamicSource === undefined ? 1 : 0)) throw new TypeError("Invalid guest AST identity.");
-    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
+    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script", "builtin-source"]);
     reference(node.scope, ["scope-frame"]);
     if (Object.hasOwn(node, "name") && typeof node.name !== "string") throw new TypeError("Invalid guest function name.");
     if (Object.hasOwn(node, "environment")) {
@@ -1985,7 +1992,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
     if (node.resultPrototype !== undefined && node.resultPrototype !== null) reference(node.resultPrototype);
-    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
+    if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script", "builtin-source"]);
     if (node.statementCompletions !== undefined) {
       if (node.state !== "suspended") throw new TypeError("Invalid statement completion owner.");
       for (const [id, entry] of Object.entries(record(node.statementCompletions))) {
@@ -2529,7 +2536,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.referenceKind === "binding") reference(expression.referenceScope, ["scope-frame"]);
           if (expression.referenceKind === "object") {
             const target = reference(expression.referenceObject);
-            if (["scope-frame", "guest-source", "guest-script", "construction-environment", "thenable-state", "symbol"].includes(String(target.kind)))
+            if (["scope-frame", "guest-source", "guest-script", "builtin-source", "construction-environment", "thenable-state", "symbol"].includes(String(target.kind)))
               throw new TypeError("Invalid assignment object reference.");
           }
         } else if (expression.kind === "member-assignment") {
@@ -2652,7 +2659,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (absent(node.parent) || node.functionBoundary !== false || node.globalEnvironment === true ||
         node.objectEnvironment !== undefined) throw new TypeError("Invalid with scope frame.");
       const object = reference(node.withObject);
-      if (["scope-frame", "guest-source", "guest-script", "construction-environment", "thenable-state", "symbol"].includes(String(object.kind)))
+      if (["scope-frame", "guest-source", "guest-script", "builtin-source", "construction-environment", "thenable-state", "symbol"].includes(String(object.kind)))
         throw new TypeError("Invalid with object reference.");
     }
     if (node.resourceState !== undefined) reference(node.resourceState, ["object"]);

@@ -27,5 +27,9 @@ export type DynamicSource = {
 } & ({kind: DynamicFunctionKind; parameters: string} | {kind: "eval"; context: EvalSourceContext; strict: boolean} | {kind: "module" | "source-module"; parameters: ""});
 
 export const dynamicSourceRecords = new WeakSet<object>();
+// Built-in programs share interpreter frames, but their code belongs to the
+// engine. Change the registered id whenever the program's syntax tree changes.
+export const builtinSources = new Map<string, DynamicSource>();
+export const builtinSourceNames = new WeakMap<object, string>();
 export const dynamicNodeSources = new WeakMap<object, DynamicSource>();
 export const dynamicValueSources = new WeakMap<object, DynamicSource>();

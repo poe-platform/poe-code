@@ -15,7 +15,7 @@ import { finalizationRegistryStates } from "../interp/finalization-registry-stat
 import { guestProxyStates, guestProxyRevokers } from "../interp/guest-proxy.js";
 import { mappedArgumentStates, unrestrictedArgumentObjects } from "../interp/arguments.js";
 import { ownSerializableSymbolKeys } from "./symbols.js";
-import { dynamicNodeSources, dynamicSourceRecords, functionSources, templateSources, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
+import { builtinSourceNames, dynamicNodeSources, dynamicSourceRecords, functionSources, templateSources, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-call-state.js";
 import { getFunctionRealmPrototype, functionRealms, intrinsicRealmContexts, realmScopeIntrinsics } from "../interp/function-realm.js";
 import { runResources } from "../interp/resources.js";
@@ -111,6 +111,7 @@ export type GuestHeapNode<T> =
   | {kind: "guest-proxy"; target: T; handler: T; callable: boolean; constructible: boolean; privateElements?: PrivateElementData<T>[]}
   | {kind: "guest-proxy-revoker"; proxy: T; state: GuestObjectState<T>}
   | {kind: "guest-source"; functionKind: Exclude<DynamicSource["kind"], "eval">; parameters: string; body: string}
+  | {kind: "builtin-source"; name: string}
   | {kind: "guest-script"; context: EvalSourceContext; body: string}
   | {kind: "mapped-arguments"; scope: T; parameters: Array<[string, string]>; state: GuestObjectState<T>; nativeIterator: boolean}
   | {kind: "guest-arguments"; state: GuestObjectState<T>; nativeIterator: boolean; restrictedCallee: boolean}
@@ -308,6 +309,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   const revoker = guestProxyRevokers.get(value);
   if (revoker !== undefined) return {kind: "guest-proxy-revoker", proxy: encode(revoker.proxy), state: captureObjectState(value, encode)!};
   if (dynamicSourceRecords.has(value)) {
+    const name = builtinSourceNames.get(value);
+    if (name !== undefined) return {kind: "builtin-source", name};
     const source = value as DynamicSource;
     if (source.kind === "eval") return {kind: "guest-script", body: source.body,
       context: {...source.context, privateNames: [...source.context.privateNames]}};

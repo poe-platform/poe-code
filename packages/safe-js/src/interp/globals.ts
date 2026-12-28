@@ -13,6 +13,7 @@ import { createMiscGlobals } from "./globals/misc.js";
 import { createNumericParsers } from "./globals/numeric-parsers.js";
 import { createUriGlobals } from "./globals/uri.js";
 import { createObjectArrayGlobals } from "./globals/object-array.js";
+import { createArrayFromAsync } from "./globals/array-from-async.js";
 import { createFunctionPrototype, installDynamicFunctionConstructors } from "./globals/function.js";
 import { createEvalGlobal } from "./globals/eval.js";
 import { createGeneratorPrototypes } from "./globals/generator.js";
@@ -37,7 +38,7 @@ import { activeFunctionRealmPrototypes } from "./function-realm.js";
 import { createIntlGlobal } from "./globals/intl.js";
 import type { RunClock } from "../run.js";
 import { builtinGlobalObjects, mutableBuiltinBindings, registerBuiltinIdentities } from "./intrinsics.js";
-import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicObject, setSandboxPrototype } from "./object-model.js";
+import { completeIntrinsicObjectInitialization, createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "./object-model.js";
 
 const readTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -85,11 +86,19 @@ export function createBuiltinBindings(
   installCollectionIteratorPrototypes(options.budget);
   installRegExpIteratorPrototype(options.budget);
   const bindings = {...baseBindings, Function: createFunctionPrototype(options.budget, options.functionHasInstance)};
+  Object.defineProperty(bindings.Array.properties!, "fromAsync", {
+    value: createArrayFromAsync(options.budget, {
+      call: bindings.Reflect.apply, define: bindings.Object.properties!.defineProperty,
+      object: bindings.Object, array: bindings.Array, TypeError: bindings.TypeError
+    }), writable: true, configurable: true
+  });
   if (options.typedArrayPrototypes !== false) createNumericTypedArrayPrototypes(options.budget, bindings);
   if (options.errorPrototypes !== false) createErrorPrototypes(options.budget, bindings);
   createGeneratorPrototypes(options.budget);
   installDynamicFunctionConstructors(options.budget, bindings.Function);
   registerBuiltinIdentities(options.budget, bindings);
+  registerIntrinsicFunction(options.budget, bindings.Array.properties!.fromAsync as SandboxClosure);
+  completeIntrinsicObjectInitialization(options.budget, bindings.Array);
   mutableBuiltinBindings.set(bindings, new Set(Object.keys(bindings).filter(name =>
     name !== "Infinity" && name !== "NaN" && name !== "undefined")));
   const globalObject = createIntrinsicObject();

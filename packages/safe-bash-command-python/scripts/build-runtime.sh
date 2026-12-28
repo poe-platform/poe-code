@@ -36,6 +36,19 @@ tar -xzf "$build_dir/binaryen.tar.gz" -C "$build_dir"
 unzip -q "$build_dir/vfs.zip" -d "$build_dir/vfs"
 unzip -q "$build_dir/vfs-cli.zip" -d "$build_dir/vfs"
 
+# Let the runtime's outer Brotli stream share repeated bytecode across modules.
+# Preserve each module's bytes and ZIP metadata; per-member DEFLATE hides them.
+python3 - "$build_dir/python/usr/local/lib/python312.zip" <<'PY'
+import sys
+from zipfile import ZipFile, ZIP_STORED
+path = sys.argv[1]
+with ZipFile(path) as source:
+    entries = [(info, source.read(info)) for info in source.infolist()]
+with ZipFile(path, 'w') as target:
+    for info, data in entries:
+        target.writestr(info, data, compress_type=ZIP_STORED)
+PY
+
 wrap=()
 for symbol in pthread_create pthread_self pthread_key_create pthread_key_delete \
   pthread_getspecific pthread_setspecific pthread_mutex_init pthread_mutex_lock \

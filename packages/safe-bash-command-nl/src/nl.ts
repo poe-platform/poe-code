@@ -68,7 +68,8 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
       if (key === "d") {
         const next = arguments_.bytes(index)!.subarray(offset);
         if (next.length === 1 || next.length === 2) {
-          delimiter = concatBytes([next, delimiter.subarray(next.length)]);
+          // GNU 9.10 short updates keep the current length, even when disabled.
+          delimiter = concatBytes([next.subarray(0, delimiter.length), delimiter.subarray(next.length)]);
         } else {
           delimiter = next;
         }

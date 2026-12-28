@@ -4,6 +4,44 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
 import { createNlCommand } from "./index.js";
 
+// Recorded GNU 9.10 behavior: short updates preserve the delimiter length,
+// including an empty delimiter that disables section recognition.
+for (const option of ["-d ", "-d", "--section-delimiter ", "--section-delimiter="]) {
+  for (const values of [[""], ["", "X"], ["", "XY"], ["abc", "", "X", "XY"]]) {
+    for (const chunkSize of [1, 7]) {
+      test(`nl keeps sections disabled: ${JSON.stringify(values)}, ${option}, ${chunkSize}-byte chunks`, async () => {
+        const args = values.flatMap(value => option.endsWith(" ") || (option === "-d" && value === "")
+          ? [option.trimEnd(), value] : [option + value]);
+        const argumentValues = createCommandArguments(["-w1", "-s|", ...args]);
+        const input = Buffer.from("a\nX\nXX\nXXX\nXY\nXYXY\nXYXYXY\nX:\nX:X:\nX:X:X:\n\nb\n");
+        async function* stdin() {
+          const chunk = new Uint8Array(chunkSize);
+          for (let offset = 0; offset < input.length; offset += chunkSize) {
+            const bytes = input.subarray(offset, offset + chunkSize);
+            chunk.set(bytes);
+            yield chunk.subarray(0, bytes.length);
+            chunk.fill(0xff);
+          }
+        }
+        const fs = createMemoryFuseFileSystem();
+        let stdout = "", stderr = "";
+        try {
+          const result = await createNlCommand().execute({
+            command: "nl", args: argumentValues.args, argumentValues, cwd: "/", env: { LC_ALL: "C" },
+            fs, stdin: stdin(),
+            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+            signal: new AbortController().signal,
+          });
+          assert.equal(result.exitCode, 0);
+          assert.equal(stderr, "");
+          assert.equal(stdout, "1|a\n2|X\n3|XX\n4|XXX\n5|XY\n6|XYXY\n7|XYXYXY\n8|X:\n9|X:X:\n10|X:X:X:\n  \n11|b\n");
+        } finally { await fs.destroy(); }
+      });
+    }
+  }
+}
+
 for (const byte of [0xff, 0x80, 0x21]) {
   const raw = Uint8Array.of(byte);
   const pair = Uint8Array.of(byte, 0x3b);
@@ -48,6 +86,8 @@ for (const [values, delimiter] of [
   [["abc", "xy"], "xyc"],
   [["ab", "x"], "xb"],
   [["abc", "wxyz"], "wxyz"],
+  [["", "abc"], "abc"],
+  [["", "X", "abc", "y"], "ybc"],
 ] as const) {
   test(`nl updates the current delimiter: ${values.join(" then ")}`, async () => {
     const argumentValues = createCommandArguments(["-w1", "-s|", ...values.flatMap(value => ["-d", value])]);

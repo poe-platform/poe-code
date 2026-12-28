@@ -6,9 +6,9 @@ import { helpText, parse, settings, usage, type ColumnCommandsOptions, type Pars
 import { configuredTable, simpleTable } from "./layout.js";
 import { PackedRows, tableOutput } from "./table.js";
 
-async function fillOutput(rows: readonly Cell[][], options: ParsedOptions, budget: ColumnBudget): Promise<void> {
+async function fillOutput(rows: readonly Cell[], options: ParsedOptions, budget: ColumnBudget): Promise<void> {
   let maximum = 0;
-  for (const row of rows) { { const s = budget.step(); if (s) await s; } maximum = Math.max(maximum, row[0]!.width); }
+  for (const row of rows) { { const s = budget.step(); if (s) await s; } maximum = Math.max(maximum, row.width); }
   const stride = (Math.floor(maximum / 8) + 1) * 8;
   const columns = Math.max(1, Math.min(rows.length, Math.floor(options.width / stride)));
   const height = Math.ceil(rows.length / columns);
@@ -17,7 +17,7 @@ async function fillOutput(rows: readonly Cell[][], options: ParsedOptions, budge
       { const s = budget.step(); if (s) await s; }
       const index = options.across ? rowIndex * columns + columnIndex : columnIndex * height + rowIndex;
       if (index >= rows.length) break;
-      const entry = rows[index]![0]!;
+      const entry = rows[index]!;
       await budget.text(entry.text);
       const next = options.across ? index + 1 : index + height;
       if (columnIndex + 1 < columns && next < rows.length) {
@@ -73,7 +73,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
             for (const character of parsed.outputSeparator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
             if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } if (!whitespace(character)) validateScalar(character); }
           }
-          const rows: Cell[][] = [], widths: number[] = [];
+          const rows: Cell[][] = [], entries: Cell[] = [], widths: number[] = [];
           const packed = parsed.table && !parsed.json && !parsed.names.length && !parsed.definitions.length && simpleTable(parsed)
             ? new PackedRows(budget) : undefined;
           // Only unconditional separators provide a safe output lower bound;
@@ -118,7 +118,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
                   else {
                     budget.check(++cellCount, limits.maxCells, "cells");
                     budget.retain(0);
-                    rows.push([{ text: "", width: 0 }]);
+                    entries.push({ text: "", width: 0 });
                   }
                 }
                 continue;
@@ -137,14 +137,14 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
                 }
               }
               cellCount += values.length;
-              const row: Cell[] = [];
+              const row: Cell[] = parsed.table ? [] : entries;
               for (let index = 0; index < values.length; index++) {
                 const rEntry = cell(values[index]!, budget);
                 const entry = rEntry instanceof Promise ? await rEntry : rEntry;
                 row.push(parsed.json ? { text: values[index]!, width: entry.width } : entry);
                 widths[index] = Math.max(widths[index] ?? 0, entry.width);
               }
-              (packed ?? rows).push(row);
+              if (parsed.table) (packed ?? rows).push(row);
             }
           }
           if (parsed.table) {
@@ -157,7 +157,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
             }
             else await configuredTable(rows, widths, parsed, budget, limits.maxCells - cellCount);
           }
-          else if (rows.length) await fillOutput(rows, parsed, budget);
+          else if (entries.length) await fillOutput(entries, parsed, budget);
           result = { exitCode };
         }
         await inputs?.budget.flushOutput();

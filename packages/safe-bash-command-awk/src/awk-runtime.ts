@@ -1624,7 +1624,7 @@ export class AwkRuntime {
         end = previousEnd = match.end;
         offset = match.end + (empty ? 1 : 0);
       }
-      if (seps) this.arraySet(seps, String(count), inputValue(value.slice(end)));
+      if (seps && value.length > 0) this.arraySet(seps, String(count), inputValue(value.slice(end)));
       return numeric(count);
     }
     if (name === "split") {

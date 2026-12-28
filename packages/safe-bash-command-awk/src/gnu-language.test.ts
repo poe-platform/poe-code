@@ -21,6 +21,7 @@ const cases = [
   ['switch default and loop continue', 'BEGIN { for (i=0;i<3;i++) { switch(i) { case 1: continue; default: print i } }; switch("z") { case /^a/: print "wrong"; break; default: print "default" } }', '0\n2\ndefault\n'],
   ['array sorting preserves subarrays', 'BEGIN { a["x"][1]=9; a["y"]=2; print asort(a,b), b[1], b[2][1]; delete a; print b[2][1]; print asort(b), b[2][1] }', '2 2 9\n9\n2 9\n'],
   ['patsplit empty matches', 'BEGIN { print patsplit("ab", a, /x*/); print length(a), length(a[1]), length(a[3]) }', '3\n3 0 0\n'],
+  ['patsplit empty-match separators', 'BEGIN { n=patsplit("ab",a,/x*/,s); print n,length(a),length(s); print "[" s[0] "][" s[1] "][" s[2] "][" s[3] "]" }', '3 3 4\n[][a][b][]\n'],
   ['load directive', '@load "ordchr"\nBEGIN { print chr(65), ord("B") }', 'A 66\n'],
   ['namespaces', '@namespace "demo"\nfunction twice(x) { return x*2 } BEGIN { a=3; print twice(a), awk::a }', '6 \n'],
   ['include directive', '@include "/library.awk"\n@include "/library.awk"\nBEGIN { print twice(4) }', '8\n'],
@@ -39,6 +40,25 @@ async function run(program: string, options: AwkCommandsOptions = {}) {
 }
 for (const [name, program, expected] of cases) test(`GNU awk: ${name}`, async () => {
   assert.deepEqual(await run(program!), { stdout: expected, stderr: "", exitCode: 0 });
+});
+
+// Recorded with GNU awk 5.2.1, LC_ALL=C. Check membership before reading s[0].
+for (const pattern of ['/[a-z]+/', '"[a-z]+"', 'FPAT', '/x*/', '""']) {
+  for (const reused of [false, true]) test(`patsplit empty input clears ${reused ? "reused" : "fresh"} arrays with ${pattern}`, async () => {
+    const program = `BEGIN {
+      FPAT="[a-z]+"
+      ${reused ? 'patsplit("--ab12cd!",a,/[a-z]+/,s)' : ""}
+      n=patsplit("",a,${pattern},s)
+      print n,length(a),length(s),(0 in s)
+    }`;
+    assert.deepEqual(await run(program), { stdout: "0 0 0 0\n", stderr: "", exitCode: 0 });
+  });
+}
+
+test("patsplit empty input returns the array entry quota", async () => {
+  const program = 'BEGIN { patsplit("a b",a,/[a-z]+/,s); patsplit("",a,/[a-z]+/,s); for(i=0;i<5;i++) b[i]=i; print length(a),length(s),length(b) }';
+  assert.deepEqual(await run(program, { maxArrayEntries: 6 }),
+    { stdout: "0 0 5\n", stderr: "", exitCode: 0 });
 });
 
 for (const [program, message, options] of [

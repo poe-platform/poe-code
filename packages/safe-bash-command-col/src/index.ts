@@ -73,7 +73,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
       try {
         parsed = parseOptions(session.context.args, "bfhxpHVl:", {
           "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", lines: "l", help: "H", version: "V",
-        }, false, undefined, undefined, (flag, value) => {
+        }, session.context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, (flag, value) => {
           if (flag === "H" || flag === "V") throw flag;
           if (flag === "h" || flag === "x") {
             if (tabOption !== undefined && tabOption !== flag) {

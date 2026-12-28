@@ -15851,3 +15851,41 @@ The next recorded audit confirms premature mutation of existing namerefs when
 rejecting array-shaped declaration operands, and incorrect precedence between
 nameref and explicit array attributes. The reference cases also check that
 rejected subscripts do not evaluate increment expressions.
+
+### Preserve bindings during nameref array declarations — 2026-12-28
+
+The initial 262-case matrix reproduced **260 failures / 524 tests**. Element-shaped
+nameref declarations now reject before deleting the reference, creating locals or
+evaluating subscripts, and retain the complete operand in diagnostics. Explicit
+array attributes follow Bash's scalar conversion rules, including integer arrays,
+readonly precedence and hidden-global/visible-local destinations. Conversion
+resumes from its selected AST frame without rejecting the newly created array or
+clearing an integer attribute a second time.
+
+The local-array cases confirmed that `local -I` and `shopt -s localvar_inherit`
+differ when converting inherited scalar values. The implementation preserves this
+distinction. The first broad run caught two PPID diagnostic-order regressions;
+recorded readonly scalar/array cases now validate the implicit target before the
+appropriate readonly rejection. Existing process-identity expectations remain
+unchanged.
+
+The final **586-test regression**, full **37,135 Node tests**, **5,903 focused Bun
+tests**, lint, source/test typechecks and build pass. Six four-process recoveries
+cover text/raw source, raw-byte rejected element labels, and hidden-global array
+conversion. Completed key commands run once, rejected `i++` subscripts never run,
+and local/global values survive a signal and restores. One- and three-byte
+pipelines retain the diagnostic and original binding. Snapshot format remains
+**323**; no consumers were connected.
+
+Conversion local **23295c950e09b** is verified on remote main as
+**1580d05a42d0022871d9fefaaed8a7f9237fbfd1**. Root **52199350543** passed;
+publisher **52199350546** is running. Incompatible-attribute publisher
+**52198421614** passed as **0.0.422**, including the preceding readonly-export and
+nameref-validation changes. Its downloaded artifact has passed **8,645 Node
+tests**; Bun and fresh-process verification remain in progress.
+
+The next recorded audit covers removing a nameref while applying other attributes.
+Bare attribute changes must select the referenced binding before clearing the
+alias; readonly scalar failures label the declared alias, while array-element
+failures label the array root. Recorded local/global, chain and readonly cases are
+retained for the next independent implementation.

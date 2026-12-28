@@ -8,6 +8,8 @@ import { createSubsetErrorValue, createThrowCompletion } from "../exceptions.js"
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { wellKnownSymbols } from "../symbols.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
@@ -77,7 +79,9 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
             return undefined;
           } finally { state.active = false; release(); }
         }
-        if (state.disposed) throw new ReferenceError("DisposableStack is already disposed.");
+        const frame = name === "use" ? context?.reflectionFrame : undefined;
+        const restored = frame?.state as {resources: DisposableResource[]} | undefined;
+        if (restored === undefined && state.disposed) throw new ReferenceError("DisposableStack is already disposed.");
         if (name === "move") {
           const moved: SandboxObject = Object.create(null);
           disposableStackStates.set(moved, { disposed: false, active: false, resources: state.resources });
@@ -90,7 +94,8 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
         const value = args[0];
         if (name === "use" && (value === null || value === undefined)) return value;
         if (name === "use" && typeof value !== "object") throw new TypeError("Disposable resource must be an object.");
-        const resources = state.resources;
+        const resources = restored?.resources ?? state.resources;
+        if (frame !== undefined) frame.state ??= {resources};
         const method = name === "use" ? await read(value, wellKnownSymbols.dispose, context) : args[name === "adopt" ? 1 : 0];
         if (!isSandboxClosure(method)) throw new TypeError("Disposer must be callable.");
         resources.push({ method, receiver: name === "use" ? value : undefined, args: name === "adopt" ? [value] : [] });
@@ -98,6 +103,7 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
         return name === "defer" ? undefined : value;
       }
     });
+    if (name === "use") reflectionMethods.set(method, "DisposableStack.use");
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     if (name === "dispose") Object.defineProperty(prototype, wellKnownSymbols.dispose, { value: method, writable: true, configurable: true });
   }
@@ -107,7 +113,8 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
   return constructor;
 
   async function read(value: SandboxValue, key: PropertyKey, context?: SandboxCallContext): Promise<SandboxValue> {
-    if (context?.getProperty !== undefined) return context.getProperty(value, key);
+    if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference,
+      context.reflectionFrame?.property as PropertyOperationState | undefined);
     const descriptor = getSandboxPropertyDescriptor(value, key, realmBudget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   }

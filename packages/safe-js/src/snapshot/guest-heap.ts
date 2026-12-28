@@ -57,7 +57,7 @@ import { arrayIteratorState, isSandboxArrayIterator } from "../interp/array-iter
 import { isSandboxStringIterator, stringIteratorState } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
 import { disposableStackStates } from "../interp/disposable-stack.js";
-import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
+import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterator-helper.js";
 import { Scope, type ScopeFrame } from "../interp/scope.js";
 import { asyncFunctionDrivers, asyncFunctionHandlers, asyncFunctionResultOwners } from "../interp/async-function-driver.js";
@@ -84,12 +84,6 @@ import { mapIteratorSnapshot, type IteratorSnapshot } from "../interp/iteration.
 export type GeneratorFinallyCompletion<T> = Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & { value: T; nodeId?: number; stackFrames?: string[] };
 
 export type AsyncResourceData<T> = {method: T; receiver: T; args: T[]; syncFallback: boolean; synchronous?: boolean};
-
-function captureAsyncResources<T>(resources: AsyncDisposableResource[], encode: (value: unknown) => T): AsyncResourceData<T>[] {
-  return resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver),
-    args: resource.args.map(encode), syncFallback: resource.syncFallback,
-    ...(resource.synchronous === undefined ? {} : {synchronous: resource.synchronous})}));
-}
 
 export type GuestObjectState<T> = {
   properties: PropertyDescriptorData<T>;
@@ -120,10 +114,10 @@ export type GuestHeapNode<T> =
   | {kind: "async-generator-handler"; driver:T;owner:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
   | {kind: "async-function-driver"; generator: T; capability: {promise:T;resolve:T;reject:T}; phase:"waiting"|"done";generation:number}
   | {kind: "async-function-handler"; driver:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
-  | {kind: "async-disposable-stack"; disposed: boolean; resources: AsyncResourceData<T>[]; state: GuestObjectState<T>}
-  | {kind: "async-cleanup"; resources: AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
+  | {kind: "async-disposable-stack"; disposed: boolean; resources: T | AsyncResourceData<T>[]; state: GuestObjectState<T>}
+  | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
-  | { kind: "disposable-stack"; disposed: boolean; resources: Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
+  | { kind: "disposable-stack"; disposed: boolean; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
   | {kind: "thenable-state"; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
@@ -368,11 +362,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     action: asyncHandler.action, generation: asyncHandler.generation, state: captureObjectState(value, encode)!};
   const asyncStack = asyncDisposableStackStates.get(value);
   if (asyncStack !== undefined) return {kind: "async-disposable-stack", disposed: asyncStack.disposed,
-    resources: captureAsyncResources(asyncStack.resources, encode), state: captureObjectState(value, encode)!};
+    resources: encode(asyncStack.resources), state: captureObjectState(value, encode)!};
   const cleanup = asyncCleanupStates.get(value);
   if (cleanup !== undefined) {
     if (cleanup.phase === "running") throw new SnapshotNotReadyError("Cannot snapshot an active async cleanup invocation.");
-    return {kind: "async-cleanup", resources: captureAsyncResources(cleanup.resources, encode),
+    return {kind: "async-cleanup", resources: encode(cleanup.resources),
       capability: {promise: encode(cleanup.capability.promise), resolve: encode(cleanup.capability.resolve), reject: encode(cleanup.capability.reject)},
       phase: cleanup.phase, failed: cleanup.failed, failure: encode(cleanup.failure), needsAwait: cleanup.needsAwait,
       hasAwaited: cleanup.hasAwaited, generation: cleanup.generation};
@@ -384,7 +378,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (disposable !== undefined) {
     if (disposable.active) throw new SnapshotNotReadyError("Cannot snapshot active synchronous resource cleanup.");
     return {kind: "disposable-stack", disposed: disposable.disposed,
-      resources: disposable.resources.map(resource => ({method: encode(resource.method), receiver: encode(resource.receiver), args: resource.args.map(encode)})),
+      resources: encode(disposable.resources),
       state: captureObjectState(value, encode)!};
   }
   if (reflectionFrames.has(value)) return {kind:"reflection-frame",...mapReflectionFrame(value as ReflectionFrame,encode)};

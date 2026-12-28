@@ -30,7 +30,7 @@ it.each([
     const source = result.outputFiles!.filter(file => file.path.endsWith(".js")).map(file => file.text).join("\n");
     expect(source).toContain('type: "file"');
     expect(source).toContain("Bun.file(");
-    expect(source).not.toContain("atob(");
+    expect(source).not.toContain("wasmBrotliBase64");
   }
 });
 

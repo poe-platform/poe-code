@@ -11,6 +11,16 @@ it("exposes the bundled PDF font bytes for matching screen typography", async ()
   const {instance} = await WebAssembly.instantiate(wasmBytes);
   const font = instance.exports.document_font as (index: number) => bigint;
   const memory = instance.exports.memory as WebAssembly.Memory;
+  const allocate = instance.exports.document_alloc as (length: number) => number;
+  const install = instance.exports.document_set_cjk_font as (address: number, length: number) => number;
+  expect(wasmBytes.length).toBeLessThan(10 * 1024 * 1024);
+  expect(WebAssembly.Module.imports(await WebAssembly.compile(wasmBytes))).toEqual([]);
+  expect(font(11)).toBe(0n);
+  expect(install(allocate(1), 1)).toBe(0);
+  const cjk = await readFile(new URL('../../pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf', import.meta.url));
+  const pointer = allocate(cjk.length);
+  new Uint8Array(memory.buffer, pointer, cjk.length).set(cjk);
+  expect(install(pointer, cjk.length)).toBe(1);
   expect(typeof font).toBe("function");
   for (const [index, path] of [
     [0, "../../pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf"],

@@ -3,7 +3,7 @@ const schedule = () => new Promise(resolve => setTimeout(resolve, 0));
 
 // The host supplies bytes or a compiled module; no filesystem or network authority.
 export function createConverter(loadWasm) {
-  let module;
+  let module, cjkFont;
   return async function convert(request, control = {}) {
     const checkpoint = () => {
       if (control.signal?.aborted) throw Object.assign(Error('Document conversion cancelled'), {code:'E_CANCELLED'});
@@ -29,6 +29,16 @@ export function createConverter(loadWasm) {
     // A fresh instance prevents concurrent conversions from sharing mutable memory.
     const wasm = (await WebAssembly.instantiate(await module)).exports;
     checkpoint();
+    if (wasm.document_set_cjk_font && !drawing && request.format === 'pdf' && !options.pdfFonts?.length) {
+      cjkFont ??= import('@poe-code/document-fonts').then(({decodeCjkFont}) => decodeCjkFont()).catch(error => {cjkFont = undefined; throw error;});
+      const bytes = await cjkFont;
+      checkpoint();
+      const font = wasm.document_alloc(bytes.length);
+      if (!font) throw Object.assign(Error('Document font allocation failed'), {code:'E_LIMIT'});
+      new Uint8Array(wasm.memory.buffer, font, bytes.length).set(bytes);
+      // The setter takes ownership even when it rejects the font.
+      if (!wasm.document_set_cjk_font(font, bytes.length)) throw Error('Invalid document CJK font');
+    }
     let ptr = wasm.document_alloc(size), task = 0, address = 0, length = 0;
     try {
       if (!ptr) throw Object.assign(Error('Document input allocation failed'), {code:'E_LIMIT'});

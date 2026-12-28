@@ -36,11 +36,31 @@ pub static FONT_DATA: [&[u8]; 15] = [
     include_bytes!("fonts/DejaVuSans.ttf"),
     include_bytes!("fonts/DocumentSymbolFallback.ttf"),
     include_bytes!("fonts/DejaVuSerif.ttf"),
+    #[cfg(not(all(target_arch = "wasm32", feature = "external-cjk")))]
     include_bytes!("fonts/DocumentCjkFallback.ttf"),
+    #[cfg(all(target_arch = "wasm32", feature = "external-cjk"))]
+    &[],
     include_bytes!("fonts/DejaVuSerif-Bold.ttf"),
     include_bytes!("fonts/DejaVuSerif-Italic.ttf"),
     include_bytes!("fonts/DejaVuSerif-BoldItalic.ttf"),
 ];
+#[cfg(all(target_arch = "wasm32", feature = "external-cjk"))]
+static CJK_FONT: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
+
+/// Install the canonical CJK face once in this Wasm instance.
+#[cfg(all(target_arch = "wasm32", feature = "external-cjk"))]
+pub fn install_cjk_font(bytes: Box<[u8]>) -> bool {
+    bytes.len() == include_bytes!("fonts/DocumentCjkFallback.ttf").len()
+        && CJK_FONT.set(bytes).is_ok()
+}
+
+pub fn builtin_font_data(index: usize) -> Option<&'static [u8]> {
+    #[cfg(all(target_arch = "wasm32", feature = "external-cjk"))]
+    if index == 11 {
+        return CJK_FONT.get().map(|bytes| bytes.as_ref());
+    }
+    FONT_DATA.get(index).copied()
+}
 pub const FONT_NAMES: [&str; 15] = [
     "LiberationSans",
     "LiberationSans-Bold",
@@ -333,7 +353,9 @@ impl<'a> Layout<'a> {
     async fn new(options: &'a PdfOptions) -> Result<Self, String> {
         options.validate()?;
         let sources: Vec<&[u8]> = if options.fonts.is_empty() {
-            FONT_DATA.to_vec()
+            (0..FONT_DATA.len())
+                .map(|index| builtin_font_data(index).ok_or("Document CJK font is not installed"))
+                .collect::<Result<_, _>>()?
         } else {
             options.fonts.iter().map(|f| f.bytes.as_slice()).collect()
         };

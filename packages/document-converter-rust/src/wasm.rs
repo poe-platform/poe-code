@@ -5,10 +5,21 @@ use super::*;
 /// same pointer/length packing as results, but must not be passed to document_free.
 #[unsafe(no_mangle)]
 pub extern "C" fn document_font(index: u32) -> u64 {
-    let Some(bytes) = pdf_ast_rust::FONT_DATA.get(index as usize) else {
+    let Some(bytes) = pdf_ast_rust::builtin_font_data(index as usize) else {
         return 0;
     };
     ((bytes.len() as u64) << 32) | bytes.as_ptr() as usize as u64
+}
+/// # Safety
+/// Takes ownership of a `document_alloc` allocation, including on rejection.
+#[cfg(all(target_arch = "wasm32", feature = "external-cjk"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn document_set_cjk_font(ptr: *mut u8, len: usize) -> u32 {
+    if ptr.is_null() {
+        return 0;
+    }
+    let bytes = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) };
+    u32::from(pdf_ast_rust::install_cjk_font(bytes))
 }
 fn json_string(s: &str) -> Value {
     Value::String(s.encode_utf16().collect())

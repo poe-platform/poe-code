@@ -11,6 +11,7 @@ crate-type = ["rlib"]
 [features]
 default = ["wasm-abi"]
 wasm-abi = []
+external-cjk = ["pdf-ast-rust/external-cjk"]
 
 [dependencies]
 diagram-renderer-rust = { path = "../diagram-renderer-rust" }

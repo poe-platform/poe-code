@@ -31,7 +31,8 @@
   },
   "devDependencies": {
     "esbuild": "0.28.1",
-    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz"
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
+    "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.1"
   },
   "poeCode": {
     "bundle": {

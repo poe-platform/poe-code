@@ -6,6 +6,9 @@ rust-version = "1.88"
 license = "MIT"
 description = "PDF page display AST and document layout"
 
+[features]
+external-cjk = []
+
 [dependencies]
 document-ast-rust = { path = "../document-ast-rust" }
 terminal-png-rust = { path = "../terminal-png-rust" }

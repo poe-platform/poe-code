@@ -15658,3 +15658,40 @@ through export bypasses arithmetic conversion. The recorded 54-case audit has
 27 mismatches, including scalar/indexed/associative variables, side effects and
 fatal arithmetic. It also explains the two integer-prefix cases from the scope
 audit; this remains the next separate change.
+
+### Resume integer export promotion — 2026-12-28
+
+Recorded Bash comparisons confirmed that export copied temporary integer values
+without evaluating them: `declare -i a=7; a=2+3 export a` retained `2+3` instead
+of `5`. The same bypass lost side effects and failed to stop on division by zero.
+Export now evaluates promoted values through the existing integer AST frames,
+retains its two-pass explicit-assignment behavior, and exposes temporary bindings
+to nested arithmetic and substitution. Scalar writes update the temporary value;
+indexed arithmetic writes preserve the distinct persistent array destination.
+Fatal cleanup clears the abandoned promotion continuation, including readonly.
+
+Snapshot format **322** validates export promotion operands, remaining passes,
+integer ownership and temporary destinations. Removing the second-pass receipt,
+changing its mode/value, or removing its owning temporary binding rejects before
+execution. The **414-test regression** covers scalar/indexed/associative values,
+locals, references, repeated operands, temporary arithmetic reads and writes,
+fatal errors, retained recursion limits, signals and bounded pipelines. Full
+**34,621 Node tests** passed before the final six recovery tests, which pass in
+the final focused run. **1,100 focused Bun tests**, lint, source/test typechecks
+and build pass. Four four-process recoveries pause between arithmetic passes,
+deliver a signal and retain exactly the two intended substitution calls.
+Recursive inputs exhaust the configured arithmetic budget, rather than running
+until Bash's larger native recursion ceiling; restore does not raise that budget.
+
+Append-base local **43c20c1b316b6** is verified on remote main as
+**a867cbb4b0e3050702ef112ce7e367ef0d93aa97**. Publisher **52193477826** is pending,
+as is root **52193478050**. Quoted-compound publisher **52192544821** is running;
+its root **52192545080** was cancelled. Downloaded **0.0.418** verification is
+complete: SHA-512, gitHead, 105-file payload, fresh installation, **6,049 tests
+in each of Node and Bun**, and selected fresh-process recoveries. Its temporary
+consumer was removed.
+
+A separate scope audit retains the next confirmed gap: export through a local
+self-referential nameref skips promotion of a temporary binding to the hidden
+global. The recorded cases cover scalar and both array kinds, arithmetic effects,
+failure and export removal; they remain a separate follow-up.

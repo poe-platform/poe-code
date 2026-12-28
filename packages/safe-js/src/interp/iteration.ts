@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "./property-operation-state.js";
 import {
   createSandboxPromise,
   isSandboxClosure,
@@ -68,7 +69,7 @@ export type SandboxIterator = {
   readonly generator?: true;
   readonly asynchronous?: true;
   readonly retainedValue?: SandboxValue;
-  getOperation?(method: "next" | "return" | "throw"): Promise<SandboxIterator["next"] | undefined>;
+  getOperation?(method: "next" | "return" | "throw", progress?: PropertyOperationState): Promise<SandboxIterator["next"] | undefined>;
   readResultProperty?(
     result: IteratorResult<SandboxValue>,
     property: "done" | "value",
@@ -260,12 +261,17 @@ function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol
     retainedValue: [iterator, next],
     snapshot: () => ({ kind: "guest", value: iterator, next, async: asyncProtocol }),
     next: (...args) => invoke(next, args),
-    getOperation: async (method) => {
+    getOperation: async (method, progress) => {
       // A suspended operation has already read its observable method property.
       const invokeGetter = (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue) =>
         wrapper.invokeOperation === undefined ? invokeBuiltinClosure(callee, args, budget, context, receiver)
           : wrapper.invokeOperation(callee, receiver, args, true);
-      const operation = method === "next" ? next : method === savedOperation?.method
+      const lookupContext: SandboxCallContext = progress === undefined ? context : {...context, invokeClosure: invokeGetter,
+        getProperty: (target, key, _source, child) => sandboxGetProperty(target, key, target, budget, lookupContext, undefined, child)};
+      const operation = method === "next" ? next : method === savedOperation?.method && !savedOperation.getter ? savedOperation.callee
+        : progress !== undefined
+        ? await sandboxGetProperty(iterator, method, iterator, budget, lookupContext, undefined, progress)
+        : method === savedOperation?.method
         ? savedOperation.getter ? await invokeGetter(savedOperation.callee as SandboxClosure, [], iterator) : savedOperation.callee
         : await readIteratorProperty(iterator, method, budget, context, invokeGetter);
       if (method === savedOperation?.method) savedOperation = undefined;
@@ -510,11 +516,12 @@ function asyncFromSyncIterator(
 export async function closeIterator(
   iterator: SandboxIterator,
   preserveThrow = false,
-  awaitResult: <T>(pending: Promise<T>) => Promise<T> = suspendJob
+  awaitResult: <T>(pending: Promise<T>) => Promise<T> = suspendJob,
+  progress?: PropertyOperationState
 ): Promise<void> {
   try {
     const close =
-      iterator.getOperation === undefined ? iterator.return : await iterator.getOperation("return");
+      iterator.getOperation === undefined ? iterator.return : await iterator.getOperation("return", progress);
     if (close === undefined) return;
     const returned = close();
     const result = iterator.asyncProtocol

@@ -2520,7 +2520,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.phase === "next") reference(expression.iteratorObject, objectKinds);
           else if (expression.iteratorObject !== undefined) throw new TypeError("Unexpected acquired iterator.");
           if (expression.call === undefined) {
-            if (node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+            if (node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
               throw new TypeError("Missing iterator acquisition checkpoint.");
           } else {
             const call = record(expression.call);
@@ -2637,7 +2637,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             } else if (expression.awaitState !== undefined || expression.completion !== undefined || expression.call !== undefined)
               throw new TypeError("Unexpected delegated iterator continuation fields.");
           } else if (expression.kind === "array-pattern") {
-            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "values", "call", "closeCompletion", "iteration", "read"]);
+            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "values", "call", "closeCompletion", "closeProperty", "iteration", "read"]);
             if ((expression.phase === "value" && expression.call === undefined) ||
                 (expression.phase !== "value" && expression.values !== undefined))
               throw new TypeError("Invalid pattern value continuation.");
@@ -2650,12 +2650,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined) {
               if (expression.phase !== "value" && expression.phase !== "close") throw new TypeError("Invalid pattern iterator call phase.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
               sourceReference(call.sourceReference);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.iteration === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid pattern iterator arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined && call.property === undefined) throw new TypeError("Invalid pattern iterator arguments.");
+              if (call.property !== undefined && (call.getter !== true || expression.closeProperty === undefined ||
+                  reference(call.property, ["object"]) !== reference(expression.closeProperty, ["object"])))
+                throw new TypeError("Invalid pattern close lookup owner.");
               if (call.consumer !== undefined) {
                 reference(call.consumer, ["iterator-consumer"]);
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
@@ -2666,7 +2669,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               }
             }
             if (expression.phase === "close") {
-              if (expression.done !== true || expression.call === undefined || expression.values !== undefined || Object.hasOwn(expression, "referenceObject"))
+              if (expression.done !== true || expression.call === undefined && expression.closeProperty === undefined || expression.values !== undefined || Object.hasOwn(expression, "referenceObject"))
                 throw new TypeError("Invalid pattern close state.");
               const completion = record(expression.closeCompletion);
               fields(completion, ["kind", "hasValue", "value"], ["span", "stackFrames", "label"]);
@@ -2674,7 +2677,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid pattern close completion.");
               if (completion.label !== undefined && typeof completion.label !== "string") throw new TypeError("Invalid pattern close label.");
               if (completion.stackFrames !== undefined && array(completion.stackFrames).some(frame => typeof frame !== "string")) throw new TypeError("Invalid pattern close stack.");
-            } else if (expression.closeCompletion !== undefined) throw new TypeError("Unexpected pattern close completion.");
+            } else if (expression.closeCompletion !== undefined || expression.closeProperty !== undefined) throw new TypeError("Unexpected pattern close completion.");
+            if (expression.closeProperty !== undefined) {
+              const lookup = record(reference(expression.closeProperty, ["object"]).entries);
+              if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid pattern close lookup phase.");
+              if (lookup.phase === "accessor") {
+                callable(lookup.result);
+                if (expression.call === undefined || record(expression.call).getter !== true) throw new TypeError("Missing pattern close getter.");
+              }
+            }
             if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || !Object.hasOwn(expression, "referenceObject"))) throw new TypeError("Invalid private pattern reference.");
             if (!["reference", "value", "binding", "close"].includes(String(expression.phase)) || typeof expression.done !== "boolean" ||
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");

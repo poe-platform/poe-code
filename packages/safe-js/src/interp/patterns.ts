@@ -46,6 +46,7 @@ export type PatternContext = {
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
+  closeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, preserveThrow: boolean): Promise<void>;
   invokeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, callee: SandboxValue, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue): Promise<SandboxValue>;
   assignMember?(pattern: MemberExpression, reference: AssignmentReference, value: SandboxValue): Promise<void>;
   prepareMemberReference?(pattern: MemberExpression): Promise<
@@ -278,11 +279,12 @@ async function bindArrayPattern(
     state.phase = "close";
     state.closeCompletion = {...metadata, ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]})};
     state.current = undefined; delete state.values; clearReference();
-    await closeIterator(iterator, completion.kind === "throw");
+    if (context.closeIterator === undefined) await closeIterator(iterator, completion.kind === "throw");
+    else await context.closeIterator(pattern, state, iterator, completion.kind === "throw");
     return completion.kind === "normal" ? {ok: true} : {ok: false, result: completion};
   };
   const release = retainValues(budget, () => [value, iterator.retainedValue, state.current, state.values, state.iteration,
-    state.closeCompletion?.value, state.referenceObject, state.referenceKey, state.superReceiver,
+    state.closeCompletion?.value, state.closeProperty, state.referenceObject, state.referenceKey, state.superReceiver,
     ...(state.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     if (state.phase === "close") {

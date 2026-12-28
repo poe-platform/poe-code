@@ -79,6 +79,9 @@ test("tree preserves byte operands around option values, --, and cwd resolution"
   for (const operand of [Buffer.concat([Buffer.from("../"), raw, Buffer.from("//")]), Buffer.concat([Buffer.from("/"), raw, Buffer.from("//")])]) {
     assert.deepEqual(await run(fs, ["-Ni", "--noreport", operand], "C", {}, "/d"),
       { exitCode: 0, stdout: Buffer.concat([operand, Buffer.from("\nright\n")]), stderr: Buffer.alloc(0) });
+    const root = operand.subarray(0, -2);
+    assert.deepEqual(await run(fs, ["-Nfi", "--noreport", operand], "C", {}, "/d"),
+      { exitCode: 0, stdout: Buffer.concat([root, Buffer.from("\n"), root, Buffer.from("/right\n")]), stderr: Buffer.alloc(0) });
   }
 });
 

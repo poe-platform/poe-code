@@ -40,6 +40,6 @@ export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, 
   return {...data, receiver: map(state.receiver), callback: map(state.callback), next: map(state.next),
     result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),
     closeMethod: map(state.closeMethod), completion: map(state.completion),
-    ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook)}}),
+    ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook),property: conversion.property === undefined ? undefined : map(conversion.property)}}),
     ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

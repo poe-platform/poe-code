@@ -6,6 +6,9 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "String.create": ["String"],
+  "Number.create": ["Number"],
+  "Boolean.create": ["Boolean"],
   "DisposableStack.use": ["DisposableStack", "prototype", "use"],
   "AsyncDisposableStack.use": ["AsyncDisposableStack", "prototype", "use"],
   "DisposableStack.dispose": ["DisposableStack", "prototype", "dispose"],
@@ -96,6 +99,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Promise.create", "Proxy.construct",
+  "String.create", "Number.create", "Boolean.create",
   "Map.create", "Set.create", "Class.construct", "ArrayIterator.next", "StringIterator.next", "Promise.fulfill", "Promise.catch", "Promise.prototype.finally", "Promise.finally",
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",
@@ -117,7 +121,7 @@ export function createReflectionFrame(operation:ReflectionOperation):ReflectionF
 export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T, field?: "construction")=>U):ReflectionFrame<U>{
   return {operation:frame.operation,phase:frame.phase,key:map(frame.key),property:map(frame.property),state:map(frame.state),
     ...(frame.aggregate===undefined?{}:{aggregate:map(frame.aggregate)}),
-    ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook)}}),
+    ...(frame.conversion===undefined?{}:{conversion:{...frame.conversion,hook:map(frame.conversion.hook),property: frame.conversion.property === undefined ? undefined : map(frame.conversion.property)}}),
     ...(frame.call===undefined?{}:{call:mapSavedCall(frame.call,map)})};
 }
 export function reflectionKey(value:SandboxValue,budget:Budget,context?:SandboxCallContext):string|symbol|Promise<string|symbol>{

@@ -11,7 +11,7 @@ export type BinaryConversionState<T = SandboxValue> = {
 export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, map: (value: T, field?: "construction") => U): BinaryConversionState<U> {
   return state.phase === undefined ? {} : {phase: state.phase, right: map(state.right!),
     ...(state.phase === "right" ? {value: map(state.value!)} : {}),
-    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
+    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook),property: state.conversion.property === undefined ? undefined : map(state.conversion.property)}}),
     ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
 }
 
@@ -65,7 +65,7 @@ export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressi
     ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: map(state.superReceiver!)} : {}),
     ...(state.privateName === undefined ? {} : {privateName: state.privateName}),
     ...(state.frame === undefined ? {} : {frame: map(state.frame), value: map(state.value!)}),
-    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook)}}),
+    ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook),property: state.conversion.property === undefined ? undefined : map(state.conversion.property)}}),
     ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
 }
 

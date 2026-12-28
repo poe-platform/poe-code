@@ -445,9 +445,12 @@ export function createObjectArrayGlobals(options: {
       {
         call: (args, context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          const frame = context?.reflectionFrame;
+          if (frame !== undefined) frame.state ??= {phase: "value"};
           return typeof args[0] === "symbol"
             ? budget.allocateString(String(args[0]))
-            : sandboxString(args.length === 0 ? "" : args[0], budget, context);
+            : sandboxString(args.length === 0 ? "" : args[0], budget, context, new Set(),
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         },
         name: "String",
         properties: {
@@ -486,7 +489,10 @@ export function createObjectArrayGlobals(options: {
       {
         call: (args, context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-          return sandboxNumber(args.length === 0 ? 0 : args[0], budget, context, true);
+          const frame = context?.reflectionFrame;
+          if (frame !== undefined) frame.state ??= {phase: "value"};
+          return sandboxNumber(args.length === 0 ? 0 : args[0], budget, context, true,
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         },
         name: "Number",
         properties: {

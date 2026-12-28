@@ -1587,7 +1587,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
     if(node.throwing!==undefined && node.throwing!==true)throw new TypeError("Invalid helper completion.");
     if(node.conversion!==undefined){
-      const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback"]);
+      const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+      if (conversion.property !== undefined) reference(conversion.property, ["object", "guest-object"]);
+      if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid primitive conversion entry.");
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
           (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid helper conversion.");
     }
@@ -1989,6 +1991,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
+    if (["String.create", "Number.create", "Boolean.create"].includes(String(node.operation))) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase"], progress.phase === "prototype" ? ["value"] : []);
+      if (progress.phase !== "value" && progress.phase !== "prototype") throw new TypeError("Invalid primitive constructor phase.");
+      if (progress.phase === "prototype" && (node.conversion !== undefined ||
+          (node.operation === "Number.create" ? typeof progress.value !== "number" && record(progress.value).kind !== "number"
+            : typeof progress.value !== (node.operation === "String.create" ? "string" : "boolean"))))
+        throw new TypeError("Invalid primitive constructor value.");
+    }
     if (node.operation === "Class.construct") {
       if (absent(node.state)) throw new TypeError("Missing class construction prefix state.");
       const progress = record(reference(node.state, ["object"]).entries);
@@ -2000,7 +2011,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.phase === "install" && progress.selected !== null) reference(progress.selected, objectKinds);
     }
     if(node.conversion!==undefined) {
-      const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback"]);
+      const conversion=record(node.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+      if (conversion.property !== undefined) reference(conversion.property, ["object", "guest-object"]);
+      if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid primitive conversion entry.");
       if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
         (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid reflection key conversion.");
     }
@@ -2079,7 +2092,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.receiver, objectKinds);
     if (node.conversion !== undefined) {
       const conversion = record(node.conversion);
-      fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+      fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+      if (conversion.property !== undefined) reference(conversion.property, ["object", "guest-object"]);
+      if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid primitive conversion entry.");
       if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
           (conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value"))
         throw new TypeError("Invalid native primitive conversion progress.");
@@ -2088,7 +2103,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.method !== "array-join" || !["length", "read"].includes(String(node.phase))) throw new TypeError("Invalid array join property lookup.");
       reference(node.property, ["object", "guest-object"]);
     }
-    if (node.call !== undefined || node.method !== "array-join") {
+    if (node.call !== undefined || node.method !== "array-join" && node.method !== "date-to-primitive") {
     const call = record(node.call);
     fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
     sourceReference(call.sourceReference);
@@ -2119,7 +2134,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.conversion !== undefined) {
       if (node.method !== "join" || (node.phase !== "separator" && node.phase !== "join-value")) throw new TypeError("Invalid iterator conversion phase.");
       const conversion = record(node.conversion);
-      fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+      fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+      if (conversion.property !== undefined) reference(conversion.property, ["object", "guest-object"]);
+      if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid primitive conversion entry.");
       if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
           (conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value"))
         throw new TypeError("Invalid primitive conversion progress.");
@@ -2294,25 +2311,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.phase === "right" && expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
                 !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
             const conversion = record(expression.conversion);
-            fields(conversion, ["phase", "index", "hook"], ["fallback"]);
+            fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+            if (conversion.property !== undefined) reference(conversion.property, ["object", "guest-object"]);
+            if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid primitive conversion entry.");
             if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
                 conversion.fallback !== undefined && conversion.fallback !== "string" && conversion.fallback !== "value")
               throw new TypeError("Invalid binary primitive conversion.");
-            const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
-            sourceReference(call.sourceReference);
-            callable(call.callee); reference(call.args, ["array", "guest-array"]);
-            if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid binary conversion child frame.");
-            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
-            for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid binary conversion call flag.");
-            if (call.property !== undefined) {
-              if (call.getter !== true) throw new TypeError("Invalid saved property read.");
-              reference(call.property, ["object", "guest-object"]);
+            if (expression.call === undefined) {
+              if (node.checkpoint !== true && node.syncFrame === undefined && record(node.executionRoot ?? {}).checkpoint !== true)
+                throw new TypeError("Primitive conversion requires a checkpoint or child frame.");
+            } else {
+              const call = record(expression.call);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+              sourceReference(call.sourceReference);
+              callable(call.callee); reference(call.args, ["array", "guest-array"]);
+              if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid binary conversion child frame.");
+              if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+              if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+              for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid binary conversion call flag.");
+              if (call.property !== undefined) {
+                if (call.getter !== true) throw new TypeError("Invalid saved property read.");
+                reference(call.property, ["object", "guest-object"]);
+              }
+              if (call.newTarget !== undefined) callable(call.newTarget);
+              if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
+              if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
             }
-            if (call.newTarget !== undefined) callable(call.newTarget);
-            if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
-            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
           }
         }
         if (expression.kind === "binding") {
@@ -2365,7 +2389,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
             throw new TypeError("Invalid await preparation frame.");
         } else if (expression.kind === "unary") {
-          fields(expression, ["kind", "value", "conversion", "call"]);
+          fields(expression, ["kind", "value", "conversion"], ["call"]);
         } else if (expression.kind === "binary") {
           fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");

@@ -69,10 +69,11 @@ export function nodeInvocation(args: readonly string[], metadata: import("../saf
       : argument === "--print" || argument.startsWith("--print=") || argument.startsWith("-p") ? "print" : undefined;
     if (mode) {
       if (source !== undefined || check) throw new UsageError("conflicting source selectors");
-      print = mode === "print";
+      print ||= mode === "print";
+      if ((argument === "-p" || argument === "--print") && (args[index + 1] === "-e" || args[index + 1] === "--eval")) continue;
       const equal = argument.indexOf("=");
       source = argument.startsWith("--") ? equal >= 0 ? argument.slice(equal + 1) : args[++index]
-        : argument.length > 2 ? argument.slice(2) : args[++index];
+        : argument.length > 2 && argument !== "-pe" ? argument.slice(2) : args[++index];
       if (source === undefined) throw new UsageError(`${argument} requires JavaScript source`);
       continue;
     }

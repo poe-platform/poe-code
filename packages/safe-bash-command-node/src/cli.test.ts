@@ -5,6 +5,42 @@ import { writeFuseFile, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import { createNodeCommand } from './commands/node/index.js';
 import { nodeInvocation } from './commands/node/options.js';
 
+for (const selectors of [['-pe'], ['-p', '-e'], ['--print', '--eval']]) {
+  for (const [source, expected] of [
+    ['2+3', '5\n'],
+    ['({count:2}).count', '2\n'],
+    ['console.log("once"), ({count:2}).count', 'once\n2\n'],
+  ] as const) {
+    test(`node ${selectors.join(' ')} evaluates and prints ${source}`, async () => {
+      let stdout = '', stderr = '';
+      const result = await createNodeCommand().execute({
+        command: 'node', args: [...selectors, source], fs: createMemoryFuseFileSystem(), cwd: '/', env: {},
+        signal: new AbortController().signal, stdin: toByteSource(''),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stderr, '');
+      assert.equal(stdout, expected);
+    });
+  }
+}
+
+for (const args of [['-p', '2+3'], ['--print', '2+3'], ['-e', 'console.log(2+3)']]) {
+  test(`node ${args.join(' ')} retains ordinary eval and print behavior`, async () => {
+    let stdout = '', stderr = '';
+    const result = await createNodeCommand().execute({
+      command: 'node', args, fs: createMemoryFuseFileSystem(), cwd: '/', env: {},
+      signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, '');
+    assert.equal(stdout, '5\n');
+  });
+}
+
 test('QuickJS completion only offers executable options while SafeJS retains source maps', async () => {
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
@@ -78,7 +114,11 @@ test('syntax checking parses CJS and ESM without executing effects or resolving 
 test('CLI usage errors have status nine and environment files consume the source budget', async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/large.env', new TextEncoder().encode('VALUE=' + 'x'.repeat(1024)));
-  for (const [args, exitCode] of [[['--eval'], 9], [['--input-type=bad', '-e', '1'], 9], [['--env-file=/large.env', '-e', '1'], 1]] as const) {
+  for (const [args, exitCode] of [
+    [['--eval'], 9], [['-pe'], 9], [['-p', '-e'], 9], [['--print', '--eval'], 9],
+    [['--check', '-pe', '1'], 9], [['-pe', '1', '--check'], 9], [['-pe', '1', '-e', '2'], 9],
+    [['--input-type=bad', '-e', '1'], 9], [['--env-file=/large.env', '-e', '1'], 1],
+  ] as const) {
     const result = await createNodeCommand({ limits: { sourceBytes: 128 } }).execute({
       command: 'node', args, fs, cwd: '/', env: {}, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} },

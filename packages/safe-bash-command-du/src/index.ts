@@ -129,6 +129,7 @@ export function evalSyncDu(
       continue;
     }
     operands.push(a);
+    if (Object.hasOwn(env, "POSIXLY_CORRECT")) endOpts = true;
   }
   if (!fmt) {
     const defaultFmt: Format = Object.hasOwn(env, "POSIXLY_CORRECT") ? { unit: 512n, suffix: "" } : { unit: 1024n, suffix: "" };

@@ -107,7 +107,11 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     budget.active();
     const argument = args[index]!;
     if (options && argument === "--") { options = false; continue; }
-    if (!options || argument === "-" || !argument.startsWith("-")) { operands.push(values.bytes(index)!); continue; }
+    if (!options || argument === "-" || !argument.startsWith("-")) {
+      operands.push(values.bytes(index)!);
+      if (Object.hasOwn(env, "POSIXLY_CORRECT")) options = false;
+      continue;
+    }
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
       let flag = argument.slice(2, equals < 0 ? undefined : equals);

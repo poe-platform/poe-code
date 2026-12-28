@@ -525,10 +525,12 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const rawOperand = values[offset - 1]!;
         const bytes = shellValueBytes(rawOperand);
         const decoded = decodeFindName(bytes);
+        const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
+        const byteMode = locale === "C" || locale === "POSIX";
         let compiledMatcher: Awaited<ReturnType<typeof compilePattern>>;
         let byteMatcher: Awaited<ReturnType<typeof compilePattern>>;
         formats.push(async () => {
-          compiledMatcher = await compilePattern(typeof decoded === "string" ? decoded : "", work, ignoreCase);
+          if (!byteMode && typeof decoded === "string") compiledMatcher = await compilePattern(decoded, work, ignoreCase, false, false, false, true);
           byteMatcher = await compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
         });
         const useName = token === "-name" || token === "-iname";
@@ -536,7 +538,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           await writeDiagnostic(context.stderr, `find: warning: ${token} matches basenames only, but the pattern contains '/'; use -path to match a pathname.\n`, context.signal);
         }
         const matches = (value: string | Uint8Array) => {
-          if (typeof value === "string" && typeof decoded === "string") return compiledMatcher(value);
+          if (!byteMode && typeof value === "string" && typeof decoded === "string") return compiledMatcher(value);
           const octets = typeof value === "string" ? new TextEncoder().encode(value) : value;
           return byteMatcher(decodeBytes(octets, "latin1"));
         };

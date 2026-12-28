@@ -6,6 +6,46 @@ import { evalSyncFile } from "./index.js";
 import { run } from "./helpers.js";
 
 // Recorded file/libmagic 5.45 output, using UTF-8 filenames and LF text.
+for (const source of ["operands", "list"] as const) {
+  for (const position of [0, 1, 2]) {
+    test(`empty filename at position ${position} preserves NUL pairs from ${source}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      const files = { a: "hello\n", "long-name": "{\"a\":1}\n" };
+      const names = ["a", "long-name"];
+      names.splice(position, 0, "");
+      const list = names.join("\n") + "\n";
+      for (const [name, contents] of Object.entries({ ...files, names: list })) {
+        await writeFuseFile(fs, "/" + name, Buffer.from(contents));
+      }
+      const result = await run(["-00", ...(source === "list" ? ["-f", "names"] : names)], {}, { fs });
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      const fields = ["a", "ASCII text", "long-name", "JSON text data"];
+      fields.splice(position * 2, 0, "", "cannot open `' (No such file or directory)");
+      assert.deepEqual(result.stdout.split("\0"), [...fields, ""]);
+      for (const [name, contents] of Object.entries({ ...files, names: list })) {
+        assert.deepEqual(await readFuseFile(fs, "/" + name), new Uint8Array(Buffer.from(contents)));
+      }
+    });
+  }
+}
+
+test("empty filenames retain mixed-group separators and padding", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Buffer.from("hello\n"));
+  for (const [flags, expected] of [
+    [[], "a: ASCII text\n:  cannot open `' (No such file or directory)\n"],
+    [["-0"], "a\0: ASCII text\n\0:  cannot open `' (No such file or directory)\n"],
+    [["-N", "-F="], "a= ASCII text\n= cannot open `' (No such file or directory)\n"],
+    [["-b", "-00"], "ASCII text\0cannot open `' (No such file or directory)\0"],
+  ] as const) {
+    const result = await run([...flags, "a", ""], {}, { fs });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, expected);
+  }
+});
+
 test("filenames align after separators in normal and NUL-prefixed output", async () => {
   const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from("hello\n");

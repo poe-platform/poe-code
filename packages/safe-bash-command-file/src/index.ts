@@ -396,7 +396,7 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
           if (format.error && typeof detected === "string") failed = true;
           let content = typeof detected === "string" ? detected : format.extension ? (detected.mime === "image/png" ? "png" : "???") : render(detected, format);
           if (!format.raw) content = content.replaceAll("\n", "\\012");
-          const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat((format.noPad ? 0 : groupWidth - width) + 1)}`}`;
+          const label = format.brief || (!name && groupWidth === 0) ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat((format.noPad ? 0 : groupWidth - width) + 1)}`}`;
           writing = true;
           await budget.output(context.stdout, `${label}${content}${format.print0 >= 2 ? "\0" : "\n"}`);
           writing = false;

@@ -113,6 +113,8 @@ export const reflectionPaths = {
   "Object.seal":["Object","seal"],"Object.freeze":["Object","freeze"],
   "Object.isSealed":["Object","isSealed"],"Object.isFrozen":["Object","isFrozen"],
   "Object.preventExtensions":["Object","preventExtensions"],
+  "Object.__proto__.get": ["Object", "prototype", "__proto__", "get"],
+  "Object.__proto__.set": ["Object", "prototype", "__proto__", "set"],
   "Object.assign":["Object","assign"],
   "Object.defineProperty":["Object","defineProperty"],
   "Reflect.ownKeys":["Reflect","ownKeys"],"Reflect.getOwnPropertyDescriptor":["Reflect","getOwnPropertyDescriptor"],
@@ -138,6 +140,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "BigUint64Array.create",
   "Float16Array.create",
 
+  "Object.__proto__.get", "Object.__proto__.set",
   "Object.seal", "Object.freeze", "Object.isSealed", "Object.isFrozen",
   "Object.assign",
   "Object.hasOwn", "Object.getOwnPropertyDescriptor", "Reflect.getOwnPropertyDescriptor", "Reflect.deleteProperty",

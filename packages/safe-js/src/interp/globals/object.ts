@@ -1,3 +1,4 @@
+import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
@@ -253,7 +254,7 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const target = construct([requireReceiver(context?.thisValue)], context);
         objectProperties(target);
-        return sandboxGetPrototypeOf(target, budget, context);
+        return sandboxGetPrototypeOf(target, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined);
       }
     }), "get"),
     set: accessorAdapter(createSandboxClosure({
@@ -266,17 +267,21 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
         objectProperties(target, true);
         if (parent !== null) objectProperties(parent);
         if (guestProxyStates.has(target)) {
-          const result = sandboxSetPrototypeOf(target, parent, budget, context);
+          const result = sandboxSetPrototypeOf(target, parent, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined);
           return Promise.resolve(result).then(success => {
             if (!success) throw new TypeError("Proxy refused setPrototypeOf.");
             return undefined;
           });
         }
-        setSandboxPrototype(target, parent, budget);
+        const progress = context?.reflectionFrame?.property as PropertyOperationState | undefined;
+        setSandboxPrototype(target, parent, budget, true, progress === undefined ? undefined : progress.lookup ??= {});
         return undefined;
       }
     }), "set")
   });
+  const legacyPrototype = Object.getOwnPropertyDescriptor(prototype, "__proto__")!;
+  reflectionMethods.set(accessorClosure(legacyPrototype.get)!, "Object.__proto__.get");
+  reflectionMethods.set(accessorClosure(legacyPrototype.set)!, "Object.__proto__.set");
   markDescriptorObject(prototype);
   installObjectPrototype(realmBudget, prototype, constructor);
   return constructor;

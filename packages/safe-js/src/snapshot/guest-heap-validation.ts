@@ -2251,10 +2251,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && ["Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid own-key continuation.");
       reference(node.property, ["object"]);
-    } else if (node.call === undefined && ["Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf"].includes(String(node.operation))) {
+    } else if (node.call === undefined && ["Object.isExtensible", "Reflect.isExtensible", "Object.getPrototypeOf", "Reflect.getPrototypeOf", "Object.__proto__.get"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid property query continuation.");
       reference(node.property, ["object"]);
-    } else if (node.call === undefined && ["Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf"].includes(String(node.operation))) {
+    } else if (node.call === undefined && ["Object.preventExtensions", "Reflect.preventExtensions", "Object.setPrototypeOf", "Reflect.setPrototypeOf", "Object.__proto__.set"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid reflection mutation continuation.");
       reference(node.property, ["object"]);
     } else if (node.call === undefined && ["Object.seal", "Object.freeze", "Object.isSealed", "Object.isFrozen"].includes(String(node.operation))) {

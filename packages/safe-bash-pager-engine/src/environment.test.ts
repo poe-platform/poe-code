@@ -95,6 +95,28 @@ test("UTF-8 charset overrides locale without changing output bytes", async t => 
   assert.equal(result.exitCode, 0);
 });
 
+for (const name of ["less", "more"] as const) {
+  for (const [env, found] of [
+    [{}, true],
+    [{ LC_ALL: "C.utf8" }, true],
+    [{ LC_ALL: "C", LC_CTYPE: "C.UTF-8", LANG: "C.UTF-8" }, false],
+    [{ LC_ALL: "", LC_CTYPE: "C.UTF-8", LANG: "C" }, true],
+    [{ LANG: "C.UTF-8" }, true],
+    [{ LC_ALL: "POSIX" }, false],
+    [{ LESSCHARSET: "utf-8", LC_ALL: "C" }, name === "less"],
+    [{ LESSCHARSET: "latin1", LC_ALL: "C.UTF-8" }, name === "more"],
+    [{ LESSCHARDEF: "8bcccbcc18b95.33b.", LC_ALL: "C.UTF-8" }, name === "more"],
+  ] satisfies [Record<string, string>, boolean][]) {
+    test(`${name} selects search classes with encoding ${JSON.stringify(env)}`, async t => {
+      const input = Buffer.concat([Buffer.from("skip\né\n"), Buffer.from([0xff, 0, 10])]);
+      const result = await run(t, ["+/^[[:alpha:]]$"], env, input, false, name);
+      assert.equal(result.exitCode, found ? 0 : 1);
+      assert.equal(result.stderr, found ? "" : `${name}: Pattern not found\n`);
+      assert.deepEqual(result.stdout, found ? input.subarray(5) : input);
+    });
+  }
+}
+
 test("Latin-1 preserves C1 characters instead of interpreting Windows-1252", async t => {
   const input = Buffer.from([65, 10, 128, 10]);
   const result = await run(t, ["-p", "\u0080"], { LESSCHARSET: "latin1" }, input);

@@ -339,7 +339,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             if (select && startSearch) {
               checkpoint();
               const pattern = new Pattern(startSearch, name === "less",
-                ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
+                ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()),
+                "sed", "", {}, decoder?.encoding === "utf-8");
               const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
               let found = -1;
               let offset = 0;

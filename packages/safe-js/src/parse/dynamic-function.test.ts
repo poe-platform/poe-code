@@ -113,7 +113,7 @@ it("retains each paid dynamic-source step across compilation slices", () => {
   const reference = expected.acquireCompileOwner(false);
   try {parser.parseDynamicFunction("normal", "x", "return x", reference.owner)}
   finally {reference.release()}
-  const progress: parser.DynamicFunctionProgress = {index: 0};
+  const progress: parser.DynamicCompilationProgress = {index: 0};
   let completed = false;
   for (let slice = 0; slice < expected.stepsUsed + 1; slice++) {
     const budget = new Budget({maxSteps: 1});

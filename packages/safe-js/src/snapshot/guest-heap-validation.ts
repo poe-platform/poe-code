@@ -2119,6 +2119,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         for (const entry of entries) if (array(reference(entry, ["array"]).items).length !== 2) throw new TypeError("Invalid import attribute entry.");
         if (progress.property !== undefined) reference(progress.property, ["object"]);
       }
+    } else if (node.operation === "Eval.parse") {
+      if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
+        throw new TypeError("Invalid eval compilation continuation.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["index"]);
+      integer(progress.index);
     } else if (node.call === undefined && node.operation === "StringIterator.next") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid string iterator step continuation.");
     } else if (node.call === undefined && node.operation === "Promise.catch") {

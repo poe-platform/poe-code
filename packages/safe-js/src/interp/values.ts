@@ -259,7 +259,7 @@ export type SandboxCallContext = {
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"];
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"]) => Promise<SandboxValue>;
-  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"], progress?: import("../parse/parser.js").DynamicFunctionProgress) => SandboxClosure;
+  readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, sourceReference?: import("./async.js").AsyncEvaluationContext["sourceReference"], progress?: import("../parse/parser.js").DynamicCompilationProgress) => SandboxClosure;
   readonly newTarget?: SandboxClosure;
   readonly compilation?: CompileScope;
   readonly span?: {

@@ -4276,7 +4276,7 @@ async function evaluateCallExpression(
   return evaluateResolvedCallExpression(node, callee.value, context, receiver);
 }
 
-async function evaluateGuestEval(source: string, context: EvaluationContext, direct: boolean, intrinsic?: SandboxClosure, executeSyncFrame?: SandboxCallContext["executeSyncFrame"]): Promise<SandboxValue> {
+async function evaluateGuestEval(source: string, context: EvaluationContext, direct: boolean, intrinsic?: SandboxClosure, executeSyncFrame?: SandboxCallContext["executeSyncFrame"], progress?: import("../parse/parser.js").DynamicCompilationProgress): Promise<SandboxValue> {
   if (intrinsic !== undefined) {
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
@@ -4296,7 +4296,7 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     superCall: direct && context.functionEnvironment?.construction?.derived === true,
     arguments: !direct || context.functionEnvironment?.classInitializer !== true,
     privateNames: direct && source.includes("#") ? parent.visiblePrivateNames() : undefined
-  }, context.compilation?.owner);
+  }, context.compilation?.owner, undefined, {progress});
   if (!parsed.strict) {
     const names = new Set<string>();
     const functions = new Set<string>();
@@ -5039,7 +5039,7 @@ function applyBinaryOperator(
   }
 }
 
-function compileGuestDynamicFunction(context: EvaluationContext, kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, progress?: import("../parse/parser.js").DynamicFunctionProgress): SandboxClosure {
+function compileGuestDynamicFunction(context: EvaluationContext, kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure, progress?: import("../parse/parser.js").DynamicCompilationProgress): SandboxClosure {
   if (intrinsic !== undefined) {
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
@@ -5780,7 +5780,8 @@ async function invokeSandboxClosure(
         const restoredGeneratorSettlement = frame !== undefined && reflectionFrames.has(frame as object) && generatorMethods.get(callee)?.async === true;
         const reflectionMethod = restoredGeneratorSettlement ? `AsyncGenerator.${generatorMethods.get(callee)!.method}` as ReflectionOperation : proxy ? constructing ? "Proxy.construct" : "Proxy.apply"
           : constructing && boundFunctionStates.has(callee) ? "Bound.construct"
-          : constructing && classOrigins.has(callee) && !isSandboxGenerator(frame) ? "Class.construct" : reflectionMethods.get(callee);
+          : constructing && classOrigins.has(callee) && !isSandboxGenerator(frame) ? "Class.construct"
+          : !constructing && !isSandboxGenerator(frame) && isRealmEval(callee, errorBudget ?? context.budget) ? "Eval.parse" : reflectionMethods.get(callee);
         const promiseThen = promiseThenMethods.has(callee);
         const nativeFrame = (nativeMethod === undefined && !promiseThen && helperMethod === undefined && reflectionMethod === undefined) || callState === undefined || callNode === undefined ? undefined
           : (callState.frame ??= (reflectionMethod !== undefined ? createReflectionFrame(reflectionMethod) : helperMethod !== undefined ? createIteratorHelperFrame(helperMethod,thisValue) : promiseThen ? createPromiseThenFrame(thisValue) : createNativeStringFrame(nativeMethod!, thisValue)) as unknown as SandboxValue);
@@ -5818,8 +5819,10 @@ async function invokeSandboxClosure(
             executeSyncFrame,
             shouldCheckpoint: context.shouldCheckpoint,
             newTarget: constructing ? newTarget ?? callee : undefined,
-            evaluateEval: (source: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame),
-            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"], progress?: import("../parse/parser.js").DynamicFunctionProgress) =>
+            evaluateEval: (source: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"]) => evaluateGuestEval(source, sourceReference === undefined ? context : {...context, sourceReference}, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame,
+              reflectionMethod === "Eval.parse" && nativeFrame !== undefined
+                ? ((nativeFrame as unknown as ReflectionFrame).state ??= {index: 0}) as import("../parse/parser.js").DynamicCompilationProgress : undefined),
+            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure, sourceReference?: AsyncEvaluationContext["sourceReference"], progress?: import("../parse/parser.js").DynamicCompilationProgress) =>
               compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress),
             compilation: context.compilation,
             getProperty: (value: SandboxValue, property: PropertyKey, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
@@ -5857,6 +5860,7 @@ async function invokeSandboxClosure(
                 (!["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(reflectionMethod ?? "") ||
                   ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string; compilation?: {parsing?: boolean}})?.phase !== "compile" ||
                   ((nativeFrame as unknown as ReflectionFrame).state as {compilation?: {parsing?: boolean}})?.compilation?.parsing !== true) &&
+                (reflectionMethod !== "Eval.parse" || ((nativeFrame as unknown as ReflectionFrame).state as {parsing?: boolean})?.parsing !== true) &&
                 (reflectionMethod !== "Class.construct" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
               await suspendBudgetFailure(error, callNode, context);
             throw error;

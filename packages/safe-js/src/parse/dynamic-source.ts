@@ -1,7 +1,7 @@
 import { createExecutionRoot } from "./execution-root.js";
 import { compactDynamicNodes } from "./compact-module-ast.js";
 import { SandboxError, type CompileOwner } from "../interp/budget.js";
-import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type DynamicFunctionProgress, type ParseResult, type Module } from "./parser.js";
+import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type DynamicCompilationProgress, type ParseResult, type Module } from "./parser.js";
 
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource } from "./function-source.js";
 export type { DynamicSource, EvalSourceContext } from "./function-source.js";
@@ -34,7 +34,7 @@ export function createSourceModule(body: string, owner?: CompileOwner, filename 
   return {...parsed, node, source};
 }
 
-export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner, progress?: DynamicFunctionProgress) {
+export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner, progress?: DynamicCompilationProgress) {
   const node = parseDynamicFunction(kind, parameters, body, owner, progress);
   const source: DynamicSource = {kind, parameters, body, nodes: new Map()};
   registerDynamicSource(node, source);
@@ -43,7 +43,7 @@ export function createDynamicSource(kind: DynamicFunctionKind, parameters: strin
 
 export function createEvalSource(body: string,
   context: Omit<EvalParseContext, "privateNames"> & {privateNames?: Iterable<string>}, owner?: CompileOwner, filename?: string,
-  options: {compactAst?: boolean} = {}) {
+  options: {compactAst?: boolean; progress?: DynamicCompilationProgress} = {}) {
   const evalContext = {
     strict: context.strict === true, newTarget: context.newTarget === true,
     superProperty: context.superProperty === true, superCall: context.superCall === true,

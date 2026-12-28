@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Eval.parse": ["eval"],
   "AsyncGenerator.next": ["%AsyncGeneratorPrototype%", "next"],
   "AsyncGenerator.return": ["%AsyncGeneratorPrototype%", "return"],
   "AsyncGenerator.throw": ["%AsyncGeneratorPrototype%", "throw"],
@@ -107,6 +108,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Object.keys", "Object.values", "Object.entries",
+  "Eval.parse",
   "Function.apply", "Reflect.apply", "Reflect.construct",
   "Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create",
   "Promise.create", "Proxy.construct", "Proxy.apply",

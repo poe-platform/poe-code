@@ -10,7 +10,7 @@ import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type S
 import { ordinaryHasInstance } from "../instanceof.js";
 import { sandboxString } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
-import type { DynamicFunctionKind, DynamicFunctionProgress } from "../../parse/parser.js";
+import type { DynamicFunctionKind, DynamicCompilationProgress } from "../../parse/parser.js";
 import { asyncFunctionPrototypes, generatorPrototypes } from "../generator-prototypes.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { accessorAdapter } from "../accessors.js";
@@ -87,7 +87,7 @@ function createDynamicConstructor(realmBudget: Budget, kind: DynamicFunctionKind
     if (context?.createDynamicFunction === undefined) throw new TypeError("Dynamic functions require a guest execution context.");
     const frame = context.reflectionFrame;
     const progress = (frame?.state ?? {phase: "arguments", strings: [], compilation: {index: 0}}) as {
-      phase: "arguments" | "compile" | "prototype"; strings?: string[]; parameters?: string; body?: string; compilation: DynamicFunctionProgress; closure?: SandboxClosure
+      phase: "arguments" | "compile" | "prototype"; strings?: string[]; parameters?: string; body?: string; compilation: DynamicCompilationProgress; closure?: SandboxClosure
     };
     if (frame !== undefined) frame.state = progress;
     const release = retainValues(budget, () => [...args, progress]);

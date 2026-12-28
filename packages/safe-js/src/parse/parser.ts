@@ -809,14 +809,18 @@ export function parseEvalScript(
   context: EvalParseContext = {},
   owner?: CompileOwner,
   filename = "<eval>",
-  options: {compactAst?: boolean} = {}
+  options: {compactAst?: boolean; progress?: DynamicCompilationProgress} = {}
 ): {node: Module; strict: boolean} {
   const compilation = new CompileScope(owner);
   try {
     const limit = owner?.budget.limits.stringLength;
     if (limit !== undefined && source.length > limit)
       throw new SandboxError({budget: "stringLength", current: source.length, limit});
-    if (owner !== undefined) for (let index = 0; index < source.length; index++) owner.budget.visitNode();
+    if (owner !== undefined) for (let index = options.progress?.index ?? 0; index < source.length; index++) {
+      owner.budget.visitNode();
+      if (options.progress !== undefined) options.progress.index = index + 1;
+    }
+    if (options.progress !== undefined) options.progress.parsing = true;
     const grammar = {await: false, yield: false, strict: context.strict === true};
     const tokenOptions = {
       allowRegexLiterals: true, statementList: true, allowLegacyNumbers: true, allowLegacyEscapes: true,
@@ -847,14 +851,14 @@ export function parseEvalScript(
 
 export type DynamicFunctionKind = "normal" | "generator" | "async" | "async-generator";
 
-export type DynamicFunctionProgress = {index: number; parsing?: boolean};
+export type DynamicCompilationProgress = {index: number; parsing?: boolean};
 
 export function parseDynamicFunction(
   kind: DynamicFunctionKind,
   parameters: string,
   body: string,
   owner?: CompileOwner,
-  progress?: DynamicFunctionProgress
+  progress?: DynamicCompilationProgress
 ): FunctionExpression {
   const compilation = new CompileScope(owner);
   const prefix = `${kind === "async" || kind === "async-generator" ? "async " : ""}function${kind === "generator" || kind === "async-generator" ? "*" : ""}`;

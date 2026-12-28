@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { Budget, SandboxError } from "../interp/budget.js";
 import { functionSources, functionStrictness } from "./function-source.js";
-import { parseEvalScript } from "./parser.js";
+import { parseEvalScript, type DynamicCompilationProgress } from "./parser.js";
 
 it.each([
   {limits: {stringLength: 10}, budget: "stringLength"},
@@ -39,4 +39,25 @@ it("records a script strict directive on nested functions", () => {
   const fn = node.body[1];
   if (fn?.type !== "FunctionDeclaration") throw new Error("Expected function declaration.");
   expect(functionStrictness.get(fn)).toBe(true);
+});
+
+it("retains paid eval compilation steps without charging them on the next slice", () => {
+  const source="let x=7;x";
+  const progress:DynamicCompilationProgress={index:0};
+  let completed=false;
+  for(let slice=0;slice<source.length;slice++) {
+    const budget=new Budget({maxSteps:1});
+    const operation=budget.acquireCompileOwner(false);
+    try {
+      expect(parseEvalScript(source,{},operation.owner,undefined,{progress}).node.type).toBe("Module");
+      completed=true;
+    } catch(error) {
+      expect(error).toMatchObject({budget:"steps"});
+      expect(progress.parsing).toBeUndefined();
+    } finally {operation.release();}
+    expect(progress.index).toBe(slice+1);
+    if(completed)break;
+  }
+  expect(completed).toBe(true);
+  expect(progress).toEqual({index:source.length,parsing:true});
 });

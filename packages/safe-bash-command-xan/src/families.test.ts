@@ -164,6 +164,43 @@ test("pipelines stay within xan and use the supplied filesystem", async () => {
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.csv")), "name,n\nbob,2\n");
 });
 
+// Recorded Xan 0.61.0 regex results, plus shlex escape controls.
+for (const [search, input, count] of [
+  [String.raw`-r "a\.b"`, "a.b\naxb\n", 1],
+  [String.raw`-r 'a\.b'`, "a.b\naxb\n", 1],
+  [String.raw`-r "\d"`, "1\na1\npath\\dir\n", 2],
+  [String.raw`-r '\d'`, "1\na1\npath\\dir\n", 2],
+  [String.raw`-r "\w"`, "a.b\naxb\n1\na1\npath\\dir\nplain\n", 6],
+  [String.raw`-r '\w'`, "a.b\naxb\n1\na1\npath\\dir\nplain\n", 6],
+  [String.raw`-r "path\\dir"`, "path\\dir\nplain\n", 0],
+  [String.raw`-r 'path\\dir'`, "path\\dir\nplain\n", 1],
+  [String.raw`"a\"b"`, '"a""b"\n', 1],
+  [String.raw`"\$"`, "$\n", 1],
+  ['"\\`"', "`\n", 1],
+  [String.raw`"a\ b"`, "a\\ b\n", 1],
+  [String.raw`"a\|b"`, "a\\|b\n", 1],
+  [String.raw`"a\'b"`, "a\\'b\n", 1],
+  [String.raw`a\ b`, "a b\nab\n", 1],
+  [String.raw`-r a\\.b`, "a.b\naxb\n", 1],
+  ['"a\\\nb"', "ab\na\\b\n", 1],
+  ["a\\\nb", "ab\na\\b\n", 1],
+] as const) {
+  for (const file of [false, true]) test(`pipeline escapes (${file ? "file" : "inline"}): ${search}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const data = new TextEncoder().encode(`value\n${input}`);
+      const script = new TextEncoder().encode(`search ${search} | count\n`);
+      await writeFuseFile(fs, "/data.csv", data);
+      if (file) await writeFuseFile(fs, "/script.xan", script);
+      const args = file ? ["run", "-f", "/script.xan", "/data.csv"]
+        : ["run", new TextDecoder().decode(script), "/data.csv"];
+      assert.deepEqual(await run(args, "", {}, fs), { exitCode: 0, stdout: `${count}\n`, stderr: "" });
+      assert.deepEqual(await readFuseFile(fs, "/data.csv"), data);
+      if (file) assert.deepEqual(await readFuseFile(fs, "/script.xan"), script);
+    } finally { await fs.destroy(); }
+  });
+}
+
 test("new streaming output propagates cancellation without reading more input", async () => {
   const controller = new AbortController(), reason = new Error("stop");
   const values = createCommandArguments(["fill"]);

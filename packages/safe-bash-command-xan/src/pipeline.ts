@@ -52,6 +52,7 @@ export async function pipelineRows(args: Arguments, scope: InputScope, budget: B
     if (char === "\\" && quote !== "'") {
       const next = text[++offset];
       if (next === undefined) throw new XanError("unfinished pipeline escape");
+      if (quote === '"' && !"\"\\$`\n".includes(next)) word += "\\";
       if (next !== "\n") { word += next; started = true; }
     } else if (quote) {
       if (char === quote) quote = "";

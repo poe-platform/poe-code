@@ -2340,7 +2340,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
         }
         if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind))) {
-          if (expression.kind !== "update" && expression.kind !== "unary" && expression.phase === undefined) {
+          if (expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
+          if (expression.phase === "compute") {
+            if (!["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) ||
+                expression.frame !== undefined || expression.call !== undefined || expression.conversion !== undefined ||
+                record(expression.value).kind !== "bigint" || record(expression.right).kind !== "bigint" ||
+                node.checkpoint !== true && node.syncFrame === undefined && record(node.executionRoot ?? {}).checkpoint !== true)
+              throw new TypeError("Invalid BigInt operation progress.");
+            integer(expression.index);
+          } else if (expression.kind !== "update" && expression.kind !== "unary" && expression.phase === undefined) {
             if (expression.call !== undefined || expression.conversion !== undefined || (expression.kind !== "binary" && expression.right !== undefined))
               throw new TypeError("Unexpected operand conversion state.");
           } else {
@@ -2438,7 +2446,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "unary") {
           fields(expression, ["kind", "value", "conversion"], ["call"]);
         } else if (expression.kind === "binary") {
-          fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "conversion", "call"]);
+          fields(expression, ["kind", "left"], ["right", "frame", "phase", "value", "index", "conversion", "call"]);
           if ((expression.frame !== undefined || expression.phase !== undefined) !== Object.hasOwn(expression, "right")) throw new TypeError("Invalid binary operation progress.");
           if (expression.frame !== undefined && !["Reflect.has", "instanceof"].includes(String(reference(expression.frame, ["reflection-frame"]).operation)))
             throw new TypeError("Invalid binary operation frame.");
@@ -2889,8 +2897,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(expression.loopScope, ["scope-frame"]);
           reference(expression.activeScope, ["scope-frame"]);
         } else if (expression.kind === "identifier-assignment") {
-          fields(expression, ["kind", "current"], ["frame", "referenceKind", "referenceScope", "referenceObject", "phase", "right", "value", "conversion", "call"]);
-          if ((expression.frame !== undefined || expression.phase === "right") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid identifier assignment write progress.");
+          fields(expression, ["kind", "current"], ["frame", "referenceKind", "referenceScope", "referenceObject", "phase", "right", "value", "index", "conversion", "call"]);
+          if ((expression.frame !== undefined || expression.phase === "right" || expression.phase === "compute") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid identifier assignment write progress.");
           if (expression.frame !== undefined && !["Reflect.set", ...(expression.referenceKind === "object" ? ["Reflect.has"] : [])].includes(String(reference(expression.frame, ["reflection-frame"]).operation))) throw new TypeError("Invalid identifier write frame.");
           if (expression.referenceKind !== undefined && !["binding", "object", "unresolvable"].includes(String(expression.referenceKind)))
             throw new TypeError("Invalid assignment reference kind.");
@@ -2904,8 +2912,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid assignment object reference.");
           }
         } else if (expression.kind === "member-assignment") {
-          fields(expression, ["kind", "object", "property", "current"], ["key", "superReceiver", "privateName", "frame", "value", "phase", "right", "conversion", "call"]);
-          if ((expression.frame !== undefined || expression.phase === "right") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid assignment write progress.");
+          fields(expression, ["kind", "object", "property", "current"], ["key", "superReceiver", "privateName", "frame", "value", "index", "phase", "right", "conversion", "call"]);
+          if ((expression.frame !== undefined || expression.phase === "right" || expression.phase === "compute") !== Object.hasOwn(expression, "value")) throw new TypeError("Invalid assignment write progress.");
           if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== "Reflect.set")
             throw new TypeError("Invalid assignment write frame.");
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || Object.hasOwn(expression, "key") || Object.hasOwn(expression, "superReceiver"))) throw new TypeError("Invalid private assignment reference.");

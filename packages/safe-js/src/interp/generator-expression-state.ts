@@ -6,11 +6,12 @@ import type { CompletionResult } from "./exceptions.js";
 import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState, IteratorAcquisition } from "./iteration.js";
 
 export type BinaryConversionState<T = SandboxValue> = {
-  right?: T; phase?: "left" | "right"; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>;
+  right?: T; phase?: "left" | "right" | "compute"; value?: T; index?: number; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T>;
 };
 export function mapBinaryConversionState<T, U>(state: BinaryConversionState<T>, map: (value: T, field?: "construction") => U): BinaryConversionState<U> {
   return state.phase === undefined ? {} : {phase: state.phase, right: map(state.right!),
-    ...(state.phase === "right" ? {value: map(state.value!)} : {}),
+    ...(state.phase !== "left" ? {value: map(state.value!)} : {}),
+    ...(state.index === undefined ? {} : {index: state.index}),
     ...(state.conversion === undefined ? {} : {conversion: {...state.conversion, hook: map(state.conversion.hook),property: state.conversion.property === undefined ? undefined : map(state.conversion.property)}}),
     ...(state.call === undefined ? {} : {call: mapSavedCall(state.call, map)})};
 }

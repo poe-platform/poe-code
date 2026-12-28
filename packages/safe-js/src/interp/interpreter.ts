@@ -799,6 +799,7 @@ export async function evaluateNode(
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
+    "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
@@ -1545,7 +1546,7 @@ async function evaluateAssignmentExpression(
 
     if (reference.kind === "object" || reference.kind === "unresolvable" && context.strict === false) {
       state.value = value;
-      delete state.phase; delete state.right; delete state.conversion;
+      delete state.phase; delete state.right; delete state.conversion; delete state.index;
       const frame = (state.frame ??= createReflectionFrame("Reflect.set") as unknown as SandboxValue) as unknown as ReflectionFrame;
       const callContext = {...createCoercionContext(context), reflectionFrame: frame,
         ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
@@ -1643,6 +1644,7 @@ async function evaluateMemberAssignmentExpression(
         delete state.phase;
         delete state.right;
         delete state.conversion;
+        delete state.index;
         state.frame = createReflectionFrame("Reflect.set") as unknown as SandboxValue;
       }
       const value = state.value;
@@ -4962,16 +4964,17 @@ function applyBinaryOperator(
   operator: BinaryExpression["operator"],
   left: InterpreterValue,
   right: InterpreterValue,
-  context: EvaluationContext
+  context: EvaluationContext,
+  progress?: {index?: number}
 ): InterpreterValue | Promise<InterpreterValue> {
   if ((typeof left === "bigint" || typeof right === "bigint") &&
       ["-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"].includes(operator)) {
     if (typeof left !== "bigint" || typeof right !== "bigint") throw new TypeError("Cannot mix BigInt and other numeric types.");
-    return bigIntOperation(operator as BigIntOperator, left, right, context.budget);
+    return bigIntOperation(operator as BigIntOperator, left, right, context.budget, progress);
   }
   switch (operator) {
     case "+":
-      return applyAdditionOperator(left, right, context);
+      return applyAdditionOperator(left, right, context, progress);
     case "-":
       return toNumber(left) - toNumber(right);
     case "*":
@@ -5054,7 +5057,18 @@ async function evaluateBinaryOperation(
     typeof originalRight === "object" ? rightValue : undefined
   ]);
   try {
-    if (!["instanceof", "===", "!=="].includes(operator) &&
+    if (state.phase === "compute") {
+      leftValue = state.value;
+      rightValue = state.right;
+      if (context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+    } else if (!["instanceof", "===", "!=="].includes(operator) &&
         (leftValue !== null && typeof leftValue === "object" || rightValue !== null && typeof rightValue === "object")) {
       state.right = rightValue;
       state.phase ??= "left";
@@ -5088,9 +5102,17 @@ async function evaluateBinaryOperation(
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     }
 
-    return await applyBinaryOperator(operator, leftValue, rightValue, context);
+    if (typeof leftValue === "bigint" && typeof rightValue === "bigint" &&
+        ["+", "-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>"].includes(operator)) {
+      state.phase = "compute";
+      state.value = leftValue;
+      state.right = rightValue;
+      state.index ??= 0;
+      delete state.conversion;
+    }
+    return await applyBinaryOperator(operator, leftValue, rightValue, context, state.phase === "compute" ? state : undefined);
   } catch (error) {
-    if (state.conversion !== undefined) await suspendBudgetFailure(error, node, context);
+    if (state.conversion !== undefined || state.phase === "compute") await suspendBudgetFailure(error, node, context);
     throw error;
   } finally { release(); }
 }
@@ -5098,7 +5120,8 @@ async function evaluateBinaryOperation(
 function applyAdditionOperator(
   left: InterpreterValue,
   right: InterpreterValue,
-  context: EvaluationContext
+  context: EvaluationContext,
+  progress?: {index?: number}
 ): InterpreterValue {
   const leftPrimitive = toPrimitive(left);
   const rightPrimitive = toPrimitive(right);
@@ -5109,7 +5132,7 @@ function applyAdditionOperator(
 
   if (typeof leftPrimitive === "bigint" || typeof rightPrimitive === "bigint") {
     if (typeof leftPrimitive !== "bigint" || typeof rightPrimitive !== "bigint") throw new TypeError("Cannot mix BigInt and other numeric types.");
-    return bigIntOperation("+", leftPrimitive, rightPrimitive, context.budget);
+    return bigIntOperation("+", leftPrimitive, rightPrimitive, context.budget, progress);
   }
 
   return toNumber(leftPrimitive) + toNumber(rightPrimitive);

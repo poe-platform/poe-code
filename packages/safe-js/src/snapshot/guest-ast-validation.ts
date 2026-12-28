@@ -164,7 +164,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const conversionBoundary = (node.type === "UnaryExpression" && ["+", "-", "~"].includes(String(node.operator)) ||
       node.type === "BinaryExpression" && !["in", "instanceof", "===", "!=="].includes(String(node.operator)) ||
       node.type === "AssignmentExpression" && !["=", "&&=", "||=", "??="].includes(String(node.operator)) && ["Identifier", "MemberExpression"].includes(String((node.left as Record<string, unknown>).type))) &&
-      (record.expressionStates as Record<string,{conversion?: unknown}> | undefined)?.[String(node.nodeId)]?.conversion !== undefined;
+      ((record.expressionStates as Record<string,{conversion?: unknown}> | undefined)?.[String(node.nodeId)]?.conversion !== undefined ||
+       (record.expressionStates as Record<string,{phase?: string}> | undefined)?.[String(node.nodeId)]?.phase === "compute");
     const assignmentBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "MemberExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const updateState = (record.expressionStates as Record<string, {call?: unknown; frame?: unknown; conversion?: unknown}> | undefined)?.[String(node.nodeId)];

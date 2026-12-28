@@ -2,13 +2,24 @@ import { Budget, SandboxError } from "./budget.js";
 
 export type BigIntOperator = "+" | "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>";
 
-export function bigIntOperation(operator: BigIntOperator, left: bigint, right: bigint, budget: Budget): bigint {
+export function bigIntOperation(operator: BigIntOperator, left: bigint, right: bigint, budget: Budget, progress?: {index?: number}): bigint {
   if (operator === ">>>") throw new TypeError("BigInts have no unsigned right shift.");
   if ((operator === "/" || operator === "%") && right === 0n) throw new RangeError("Division by zero.");
   if (operator === "**" && right < 0n) throw new RangeError("BigInt exponent must be nonnegative.");
   const leftSize = left.toString(16).length;
   const rightSize = right.toString(16).length;
-  budget.visitNode(leftSize + rightSize);
+  let charged = 0;
+  const charge = (work: number) => {
+    charged += work;
+    if (progress === undefined) {budget.visitNode(work); return;}
+    progress.index ??= 0;
+    while (progress.index < charged) {
+      const units = Math.min(charged - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+      budget.visitNode(units);
+      progress.index += units;
+    }
+  };
+  charge(leftSize + rightSize);
   let size = Math.max(leftSize, rightSize) + 1;
   let work = leftSize + rightSize;
   if (operator === "*") {
@@ -31,7 +42,7 @@ export function bigIntOperation(operator: BigIntOperator, left: bigint, right: b
   }
   if (!Number.isSafeInteger(size) || !Number.isSafeInteger(work))
     throw new SandboxError({ budget: "dataSize", current: Infinity, limit: Number.MAX_SAFE_INTEGER });
-  budget.visitNode(work);
+  charge(work);
   const allocation = {};
   budget.setRetainedDataUsage(allocation, size);
   try {

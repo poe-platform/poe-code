@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { stripWasmDebug } from "./strip-wasm-debug.mjs";
 import { shareBundledFontData, shareBundledPrintFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
 
 export function finalizeBundledRuntime(directory) {
-  // Keep grouped dependency closures together; dependency-free leaves qualify
-  // independently. Retain complete canonical packages, including types/licenses.
   const modules = path.join(directory, "dist/node_modules");
   // Static JSON imports let downstream standalone bundles retain CSS-tree's data.
   const cssTree = path.join(modules, "css-tree");
@@ -35,67 +32,6 @@ export function finalizeBundledRuntime(directory) {
     }
   }
 
-  for (const group of [
-    [["@modelcontextprotocol/sdk", "1.32.3"], ["ajv", "8.20.0"]],
-    [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
-    [["zod", "4.6.7"]], [["hyperdyperid", "1.2.0"]],
-    [["hono", "4.13.28"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]],
-    [["eventsource-parser", "3.1.0"]], [["fast-uri", "3.1.9"]], [["ip-address", "10.7.8"]], [["json-schema-typed", "8.0.2"]],
-    [["jsonc-parser", "3.3.1"]], [["mime-db", "1.54.0"]], [["object-inspect", "1.13.4"]], [["tslib", "2.8.1"]],
-    [["toolcraft-schema", "0.0.1", "@poe-platform/toolcraft-schema"]]
-  ]) {
-    const copies = group.map(([name, version, publishedName = name]) => ({
-      name, version, publishedName, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)
-    }));
-    // A grouped runtime moves only with its complete, identical dependency closure.
-    let complete = true;
-    if (group.length > 1) for (const { outer, nested } of copies) {
-      if (!fs.existsSync(path.join(nested, "package.json")) || !fs.existsSync(path.join(outer, "package.json"))) {
-        complete = false;
-        break;
-      }
-      const manifest = JSON.parse(fs.readFileSync(path.join(nested, "package.json"), "utf8"));
-      for (const name of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
-        const resolved = [outer, nested].map(root => createRequire(path.resolve(root, "package.json")).resolve.paths(name)
-          .map(parent => path.join(parent, name))
-          .find(candidate => fs.existsSync(path.join(candidate, "package.json"))));
-        if (!resolved[0] || !resolved[1]) {
-          if (resolved[0] !== resolved[1] || !(name in (manifest.optionalDependencies ?? {}) || manifest.peerDependenciesMeta?.[name]?.optional)) complete = false;
-          continue;
-        }
-        if (resolved[0] === resolved[1]) continue;
-        const [canonical, bundled] = resolved;
-        const relative = path.relative(modules, canonical);
-        if (relative.startsWith("..") || relative !== path.relative(path.join(modules, "@poe-code/safe-js/dist/node_modules"), bundled)) {
-          complete = false;
-          continue;
-        }
-        if (!copies.some(copy => path.resolve(copy.nested) === bundled)) {
-          const dependency = JSON.parse(fs.readFileSync(path.join(bundled, "package.json"), "utf8"));
-          copies.push({ name, version: dependency.version, publishedName: dependency.name, outer: canonical, nested: bundled });
-        }
-      }
-    }
-    if (complete && copies.every(({ name, version, publishedName, outer, nested }) => {
-      if (["@poe-code/safe-js/node_modules", "@poe-code/node_modules"].some(parent => fs.existsSync(path.join(modules, parent, name)))) return false;
-      for (const root of [outer, nested]) {
-        if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()
-          || !fs.existsSync(path.join(root, "package.json"))) return false;
-        const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-        if (manifest.name !== publishedName || manifest.version !== version) return false;
-        if (group.length === 1 && Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }).length) return false;
-      }
-      const files = fs.readdirSync(nested, { recursive: true }).sort();
-      if (JSON.stringify(files) !== JSON.stringify(fs.readdirSync(outer, { recursive: true }).sort())) return false;
-      return files.every(filename => {
-        const left = path.join(nested, filename), right = path.join(outer, filename);
-        const original = fs.lstatSync(left), canonical = fs.lstatSync(right);
-        // Packing normalizes read/write permissions; executable bits remain significant.
-        return (original.mode & 0o111) === (canonical.mode & 0o111) && (original.isDirectory() && canonical.isDirectory()
-          || original.isFile() && canonical.isFile() && fs.readFileSync(left).equals(fs.readFileSync(right)));
-      });
-    })) for (const { nested } of copies) fs.rmSync(nested, { recursive: true, force: true });
-  }
   // Compare complete packages before pruning unused alternative distributions.
   // Retain each package's main, module, unpkg, types and licenses.
   for (const filename of [

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { finalizeBundledRuntime } from "./finalize-safe-bash-runtime.mjs";
+import { deduplicateBundledPackages } from "./dedupe-bundled-packages.mjs";
 
 export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"];
 
@@ -157,6 +158,7 @@ export function removeDevelopmentArtifacts(directory) {
       fs.rmSync(path.join(safeJs, "dist/node_modules", filename), { force: true });
     }
   }
+  deduplicateBundledPackages(path.join(directory, "dist"));
   if (name !== "@poe-platform/safe-bash") return;
   finalizeBundledRuntime(directory);
 }

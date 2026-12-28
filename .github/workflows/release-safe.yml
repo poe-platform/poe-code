@@ -27,6 +27,7 @@ on:
       - scripts/guard-package-dist.mjs
       - scripts/package-public.mjs
       - scripts/finalize-public-package.mjs
+      - scripts/dedupe-bundled-packages.mjs
       - scripts/finalize-safe-bash-runtime.mjs
       - scripts/module-specifiers.mjs
       - scripts/package-safe-fs-storage.test.ts
@@ -75,6 +76,7 @@ on:
       - scripts/guard-package-dist.mjs
       - scripts/package-public.mjs
       - scripts/finalize-public-package.mjs
+      - scripts/dedupe-bundled-packages.mjs
       - scripts/finalize-safe-bash-runtime.mjs
       - scripts/module-specifiers.mjs
       - scripts/package-safe-fs-storage.test.ts

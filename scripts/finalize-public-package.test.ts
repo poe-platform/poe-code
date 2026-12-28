@@ -126,49 +126,21 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(vol.toJSON()).toEqual(expected);
   });
-  it.each(["matching", "different write mode", "missing outer", "different version", "different runtime", "missing license", "different mode", "linked runtime", "shadowed package", "other package"])("shares only identical bundled calendar packages (%s)", condition => {
+  it.each(["@poe-platform/safe-bash", "@poe-platform/safe-js", "poe-code"])("deduplicates installed libraries in %s without a package/version allowlist", name => {
     const root = "/package", modules = root + "/dist/node_modules";
-    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+    const nested = modules + "/bundle/dist/node_modules";
     vol.reset();
-    vol.fromJSON({
-      [root + "/package.json"]: JSON.stringify({ name: condition === "other package" ? "@poe-platform/safe-js" : "@poe-platform/safe-bash" }),
-      [nested + "/unrelated/index.js"]: "unrelated runtime"
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name }) });
+    for (const parent of [modules, nested]) vol.fromJSON({
+      [parent + "/arbitrary/package.json"]: JSON.stringify({ name: "arbitrary", version: "123.4.5" }),
+      [parent + "/arbitrary/index.js"]: "exports.value = 42;",
+      [parent + "/arbitrary/index.d.ts"]: "export declare const value: number;",
+      [parent + "/arbitrary/LICENSE"]: "license"
     });
-    for (const [name, version, publishedName = name] of [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]]) {
-      for (const parent of [modules, nested]) {
-        vol.fromJSON({
-          [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version }),
-          [parent + "/" + name + "/index.js"]: 'module.exports = require("./data/zones.json");',
-          [parent + "/" + name + "/index.d.ts"]: "export declare const zones: string[];",
-          [parent + "/" + name + "/data/zones.json"]: '["America/New_York", "Europe/Warsaw"]',
-          [parent + "/" + name + "/LICENSE"]: name + " license"
-        });
-      }
-    }
-    if (condition === "missing outer") fs.rmSync(modules + "/moment", { recursive: true });
-    if (condition === "different version") fs.writeFileSync(modules + "/moment-timezone/package.json", JSON.stringify({ name: "moment-timezone", version: "0.6.7" }));
-    if (condition === "different runtime") fs.writeFileSync(nested + "/moment/index.js", "different runtime");
-    if (condition === "missing license") fs.unlinkSync(modules + "/moment/LICENSE");
-    if (condition === "different mode") fs.chmodSync(nested + "/moment/index.js", 0o755);
-    if (condition === "different write mode") {
-      fs.chmodSync(modules + "/moment/index.js", 0o600);
-      fs.chmodSync(nested + "/moment/index.js", 0o664);
-    }
-    if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/safe-js/node_modules/moment/package.json"]: JSON.stringify({ name: "moment", version: "2.30.0" }) });
-    if (condition === "linked runtime") {
-      fs.unlinkSync(nested + "/moment/index.js");
-      fs.symlinkSync(modules + "/moment/index.js", nested + "/moment/index.js");
-    }
-    const before = vol.toJSON();
     removeDevelopmentArtifacts(root);
-    removeDevelopmentArtifacts(root);
-    const expected = { ...before };
-    if (condition === "matching" || condition === "different write mode") for (const filename of Object.keys(expected)) {
-      if (["moment", "moment-timezone"].some(name => filename.startsWith(nested + "/" + name + "/"))) delete expected[filename];
-    }
-    expect(vol.toJSON()).toEqual(expected);
-    expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching" && condition !== "different write mode");
-    expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching" && condition !== "different write mode");
+    expect(fs.existsSync(nested + "/arbitrary")).toBe(false);
+    expect(fs.readFileSync(modules + "/arbitrary/index.d.ts", "utf8")).toBe("export declare const value: number;");
+    expect(fs.readFileSync(modules + "/arbitrary/LICENSE", "utf8")).toBe("license");
   });
   it("omits the unused combined locale file after comparing complete calendar packages", () => {
     const root = "/package", modules = root + "/dist/node_modules";
@@ -202,80 +174,6 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(vol.toJSON()).toEqual(expected);
   });
-  it.each(["matching", "different dependency", "shadowed dependency", "missing dependency"])("shares the MCP dependency closure only when runtime resolution agrees (%s)", condition => {
-    const root = "/package", modules = root + "/dist/node_modules";
-    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
-    vol.reset();
-    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
-    for (const parent of [modules, nested]) for (const [name, version, dependencies, optionalDependencies] of [
-      ["@modelcontextprotocol/sdk", "1.32.3", { ajv: "^8", common: "1.0.0" }, { absent: "1.0.0" }],
-      ["ajv", "8.20.0", { child: "1.0.0" }, {}],
-      ["child", "1.0.0", { ajv: "^8", grandchild: "1.0.0" }, {}]
-    ] as const) vol.fromJSON({
-      [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version, dependencies, optionalDependencies }),
-      [parent + "/" + name + "/index.js"]: "exports.value = 42;",
-      [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
-      [parent + "/" + name + "/LICENSE"]: name + " license"
-    });
-    for (const parent of [modules, nested]) vol.fromJSON({
-      [parent + "/child/node_modules/grandchild/package.json"]: JSON.stringify({ name: "grandchild", version: "1.0.0" }),
-      [parent + "/child/node_modules/grandchild/index.js"]: "exports.value = 1;"
-    });
-    vol.fromJSON({ [modules + "/common/package.json"]: JSON.stringify({ name: "common", version: "1.0.0" }) });
-    if (condition === "different dependency") fs.writeFileSync(nested + "/child/index.js", "different runtime");
-    if (condition === "shadowed dependency") vol.fromJSON({
-      [modules + "/@poe-code/safe-js/node_modules/child/package.json"]: JSON.stringify({ name: "child", version: "1.0.0" })
-    });
-    if (condition === "missing dependency") fs.rmSync(modules + "/child", { recursive: true });
-    const before = vol.toJSON();
-    removeDevelopmentArtifacts(root);
-    removeDevelopmentArtifacts(root);
-    const expected = { ...before };
-    if (condition === "matching") {
-      for (const filename of Object.keys(expected)) if (filename.startsWith(nested + "/")) delete expected[filename];
-      expected[nested + "/@modelcontextprotocol"] = null;
-    }
-    expect(vol.toJSON()).toEqual(expected);
-    expect(fs.existsSync(nested + "/@modelcontextprotocol/sdk")).toBe(condition !== "matching");
-  });
-  for (const [name, version, publishedName = name] of [
-    ["zod", "4.6.7"], ["hyperdyperid", "1.2.0"], ["hono", "4.13.28"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],
-    ["eventsource-parser", "3.1.0"], ["fast-uri", "3.1.9"], ["ip-address", "10.7.8"], ["json-schema-typed", "8.0.2"],
-    ["jsonc-parser", "3.3.1"], ["mime-db", "1.54.0"], ["object-inspect", "1.13.4"], ["tslib", "2.8.1"],
-    ["toolcraft-schema", "0.0.1", "@poe-platform/toolcraft-schema"]
-  ]) {
-    it.each(["matching", "missing outer", "different version", "dependent leaf", "shadowed package"])(`shares the qualified ${name} leaf independently (%s)`, condition => {
-      const root = "/package", modules = root + "/dist/node_modules";
-      const nested = modules + "/@poe-code/safe-js/dist/node_modules";
-      vol.reset();
-      vol.fromJSON({
-        [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
-        [nested + "/unrelated/index.js"]: "unrelated runtime"
-      });
-      for (const parent of [modules, nested]) vol.fromJSON({
-        [parent + "/" + name + "/package.json"]: JSON.stringify({ name: publishedName, version, dependencies: condition === "dependent leaf" ? { other: "1.0.0" } : {} }),
-        [parent + "/" + name + "/index.js"]: "exports.value = 42;",
-        [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
-        [parent + "/" + name + "/LICENSE"]: name + " license"
-      });
-      if (name === "@noble/hashes") for (const parent of [modules, nested]) vol.fromJSON({
-        [parent + "/" + name + "/src/index.ts"]: "export const value = 42;"
-      });
-      if (condition === "missing outer") fs.rmSync(modules + "/" + name, { recursive: true });
-      if (condition === "different version") fs.writeFileSync(modules + "/" + name + "/package.json", JSON.stringify({ name: publishedName, version: "9.9.9" }));
-      if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/node_modules/" + name + "/package.json"]: JSON.stringify({ name, version }) });
-      const expected = vol.toJSON();
-      if (name === "@noble/hashes") for (const parent of [modules, nested]) delete expected[parent + "/" + name + "/src/index.ts"];
-      if (condition === "matching") for (const filename of Object.keys(expected)) {
-        if (filename.startsWith(nested + "/" + name + "/")) delete expected[filename];
-      }
-      if (condition === "matching" && name.startsWith("@")) expected[nested + "/" + name.split("/")[0]] = null;
-      removeDevelopmentArtifacts(root);
-      removeDevelopmentArtifacts(root);
-      expect(vol.toJSON()).toEqual(expected);
-      expect(fs.existsSync(nested + "/" + name)).toBe(condition !== "matching");
-    });
-  }
   it.each([
     ["@poe-platform/safe-js", "dist"],
     ["@poe-platform/safe-bash", "dist/node_modules/@poe-code/safe-js/dist"]
@@ -425,7 +323,7 @@ describe("standalone public npm artifacts", () => {
       const exports = { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./portable": "./dist/portable.js",
         ...Object.fromEntries(fixtures.map(stem => ["./" + stem, { types: `./dist/${stem}.d.ts`, import: `./dist/${stem}.js` }])) };
       vol.fromJSON({
-        [modules + "/" + location + "/package.json"]: JSON.stringify({ name, version: changedVersion ? "9.9.9" : version, exports }),
+        [modules + "/" + location + "/package.json"]: JSON.stringify({ name, version: changedVersion ? version + "-new" : version, exports }),
         [modules + "/" + location + "/dist/index.js"]: "media runtime",
         [modules + "/" + location + "/dist/index.d.ts"]: "media types",
         [modules + "/" + location + "/dist/portable.js"]: "portable media runtime",

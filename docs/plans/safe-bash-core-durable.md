@@ -16350,3 +16350,32 @@ failure and EXIT completion, including a raw-byte handler name. Format stays 331
 The user selected Bash behavior for sourced pipes: consume EOF before executing
 sourced commands. Reads remain pausable and ordinary pipelines remain streaming.
 Implementation and dedicated read/EOF recovery tests are next.
+
+### Sourced pipes read EOF before executing
+
+Per the user's explicit choice, descriptor-backed source input now accumulates
+bytes through EOF before admitting any sourced command. Reads and pending host
+read results remain pausable. Parsing then advances through the buffered input
+units, retaining aliases, locales, raw bytes and original offsets. Ordinary
+pipelines retain streaming and backpressure. The obsolete partial-input parser
+path was removed; complete source buffers obey maxReadBytes and cumulative input
+limits. Empty input retains the incoming RETURN-trap status and returns success.
+
+Checkpoint format is 332. Parse/body source frames require EOF; input frames
+cannot claim EOF or previously compiled units. Tests reject forged EOF flags,
+check no effects before EOF, pause while a device EOF result is pending, preserve
+signal-driven writer closure, and enforce budgets even with complete input lines.
+
+All 50,202 Node 26 tests pass. The 318 focused Node/Bun recovery tests, 33 Bun
+streaming pipeline tests, build, lint and source/test typechecks pass. Two
+fresh-process one-byte pipe runs matched recorded Bash producer-before-source
+ordering in 258 restarts, including raw bytes; final-build repetition and the
+full Bun suite are running. The package remains unconnected. The requested
+96-hour work window has elapsed; delivery and publication checks continue.
+
+Readonly EXIT status is local e5099048cc9, verified on remote main as
+5dc9d69f2c70e3c4c2326f682151cb4cbdc92bdb. Root 52225816528 and Pages
+52225816435 passed. Publisher 52225816497 is active and includes the preceding
+signal-error fix; pending 52225252022 was superseded. The earlier eval-context
+publisher 52222756208 passed and published 0.0.435, whose downloaded consumer
+checks remain running. Delivery checkouts were removed.

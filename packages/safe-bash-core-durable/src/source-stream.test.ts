@@ -5,36 +5,35 @@ import { getCommandArguments, symlinkFusePath } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
-for (const restore of [false, true]) test('streamed source executes input units before the producer closes: ' + restore, async () => {
-  const fs = createMemoryFuseFileSystem(), acknowledged = Promise.withResolvers<void>();
+for (const source of ['source <(produce); record "$?"', 'produce | source /dev/stdin; record "$?"', 'exec 7< <(produce); source /dev/fd/7; exec 7<&-; record "$?"']) for (const restore of [false, true]) test(`sourced pipes consume EOF before executing: ${source}, restore=${restore}`, async () => {
+  const fs = createMemoryFuseFileSystem();
   const calls: string[][] = [];
-  const body = 'ack first\nrecord second\n';
+  let produced = false;
+  const body = 'record first\nrecord second\n';
   const commands = new CommandRegistry([
     { name: 'produce', execute: async context => {
-      await context.stdout.write(new TextEncoder().encode('ack first\n'));
-      await acknowledged.promise;
+      await context.stdout.write(new TextEncoder().encode('record first\n'));
       await context.stdout.write(new TextEncoder().encode('record second\n'));
+      produced = true;
       return { exitCode: 0 };
     } },
-    { name: 'ack', execute: context => { calls.push([...context.args]); acknowledged.resolve(); return { exitCode: 0 }; } },
-    { name: 'record', execute: context => { calls.push([...context.args]); return { exitCode: 0 }; } },
+    { name: 'record', execute: context => { assert.ok(produced, 'sourced command ran before the producer finished'); calls.push([...context.args]); return { exitCode: 0 }; } },
   ]);
-  const source = 'source <(produce); record "$?"';
   try {
     let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 1 } });
-    for (let steps = 0; steps < 300 && execution.executionState !== 'finished'; steps++) {
+    for (let steps = 0; steps < 600 && execution.executionState !== 'finished'; steps++) {
       const event = await execution.step();
       if (event.kind === 'source-leave') assert.equal(new TextDecoder().decode(execution.result.stderr), '');
-      if (event.kind === 'before-source-unit') { assert.ok(Array.isArray(event.source)); assert.deepEqual(event.source, Array.from(new TextEncoder().encode(body.slice(0, event.source.length)))); }
+      if (event.kind === 'before-source-unit') { assert.ok(produced); assert.deepEqual(event.source, Array.from(new TextEncoder().encode(body))); }
       if (event.kind === 'before-dispatch' && event.args[0] === 'record' && event.args[1] === 'second') {
-        assert.deepEqual(event.source, Array.from(new TextEncoder().encode(body))); assert.equal(event.offset, 10);
+        assert.deepEqual(event.source, Array.from(new TextEncoder().encode(body))); assert.equal(event.offset, 13);
       }
       if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [['first'], ['second'], ['0']]);
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.deepEqual(state.pipes, {}); assert.deepEqual(state.retainedEndpoints, []);
-  } finally { acknowledged.resolve(); await fs.destroy(); }
+  } finally { await fs.destroy(); }
 });
 
 const fixtures: { body: string; rows: string[][]; script?: string; syntax?: boolean }[] = [
@@ -92,12 +91,12 @@ for (const body of [
   } finally { await fs.destroy(); }
 });
 
-for (const limit of ['maxReadBytes', 'maxInputBytes'] as const) test('streamed source cannot reset ' + limit + ' by restoring', async () => {
+for (const input of ['effect \"unfinished\nmore\n', 'effect\neffect\neffect\n']) for (const limit of ['maxReadBytes', 'maxInputBytes'] as const) test('streamed source cannot reset ' + limit + ' by restoring: ' + JSON.stringify(input), async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0;
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; return { exitCode: 0 }; } }]);
   const source = 'source /dev/stdin';
   try {
-    let execution = new DurableExecution(source, { fs, commands, stdin: 'effect "unfinished\nmore\n', limits: { [limit]: 10 } });
+    let execution = new DurableExecution(source, { fs, commands, stdin: input, limits: { [limit]: 10 } });
     await assert.rejects(async () => {
       for (let steps = 0; steps < 80 && execution.executionState !== 'finished'; steps++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { [limit]: 1000 }, fileOpenings: execution.fileOpenings, predicateChecks: execution.predicateChecks, directoryChecks: execution.directoryChecks, descriptorResolutions: execution.descriptorResolutions, globStats: execution.globStats, directoryOpenings: execution.directoryOpenings });
@@ -116,9 +115,13 @@ test('streamed source validates descriptor, cursor, parsed extent and buffered b
       const event = await execution.step(), saved = execution.snapshot();
       const original = (JSON.parse(saved) as Snapshot).frames.find(frame => frame.kind === 'source');
       if (original?.kind !== 'source' || !original.stream) continue;
-      for (const mutation of ['descriptor', 'offset', 'bytes', 'origin', 'extent'] as const) {
+      for (const mutation of ['descriptor', 'offset', 'bytes', 'origin', 'extent', 'eof'] as const) {
         const state = JSON.parse(saved) as Snapshot, frame = state.frames.find(frame => frame.kind === 'source')!;
         assert.equal(frame.kind, 'source');
+        if (mutation === 'eof') {
+          if (!['input', 'parse', 'body'].includes(frame.phase)) continue;
+          frame.stream!.eof = !frame.stream!.eof;
+        }
         if (mutation === 'descriptor') frame.stream!.descriptor = 'stdout';
         if (mutation === 'offset') frame.stream!.offset++;
         if (mutation === 'bytes') frame.stream!.bytes.push(256);
@@ -144,7 +147,7 @@ for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7', 'sourc
   };
   const fs = createDeviceFuseFileSystem(backing, { keys: () => [7], get: fd => fd === 7 ? descriptor : undefined });
   await symlinkFusePath(backing, '/dev/fd', '/alias');
-  const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; assert.equal(reads, calls); return { exitCode: 0 }; } }]);
+  const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; assert.equal(reads, 3); return { exitCode: 0 }; } }]);
   try {
     let execution = new DurableExecution(script, { fs, commands });
     for (let steps = 0; steps < 150 && execution.executionState !== 'finished'; steps++) {
@@ -156,13 +159,13 @@ for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7', 'sourc
   } finally { await fs.destroy(); }
 });
 
-test('a pending sourced device read pauses before bytes arrive and preserves the completed input unit', async () => {
+test('a pending sourced device EOF pauses after complete input lines without executing them', async () => {
   const backing = createDeviceFuseFileSystem(createMemoryFuseFileSystem()), attr = await statFusePath(backing, '/dev/null');
   const requested = Promise.withResolvers<void>(), response = Promise.withResolvers<Uint8Array>();
   let reads = 0, calls = 0, released = 0;
   const descriptor: FuseDescriptorSource = {
     identity: {}, getattr: async () => attr, access: async () => {},
-    open: async () => ({ getattr: async () => attr, read: async () => { reads++; if (reads > 1) return new Uint8Array(); requested.resolve(); return response.promise; }, release: async () => { released++; } }),
+    open: async () => ({ getattr: async () => attr, read: async () => { reads++; if (reads === 1) return new TextEncoder().encode('effect\n'); requested.resolve(); return response.promise; }, release: async () => { released++; } }),
   };
   const fs = createDeviceFuseFileSystem(backing, { keys: () => [7], get: fd => fd === 7 ? descriptor : undefined });
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; return { exitCode: 0 }; } }]);
@@ -171,7 +174,7 @@ test('a pending sourced device read pauses before bytes arrive and preserves the
   try {
     await requested.promise; await execution.pause();
     const saved = execution.snapshot(); assert.equal(calls, 0);
-    response.resolve(new TextEncoder().encode('effect\n'));
+    response.resolve(new Uint8Array());
     for (let tick = 0; tick < 50; tick++) await Promise.resolve();
     assert.equal(execution.snapshot(), saved);
     execution.resume(); await running;

@@ -28,7 +28,7 @@ for (const [first, second, style, start] of [
   });
 }
 
-for (const marker of ["(a.", "(1.", "(iv.", "()", "((a))", "(a)b", "(iiii)", "(1234567890)"]) {
+for (const marker of ["(a.", "(1.", "(iv.", "()", "((a))", "(a)b", "(iiii)", "(1234567890)", "(K)"]) {
   test(`rejects malformed parenthesized marker ${marker}`, async () => {
     const {blocks} = await parseCommonMarkBlocks(`${marker} text\n`, context, undefined, {fancy_lists: true});
     assert.equal(blocks[0]?.kind, "paragraph");

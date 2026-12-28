@@ -142,7 +142,7 @@ function marker(text: string, offset: number, fancy = false, listStyle?: Marker[
     const begin = end;
     while (text[end] !== undefined && text[end]! >= "0" && text[end]! <= "9" && end - begin < 10) end++;
     if (end === begin && fancy) {
-      const next = text[begin + 1], lower = char?.toLowerCase();
+      const next = text[begin + 1], lower = char && char >= "A" && char <= "Z" ? char.toLowerCase() : char;
       const alpha = char === lower ? "LowerAlpha" : "UpperAlpha", roman = char === lower ? "LowerRoman" : "UpperRoman";
       // A single letter starts an alphabetic list, except i/I.
       // Continuations retain the enclosing list's alphabetic or Roman style.

@@ -194,6 +194,8 @@ export function evalSyncPatch(
   }
   while (origPos < origLines.length) outLines.push(origLines[origPos++]!);
   const resultText = outLines.length === 0 ? "" : outLines.join("\n") + (hasTrailingNewline ? "\n" : "");
+  // Removing a file requires the retained route; the sync callback can only write.
+  if (resultText === "" && outputPath === undefined && (reverse ? headerOld : headerNew) === "/dev/null") return undefined;
   if (outputPath === "-") {
     return resultText;
   }

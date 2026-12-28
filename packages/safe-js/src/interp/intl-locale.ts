@@ -4,6 +4,7 @@ import { sandboxString } from "./string-coercion.js";
 import type { SandboxCallContext, SandboxObject, SandboxValue } from "./values.js";
 
 const NativeLocale = Intl.Locale;
+const nativeCanonicalLocales = Intl.getCanonicalLocales;
 const nativeToString = NativeLocale.prototype.toString;
 const nativeDescriptors = Object.getOwnPropertyDescriptors(NativeLocale.prototype);
 const locales = new WeakMap<object, Intl.Locale>();
@@ -64,10 +65,29 @@ function unicodeKeywords(tag: string): { parts: string[]; start: number; end: nu
       const key = parts[index++];
       const values: string[] = [];
       while (index < end && parts[index].length > 2) values.push(parts[index++]);
-      keywords.set(key, values.join("-"));
+      if (!keywords.has(key)) keywords.set(key, values.join("-"));
     }
   }
   return { parts, start, end, attributes, keywords };
+}
+
+// UTS 35 Processing LocaleIds applies aliases per key. Some ICU versions
+// incorrectly remove "yes" from every Unicode keyword, including unknown keys.
+export function canonicalizeLocaleTag(tag: string): string {
+  const canonical = nativeCanonicalLocales(tag)[0]!;
+  const source = unicodeKeywords(tag.toLowerCase());
+  const result = unicodeKeywords(canonical);
+  let changed = false;
+  for (const [key, value] of source.keywords) {
+    if (value === "yes" && !["kb", "kc", "kh", "kk", "kn"].includes(key) && result.keywords.get(key) === "") {
+      result.keywords.set(key, "yes");
+      changed = true;
+    }
+  }
+  if (!changed) return canonical;
+  return [...result.parts.slice(0, result.start + 1), ...result.attributes,
+    ...[...result.keywords].flatMap(([key, value]) => value === "" ? [key] : [key, value]),
+    ...result.parts.slice(result.end)].join("-");
 }
 
 export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string> {

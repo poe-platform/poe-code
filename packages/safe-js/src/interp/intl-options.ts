@@ -1,5 +1,5 @@
 import type { Budget } from "./budget.js";
-import { isSandboxLocale, localeTag } from "./intl-locale.js";
+import { canonicalizeLocaleTag, isSandboxLocale, localeTag } from "./intl-locale.js";
 import { createSandboxBox } from "./boxed.js";
 import { sandboxHasProperty } from "./guest-proxy-has.js";
 import { getSandboxPropertyDescriptor, setSandboxPrototype } from "./object-model.js";
@@ -49,7 +49,7 @@ export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budg
         return Reflect.apply(canonicalLocales, Intl, [[value]]);
       const tag = isSandboxLocale(value) ? localeTag(value) : await sandboxString(value, budget, context);
       budget.visitNode(tag.length);
-      const canonical = canonicalLocales(tag)[0]!;
+      const canonical = canonicalizeLocaleTag(tag);
       budget.visitNode(locales.length);
       if (!locales.includes(canonical)) locales.push(budget.allocateString(canonical));
     }

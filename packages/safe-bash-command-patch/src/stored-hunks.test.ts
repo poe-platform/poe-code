@@ -14,6 +14,8 @@ for (const [original, options] of [
   ["head\nother\ntail\n", { merge: "merge" }],
   ["head\nother\ntail\n", { merge: "diff3" }],
   ["head\nnew\ntail\n", { merge: "diff3" }],
+  ["HEAD\nold\ntail\n", { merge: "merge" }],
+  ["head\nold\nTAIL\n", { merge: "diff3" }],
 ] as const) test(`stored hunk matching avoids copied line lists: ${JSON.stringify({ original, options })}`, async () => {
   const fs = await filesystem();
   const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
@@ -24,11 +26,12 @@ for (const [original, options] of [
     const [patch] = await parseUnified("--- target\n+++ target\n@@ -1,3 +1,3 @@\n head\n-old\n+new\n tail\n", budget);
     const expectedOutcomes: HunkOutcome[] = [], actualOutcomes: HunkOutcome[] = [];
     const application: HunkApplication = { ...options, partial: true };
-    const expected = await applyHunks(original, patch!, 2, new Budget(context, {}), false, { ...application, outcomes: expectedOutcomes });
+    const fuzz = application.merge ? 0 : 2;
+    const expected = await applyHunks(original, patch!, fuzz, new Budget(context, {}), false, { ...application, outcomes: expectedOutcomes });
     const guarded = { ...patch!, hunks: patch!.hunks.map(hunk => ({ ...hunk, lines: new Proxy(hunk.lines, {
       get(target, key, receiver) { if (["filter", "map", "slice"].includes(String(key))) assert.fail(`copied hunk lines: ${String(key)}`); return Reflect.get(target, key, receiver); },
     }) })) };
-    const result = await applyStoredHunks(await documents.load(targetBytes(original)), guarded, 2, budget, false,
+    const result = await applyStoredHunks(await documents.load(targetBytes(original)), guarded, fuzz, budget, false,
       { ...application, outcomes: actualOutcomes }, documents);
     let actual = "";
     for await (const bytes of result.range(0, result.size)) actual += new TextDecoder().decode(bytes);

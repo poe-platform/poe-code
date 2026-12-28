@@ -513,7 +513,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       let failedCount = 0, firstFailed = 0, mismatch = reverseMismatch;
       for await (const outcome of outcomes) {
         if (outcome.failed) { if (!failedCount) firstFailed = outcome.index; failedCount++; }
-        mismatch ||= outcome.failed || outcome.offset !== 0 || outcome.fuzz !== 0;
+        mismatch ||= outcome.failed || outcome.offset !== 0 || outcome.fuzz !== 0 || outcome.mergeRange !== undefined;
       }
       const conflict = failedCount > 0 || (deletion && result.size !== 0);
       if (transfer && conflict) throw new ToolError(`Git ${operation} content does not match ${name}`, 1);
@@ -581,6 +581,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         if (options.quiet) continue;
         if (outcome.failed && options.merge) await appendStatus(`Hunk #${outcome.index} NOT MERGED at ${outcome.mergeRange?.[0] ?? outcome.line}-${outcome.mergeRange?.[1] ?? outcome.line}.\n`);
         else if (outcome.failed) await appendStatus(`Hunk #${outcome.index} FAILED at ${outcome.line}.\n`);
+        else if (outcome.mergeRange) await appendStatus(`Hunk #${outcome.index} merged at ${outcome.mergeRange[0]}${outcome.mergeRange[1] > outcome.mergeRange[0] ? `-${outcome.mergeRange[1]}` : ""}.\n`);
         else if (options.verbose || outcome.offset || outcome.fuzz) await appendStatus(`Hunk #${outcome.index} succeeded at ${outcome.line}${outcome.fuzz ? ` with fuzz ${outcome.fuzz}` : ""}${outcome.offset ? ` (offset ${outcome.offset} ${outcome.offset === 1 ? "line" : "lines"})` : ""}.\n`);
       }
       if (failedCount && !options.merge) await appendStatus(`${failedCount} out of ${outcomes.length} ${outcomes.length === 1 ? "hunk" : "hunks"} FAILED${options.dryRun || rejectPath === undefined ? "" : ` -- saving rejects to file ${rejectDestination}`}\n`);

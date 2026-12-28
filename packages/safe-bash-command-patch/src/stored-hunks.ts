@@ -90,12 +90,34 @@ export async function applyStoredHunks(original: IndexedDocument, patch: ReplayP
         }
         if (found >= 0) break;
       }
+      let mergeRange: readonly [number, number] | undefined;
+      if (found < 0 && application.merge && !misordered) {
+        const position = Math.max(cursor, Math.min(source.length, expected));
+        let independent = position + hunk.oldCount <= source.length;
+        let anchored = false, localIndex = position;
+        // Context belongs to the local side. Only incoming removals must still
+        // match the base; otherwise the edits overlap and need conflict handling.
+        for (let index = 0; independent && index < hunk.lines.length; index++) {
+          const line = await patchLine(hunk, index);
+          if (line.kind !== "+") {
+            const unchanged = await equalTargetLines(source.at(localIndex++)!, line.text, budget);
+            anchored ||= unchanged;
+            if (line.kind === "-" && !unchanged) independent = false;
+          }
+          budget.step(); const pause = budget.checkpoint(); if (pause) await pause;
+        }
+        if (independent && anchored) {
+          found = position;
+          mergeRange = [position + outputOffset + leading + 1, position + outputOffset + hunk.newCount - trailing];
+        }
+      }
       const matched = found;
       if (matched >= 0) offset = matched - startIndex(hunk.oldStart, hunk.oldCount);
       if (misordered) found = -1;
       await application.outcomes?.push({ hunk, index: hunkIndex + 1, failed: found < 0, misordered: found < 0 && misordered,
         line: (matched < 0 ? startIndex(hunk.oldStart, hunk.oldCount) : matched) + 1 + outputOffset,
-        outputOffset, offset: matched - startIndex(hunk.oldStart, hunk.oldCount), fuzz: usedFuzz });
+        outputOffset, offset: matched - startIndex(hunk.oldStart, hunk.oldCount), fuzz: usedFuzz,
+        ...(mergeRange === undefined ? {} : { mergeRange }) });
       if (found < 0 && application.merge && !misordered) {
         const position = Math.max(cursor, Math.min(source.length, expected));
         while (cursor < position) await result.append(source.at(cursor++)!);

@@ -1945,6 +1945,81 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (call !== undefined && (call.getter !== undefined || call.construct !== undefined)) throw new TypeError("Invalid Promise.resolve resolution.");
       }
     }
+    if (String(node.operation).endsWith("Array.create")) {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "values", "index"], ["prototype", "result", "current", "nextResult", "offset", "length", "iterable", "acquisition", "iterator", "property", "conversion", "lookup"]);
+      const phase = String(progress.phase);
+      if (!["prototype", "initialize", "offset", "buffer-length", "buffer", "copy", "acquire", "step", "next", "done", "value", "append", "check", "length", "length-number", "allocate", "element-step", "element", "element-number", "install"].includes(phase))
+        throw new TypeError("Invalid typed array construction phase.");
+      const values = array(reference(progress.values, ["array"]).items);
+      const index = integer(progress.index);
+      if (phase !== "prototype") reference(progress.prototype, objectKinds);
+      else if (progress.prototype !== undefined) throw new TypeError("Unexpected typed array prototype.");
+      if (progress.iterable !== undefined && progress.iterable !== true || progress.iterable === undefined && values.length !== 0)
+        throw new TypeError("Invalid typed array input list.");
+      if (progress.length !== undefined) {
+        const length = integer(progress.length);
+        if (index > length || ["element", "element-number"].includes(phase) && index >= length || progress.iterable === true && values.length !== length)
+          throw new TypeError("Invalid typed array construction position.");
+      } else if (index !== 0 || ["copy", "allocate", "element-step", "element", "element-number"].includes(phase))
+        throw new TypeError("Missing typed array construction length.");
+      if (progress.offset !== undefined) integer(progress.offset);
+      if (["buffer-length", "buffer"].includes(phase) && progress.offset === undefined) throw new TypeError("Missing typed array buffer offset.");
+      if (progress.result !== undefined) {
+        const result = reference(progress.result, ["float32array", "typedarray"]);
+        const name = String(node.operation).slice(0, -".create".length);
+        if ((result.kind === "float32array" ? "Float32Array" : result.arrayType) !== name)
+          throw new TypeError("Invalid typed array construction result.");
+      } else if (["copy", "element-step", "element", "element-number", "install"].includes(phase))
+        throw new TypeError("Missing typed array construction result.");
+      if (["length-number", "element-number", "append", "check"].includes(phase) && !Object.hasOwn(progress, "current"))
+        throw new TypeError("Missing typed array input value.");
+      if (["done", "value"].includes(phase)) reference(progress.nextResult, objectKinds);
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.lookup !== undefined) {
+        if (phase !== "install") throw new TypeError("Invalid typed array prototype walk.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["offset", "buffer-length", "length-number", "element-number"].includes(phase)) throw new TypeError("Invalid typed array conversion phase.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array conversion entry.");
+      }
+      if (phase === "acquire") {
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.lookup !== undefined) {
+          const lookup = record(reference(acquisition.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid typed array iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+      } else if (progress.acquisition !== undefined) throw new TypeError("Unexpected typed array iterator acquisition.");
+      if (["step", "next", "done", "value", "append", "check"].includes(phase)) {
+        if (progress.iterable !== true) throw new TypeError("Missing typed array iterable input.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds); callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid typed array async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid typed array iterator snapshot.");
+      } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
+    }
     if (node.operation === "Map.create" || node.operation === "Set.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       const map = node.operation === "Map.create";

@@ -1,3 +1,5 @@
+import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
@@ -22,7 +24,7 @@ import { invokeBuiltinClosure } from "../builtin-call.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
-import { acquireSandboxIterator, readIteratorResult, type SandboxIterator } from "../iteration.js";
+import { acquireSandboxIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxBox } from "../boxed.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "../array-buffer.js";
@@ -38,7 +40,7 @@ function hasBigIntContent(Native: NumericTypedArrayConstructor): boolean {
   return Native === BigInt64Array || Native === BigUint64Array;
 }
 
-function copyTypedArrayElements(target: NumericTypedArray, source: NumericTypedArray, offset: number, budget: Budget): void {
+function copyTypedArrayElements(target: NumericTypedArray, source: NumericTypedArray, offset: number, budget: Budget, progress?: {index: number}): void {
   if (!float16BackingViews.has(target) && !float16BackingViews.has(source)) {
     Reflect.apply(Float32Array.prototype.set, nativeTypedArrayView(target), [nativeTypedArrayView(source), offset]);
     return;
@@ -59,9 +61,10 @@ function copyTypedArrayElements(target: NumericTypedArray, source: NumericTypedA
     new Uint8Array(copyStorage.buffer).set(new Uint8Array(from.buffer, from.byteOffset, from.length * from.elementSize));
     source = copy;
   }
-  for (let index = 0; index < from.length; index++) {
+  for (let index = progress?.index ?? 0; index < from.length; index++) {
     budget.visitNode();
     target[offset + index] = source[index];
+    if (progress !== undefined) progress.index = index + 1;
   }
 }
 
@@ -82,115 +85,200 @@ export function createNumericTypedArrayGlobal(realmBudget: Budget, nativePrototy
     construct: (args, context) => {
       const budget = context?.execution === undefined ? realmBudget : realmBudget.forExecution(context.execution.budget);
       if (!nativePrototype) return allocateTypedArray(args[0], budget, Native);
-      return (async () => {
-        const source = args[0] === null || typeof args[0] !== "object" ? typedArrayLength(args[0]) : args[0];
-        const newTarget = context?.newTarget ?? constructor;
-        let candidate: SandboxValue;
-        if (context?.getProperty !== undefined) candidate = await context.getProperty(newTarget, "prototype");
-        else {
-          const callerContext: SandboxCallContext = {
-            ...context, stack: context?.stack ?? [], thisValue: undefined,
-            getProperty: (value, key) => sandboxGetProperty(value, key, value, budget, bridge)
-          };
-          const bridge: SandboxCallContext = {
-            ...callerContext,
-            invokeClosure: context?.invokeClosure ?? ((callee, values, receiver, construct, target) =>
-              invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, target))
-          };
-          candidate = await sandboxGetProperty(newTarget, "prototype", newTarget, budget, bridge);
-        }
-        const prototype = candidate !== null && typeof candidate === "object" ? candidate
-          : getFunctionRealmPrototype(newTarget, Native.name, getSandboxDataProperty(constructor, "prototype", budget) as SandboxObject);
-        const release = retainValues(budget, () => [prototype, ...args]);
-        try {
-          if (isSandboxArrayBuffer(args[0]) || isSandboxSharedArrayBuffer(args[0])) {
-            const buffer = args[0];
-            const number = await sandboxNumber(args[1], budget, context);
-            const offset = Number.isNaN(number) ? 0 : Math.trunc(number);
-            if (!Number.isSafeInteger(offset) || offset < 0 || offset % Native.BYTES_PER_ELEMENT !== 0)
-              throw new RangeError("Invalid Float32Array buffer offset.");
-            let length: number | undefined;
-            if (args[2] !== undefined) {
-              const size = await sandboxNumber(args[2], budget, context);
-              length = Number.isNaN(size) ? 0 : Math.trunc(size);
-              if (!Number.isSafeInteger(length) || length < 0)
-                throw new RangeError("Invalid Float32Array view length.");
-            }
-            if (arrayBufferDetached(buffer)) throw new TypeError("Cannot construct Float32Array from a detached ArrayBuffer.");
-            const bytes = arrayBufferLength(buffer);
-            if (length === undefined) {
-              if ((arrayBufferOptions(buffer) === undefined && bytes % Native.BYTES_PER_ELEMENT !== 0) || offset > bytes)
-                throw new RangeError("Invalid Float32Array buffer length.");
-              length = Math.floor((bytes - offset) / Native.BYTES_PER_ELEMENT);
-            } else {
-              if (offset + length * Native.BYTES_PER_ELEMENT > bytes)
-                throw new RangeError("Invalid Float32Array view length.");
-            }
-            budget.allocateArrayLength(length);
-            const result = createOwnedTypedArray(Native, [buffer, offset, args[2] === undefined ? undefined : length], budget);
-            if (arrayBufferOptions(buffer) !== undefined)
-              typedArrayViewLayouts.set(result, { byteOffset: offset, ...(args[2] === undefined ? {} : { length }) });
-            setSandboxPrototype(result, prototype, budget);
-            return result;
-          }
-          const result = source !== null && typeof source === "object" && !isNumericTypedArray(source)
-            ? await allocateTypedArrayInput(source, budget, Native, context)
-            : allocateTypedArray(source, budget, Native);
-          setSandboxPrototype(result, prototype, budget);
-          return result;
-        } finally { release(); }
-      })();
+      return constructTypedArray(args, budget, Native, constructor, context);
     }
   });
   constructors.set(constructor, Native);
+  if (nativePrototype) reflectionMethods.set(constructor, `${Native.name}.create` as ReflectionOperation);
   return constructor;
 }
 
-async function allocateTypedArrayInput(source: SandboxValue, budget: Budget, Native: NumericTypedArrayConstructor, context?: SandboxCallContext): Promise<NumericTypedArray> {
+async function constructTypedArray(args: readonly SandboxValue[], budget: Budget, Native: NumericTypedArrayConstructor, constructor: SandboxClosure, context?: SandboxCallContext): Promise<NumericTypedArray> {
   const callerContext: SandboxCallContext = {
     ...context, stack: context?.stack ?? [], thisValue: undefined,
-    getProperty: context?.getProperty ?? ((value, key) => sandboxGetProperty(value, key, value, budget, bridge))
+    getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))
   };
   const bridge: SandboxCallContext = {
     ...callerContext,
+    getProperty: async (value, key, sourceReference, progress) => {
+      const result = await callerContext.getProperty!(value, key, sourceReference, progress ?? (state.property ??= {phase: "init"}));
+      if (progress === undefined) delete state.property;
+      return result;
+    },
     invokeClosure: context?.invokeClosure ?? ((callee, values, receiver, construct, newTarget) =>
       invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, newTarget))
   };
-  const values: SandboxValue[] = [];
+  const frame = context?.reflectionFrame;
+  const initial = {phase: "prototype", values: [], index: 0};
+  const state = (frame === undefined ? initial : frame.state ??= initial) as {
+    phase: string; values: SandboxValue[]; index: number;
+    prototype?: SandboxValue; result?: NumericTypedArray; current?: SandboxValue; nextResult?: SandboxValue;
+    offset?: number; length?: number; iterable?: true;
+    acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot;
+    property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+    lookup?: {value?: SandboxValue; depth?: number};
+  };
+  const source = args[0] === null || typeof args[0] !== "object" ? typedArrayLength(args[0]) : args[0];
+  const newTarget = context?.newTarget ?? constructor;
   let iterator: SandboxIterator | undefined;
-  let current: SandboxValue;
-  let result: NumericTypedArray | undefined;
-  const release = retainValues(budget, () => [source, values, iterator?.retainedValue, current, result]);
+  const release = retainValues(budget, () => [...args, state as unknown as SandboxValue, iterator?.retainedValue]);
   const checkData = createDataCheckpoint(budget, bridge);
   try {
-    iterator = await acquireSandboxIterator(source, budget, bridge);
-    let length: number;
-    if (iterator !== undefined) {
-      while (true) {
-        budget.visitNode();
-        const next = await iterator.next();
-        if (typeof next !== "object" || next === null) throw new TypeError("Iterator result must be an object.");
-        if ((await readIteratorResult(iterator, next, "done")).value) break;
-        current = (await readIteratorResult(iterator, next, "value")).value;
-        budget.allocateArrayLength(values.length + 1);
-        values.push(current);
-        checkData(values, 1 + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([current])));
+    if (state.iterator !== undefined) iterator = await restoreSandboxIterator(state.iterator, budget, bridge);
+    while (true) {
+      switch (state.phase) {
+        case "prototype": {
+          const candidate = await bridge.getProperty!(newTarget, "prototype", context?.sourceReference, state.property ??= {phase: "init"});
+          state.prototype = candidate !== null && typeof candidate === "object" ? candidate
+            : getFunctionRealmPrototype(newTarget, Native.name, getSandboxDataProperty(constructor, "prototype", budget) as SandboxObject);
+          delete state.property;
+          state.phase = "initialize";
+          break;
+        }
+        case "initialize":
+          if (isSandboxArrayBuffer(source) || isSandboxSharedArrayBuffer(source)) state.phase = "offset";
+          else if (isNumericTypedArray(source)) {
+            state.length = typedArrayStorage(source, true).length;
+            checkTypedArrayAllocation(state.length, budget, Native.BYTES_PER_ELEMENT);
+            state.result = createOwnedTypedArray(Native, [state.length], budget);
+            state.phase = "copy";
+          } else if (source !== null && typeof source === "object") {
+            state.acquisition = {};
+            state.phase = "acquire";
+          } else {
+            state.result = allocateTypedArray(source, budget, Native);
+            state.phase = "install";
+          }
+          break;
+        case "offset": {
+          const number = await sandboxNumber(args[1], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          state.offset = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+          if (!Number.isSafeInteger(state.offset) || state.offset < 0 || state.offset % Native.BYTES_PER_ELEMENT !== 0)
+            throw new RangeError("Invalid Float32Array buffer offset.");
+          delete state.conversion;
+          state.phase = "buffer-length";
+          break;
+        }
+        case "buffer-length":
+          if (args[2] !== undefined) {
+            const size = await sandboxNumber(args[2], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            state.length = Number.isNaN(size) ? 0 : Math.trunc(size) + 0;
+            if (!Number.isSafeInteger(state.length) || state.length < 0) throw new RangeError("Invalid Float32Array view length.");
+          }
+          delete state.conversion;
+          state.phase = "buffer";
+          break;
+        case "buffer": {
+          const buffer = source as ArrayBufferLike;
+          if (arrayBufferDetached(buffer)) throw new TypeError("Cannot construct Float32Array from a detached ArrayBuffer.");
+          const bytes = arrayBufferLength(buffer);
+          if (state.length === undefined) {
+            if ((arrayBufferOptions(buffer) === undefined && bytes % Native.BYTES_PER_ELEMENT !== 0) || state.offset! > bytes)
+              throw new RangeError("Invalid Float32Array buffer length.");
+            state.length = Math.floor((bytes - state.offset!) / Native.BYTES_PER_ELEMENT);
+          } else if (state.offset! + state.length * Native.BYTES_PER_ELEMENT > bytes) throw new RangeError("Invalid Float32Array view length.");
+          budget.allocateArrayLength(state.length);
+          state.result = createOwnedTypedArray(Native, [buffer, state.offset!, args[2] === undefined ? undefined : state.length], budget);
+          if (arrayBufferOptions(buffer) !== undefined)
+            typedArrayViewLayouts.set(state.result, {byteOffset: state.offset!, ...(args[2] === undefined ? {} : {length: state.length})});
+          state.phase = "install";
+          break;
+        }
+        case "copy":
+          copyTypedArrayElements(state.result!, source as NumericTypedArray, 0, budget, state);
+          state.phase = "install";
+          break;
+        case "acquire":
+          iterator = await acquireSandboxIterator(source, budget, bridge, false, undefined, state.acquisition);
+          delete state.acquisition;
+          if (iterator === undefined) state.phase = "length";
+          else {
+            state.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+            state.iterable = true;
+            state.phase = "step";
+          }
+          break;
+        case "step":
+          budget.visitNode();
+          state.phase = "next";
+          break;
+        case "next": {
+          const next = await iterator!.next();
+          if (typeof next !== "object" || next === null) throw new TypeError("Iterator result must be an object.");
+          state.nextResult = next as unknown as SandboxValue;
+          state.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
+          state.phase = "done";
+          break;
+        }
+        case "done": {
+          const done = (await readIteratorResult(iterator!, state.nextResult as unknown as IteratorResult<SandboxValue>, "done", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+          delete state.property;
+          if (done) {
+            state.length = state.values.length;
+            delete state.iterator;
+            delete state.nextResult;
+            state.phase = "allocate";
+          } else state.phase = "value";
+          break;
+        }
+        case "value":
+          state.current = (await readIteratorResult(iterator!, state.nextResult as unknown as IteratorResult<SandboxValue>, "value", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+          delete state.property;
+          state.phase = "append";
+          break;
+        case "append":
+          budget.allocateArrayLength(state.values.length + 1);
+          state.values.push(state.current);
+          state.phase = "check";
+          break;
+        case "check":
+          checkData(state.values, 1 + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([state.current])));
+          delete state.current;
+          delete state.nextResult;
+          state.phase = "step";
+          break;
+        case "length":
+          state.current = await bridge.getProperty!(source, "length", context?.sourceReference, state.property ??= {phase: "init"});
+          delete state.property;
+          state.phase = "length-number";
+          break;
+        case "length-number": {
+          const number = await sandboxNumber(state.current, budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+          delete state.conversion;
+          delete state.current;
+          state.phase = "allocate";
+          break;
+        }
+        case "allocate":
+          checkTypedArrayAllocation(state.length!, budget, Native.BYTES_PER_ELEMENT);
+          state.result = createOwnedTypedArray(Native, [state.length!], budget);
+          state.phase = "element-step";
+          checkData(state.result, 0, true);
+          break;
+        case "element-step":
+          if (state.index === state.length) state.phase = "install";
+          else {budget.visitNode(); state.phase = "element";}
+          break;
+        case "element":
+          state.current = state.iterable ? state.values[state.index]
+            : await bridge.getProperty!(source, String(state.index), context?.sourceReference, state.property ??= {phase: "init"});
+          delete state.property;
+          state.phase = "element-number";
+          break;
+        case "element-number":
+          state.result![state.index] = await typedArrayElement(state.current, Native, budget, bridge, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          delete state.conversion;
+          delete state.current;
+          state.index++;
+          state.phase = "element-step";
+          break;
+        case "install":
+          setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});
+          return state.result!;
+        default: throw new TypeError("Invalid typed array construction phase.");
       }
-      length = values.length;
-    } else {
-      current = await bridge.getProperty!(source, "length");
-      const number = await sandboxNumber(current, budget, bridge);
-      length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
     }
-    checkTypedArrayAllocation(length, budget, Native.BYTES_PER_ELEMENT);
-    result = createOwnedTypedArray(Native, [length], budget);
-    checkData(result, 0, true);
-    for (let index = 0; index < length; index++) {
-      budget.visitNode();
-      current = iterator === undefined ? await bridge.getProperty!(source, String(index)) : values[index];
-      result[index] = await typedArrayElement(current, Native, budget, bridge);
-    }
-    return result;
   } finally { release(); }
 }
 

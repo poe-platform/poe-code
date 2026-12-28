@@ -191,6 +191,7 @@ export type GuestHeapNode<T> =
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
+      returnResolution?: {resolve:T;frame:T};
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T}};
       checkpoint?: true;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
@@ -747,6 +748,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(origin.resultPrototype === undefined ? {} : {resultPrototype: encode(origin.resultPrototype)}),
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
+      ...(origin.returnResolution === undefined ? {} : {returnResolution: {
+        resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),

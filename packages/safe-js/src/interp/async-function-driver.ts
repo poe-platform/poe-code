@@ -173,6 +173,8 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       driver.phase = "running";
       record = false;
     }
+    const returnPrepared = result.done && origin?.returnResolution !== undefined;
+    if (returnPrepared) delete origin!.returnResolution;
     if (result.done) {
       generator.state = "done";
       if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {
@@ -191,7 +193,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     }
     const prepared = result.value as SandboxValue;
     let awaited: SandboxPromise;
-    if (!result.done && isSandboxPromise(prepared)) awaited = prepared;
+    if ((!result.done || returnPrepared) && isSandboxPromise(prepared)) awaited = prepared;
     else {
       const wrapper = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
       await wrapper.resolve.call([prepared], context);

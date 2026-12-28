@@ -34,7 +34,7 @@ import { atomicWaitStates, atomicWaitOrders } from "../interp/atomic-wait-state.
 import { waitForAtomicValue } from "../interp/atomic-wait.js";
 import { isSandboxSharedArrayBuffer } from "../interp/shared-array-buffer.js";
 import { runResources, withRunResources } from "../interp/resources.js";
-import { createGeneratorInstance, createClosureScope, createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
+import { prepareAsyncFunctionReturn, createGeneratorInstance, createClosureScope, createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
 import { createBuiltinBindings } from "../interp/globals.js";
 import { listIntrinsicIdentities, resolveIntrinsicIdentity, getRealmGlobalObject } from "../interp/intrinsics.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
@@ -2315,6 +2315,8 @@ function restoreGuestGenerator(
             origin.syncFrame.callee!, evaluationContext.scope, context, evaluateNode);
       }
       if (functionNode !== undefined) evaluationContext.tailCalls = tailCallPositions(functionNode);
+      if (origin.returnResolution !== undefined)
+        return prepareAsyncFunctionReturn(undefined, body, {...evaluationContext, scope}, origin);
       const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
         ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
         : await evaluateNode(body, evaluationContext);
@@ -2323,7 +2325,8 @@ function restoreGuestGenerator(
       if (result.kind === "throw") throw result.value;
       if (result.tailCall !== undefined) return result.tailCall;
       const value = result.hasValue ? result.value : undefined;
-      return value;
+      return serialized.asyncFunction && !serialized.executionRoot
+        ? prepareAsyncFunctionReturn(value, body, {...evaluationContext, scope}, origin) : value;
     };
     return execute();
   };
@@ -2345,6 +2348,10 @@ function restoreGuestGenerator(
   origin.blockScopes = blockScopes;
   if (serialized.state === "done") void channel.return();
   state.initializeIterators.push(() => {
+    if (serialized.returnResolution !== undefined) origin.returnResolution = {
+      resolve: deserializeValue(serialized.returnResolution.resolve, state) as SandboxClosure,
+      frame: deserializeValue(serialized.returnResolution.frame, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame
+    };
     const realm = activeFunctionRealmPrototypes.get(context.budget.realm);
     if (realm !== undefined && !intrinsicRealmContexts.has(realm))
       intrinsicRealmContexts.set(realm, {...context, scope: scope.globalScope()});

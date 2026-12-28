@@ -78,6 +78,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     throw new TypeError("Invalid generator AST identity");
 
   const parameters = (record.syncFrame as {parameters?: {index: number; rest?: unknown}} | undefined)?.parameters;
+  if (record.returnResolution !== undefined) {
+    if (parameters !== undefined || record.yieldNodeId !== (functionNode.body as {nodeId: number}).nodeId ||
+        (record.suspendedScope as {id: number}).id !== (record.scope as {id: number}).id ||
+        [record.blockScopes, record.finallyCompletions, record.statementCompletions, record.expressionStates].some(value =>
+          value !== undefined && (value === null || typeof value !== "object" || Object.keys(value).length !== 0)))
+      throw new TypeError("Invalid async return boundary.");
+    return;
+  }
   if (parameters !== undefined && (!Array.isArray(functionNode.params) || parameters.index >= functionNode.params.length))
     throw new TypeError("Invalid function parameter continuation.");
 

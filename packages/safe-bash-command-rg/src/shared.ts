@@ -717,6 +717,7 @@ export async function* lineBatches(
       return;
     }
     let start = 0;
+    let pooledLines = 0;
     let next = extraDelimiter === -1
       ? chunk.indexOf(delimiter, 0)
       : findDualDelimiter(chunk, 0, delimiter, extraDelimiter);
@@ -769,6 +770,7 @@ export async function* lineBatches(
         batchBytes + next - start > 64 * 1024 ||
         next - start > limits.maxLineBytes
       ) {
+        if (pool) pooledLines = Math.max(pooledLines, batch.length);
         yield batch;
         if (reusePool) batch.length = 0;
         else batch = [];
@@ -786,6 +788,9 @@ export async function* lineBatches(
       }
       pending.set(tail, used);
       used += tail.length;
+    }
+    if (pool) {
+      for (let index = 0; index < pooledLines; index++) pool[index]?.reset(emptyBuffer, 0, 0, 0, undefined, 0, false, false, 0, 0);
     }
   }
   if (used) {

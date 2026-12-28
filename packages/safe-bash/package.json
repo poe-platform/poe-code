@@ -227,7 +227,7 @@
           "portable": true
         },
         "safe-bash-command-xan": {
-          "version": "0.0.58",
+          "version": "0.0.59",
           "dependencies": {
             "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
             "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",

@@ -4597,7 +4597,8 @@ async function evaluateMemberCallExpression(
     if (context.generatorYield !== undefined && (context.checkpointRoot !== undefined ||
         node.arguments.some(argument => containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument)))) {
       if (member.superReceiver === undefined && Array.isArray(member.object) &&
-          typeof member.property !== "symbol" && isArrayMethodName(member.property) && isDefaultArrayMethod(member.object, member.property, context.budget))
+          typeof member.property !== "symbol" && isArrayMethodName(member.property) &&
+          Object.hasOwn(reflectionPaths, `Array.${member.property}`) && isDefaultArrayMethod(member.object, member.property, context.budget))
         return evaluateArrayMethodCall(node, member.object, member.property, context);
       const receiver = member.superReceiver?.value ?? member.object;
       return evaluateResolvedCallExpression(node, await read.get(member.property, receiver), context, receiver);

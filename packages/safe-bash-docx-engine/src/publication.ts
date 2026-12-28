@@ -341,7 +341,12 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
   const bytes = original ?? new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  return publishDocumentBytes(bytes, options, { ...context, budget });
+  context = { ...context, budget };
+  const publication = archiveSettings(context);
+  if (bytes.length > publication.limits.maxArchiveBytes) throw new ResourceLimitError("Document output byte limit exceeded.");
+  publication.budget.charge("retainedBytes", bytes.length);
+  // These bytes are privately owned; preserve admission without copying the ZIP again.
+  return publishOwnedDocumentBytes(bytes, options, context, publication);
 }
 
 /** Publishes fully validated document bytes through the same conditional output path. */
@@ -349,10 +354,16 @@ export async function publishDocumentBytes(input: Uint8Array, options: Publicati
   options = ownedOptions(options, ["input", "output", "inPlace", "force", "dryRun", "creation", "json"]);
   context = { ...context };
   if (context.stdout !== undefined) context = { ...context, stdout: captureSink(context.stdout) };
-  const { signal, budget, limits } = archiveSettings(context);
+  const settings = archiveSettings(context);
+  const { budget, limits } = settings;
   if (input.length > limits.maxArchiveBytes) throw new ResourceLimitError("Document output byte limit exceeded.");
   budget.charge("retainedBytes", input.length);
-  const bytes = new Uint8Array(input), size = bytes.length;
+  return publishOwnedDocumentBytes(new Uint8Array(input), options, context, settings);
+}
+
+async function publishOwnedDocumentBytes(bytes: Uint8Array<ArrayBuffer>, options: PublicationOptions, context: PublicationContext,
+  { signal, budget, limits }: ReturnType<typeof archiveSettings>): Promise<PublicationResult> {
+  const size = bytes.length;
   const { output, inPlace, force, dryRun, creation, json } = options;
   if ((output !== undefined && (typeof output !== "string" || !output)) || (output !== undefined && inPlace)
     || (!dryRun && output === undefined && !inPlace) || (creation && (inPlace || (!dryRun && output === undefined)))

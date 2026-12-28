@@ -83,6 +83,7 @@ export function createBigIntGlobal(realmBudget: Budget) {
     },
     [Symbol.toStringTag]: { value: "BigInt", configurable: true }
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "toLocaleString")!.value, "BigInt.toLocaleString");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   for (const name of ["asIntN", "asUintN"] as const) {

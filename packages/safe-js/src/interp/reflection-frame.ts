@@ -6,6 +6,8 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Number.toLocaleString": ["Number", "prototype", "toLocaleString"],
+  "BigInt.toLocaleString": ["BigInt", "prototype", "toLocaleString"],
   "Intl.RelativeTimeFormat.format": ["Intl", "RelativeTimeFormat", "prototype", "format"],
   "Intl.RelativeTimeFormat.formatToParts": ["Intl", "RelativeTimeFormat", "prototype", "formatToParts"],
   "Intl.DisplayNames.create": ["Intl", "DisplayNames"],
@@ -214,6 +216,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Number.toLocaleString", "BigInt.toLocaleString",
   "Intl.RelativeTimeFormat.format", "Intl.RelativeTimeFormat.formatToParts",
   "Array.concat", "Array.slice", "Array.flat",
   "Array.toLocaleString", "Object.toLocaleString",

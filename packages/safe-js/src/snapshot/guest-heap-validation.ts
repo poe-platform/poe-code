@@ -2487,10 +2487,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
     const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
-    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+    const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
+    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
       const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+      const progress = dateLocale || numericLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
       fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
       const locales = array(reference(progress.locales, ["array"]).items);
       const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -2552,6 +2553,47 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Invalid locale matcher text.");
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
         throw new TypeError("Unexpected locale matcher state.");
+    }
+    if (numericLocale) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["phase", "index", "locales"], ["options"]);
+      if (!["locales", "options", "format"].includes(String(progress.phase)) || progress.phase !== "format" && index !== 0)
+        throw new TypeError("Invalid numeric locale phase.");
+      reference(progress.locales, ["object"]);
+      if (progress.phase === "locales") {
+        if (progress.options !== undefined) throw new TypeError("Unexpected numeric locale options.");
+      } else {
+        const options = record(reference(progress.options, ["object"]).entries), position = integer(options.index);
+        fields(options, ["phase", "index", "options"], ["input", "current", "property", "option", "digits"]);
+        if (!["init", "step", "get", "convert", "digits", "validate"].includes(String(options.phase)) || position > 12 ||
+            ["digits", "validate"].includes(String(options.phase)) && position !== 9 || progress.phase === "format" && position !== 12)
+          throw new TypeError("Invalid numeric option position.");
+        reference(options.options, ["object"]);
+        if (options.phase !== "init") reference(options.input, objectKinds);
+        if (options.property !== undefined) reference(options.property, ["object"]);
+        const optionState = (value: unknown) => {
+          const saved = record(reference(value, ["object"]).entries);
+          fields(saved, ["cursor"], ["text", "conversion"]);
+          const cursor = integer(saved.cursor);
+          if (saved.text === undefined ? cursor !== 0 : typeof saved.text !== "string" || cursor > saved.text.length)
+            throw new TypeError("Invalid numeric option cursor.");
+          if (saved.conversion !== undefined) reference(saved.conversion, ["object"]);
+        };
+        if (options.option !== undefined) optionState(options.option);
+        if (options.digits !== undefined) {
+          if (options.phase !== "digits") throw new TypeError("Unexpected numeric digit options.");
+          const digits = record(reference(options.digits, ["object"]).entries), position = integer(digits.index);
+          fields(digits, ["phase", "index", "options", "digits"], ["current", "property", "conversion", "option", "minimum", "maximum"]);
+          if (!["step", "get", "convert"].includes(String(digits.phase)) || position > 13 || position >= 9 && digits.phase !== "step")
+            throw new TypeError("Invalid numeric digit position.");
+          reference(digits.options, ["object"]); reference(digits.digits, ["object"]);
+          for (const key of ["property", "conversion"]) if (digits[key] !== undefined) reference(digits[key], ["object"]);
+          if (digits.option !== undefined) optionState(digits.option);
+          for (const key of ["minimum", "maximum"]) if (digits[key] !== undefined && !absent(digits[key]) && integer(digits[key]) > 100)
+            throw new TypeError("Invalid numeric fraction digits.");
+        }
+      }
     }
     if (dateLocale || intlConstructor) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");

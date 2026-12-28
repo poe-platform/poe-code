@@ -1,3 +1,4 @@
+import {reflectionMethods} from "../reflection-frame.js";
 import { Budget } from "../budget.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { isSandboxBox, boxedValue } from "../boxed.js";
@@ -22,7 +23,7 @@ export function getNumberMember(
     return undefined;
   }
 
-  return createSandboxClosure({
+  const method = createSandboxClosure({
     sandbox: true,
     guest: true,
     name: property,
@@ -30,6 +31,8 @@ export function getNumberMember(
     call: (args, context) => callNumberMethod(context?.thisValue, property, args,
       budget.forExecution(context?.execution?.budget ?? budget), context)
   });
+  if (property === "toLocaleString") reflectionMethods.set(method, "Number.toLocaleString");
+  return method;
 }
 
 export function isNumberMethodName(property: string | number): property is NumberMethodName {

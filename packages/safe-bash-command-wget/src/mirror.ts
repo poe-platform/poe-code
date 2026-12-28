@@ -378,14 +378,17 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;
           await yieldTurn(signal);
           const bytes = await readFuseFile(context.fs, pathOf(context, page.file), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) });
+          let convertedLinks = false;
           const converted = await links(page.type === "text/css" ? new TextDecoder().decode(bytes) : decodeHtml(bytes, page.contentType), page.type, page.url, context, value => {
             const url = new URL(value); const fragment = url.hash; url.hash = "";
             const target = saved.get(url.href);
+            if (target) convertedLinks = true;
             return target ? (posix.relative(posix.dirname(page.file), target.file) || posix.basename(target.file)).split("/").map(encodeURIComponent).join("/") + fragment : value;
           }, true);
           if (new TextEncoder().encode(converted).length > limits.maxBufferBytes) throw new CurlError(63, "Converted page exceeds host buffer limit");
           await writeOutput(context, page.file, toByteSource(converted), signal);
-          if (page.mtimeNs !== undefined) await setattrFusePath(context.fs, pathOf(context, page.file), { mtimeNs: page.mtimeNs }, { signal });
+          // GNU Wget gives localized links a fresh time, even if already relative.
+          if (!convertedLinks && page.mtimeNs !== undefined) await setattrFusePath(context.fs, pathOf(context, page.file), { mtimeNs: page.mtimeNs }, { signal });
         }
         return { exitCode };
       } catch (error) {

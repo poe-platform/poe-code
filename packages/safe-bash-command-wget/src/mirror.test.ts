@@ -305,7 +305,7 @@ test("WARC buffering rejects oversized responses and disposes the transport", as
   assert.equal(disposed, true);
 });
 
-for (const flags of ["-qm", "-qmk", "-qrk"]) test(`mirror retains server timestamps, including cached HTML and link conversion (${flags})`, async () => {
+for (const flags of ["-qm", "-qmk", "-qrk"]) test(`mirror timestamps distinguish untouched and converted HTML (${flags})`, async () => {
   const fs = createMemoryFuseFileSystem();
   const modified = "Wed, 01 Jan 2025 00:00:00 GMT";
   const requests: string[] = [];
@@ -316,6 +316,7 @@ for (const flags of ["-qm", "-qmk", "-qrk"]) test(`mirror retains server timesta
       body: toByteSource(cached ? "" : url.endsWith("/docs/") ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
   } });
   const args = createCommandArguments([flags, "https://example.test/docs/"]);
+  const before = BigInt(Date.now()) * 1_000_000n;
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await command.execute({ command: "wget", args: args.args, argumentValues: args, fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
@@ -323,7 +324,11 @@ for (const flags of ["-qm", "-qmk", "-qrk"]) test(`mirror retains server timesta
   }
   assert.deepEqual(requests, ["https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html", "https://example.test/docs/", "https://example.test/robots.txt", "https://example.test/docs/next.html"]);
   const { statFusePath } = await import("safe-bash-contracts/filesystem");
-  assert.equal((await statFusePath(fs, "/example.test/docs/index.html")).mtimeNs, BigInt(Date.parse(modified)) * 1_000_000n);
+  const mtime = (await statFusePath(fs, "/example.test/docs/index.html")).mtimeNs;
+  if (flags.includes("k")) assert(mtime !== undefined && mtime >= before && mtime <= BigInt(Date.now()) * 1_000_000n);
+  else assert.equal(mtime, BigInt(Date.parse(modified)) * 1_000_000n);
+  assert.equal((await statFusePath(fs, "/example.test/docs/next.html")).mtimeNs, BigInt(Date.parse(modified)) * 1_000_000n);
+  await fs.destroy();
 });
 
 test("cross-host traversal strips credentials and no-parent limits discovery", async () => {

@@ -365,6 +365,12 @@ export async function createMedia(options) {
           for (let index = 3; index < item.length; index++) hex += (item[index] ^ mask).toString(16).padStart(2, '0');
           return (negative ? '-' : '') + BigInt('0x' + hex).toString();
         }
+        if (extension === 'DuckDB:bit') {
+          // The first byte counts the padding bits at the start of the payload.
+          let text = '';
+          for (let index = 1; index < item.length; index++) text += item[index].toString(2).padStart(8, '0').slice(index === 1 ? item[0] : 0);
+          return text;
+        }
         if (DataType.isBinary(type)) {
           let text = '';
           for (const byte of item) text += byte >= 32 && byte <= 126 && byte !== 34 && byte !== 39 && byte !== 92

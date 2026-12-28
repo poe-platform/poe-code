@@ -21,7 +21,7 @@ for (const method of ["readAvailable", "read"] as const) {
     shell.register({ name: "prefixes", async execute(context) {
       for (let index = 0; index < 4; index++) {
         reading = true;
-        const result = await context.stdinInput![method](1, context.signal);
+        const result = await context.stdinInput![method]!(1, context.signal);
         reading = false;
         assert.equal(result.done, false);
         assert.equal(result.value[0], expected[index]);
@@ -43,10 +43,10 @@ for (const method of ["readAvailable", "read"] as const) {
     let original: Uint8Array;
     shell.register({ name: "mutate", async execute(context) {
       original.fill(90);
-      const first = await context.stdinInput![method](1, context.signal);
+      const first = await context.stdinInput![method]!(1, context.signal);
       assert.deepEqual([...first.value!], [65]);
       first.value!.fill(88);
-      const rest = await context.stdinInput![method](2, context.signal);
+      const rest = await context.stdinInput![method]!(2, context.signal);
       assert.deepEqual([...rest.value!], [66, 67]);
       assert.equal(rest.value!.buffer.byteLength, 2);
       assert.equal(context.stdinInput!.position, 3);
@@ -63,11 +63,11 @@ for (const method of ["readAvailable", "read"] as const) {
     t.after(() => shell.dispose());
     let slab: Uint8Array;
     shell.register({ name: "mutate", async execute(context) {
-      const first = await context.stdinInput![method](1, context.signal);
+      const first = await context.stdinInput![method]!(1, context.signal);
       assert.deepEqual([...first.value!], [65]);
       slab.fill(90);
       first.value!.fill(88);
-      const rest = await context.stdinInput![method](2, context.signal);
+      const rest = await context.stdinInput![method]!(2, context.signal);
       assert.deepEqual([...rest.value!], [66, 67]);
       return { exitCode: 0 };
     } });

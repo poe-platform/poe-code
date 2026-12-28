@@ -7,7 +7,7 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn page_range_handling_matches_javascript() {
+fn page_range_handling_matches_recorded_reports() {
     let Value::Array(fixtures) = json::parse(
         include_bytes!("fixtures/pdfinfo-range-parity.json"),
         Default::default(),

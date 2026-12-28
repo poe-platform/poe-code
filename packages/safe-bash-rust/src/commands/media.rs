@@ -11133,7 +11133,8 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         (media, clip_box(crop.unwrap_or(media), media))
     };
     let multi_page = last_p.is_some_and(|v| v != 0.);
-    for pno in fp..=lp {
+    let last_report_page = if multi_page { lp } else { 1 };
+    for pno in fp..=last_report_page {
         let (_, [x0, y0, x1, y1]) = page_boxes(pno);
         let (eff_w, eff_h) = (x1 - x0, y1 - y0);
         let paper = paper_size_label(eff_w, eff_h);
@@ -11157,7 +11158,7 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         }
     }
     if show_box {
-        let last_box_page = if last_p.is_some() { lp } else { fp };
+        let last_box_page = if multi_page { lp } else { fp };
         for pno in fp..=last_box_page {
             let (mb, cb) = page_boxes(pno);
             let [bleed, trim, art] = doc.page_ancillary.get(&pno).copied().unwrap_or_default();

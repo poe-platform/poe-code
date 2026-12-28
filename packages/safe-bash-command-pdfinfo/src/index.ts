@@ -1227,7 +1227,9 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     out += formatField("Encrypted", "no");
   }
 
-  for (let p = firstPage; p <= lastPage; p++) {
+  // Zero uses the default summary range, including first-only box reports.
+  const lastReportPage = multiPage ? lastPage : 1;
+  for (let p = firstPage; p <= lastReportPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
     const mediaBox = normalizePageBox(resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]));
@@ -1245,7 +1247,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     out += formatField(`${pagePrefix}rot`, String(rot));
   }
 
-  const lastBoxPage = args.lastPageExplicit ? lastPage : firstPage;
+  const lastBoxPage = multiPage ? lastPage : firstPage;
   if (args.box) for (let p = firstPage; p <= lastBoxPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
@@ -1329,6 +1331,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     let pageCount = 0;
     for await (const ignored of doc.pages()) pageCount++;
     const firstPage = Math.max(1, args.firstPage);
+    const multiPage = args.lastPageExplicit && args.lastPage !== 0;
     const lastPage = args.lastPageExplicit ? Math.min(pageCount, args.lastPage <= 0 ? pageCount : args.lastPage) : 1;
     if (firstPage > pageCount || (args.lastPageExplicit && firstPage > lastPage))
       return error(`Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${args.lastPageExplicit ? lastPage : pageCount}).\n`, 99);
@@ -1464,22 +1467,21 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       const perms = encryption.permissions;
       await field("Encrypted", `yes (print:${perms.print ? "yes" : "no"} copy:${perms.copy ? "yes" : "no"} change:${perms.modify ? "yes" : "no"} addNotes:${perms.addNotes ? "yes" : "no"} algorithm:${encryption.revision >= 5 ? "AES-256" : encryption.revision === 4 ? "AES" : "RC4"})`);
     } else await field("Encrypted", "no");
+    const lastReportPage = multiPage ? lastPage : 1;
     for await (const page of doc.pages()) {
-      const p = page.index + 1; if (p < firstPage) continue; if (p > lastPage) break;
+      const p = page.index + 1; if (p < firstPage) continue; if (p > lastReportPage) break;
       const attributes = await page.attributes();
       const crop = clipPageBox(attributes.cropBox, normalizePageBox(attributes.mediaBox));
       const w = Math.abs(crop[2] - crop[0]), h = Math.abs(crop[3] - crop[1]);
-      const multiPage = args.lastPageExplicit && args.lastPage !== 0;
       const prefix = multiPage ? `Page ${String(p).padStart(4, " ")} ` : "Page ";
       await field(`${prefix}size`, `${formatNumTrimmed(w)} x ${formatNumTrimmed(h)} pts${paperSizeLabel(w, h)}`);
       await field(`${prefix}rot`, String(attributes.rotation));
     }
-    const lastBoxPage = args.lastPageExplicit ? lastPage : firstPage;
+    const lastBoxPage = multiPage ? lastPage : firstPage;
     if (args.box) for await (const page of doc.pages()) {
       const p = page.index + 1; if (p < firstPage) continue; if (p > lastBoxPage) break;
       const attributes = await page.attributes();
       const media = normalizePageBox(attributes.mediaBox);
-      const multiPage = args.lastPageExplicit && args.lastPage !== 0;
       for (const [label, box] of [["MediaBox", attributes.mediaBox], ["CropBox", attributes.cropBox], ["BleedBox", attributes.bleedBox], ["TrimBox", attributes.trimBox], ["ArtBox", attributes.artBox]] as const) {
         const effective = label === "MediaBox" ? media : clipPageBox(box, media);
         if (multiPage) await emit(`Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8(effective)}\n`);

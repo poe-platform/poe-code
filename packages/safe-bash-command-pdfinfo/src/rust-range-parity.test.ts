@@ -9,7 +9,9 @@ import {createPdfinfoCommand, runPdfinfoCli} from "./index.js";
 interface Report {status: number; stdout: string; stderr: string}
 const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdfinfo-range-parity.json", import.meta.url), "utf8")) as (Report & {name: string; pdf: string; args: string[];})[];
 
-for (const fixture of fixtures) it(`preserves both JavaScript page range routes: ${fixture.name}/${fixture.args.join(" ")}`, async () => {
+// Explicit-zero summary/box recordings come from native Poppler; the other
+// cases preserve existing range diagnostics, empty/one-page inputs and modes.
+for (const fixture of fixtures) it(`matches shared page range reports in both APIs: ${fixture.name}/${fixture.args.join(" ")}`, async () => {
   const bytes = Buffer.from(fixture.pdf, "base64");
   const args = fixture.args;
   // These shared fixtures recorded the old integer-prefix acceptance.

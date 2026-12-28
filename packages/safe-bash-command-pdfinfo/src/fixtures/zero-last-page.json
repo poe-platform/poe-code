@@ -1,0 +1,270 @@
+[
+  {
+    "args": [
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-l",
+      "0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-l",
+      "+0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-l",
+      "-0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-l",
+      "00",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-l",
+      "3",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    1 size:  200 x 300 pts\nPage    1 rot:   0\nPage    2 size:  210 x 310 pts\nPage    2 rot:   90\nPage    3 size:  220 x 320 pts\nPage    3 rot:   180\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "-l",
+      "0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "-l",
+      "+0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "-l",
+      "-0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "-l",
+      "00",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-f",
+      "2",
+      "-l",
+      "3",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    2 size:  210 x 310 pts\nPage    2 rot:   90\nPage    3 size:  220 x 320 pts\nPage    3 rot:   180\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nMediaBox:            0.00     0.00   200.00   300.00\nCropBox:             0.00     0.00   200.00   300.00\nBleedBox:            0.00     0.00   200.00   300.00\nTrimBox:             0.00     0.00   200.00   300.00\nArtBox:              0.00     0.00   200.00   300.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-l",
+      "0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nMediaBox:            0.00     0.00   200.00   300.00\nCropBox:             0.00     0.00   200.00   300.00\nBleedBox:            0.00     0.00   200.00   300.00\nTrimBox:             0.00     0.00   200.00   300.00\nArtBox:              0.00     0.00   200.00   300.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-l",
+      "+0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nMediaBox:            0.00     0.00   200.00   300.00\nCropBox:             0.00     0.00   200.00   300.00\nBleedBox:            0.00     0.00   200.00   300.00\nTrimBox:             0.00     0.00   200.00   300.00\nArtBox:              0.00     0.00   200.00   300.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-l",
+      "-0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nMediaBox:            0.00     0.00   200.00   300.00\nCropBox:             0.00     0.00   200.00   300.00\nBleedBox:            0.00     0.00   200.00   300.00\nTrimBox:             0.00     0.00   200.00   300.00\nArtBox:              0.00     0.00   200.00   300.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-l",
+      "00",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       200 x 300 pts\nPage rot:        0\nMediaBox:            0.00     0.00   200.00   300.00\nCropBox:             0.00     0.00   200.00   300.00\nBleedBox:            0.00     0.00   200.00   300.00\nTrimBox:             0.00     0.00   200.00   300.00\nArtBox:              0.00     0.00   200.00   300.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-l",
+      "3",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    1 size:  200 x 300 pts\nPage    1 rot:   0\nPage    2 size:  210 x 310 pts\nPage    2 rot:   90\nPage    3 size:  220 x 320 pts\nPage    3 rot:   180\nPage    1 MediaBox:      0.00     0.00   200.00   300.00\nPage    1 CropBox:       0.00     0.00   200.00   300.00\nPage    1 BleedBox:      0.00     0.00   200.00   300.00\nPage    1 TrimBox:       0.00     0.00   200.00   300.00\nPage    1 ArtBox:        0.00     0.00   200.00   300.00\nPage    2 MediaBox:      0.00     0.00   210.00   310.00\nPage    2 CropBox:       0.00     0.00   210.00   310.00\nPage    2 BleedBox:      0.00     0.00   210.00   310.00\nPage    2 TrimBox:       0.00     0.00   210.00   310.00\nPage    2 ArtBox:        0.00     0.00   210.00   310.00\nPage    3 MediaBox:      0.00     0.00   220.00   320.00\nPage    3 CropBox:       0.00     0.00   220.00   320.00\nPage    3 BleedBox:      0.00     0.00   220.00   320.00\nPage    3 TrimBox:       0.00     0.00   220.00   320.00\nPage    3 ArtBox:        0.00     0.00   220.00   320.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nMediaBox:            0.00     0.00   210.00   310.00\nCropBox:             0.00     0.00   210.00   310.00\nBleedBox:            0.00     0.00   210.00   310.00\nTrimBox:             0.00     0.00   210.00   310.00\nArtBox:              0.00     0.00   210.00   310.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "-l",
+      "0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nMediaBox:            0.00     0.00   210.00   310.00\nCropBox:             0.00     0.00   210.00   310.00\nBleedBox:            0.00     0.00   210.00   310.00\nTrimBox:             0.00     0.00   210.00   310.00\nArtBox:              0.00     0.00   210.00   310.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "-l",
+      "+0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nMediaBox:            0.00     0.00   210.00   310.00\nCropBox:             0.00     0.00   210.00   310.00\nBleedBox:            0.00     0.00   210.00   310.00\nTrimBox:             0.00     0.00   210.00   310.00\nArtBox:              0.00     0.00   210.00   310.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "-l",
+      "-0",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nMediaBox:            0.00     0.00   210.00   310.00\nCropBox:             0.00     0.00   210.00   310.00\nBleedBox:            0.00     0.00   210.00   310.00\nTrimBox:             0.00     0.00   210.00   310.00\nArtBox:              0.00     0.00   210.00   310.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "-l",
+      "00",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nMediaBox:            0.00     0.00   210.00   310.00\nCropBox:             0.00     0.00   210.00   310.00\nBleedBox:            0.00     0.00   210.00   310.00\nTrimBox:             0.00     0.00   210.00   310.00\nArtBox:              0.00     0.00   210.00   310.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-box",
+      "-f",
+      "2",
+      "-l",
+      "3",
+      "in.pdf"
+    ],
+    "status": 0,
+    "stdout": "Custom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    2 size:  210 x 310 pts\nPage    2 rot:   90\nPage    3 size:  220 x 320 pts\nPage    3 rot:   180\nPage    2 MediaBox:      0.00     0.00   210.00   310.00\nPage    2 CropBox:       0.00     0.00   210.00   310.00\nPage    2 BleedBox:      0.00     0.00   210.00   310.00\nPage    2 TrimBox:       0.00     0.00   210.00   310.00\nPage    2 ArtBox:        0.00     0.00   210.00   310.00\nPage    3 MediaBox:      0.00     0.00   220.00   320.00\nPage    3 CropBox:       0.00     0.00   220.00   320.00\nPage    3 BleedBox:      0.00     0.00   220.00   320.00\nPage    3 TrimBox:       0.00     0.00   220.00   320.00\nPage    3 ArtBox:        0.00     0.00   220.00   320.00\nFile size:       1391 bytes\nOptimized:       no\nPDF version:     1.7\n",
+    "stderr": ""
+  }
+]

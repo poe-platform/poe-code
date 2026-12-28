@@ -74,10 +74,12 @@ for (const [api, run] of Object.entries(runners)) {
       const last = await run(["-l", value, "-box", "in.pdf"], pdf);
       assert.equal(last.exitCode, 0);
       assert.equal(last.stderr, "");
-      assert.deepEqual(last.stdout.split("\n").filter(line => /^Page.* size:/.test(line)),
-        [1, 2, 3].map(page => value === "-2"
-          ? `Page    ${page} size:  ${page * 100} x 400 pts`
-          : `Page size:       ${page * 100} x 400 pts`));
+      if (value === "-2") {
+        assert.deepEqual(last.stdout.split("\n").filter(line => /^Page.* size:/.test(line)),
+          [1, 2, 3].map(page => `Page    ${page} size:  ${page * 100} x 400 pts`));
+      } else {
+        assert.deepEqual(last, first);
+      }
     });
   }
 }

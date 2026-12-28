@@ -5,7 +5,7 @@ import test from "node:test";
 import {createRustWasmBash} from "./index.js";
 
 const fixtures = JSON.parse(readFileSync(new URL("../tests/fixtures/pdfinfo-range-parity.json", import.meta.url), "utf8"));
-for (const fixture of fixtures) test(`pdfinfo page range handling matches JavaScript: ${fixture.name}/${fixture.args.join(" ")}`, async () => {
+for (const fixture of fixtures) test(`pdfinfo page range handling matches recorded reports: ${fixture.name}/${fixture.args.join(" ")}`, async () => {
   const bytes = Buffer.from(fixture.pdf, "base64");
   const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
   try {

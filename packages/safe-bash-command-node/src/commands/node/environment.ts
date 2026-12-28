@@ -23,7 +23,10 @@ export async function nodeEnvironment(
     while (index < source.length) {
       while (" \t\r\n".includes(source[index] ?? "\0")) index++;
       if (source[index] === "#") { nextLine(); continue; }
-      if (source.startsWith("export ", index)) index += 7;
+      if (source.startsWith("export ", index)) {
+        index += 7;
+        while (source[index] === " " || source[index] === "\t") index++;
+      }
       const start = index;
       while (index < source.length && "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(source[index]!)) index++;
       const name = source.slice(start, index);

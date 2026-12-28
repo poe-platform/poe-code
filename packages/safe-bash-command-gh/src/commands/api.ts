@@ -102,7 +102,12 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
         if (!reuseLast) arr.push(nextContainer);
         cursor = nextContainer;
         currentKey = nextKey;
-        if (i === segments.length - 1) nextContainer[currentKey] = value;
+        if (i === segments.length - 1) {
+          if (Object.hasOwn(nextContainer, currentKey)) {
+            throw new Error(`unexpected override existing field under ${JSON.stringify(currentKey)}`);
+          }
+          nextContainer[currentKey] = value;
+        }
       }
     } else {
       if (!Object.hasOwn(obj, currentKey)) {

@@ -1,3 +1,4 @@
+import { brotliCompressSync, constants } from 'node:zlib';
 import { readFile, mkdir, copyFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,7 +134,10 @@ run('cmake', ['-S', directory, '-B', compiled,
     'ENABLE_BROTLI', 'ENABLE_LIBCURL', 'ENABLE_NSS3', 'ENABLE_GPGME', 'ENABLE_HARFBUZZ'].map(name => '-D' + name + '=OFF')]);
 run('cmake', ['--build', compiled, '--target', 'poppler-wasm', '-j', '4']);
 await copyFile(join(compiled, 'utils/poppler-wasm.js'), join(destination, 'poppler.cjs'));
-await copyFile(join(compiled, 'utils/poppler-wasm.wasm'), join(destination, 'poppler.wasm'));
+await writeFile(join(destination, 'poppler.wasm.br'), brotliCompressSync(await readFile(join(compiled, 'utils/poppler-wasm.wasm')), { params: {
+  [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24
+} }));
+await rm(join(destination, 'poppler.wasm'), { force: true });
 const licenses = ['poppler-26.12.0/COPYING', 'zlib-1.3.1/README', 'jpeg-9f/README', 'libpng-1.6.53/LICENSE',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'lcms2-2.17/LICENSE', 'openjpeg-2.5.4/LICENSE',
   'urw-base35-fonts-20200910/LICENSE', 'urw-base35-fonts-20200910/COPYING', 'poppler-data-0.4.12/COPYING',

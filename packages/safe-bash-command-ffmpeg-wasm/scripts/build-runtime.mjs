@@ -1,3 +1,4 @@
+import { brotliCompressSync, constants } from 'node:zlib';
 import { readFile, mkdir, copyFile, writeFile, cp, unlink } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -379,6 +380,10 @@ const patch = await createWasmPatch(base, probe);
 assert.ok(Buffer.from(await restoreWasm(base, patch)).equals(probe), 'FFprobe patch must restore the exact linked binary');
 await writeFile(join(destination, 'ffprobe.wasm.patch.gz'), patch);
 await unlink(join(destination, 'ffprobe.wasm'));
+await writeFile(join(destination, 'ffmpeg.wasm.br'), brotliCompressSync(base, { params: {
+  [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24
+} }));
+await unlink(join(destination, 'ffmpeg.wasm'));
 const notices = await Promise.all(['dav1d-1.5.3/COPYING', 'soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING', 'libxml2-2.15.4/Copyright',

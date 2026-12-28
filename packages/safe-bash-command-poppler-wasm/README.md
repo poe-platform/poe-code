@@ -46,6 +46,7 @@ participate in the shell budget; worker JavaScript heap and compiled code need a
 host process memory limit.
 
 Preload trusted assets before sealing host filesystem access. Uses the same upstream build in Node, Bun, browsers and browser Web Workers.
+Custom byte readers return the compressed `poppler.wasm.br` asset; preloading restores the original module before compilation.
 Browser hosts must serve the runtime assets, enable cross-origin isolation
 (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
 and permit `blob:` workers in their content security policy.

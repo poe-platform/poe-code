@@ -61,6 +61,8 @@ describe("stdio output admission", () => {
       fixture.release();
       await fixture.connected;
       expect(fixture.outcome()).toEqual({ status: "resolved" });
+      expect(fixture.readable.listenerCount("close")).toBe(0);
+      expect(fixture.readable.listenerCount("end")).toBe(0);
     } finally { await fixture.cleanup(); }
   });
 
@@ -135,6 +137,50 @@ describe("stdio output admission", () => {
       } finally { await fixture.cleanup(); }
     });
   }
+
+  for (const blocked of [false, true]) {
+    it(`rejects premature input close with output ${blocked ? "blocked" : "idle"}`, async () => {
+      const fixture = heldOutput();
+      try {
+        if (blocked) {
+          fixture.readable.write("{\n");
+          await setImmediate();
+        }
+        fixture.readable.destroy();
+        await setImmediate();
+        expect(fixture.outcome()).toMatchObject({
+          status: "rejected", error: { message: "Stdio input closed before EOF" }
+        });
+        expect(fixture.writable.destroyed).toBe(false);
+        expect(fixture.readable.listenerCount("close")).toBe(0);
+        expect(fixture.readable.listenerCount("end")).toBe(0);
+      } finally { await fixture.cleanup(); }
+    });
+  }
+
+  it("aborts active handlers on premature input close without waiting for them", async () => {
+    const fixture = heldOutput();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let signal: AbortSignal | undefined;
+    fixture.server.method("held", async (_params, context) => { signal = context.signal; await gate; return {}; });
+    try {
+      fixture.readable.write(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize" }) + "\n");
+      await setImmediate();
+      fixture.release();
+      await setImmediate();
+      fixture.readable.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "held" }) + "\n");
+      await setImmediate();
+      expect(signal?.aborted).toBe(false);
+      fixture.readable.destroy();
+      await setImmediate();
+      expect(fixture.outcome()).toMatchObject({ status: "rejected" });
+      expect(signal?.aborted).toBe(true);
+      release();
+      await setImmediate();
+      expect(fixture.frames.map(frame => JSON.parse(frame).id)).toEqual([0]);
+    } finally { release(); await fixture.cleanup(); }
+  });
 
   it("shares response and notification ordering and waits for both at EOF", async () => {
     const fixture = heldOutput();

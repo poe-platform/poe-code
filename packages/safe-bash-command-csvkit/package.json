@@ -87,7 +87,8 @@
     "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.53",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz"
   },
   "imports": {
     "#csvpy-worker": {

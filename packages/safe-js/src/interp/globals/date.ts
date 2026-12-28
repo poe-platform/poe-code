@@ -3,6 +3,7 @@ import {retainValues} from "../resources.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import type { HostCallJournal } from "../host-call.js";
 import type { Budget } from "../budget.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -63,36 +64,63 @@ export function createDateGlobal(
     length: 7,
     call: async (_args, context) => {
       const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+      if (context?.reflectionFrame !== undefined) context.reflectionFrame.state ??= {phase: "clock"};
       return budget.allocateString(
         dateString(createSandboxDate(Number(await clock.call([], context))))
       );
     },
     construct: async (args, context) => {
       const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-      let time: number;
-      if (args.length === 0) time = Number(await clock.call([], context));
-      else if (args.length > 1) time = await coerceDateParts(args, false, budget, context);
-      else if (isSandboxDate(args[0])) time = dateTime(args[0]);
-      else {
-        const input = args[0];
-        const primitive = input !== null && typeof input === "object"
-          ? await objectToPrimitive(input, budget, context, new Set(), "default") : input;
-        time = typeof primitive === "string" ? parseDate(primitive, budget)
-          : await sandboxNumber(primitive, budget, context);
-      }
-      const newTarget = context?.newTarget;
-      const selectedPrototype = newTarget === undefined || newTarget === constructor ? prototype
-        : context?.getProperty !== undefined ? await context.getProperty(newTarget, "prototype")
-        : await readPropertyDescriptor(getSandboxPropertyDescriptor(newTarget, "prototype", budget) ?? { value: undefined }, newTarget, context);
-      budget.chargeDataUsage(9);
-      const value = createSandboxDate(time);
-      setSandboxPrototype(value,
-        typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
-          : getFunctionRealmPrototype(newTarget, "Date", prototype),
-        budget);
-      return value;
+      const frame = context?.reflectionFrame;
+      const state = (frame === undefined ? {phase: "time", index: 0} : frame.state ??= {phase: "time", index: 0}) as {
+        phase: string; index: number; time?: number; value?: string; parts?: number[];
+        prototype?: SandboxValue; result?: Date; property?: PropertyOperationState;
+        lookup?: {value?: SandboxValue; depth?: number};
+      };
+      const release = retainValues(budget, () => [state.value, state.prototype, state.result, ...(state.parts ?? []), state.property]);
+      try {
+        if (state.phase === "time") {
+          if (args.length === 0) state.time = Number(await clock.call([], context));
+          else if (args.length > 1) {
+            state.parts ??= [];
+            state.time = await coerceDateParts(args, false, budget, context);
+            delete state.parts;
+          } else if (isSandboxDate(args[0])) state.time = dateTime(args[0]);
+          else {
+            const input = args[0];
+            const primitive = input !== null && typeof input === "object"
+              ? await objectToPrimitive(input, budget, context, new Set(), "default", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+            if (typeof primitive === "string") state.value = primitive;
+            else state.time = await sandboxNumber(primitive, budget, context);
+          }
+          if (frame !== undefined) delete frame.conversion;
+          state.phase = state.value === undefined ? "prototype" : "parse";
+        }
+        if (state.phase === "parse") {
+          state.time = parseDate(state.value, budget, state);
+          delete state.value;
+          state.index = 0;
+          state.phase = "prototype";
+        }
+        if (state.phase === "prototype") {
+          const newTarget = context?.newTarget;
+          const selected = newTarget === undefined || newTarget === constructor ? prototype
+            : context?.getProperty !== undefined ? await context.getProperty(newTarget, "prototype", context.sourceReference, state.property ??= {phase: "init"})
+            : await readPropertyDescriptor(getSandboxPropertyDescriptor(newTarget, "prototype", budget) ?? {value: undefined}, newTarget, context);
+          state.prototype = typeof selected === "object" && selected !== null ? selected
+            : getFunctionRealmPrototype(newTarget, "Date", prototype);
+          delete state.property;
+          budget.chargeDataUsage(9);
+          state.result = createSandboxDate(state.time!);
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});
+        return state.result!;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(constructor, "Date.create");
   const staticProperties = {
     now: createSandboxClosure({
       guest: true,
@@ -155,7 +183,8 @@ export function createDateGlobal(
           if (name === "toJSON") return dateToJSON(receiver, budget, context);
           if (!isSandboxDate(receiver))
             throw new TypeError(`Date#${name} requires a Date receiver.`);
-          budget.visitNode();
+          // Bounded native reads are already charged at their call site.
+          if (name.startsWith("toLocale") || name.startsWith("set")) budget.visitNode();
           if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
           if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
           const value = method.invoke(receiver, args);

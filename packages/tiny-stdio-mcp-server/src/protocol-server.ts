@@ -1065,6 +1065,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
       const { readline, StdioInput, StdioOutput } = stdio;
       return new Promise((resolve, reject) => {
         let inputClosed = false;
+        let sourceEnded = false;
         let settled = false;
         const pendingMessages = new Set<Promise<void>>();
         const subscriptions = new AbortController();
@@ -1087,6 +1088,8 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
           input.destroy();
           transport.readable.pause();
           transport.readable.off("error", fail);
+          transport.readable.off("end", onEnd);
+          transport.readable.off("close", onClose);
           output.abort(error);
           pendingMessages.clear();
           reject(error);
@@ -1099,11 +1102,23 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
           transport.readable.unpipe(input);
           input.destroy();
           transport.readable.off("error", fail);
+          transport.readable.off("end", onEnd);
+          transport.readable.off("close", onClose);
           output.close();
           resolve();
         }
 
+        function onEnd(): void {
+          sourceEnded = true;
+        }
+
+        function onClose(): void {
+          if (!sourceEnded) fail(new Error("Stdio input closed before EOF"));
+        }
+
         transport.readable.on("error", fail);
+        transport.readable.on("end", onEnd);
+        transport.readable.on("close", onClose);
         input.on("error", fail);
         rl.on("error", fail);
 

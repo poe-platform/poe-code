@@ -2334,6 +2334,43 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (node.operation === "Date.create") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase"], phase === "clock" ? [] : ["index", "time", "value", "parts", "prototype", "result", "property", "lookup"]);
+      if (!["clock", "time", "parse", "prototype", "install"].includes(phase)) throw new TypeError("Invalid Date construction phase.");
+      if (phase !== "clock") {
+        const index = integer(progress.index);
+        if (phase === "parse" ? typeof progress.value !== "string" || index > progress.value.length : index !== 0 || progress.value !== undefined)
+          throw new TypeError("Invalid Date construction parsing cursor.");
+        if (phase === "prototype" || phase === "install") {
+          if (typeof progress.time !== "number" && record(progress.time).kind !== "number") throw new TypeError("Invalid Date construction time.");
+        } else if (progress.time !== undefined) throw new TypeError("Unexpected Date construction time.");
+        if (progress.parts !== undefined) {
+          if (phase !== "time" || node.conversion === undefined) throw new TypeError("Unexpected Date construction components.");
+          const parts = array(reference(progress.parts, ["array"]).items);
+          if (parts.length >= 7 || parts.some(value => typeof value !== "number" && record(value).kind !== "number"))
+            throw new TypeError("Invalid Date construction components.");
+        }
+        if (phase === "install") {
+          reference(progress.result, ["date", "guest-date"]);
+          reference(progress.prototype, objectKinds);
+        } else if (progress.result !== undefined || progress.prototype !== undefined) throw new TypeError("Unexpected Date construction result.");
+        if (progress.property !== undefined) {
+          if (phase !== "prototype") throw new TypeError("Unexpected Date construction property operation.");
+          reference(progress.property, ["object"]);
+        }
+        if (progress.lookup !== undefined) {
+          if (phase !== "install") throw new TypeError("Unexpected Date construction prototype walk.");
+          const lookup = record(reference(progress.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+      }
+      if (phase !== "time" && node.conversion !== undefined || !["time", "prototype"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected Date construction conversion or child call.");
+    }
     if (node.operation === "Date.parse") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date.parse frame.");
       const progress = record(reference(node.state, ["object"]).entries);
@@ -3825,6 +3862,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   }
+  if (node.call !== undefined) {
+    const call = record(node.call);
+    if (call.frame !== undefined) {
+      const frame = reference(call.frame);
+      if (frame.kind === "reflection-frame" && frame.operation === "Date.create") {
+        const progress = record(reference(frame.state, ["object"]).entries);
+        if ((progress.phase === "clock") === (call.construct === true)) throw new TypeError("Invalid Date construction call mode.");
+      }
+    }
+  }
   return true;
 }
 
@@ -3832,12 +3879,13 @@ export function validateGuestHeapGraphs(
   heap: Record<string, unknown>,
   functionConstructibility: ReadonlyMap<string, boolean> = new Map()
 ): void {
+  const entries = Object.entries(heap);
   for (const [kind, edge, message] of [
     ["scope-frame", "parent", "Cyclic guest scope parent graph."],
     ["promise-reaction", "source", "Cyclic promise reaction source graph."]
   ] as const) {
     const finished = new Set<string>();
-    for (const [id, raw] of Object.entries(heap)) {
+    for (const [id, raw] of entries) {
       if (record(raw).kind !== kind || finished.has(id)) continue;
       const path = new Set<string>();
       let current: string | undefined = id;
@@ -3853,14 +3901,14 @@ export function validateGuestHeapGraphs(
     }
   }
   const aggregateFactories = new Set<string>();
-  for (const raw of Object.values(heap)) {
+  for (const [, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "reflection-frame" || node.aggregate === undefined) continue;
     const owner = String(record(node.aggregate).id);
     if (aggregateFactories.has(owner)) throw new TypeError("Shared aggregate factory state.");
     aggregateFactories.add(owner);
   }
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind === "promise-aggregate" && node.iteration === "active" && !aggregateFactories.has(id))
       throw new TypeError("Missing active aggregate factory.");
@@ -3868,7 +3916,7 @@ export function validateGuestHeapGraphs(
   const synchronousFrames = new Set<string>();
   const callParents = new Map<string, string>();
   const cleanupOwners = new Map<string, string>();
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "disposable-stack" || node.cleanup === undefined) continue;
     const frame = String(record(node.cleanup).id);
@@ -3883,7 +3931,7 @@ export function validateGuestHeapGraphs(
       throw new TypeError("Invalid synchronous cleanup receiver.");
     cleanupOwners.delete(child);
   };
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if ((node.kind === "promise-reaction" || node.kind === "thenable-state") && node.call !== undefined) {
       const call = record(node.call);
@@ -3931,7 +3979,7 @@ export function validateGuestHeapGraphs(
       cleanupInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
     }
   }
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "async-generator-driver" || node.frame === undefined) continue;
     const child = String(record(node.frame).id);
@@ -3954,7 +4002,7 @@ export function validateGuestHeapGraphs(
   }
   // Resolve both target kinds together, caching each suffix exactly once.
   const classParents = new Set<string>();
-  for (const raw of Object.values(heap)) {
+  for (const [, raw] of entries) {
     const node = record(raw);
     if (node.kind !== "guest-generator") continue;
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
@@ -3963,7 +4011,7 @@ export function validateGuestHeapGraphs(
     }
   }
   const finished = new Map<string, { callable: boolean; constructible?: boolean }>();
-  for (const [id, raw] of Object.entries(heap)) {
+  for (const [id, raw] of entries) {
     const root = record(raw);
     if ((root.kind !== "guest-proxy" && root.kind !== "bound-function" && !classParents.has(id)) || finished.has(id)) continue;
     const path = new Map<string, Record<string, unknown>>();

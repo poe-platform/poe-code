@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import {brotliCompressSync,constants,gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {unzipSync,zipSync} from 'fflate';
@@ -13,7 +13,7 @@ const wasm=gzipSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset
 const files=new Set();
 const wheels=[];
 for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.json',root),'utf8'))){
- let bytes=await readFile(new URL('vendor/python/'+entry.file,root));
+ const bytes=await readFile(new URL('vendor/python/'+entry.file,root));
  if(createHash('sha256').update(bytes).digest('hex')!==entry.sha256)throw new Error('Python wheel digest mismatch: '+entry.file);
  const members=unzipSync(bytes);
  for(const path of Object.keys(members)){
@@ -28,9 +28,11 @@ for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.jso
   const record='pytimeparse-1.1.8.dist-info/RECORD';
   members[record]=Buffer.from(Buffer.from(members[record]).toString('utf8').split('\n')
    .filter(row=>!tests.some(path=>row.startsWith(path+','))).join('\n'));
-  bytes=Buffer.from(zipSync(members,{level:9}));
  }
- wheels.push(bytes.toString('base64'));
+ // A solid stream shares repeated locale data across ZIP members. The wheel's files stay unchanged.
+ wheels.push(brotliCompressSync(zipSync(members,{level:0}),{params:{
+  [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24
+ }}).toString('base64'));
 }
 const result=await build({entryPoints:[new URL('src/python-wasi-worker.ts',root).pathname],bundle:true,platform:'neutral',format:'esm',target:'es2022',write:false,external:['node:worker_threads'],define:{PYTHON_WASM:JSON.stringify(wasm)}});
 await mkdir(new URL('dist/',root),{recursive:true});

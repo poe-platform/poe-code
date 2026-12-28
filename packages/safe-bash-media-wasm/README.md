@@ -40,3 +40,5 @@ Browser applications must serve the runtime assets and enable cross-origin
 isolation with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. Their content security policy must
 allow the command workers created from `blob:` URLs.
+
+`readCompressedMediaBytes(url, readWasm?, signal?)` restores packaged Brotli assets before compilation. A custom reader receives the `.wasm.br` URL and returns its compressed bytes. Node uses its native decoder; browsers use the bundled portable decoder. Decoding never fetches a codec or starts another runtime.

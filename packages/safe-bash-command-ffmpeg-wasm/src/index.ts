@@ -1,4 +1,4 @@
-import { loadMediaAssets, readMediaBytes, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
+import { loadMediaAssets, readMediaBytes, readCompressedMediaBytes, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
 import { softwareVulkanArgs } from './software-vulkan.js';
@@ -15,7 +15,7 @@ let runtimes: Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> | undefined
 export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
   if (runtimes) return runtimes;
   const read = readWasm ?? readMediaBytes;
-  const base = Promise.resolve().then(() => read(new URL('ffmpeg.wasm', directory)));
+  const base = readCompressedMediaBytes(new URL('ffmpeg.wasm.br', directory), read);
   const probe = Promise.all([base, Promise.resolve().then(() => read(new URL('ffprobe.wasm.patch.gz', directory)))])
     .then(([bytes, patch]) => restoreWasm(bytes, patch));
   return runtimes = Promise.all(['ffmpeg', 'ffprobe'].map(async (name, index) =>

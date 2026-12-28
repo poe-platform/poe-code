@@ -2,10 +2,10 @@ import {expect,it,vi} from "vitest";
 import {Worker} from "node:worker_threads";
 import {readFile} from "node:fs/promises";
 import {convert,createConverter} from "./index.js";
-import {wasmGzipBase64} from "./wasm.js";
-import {gunzipSync} from "node:zlib";
+import {wasmBrotliBase64} from "./wasm.js";
+import {brotliDecompressSync} from "node:zlib";
 
-const wasmBytes = gunzipSync(Buffer.from(wasmGzipBase64, "base64"));
+const wasmBytes = brotliDecompressSync(Buffer.from(wasmBrotliBase64, "base64"));
 
 it("exposes the bundled PDF font bytes for matching screen typography", async () => {
   const {instance} = await WebAssembly.instantiate(wasmBytes);

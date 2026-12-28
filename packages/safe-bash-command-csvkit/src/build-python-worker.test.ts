@@ -3,8 +3,9 @@ import { Volume, createFsFromVolume } from "memfs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
-import { unzipSync } from "fflate";
+import { decompress } from "brotli/decompress";
+import { createHash } from "node:crypto";
+import { unzipSync, zipSync } from "fflate";
 
 it("generates the Python worker without debug sections, pytimeparse tests or an existing dist directory", async () => {
   const root = new URL("../", import.meta.url);
@@ -13,14 +14,35 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
   const header = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
   const debugName = Buffer.from(".debug_info");
   const manifestPath = new URL("vendor/python/manifest.json", root);
-  const manifest = readFileSync(manifestPath, "utf8");
-  const entries = JSON.parse(manifest) as { file: string }[];
-  const wheels = entries.map(entry => readFileSync(new URL("vendor/python/" + entry.file, root)));
+  const wheels = [
+    zipSync({
+      "babel/__init__.py": Buffer.from("version = 'fixture'"),
+      "babel/locale-data/en.dat": Buffer.from("English locale data"),
+      "babel/locale-data/ja.dat": Buffer.from("Japanese locale data"),
+      "babel.dist-info/LICENSE": Buffer.from("License fixture"),
+      "babel.dist-info/RECORD": Buffer.from("Unchanged metadata fixture")
+    }),
+    zipSync({
+      "pytimeparse/__init__.py": Buffer.from("version = 'fixture'"),
+      "pytimeparse/tests/__init__.py": Buffer.from(""),
+      "pytimeparse/tests/testtimeparse.py": Buffer.from("test fixture"),
+      "pytimeparse-1.1.8.dist-info/RECORD": Buffer.from([
+        "pytimeparse/__init__.py", "pytimeparse/tests/__init__.py", "pytimeparse/tests/testtimeparse.py",
+        "pytimeparse-1.1.8.dist-info/RECORD"
+      ].map(path => path + ",,").join("\n") + "\n")
+    })
+  ];
+  const entries = wheels.map((wheel, index) => ({
+    file: index === 0 ? "babel-fixture.whl" : "pytimeparse-1.1.8-py2.py3-none-any.whl",
+    sha256: createHash("sha256").update(wheel).digest("hex")
+  }));
+  const manifest = JSON.stringify(entries);
   const volume = Volume.fromJSON({
-    ...Object.fromEntries(entries.map((entry, index) => [fileURLToPath(new URL("vendor/python/" + entry.file, root)), wheels[index]!])),
+    ...Object.fromEntries(entries.map((entry, index) => [fileURLToPath(new URL("vendor/python/" + entry.file, root)), Buffer.from(wheels[index]!)])),
     [fileURLToPath(manifestPath)]: manifest,
     [wasm]: Buffer.concat([header, Buffer.from([0, debugName.length + 2, debugName.length]), debugName, Buffer.from([0])])
   });
+  // Exercise the production settings on small in-memory wheels.
   vi.doMock("node:fs/promises", () => createFsFromVolume(volume).promises);
   vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string } }) => {
     expect(gunzipSync(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64"))).toEqual(header);
@@ -40,7 +62,7 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
     expect(embedded).toHaveLength(wheels.length);
     for (const [index, wheel] of wheels.entries()) {
       const original = unzipSync(wheel);
-      const retained = unzipSync(Buffer.from(embedded[index]!, "base64"));
+      const retained = unzipSync(decompress(Buffer.from(embedded[index]!, "base64")));
       const removed = ["pytimeparse/tests/testtimeparse.py", "pytimeparse/tests/__init__.py"];
       expect(Object.keys(retained)).toEqual(Object.keys(original).filter(path => !removed.includes(path)));
       for (const [path, bytes] of Object.entries(retained)) {

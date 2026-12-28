@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 
 const options = {
-  entryPoints: ["src/index.ts"], bundle: true, minifySyntax: true,
+  entryPoints: ["src/index.ts"], bundle: true, minifySyntax: true, minifyWhitespace: true,
   platform: "browser", conditions: ["workerd"], format: "esm", target: "es2022",
   external: ["safe-bash-svg-engine/rasterizer", "safe-bash-checksum-engine/*", "safe-bash-byte-codec-engine",
     "safe-bash-compression-engine/*", "@poe-code/pdf-ast", "@poe-code/safe-fs", "@poe-code/safe-fs/*"]

@@ -1151,3 +1151,14 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+
+
+Brotli JavaScript decoder 2.2.0
+============================================================
+Source: https://github.com/devongovett/brotli.js
+JavaScript port by Devon Govett. Distributed under the MIT license.
+The MIT license terms printed above apply to this port.
+
+The decoder and static dictionary retain Google's Apache 2.0 notices:
+Copyright 2013 Google Inc. All Rights Reserved.
+Licensed under the Apache License, Version 2.0. The complete license is printed above.

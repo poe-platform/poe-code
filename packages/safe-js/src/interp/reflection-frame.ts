@@ -6,6 +6,8 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Intl.RelativeTimeFormat.format": ["Intl", "RelativeTimeFormat", "prototype", "format"],
+  "Intl.RelativeTimeFormat.formatToParts": ["Intl", "RelativeTimeFormat", "prototype", "formatToParts"],
   "Intl.DisplayNames.create": ["Intl", "DisplayNames"],
   "Intl.DisplayNames.of": ["Intl", "DisplayNames", "prototype", "of"],
   "Intl.Collator.compare": ["%CollatorCompare%"],
@@ -212,6 +214,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Intl.RelativeTimeFormat.format", "Intl.RelativeTimeFormat.formatToParts",
   "Array.concat", "Array.slice", "Array.flat",
   "Array.toLocaleString", "Object.toLocaleString",
   "Array.reverse", "Array.pop", "Array.shift", "Array.unshift", "Array.splice",

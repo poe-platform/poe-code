@@ -187,6 +187,9 @@ export const reflectionPaths = {
   "Promise.any": ["Promise", "any"],
   "Promise.race": ["Promise", "race"],
   "Promise.resolve": ["Promise", "resolve"],
+  "Promise.reject": ["Promise", "reject"],
+  "Promise.try": ["Promise", "try"],
+  "Promise.withResolvers": ["Promise", "withResolvers"],
   "Promise.catch": ["Promise", "prototype", "catch"],
   "Promise.prototype.finally": ["Promise", "prototype", "finally"],
   "RegExp.create": ["RegExp"],
@@ -373,6 +376,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "instanceof", "Function.hasInstance", "Object.defineProperty", "Reflect.defineProperty",
   "Reflect.get", "Reflect.has", "Reflect.set",
   "Promise.all", "Promise.allSettled", "Promise.race", "Promise.any",
+  "Promise.resolve", "Promise.reject", "Promise.try", "Promise.withResolvers",
   "Array.fill", "Array.copyWithin", "Array.push", "Array.map", "Array.filter", "Array.find",
   "Array.findIndex", "Array.findLast", "Array.findLastIndex", "Array.some", "Array.every",
   "Array.reduce", "Array.reduceRight", "Array.forEach", "Array.flatMap"

@@ -1943,6 +1943,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (numbers.some(value => typeof value !== "number" && record(value).kind !== "number"))
         throw new TypeError("Invalid Math numeric arguments.");
     }
+    if (["Promise.reject", "Promise.try", "Promise.withResolvers"].includes(String(node.operation))) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      const call = node.call === undefined ? undefined : record(node.call);
+      fields(progress, node.operation === "Promise.try" ? ["phase"] : [], ["executor", "capability", ...(node.operation === "Promise.try" ? ["value"] : [])]);
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined)
+        throw new TypeError("Invalid Promise factory frame.");
+      if (node.operation === "Promise.try") {
+        if (!["callback", "fulfilled", "rejected"].includes(String(progress.phase)) ||
+            (progress.phase !== "callback") !== Object.hasOwn(progress, "value") ||
+            progress.phase !== "rejected" && (progress.executor !== undefined || progress.capability !== undefined))
+          throw new TypeError("Invalid Promise.try progress.");
+      }
+      if (progress.executor !== undefined) {
+        reference(progress.executor, ["capability-executor"]);
+        if (progress.capability !== undefined || call?.construct !== true) throw new TypeError("Invalid Promise factory construction.");
+      } else if (progress.capability !== undefined) {
+        const capability = record(reference(progress.capability, ["object", "guest-object"]).entries);
+        fields(capability, ["promise", "resolve", "reject"]);
+        reference(capability.promise, objectKinds);
+        callable(capability.resolve); callable(capability.reject);
+        if (call !== undefined && (call.getter !== undefined || call.construct !== undefined))
+          throw new TypeError("Invalid Promise factory settlement.");
+      } else if (node.operation !== "Promise.try" || call !== undefined && (call.getter !== undefined || call.construct !== undefined)) {
+        throw new TypeError("Missing Promise factory capability.");
+      }
+    }
     if (node.operation === "Promise.resolve") {
       const progress = record(reference(node.state, ["object"]).entries);
       const call = node.call === undefined ? undefined : record(node.call);

@@ -382,19 +382,25 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
           const constructor = context === undefined ? promiseConstructor : context.thisValue;
           if (typeof constructor !== "object" || constructor === null)
             throw new TypeError("Promise.try requires an object receiver.");
-          let result: SandboxValue;
-          let rejected = false;
-          try {
-            if (!isSandboxClosure(callback)) throw new TypeError("Promise.try callback must be callable.");
-            result = await callPromiseClosure(callback, args, undefined, options.budget, context);
-          } catch (error) {
-            if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry")) throw error;
-            rejected = true;
-            result = error as SandboxValue;
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          const frame = context?.reflectionFrame?.operation === "Promise.try" ? context.reflectionFrame : undefined;
+          const progress = (frame?.state ?? {phase: "callback"}) as {phase: "callback" | "fulfilled" | "rejected"; value?: SandboxValue};
+          if (frame !== undefined) frame.state = progress;
+          if (progress.phase === "callback") {
+            try {
+              if (!isSandboxClosure(callback)) throw new TypeError("Promise.try callback must be callable.");
+              progress.value = await invokeBuiltinClosure(callback, args, budget, context, undefined);
+              progress.phase = "fulfilled";
+            } catch (error) {
+              if (isFatalSandboxError(error)) throw error;
+              progress.value = createThrowCompletion(error, budget, context?.stack ?? []).value;
+              progress.phase = "rejected";
+            }
           }
-          if (!rejected) return resolveValue(constructor, result, context);
-          const capability = await createPromiseCapability(constructor, options.budget, context);
-          await callPromiseClosure(capability.reject, [result], undefined, options.budget, context);
+          if (progress.phase === "fulfilled")
+            return invokeBuiltinClosure(properties.resolve as SandboxClosure, [progress.value], budget, context, constructor);
+          const capability = await createPromiseCapability(constructor, budget, context);
+          await invokeBuiltinClosure(capability.reject, [progress.value], budget, context, undefined);
           return capability.promise;
         }
       }),
@@ -435,7 +441,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
   });
   reflectionMethods.set(promiseConstructor, "Promise.create");
   reflectionMethods.set(properties.resolve as SandboxClosure, "Promise.resolve");
-  for (const method of ["all", "allSettled", "race", "any"] as const)
+  for (const method of ["all", "allSettled", "race", "any", "try", "reject", "withResolvers"] as const)
     reflectionMethods.set(properties[method] as SandboxClosure, `Promise.${method}`);
   promiseConstructors.add(promiseConstructor);
   intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
@@ -466,12 +472,12 @@ async function settleConstructedPromise(
   context: SandboxCallContext | undefined
 ): Promise<SandboxValue> {
   const capability = await createPromiseCapability(constructor, budget, context);
-  await callPromiseClosure(
+  await invokeBuiltinClosure(
     state === "fulfilled" ? capability.resolve : capability.reject,
     [value],
-    undefined,
     budget,
-    context
+    context,
+    undefined
   );
   return capability.promise;
 }
@@ -484,14 +490,23 @@ async function createPromiseCapability(
   if (!isSandboxClosure(constructor) || constructor.construct === undefined) {
     throw new TypeError("Promise method requires a constructor receiver.");
   }
-  const state: PromiseCapabilityExecutorState = {resolve: undefined, reject: undefined};
-  const executor = createPromiseCapabilityExecutor(state);
+  budget = budget.forExecution(context?.execution?.budget ?? budget);
+  const frame = context?.reflectionFrame;
+  const progress = (frame?.state ?? {}) as {
+    executor?: SandboxClosure;
+    capability?: {promise: SandboxValue; resolve: SandboxClosure; reject: SandboxClosure};
+  };
+  if (frame !== undefined) frame.state = progress;
+  if (progress.capability !== undefined) return progress.capability;
+  const executor = progress.executor ??= createPromiseCapabilityExecutor({resolve: undefined, reject: undefined});
   const promise = await invokeBuiltinClosure(constructor, [executor], budget, context, undefined, true, constructor);
-  const {resolve, reject} = state;
+  const {resolve, reject} = promiseCapabilityExecutors.get(executor)!;
   if (!isSandboxClosure(resolve) || !isSandboxClosure(reject)) {
     throw new TypeError("Promise capability requires callable resolve and reject functions.");
   }
-  return { promise, resolve, reject };
+  progress.capability = {promise, resolve, reject};
+  delete progress.executor;
+  return progress.capability;
 }
 
 export function createPromiseCapabilityExecutor(state: PromiseCapabilityExecutorState): SandboxClosure {

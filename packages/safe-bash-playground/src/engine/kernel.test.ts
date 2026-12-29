@@ -1,10 +1,16 @@
 import { onTestFinished, afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { build } from "esbuild";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { resolveObjectURL } from "node:buffer";
 import { existsSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, resolve } from "node:path";
 import { buildBrowserEngine, safeBashBrowserPlugin } from "./build-plugin.mjs";
+
+vi.mock("esbuild", async importOriginal => {
+  const actual = await importOriginal<typeof import("esbuild")>();
+  return { ...actual, build: vi.fn(actual.build) };
+});
 
 describe("real safe-bash browser kernel", () => {
   let kernel: typeof import("./index.js");
@@ -347,6 +353,18 @@ describe("real safe-bash browser kernel", () => {
   });
 
   it("registers browser adapter sources for live reload", async () => {
+    // Watch registration needs build metadata, not another copy of the full kernel.
+    const originalBuild = vi.mocked(build).getMockImplementation()!;
+    onTestFinished(() => { vi.mocked(build).mockImplementation(originalBuild); });
+    const text = "export { createAgentCommands };";
+    const watchedInputs = inputs.filter(input => input.endsWith("/engine/platform.ts")
+      || input.endsWith("/safe-fs/dist/core.js") || input.endsWith("/commands/regex-execution/worker.js")
+      || input.endsWith("/engine/worker-context.mjs") || input.endsWith("/engine/workers.mjs"));
+    vi.mocked(build).mockResolvedValue({
+      errors: [], warnings: [],
+      outputFiles: [{ path: resolve("assets/safe-bash-kernel.js"), text, contents: new TextEncoder().encode(text), hash: "watch-fixture" }],
+      metafile: { inputs: Object.fromEntries(watchedInputs.map(input => [input, { bytes: 0, imports: [] }])), outputs: {} }
+    });
     const plugin = safeBashBrowserPlugin();
     const watched: string[] = [];
     let serve: (request: { url: string }, response: { setHeader(name: string, value: string): void; end(bytes: Uint8Array): void }, next: (error?: unknown) => void) => Promise<void>;

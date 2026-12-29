@@ -5,6 +5,8 @@ import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
 import { createOwnedFinalizationRegistryState } from "../owned-finalization-registry.js";
 import { canHoldWeakTarget } from "../weak-reference.js";
@@ -22,7 +24,8 @@ export function createFinalizationRegistryGlobal(realmBudget: Budget): SandboxCl
       const release = retainValues(budget, () => [callback,selected]);
       try {
         const newTarget = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(newTarget,"prototype",newTarget,budget,context);
+        selected = await sandboxGetProperty(newTarget,"prototype",newTarget,budget,context,undefined,
+          context?.reflectionFrame?.property as PropertyOperationState | undefined);
         if (selected === null || typeof selected !== "object")
           selected = getFunctionRealmPrototype(newTarget,"FinalizationRegistry",prototype);
         const result = Object.create(null) as Record<string,SandboxValue>;
@@ -33,6 +36,7 @@ export function createFinalizationRegistryGlobal(realmBudget: Budget): SandboxCl
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "FinalizationRegistry.create");
   const register = createSandboxClosure({
     guest:true,sandbox:true,name:"register",length:2,
     call:([target,heldValue,token],context) => {

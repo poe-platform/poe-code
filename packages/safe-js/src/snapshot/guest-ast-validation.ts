@@ -586,7 +586,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           const progress = (heap[String((child.state as {id: number}).id)] as {entries: {phase: string}}).entries;
           if ((progress.phase === "clock") === constructingCall) throw new TypeError("Invalid Date construction call mode.");
         }
-        if (child.kind === "reflection-frame" && (["Promise.create", "Map.create", "Set.create", "WeakMap.create", "WeakSet.create", "DataView.create", "ArrayBuffer.create", "SharedArrayBuffer.create", "DisposableStack.create", "AsyncDisposableStack.create"].includes(child.operation as string) || String(child.operation).endsWith("Array.create")) && !constructingCall)
+        if (child.kind === "reflection-frame" && (["Promise.create", "Map.create", "Set.create", "WeakMap.create", "WeakSet.create", "WeakRef.create", "FinalizationRegistry.create", "DataView.create", "ArrayBuffer.create", "SharedArrayBuffer.create", "DisposableStack.create", "AsyncDisposableStack.create"].includes(child.operation as string) || String(child.operation).endsWith("Array.create")) && !constructingCall)
           throw new TypeError("Invalid constructor frame owner.");
         if (proxyOperation && (callee?.kind !== "guest-proxy" || child.operation !== (constructingCall ? "Proxy.construct" : "Proxy.apply")))
           throw new TypeError("Invalid Proxy call frame owner.");

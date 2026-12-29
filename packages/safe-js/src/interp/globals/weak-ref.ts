@@ -4,6 +4,8 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { keepJobTarget } from "../jobs.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
 import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 import { canHoldWeakTarget, createWeakReferenceState, weakReferenceStates } from "../weak-reference.js";
@@ -20,7 +22,8 @@ export function createWeakRefGlobal(realmBudget: Budget): SandboxClosure {
       const release = retainValues(budget, () => [target, selected]);
       try {
         const newTarget = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(newTarget, "prototype", newTarget, budget, context);
+        selected = await sandboxGetProperty(newTarget, "prototype", newTarget, budget, context, undefined,
+          context?.reflectionFrame?.property as PropertyOperationState | undefined);
         if (selected === null || typeof selected !== "object")
           selected = getFunctionRealmPrototype(newTarget, "WeakRef", prototype);
         const result = Object.create(null) as Record<string, SandboxValue>;
@@ -32,6 +35,7 @@ export function createWeakRefGlobal(realmBudget: Budget): SandboxClosure {
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "WeakRef.create");
   const deref = createSandboxClosure({
     guest: true, sandbox: true, name: "deref", length: 0,
     call: (_args, context) => {

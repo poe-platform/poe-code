@@ -2130,9 +2130,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         })) throw new TypeError("Invalid async cleanup target.");
       }
     }
-    if (node.operation === "DisposableStack.create" || node.operation === "AsyncDisposableStack.create") {
+    if (["DisposableStack.create", "AsyncDisposableStack.create", "WeakRef.create", "FinalizationRegistry.create"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
-        throw new TypeError("Invalid resource stack construction frame.");
+        throw new TypeError("Invalid prototype construction frame.");
     }
     if (node.operation === "DisposableStack.use" || node.operation === "AsyncDisposableStack.use") {
       const async = node.operation === "AsyncDisposableStack.use";
@@ -3864,9 +3864,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.call === undefined && (node.operation === "ArrayBuffer.resize" || node.operation === "SharedArrayBuffer.grow")) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion === undefined)
         throw new TypeError("Invalid buffer resize frame.");
-    } else if (node.operation === "Date.now" || node.call === undefined && (node.operation === "DisposableStack.create" || node.operation === "AsyncDisposableStack.create")) {
+    } else if (node.operation === "Date.now" || node.call === undefined && ["DisposableStack.create", "AsyncDisposableStack.create", "WeakRef.create", "FinalizationRegistry.create"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.call !== undefined || node.conversion !== undefined)
-        throw new TypeError(node.operation === "Date.now" ? "Invalid Date.now clock frame." : "Invalid resource stack construction frame.");
+        throw new TypeError(node.operation === "Date.now" ? "Invalid Date.now clock frame." : "Invalid prototype construction frame.");
     } else if (node.call === undefined && node.operation === "String.iterator") {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion === undefined)
         throw new TypeError("Invalid string iterator conversion.");

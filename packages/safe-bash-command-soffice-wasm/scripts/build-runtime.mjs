@@ -20,6 +20,12 @@ for (const [name, sha256] of Object.entries(sources.assets)) {
     if (source.split(original).length !== 2) throw new Error('Unexpected Emscripten worker entry');
     const keepAlive = 'var noExitRuntime=true;';
     if (source.split(keepAlive).length !== 2) throw new Error('Unexpected Emscripten keepalive');
+    // Emscripten passes DEFAULT_PTHREAD_STACK_SIZE into native thread init.
+    // Its allocator then owns each stack for the thread's full lifetime. The
+    // upstream 64 KiB stack overflows during XLSX -> SpreadsheetML export;
+    // use 1 MiB stacks within the existing fixed, budgeted Wasm memory.
+    const threadInit = '__emscripten_thread_init(tb,!ENVIRONMENT_IS_WORKER,1,!ENVIRONMENT_IS_WEB,65536,false)';
+    if (source.split(threadInit).length !== 2) throw new Error('Unexpected Emscripten pthread stack initialization');
     // Each command owns a disposable worker. Native exit must report its status
     // even when no LibreOffice conversion event loop was started (--help/version).
     const hostSocket = 'WebSocketConstructor=require("ws")';
@@ -29,6 +35,7 @@ for (const [name, sha256] of Object.entries(sources.assets)) {
     // This engine never has host-network authority or a Node WebSocket dependency.
     bytes = Buffer.from(source.replace(original, 'return self.startWorker(Module)')
       .replace(keepAlive, 'var noExitRuntime=false;')
+      .replace(threadInit, threadInit.replace('65536', '1048576'))
       .replace(hostSocket, 'throw new Error("LibreOffice host networking is disabled")')
       .replace(hostServer, 'throw new Error("LibreOffice host networking is disabled");var WebSocketServer;'));
   }

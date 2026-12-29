@@ -115,6 +115,42 @@ test('Calc converts CSV to XLSX and back through native import/export filters', 
   } finally { await fs.destroy(); }
 });
 
+test('Calc exports its generated XLSX to SpreadsheetML and completes cleanup', { timeout: 130000 }, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = strToU8('Name,Amount,Note\nAlice,12.5,"first\nsecond"\nZoë,-3,"has, comma"\n');
+  let reserved = 0;
+  try {
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/work/invoice.csv', input);
+    const context = { fs, signal: AbortSignal.timeout(130000),
+      env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+      memoryBudget: { reserve(bytes: number) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    };
+    const xlsx = await execute(['--infilter=Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,0',
+      '--convert-to', 'xlsx', 'invoice.csv'], {}, context);
+    assert.equal(xlsx.exitCode, 0, xlsx.stderr);
+    const workbook = await readFuseFile(fs, '/work/invoice.xlsx');
+    const result = await execute(['--headless', '--convert-to', 'xml:MS Excel 2003 XML', 'invoice.xlsx'], {}, context);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const xml = strFromU8(await readFuseFile(fs, '/work/invoice.xml'));
+    assert.match(xml, /<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/);
+    assert.match(xml, /<\/Workbook>\s*$/);
+    const rows = [...xml.matchAll(/<Row\b[^>]*>(.*?)<\/Row>/gs)].map(row =>
+      [...row[1]!.matchAll(/<Data ss:Type="([^"]+)"[^>]*>(.*?)<\/Data>/gs)].map(cell => [cell[1], cell[2]]))
+      .filter(row => row.length);
+    assert.deepEqual(rows, [
+      [['String', 'Name'], ['String', 'Amount'], ['String', 'Note']],
+      [['String', 'Alice'], ['Number', '12.5'], ['String', 'first\nsecond']],
+      [['String', 'Zoë'], ['Number', '-3'], ['String', 'has, comma']],
+    ]);
+    assert.deepEqual(await readFuseFile(fs, '/work/invoice.csv'), input);
+    assert.deepEqual(await readFuseFile(fs, '/work/invoice.xlsx'), workbook);
+    assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => strFromU8(entry.name)).sort(),
+      ['invoice.csv', 'invoice.xlsx', 'invoice.xml']);
+    assert.equal(reserved, 0);
+  } finally { await fs.destroy(); }
+});
+
 test('Calc imports SpreadsheetML stylesheets and preserves XLSX cells', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

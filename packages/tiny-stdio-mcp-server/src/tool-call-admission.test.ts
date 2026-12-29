@@ -7,6 +7,24 @@ import { ToolCallAdmission } from "./tool-call-admission.js";
 
 const originalSignalAny = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 
+it.each([undefined, 1])("leaves omitted request and queue limits unbounded with concurrency %s", async (maxConcurrentToolCalls) => {
+  const server = createServer({ name: "unbounded", version: "1", maxConcurrentToolCalls });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const handler = vi.fn(async () => { await gate; return "done"; });
+  server.tool("held", "Held work", defineSchema({}), handler);
+  await server.handleMessage("initialize", {});
+  const calls = Array.from({ length: 129 }, () => server.handleMessage("tools/call", { name: "held" }));
+  try {
+    await setImmediate();
+    expect(handler).toHaveBeenCalledTimes(maxConcurrentToolCalls ?? 129);
+    release();
+    const results = await Promise.all(calls);
+    expect(results.every(result => result.error === undefined)).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(129);
+  } finally { release(); await Promise.all(calls); }
+});
+
 describe.each(["native", "without AbortSignal.any"])("shared tool-call admission: %s", (runtime) => {
   beforeEach(() => {
     if (runtime !== "native") Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
@@ -86,7 +104,7 @@ describe.each(["native", "without AbortSignal.any"])("shared tool-call admission
   });
 
   it("bounds handlers received through the stdio line protocol", async () => {
-    const server = createServer({ name: "stdio-admission", version: "1" });
+    const server = createServer({ name: "stdio-admission", version: "1", maxConcurrentToolCalls: 4 });
     const readable = new PassThrough();
     const writable = new PassThrough();
     let output = "";
@@ -131,8 +149,8 @@ describe.each(["native", "without AbortSignal.any"])("shared tool-call admission
     }
   });
 
-  it("allows 64 waiting calls by default and rejects the next without invoking it", async () => {
-    const server = createServer({ name: "default-queue", version: "1" });
+  it("allows the configured 64 waiting calls and rejects the next without invoking it", async () => {
+    const server = createServer({ name: "bounded-queue", version: "1", maxConcurrentToolCalls: 4, maxQueuedToolCalls: 64 });
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     let started = 0;
@@ -224,8 +242,8 @@ describe.each(["native", "without AbortSignal.any"])("shared tool-call admission
     expect(await server.handleMessage("tools/call", { name: "ok" })).toMatchObject({ result: { content: [{ type: "text", text: "done" }] } });
   });
 
-  it("starts only four handlers by default and admits queued calls after settlement", async () => {
-    const server = createServer({ name: "default-admission", version: "1" });
+  it("starts the configured four handlers and admits queued calls after settlement", async () => {
+    const server = createServer({ name: "bounded-admission", version: "1", maxConcurrentToolCalls: 4 });
     const started: number[] = [];
     const releases: (() => void)[] = [];
     const gates = Array.from({ length: 8 }, () => new Promise<void>(resolve => releases.push(resolve)));

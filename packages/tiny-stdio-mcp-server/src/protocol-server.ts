@@ -193,11 +193,11 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
     throw new Error("toolCallTimeoutMs must be a positive integer.");
   }
 
-  const maxConcurrentToolCalls = options.maxConcurrentToolCalls ?? 4;
-  const maxQueuedToolCalls = options.maxQueuedToolCalls ?? 64;
+  const maxConcurrentToolCalls = options.maxConcurrentToolCalls;
+  const maxQueuedToolCalls = options.maxQueuedToolCalls;
   const maxStdioOutputBytes = options.maxStdioOutputBytes ?? 1024 * 1024;
   const maxPendingStdioMessages = options.maxPendingStdioMessages ?? 128;
-  const maxActiveRequests = options.maxActiveRequests ?? 128;
+  const maxActiveRequests = options.maxActiveRequests;
   const maxStdioLineBytes = options.maxStdioLineBytes ?? 1024 * 1024;
   for (const [name, value, minimum] of [
     ["maxConcurrentToolCalls", maxConcurrentToolCalls, 1],
@@ -207,7 +207,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
     ["maxActiveRequests", maxActiveRequests, 1],
     ["maxStdioLineBytes", maxStdioLineBytes, 1]
   ] as const) {
-    if (!Number.isSafeInteger(value) || value < minimum) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < minimum)) {
       throw new Error(`${name} must be a safe integer greater than or equal to ${minimum}.`);
     }
   }
@@ -677,7 +677,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
         error: { code: JSON_RPC_ERROR_CODES.INVALID_REQUEST, message: "Invalid Request ID" }
       };
     }
-    if (activeRequests >= maxActiveRequests) {
+    if (maxActiveRequests !== undefined && activeRequests >= maxActiveRequests) {
       return { error: { code: -32000, message: "Too many active requests" } };
     }
     const key = context?.requestId ?? Symbol("request");

@@ -831,8 +831,8 @@ export function getSandboxRegexPattern(regex: SandboxRegex): RegexPattern {
   return regex[sandboxRegexPattern];
 }
 
-export function recompileSandboxRegex(regex: SandboxRegex, source: string, flags: string, compilation: CompileScope): void {
-  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length);
+export function recompileSandboxRegex(regex: SandboxRegex, source: string, flags: string, compilation: CompileScope, parseState?: RegexParseState): void {
+  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length, parseState);
   Object.defineProperties(regex, {
     source: { value: source },
     flags: { value: flags },

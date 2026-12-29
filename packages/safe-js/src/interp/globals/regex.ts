@@ -40,8 +40,8 @@ type RegexConstructionState = {
 };
 
 type RegexCompileState = {
-  phase: "init" | "source" | "flags"; pattern: SandboxValue; flags: SandboxValue; source: string;
-  conversion?: PrimitiveConversionState;
+  phase: "init" | "source" | "flags" | "compile"; pattern: SandboxValue; flags: SandboxValue; source: string;
+  conversion?: PrimitiveConversionState; parser?: RegexParseState;
 };
 
 type RegexMatchAllState = {
@@ -213,7 +213,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         const state: RegexCompileState = frame?.state as unknown as RegexCompileState | undefined
           ?? {phase: "init", pattern, flags, source: ""};
         if (frame !== undefined) frame.state = state as unknown as SandboxValue;
-        const release = retainValues(budget, () => [receiver, state.pattern, state.flags, state.source, state.conversion?.hook]);
+        const release = retainValues(budget, () => [receiver, state.pattern, state.flags, state.source, state.conversion?.hook, state.parser]);
         const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         try {
@@ -227,8 +227,11 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
             state.source = state.pattern === undefined ? "" : await string(state.pattern);
             delete state.conversion; state.phase = "flags";
           }
-          const flagText = state.flags === undefined ? "" : await string(state.flags);
-          recompileSandboxRegex(receiver, state.source, flagText, compilation);
+          if (state.phase === "flags") {
+            state.flags = state.flags === undefined ? "" : await string(state.flags);
+            delete state.conversion; state.parser = createRegexParseState(); state.phase = "compile";
+          }
+          recompileSandboxRegex(receiver, state.source, state.flags as string, compilation, state.parser);
           return receiver;
         } finally {
           release();

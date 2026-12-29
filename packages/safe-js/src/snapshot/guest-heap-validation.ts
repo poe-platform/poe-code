@@ -1777,6 +1777,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (value === undefined || absent(value) || typeof value === "string" || typeof value === "number") continue;
             const ref = record(value);
             if (ref.kind === "number" && ["Infinity", "-Infinity", "NaN", "-0"].includes(String(ref.value))) continue;
+            if (ref.kind === "bigint") {
+              fields(ref, ["kind", "value"]); validateBigIntData(ref.value);
+              if (ref.value.startsWith("-")) throw new TypeError("Invalid RegExp bound.");
+              continue;
+            }
             const data = reference(value, ["object", "array"]);
             if (visited.has(data)) continue;
             visited.add(data);
@@ -1942,7 +1947,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             for (const value of repetitions) {
               const pending = record(reference(value, ["object"]).entries);
               fields(pending, ["state", "count", "phase"], ["child"]);
-              matchState(pending.state); integer(pending.count);
+              matchState(pending.state);
+              if (typeof pending.count === "number") integer(pending.count);
+              else {
+                const count = record(pending.count); fields(count, ["kind", "value"]);
+                if (count.kind !== "bigint") throw new TypeError("Invalid RegExp repetition count.");
+                validateBigIntData(count.value);
+                if (count.value.startsWith("-")) throw new TypeError("Invalid RegExp repetition count.");
+              }
               if (integer(pending.phase) > 5) throw new TypeError("Invalid RegExp repetition phase.");
               if ((pending.phase === 3 || pending.phase === 4) && pending.child === undefined)
                 throw new TypeError("Missing RegExp repetition child.");

@@ -1,3 +1,5 @@
+import { validateBigIntData } from "./bigint.js";
+
 // Compiled patterns use the same object/array heap records as continuation data.
 export function validateRegexPattern(value: unknown, source: string, flags: string, heap: Record<string, unknown>): Map<object, "node" | "set" | "item"> {
   const fail = (): never => { throw new TypeError("Invalid compiled RegExp pattern."); };
@@ -49,7 +51,16 @@ export function validateRegexPattern(value: unknown, source: string, flags: stri
   };
   const bool = (value: unknown) => { if (typeof value !== "boolean") fail(); };
   const text = (value: unknown) => { if (typeof value !== "string") fail(); };
-  const bound = (value: unknown): number => { integer(value); return value as number; };
+  const bound = (value: unknown): number | bigint => {
+    if (typeof value === "number") { integer(value); return value; }
+    const saved = record(value);
+    fields(saved, ["kind", "value"]);
+    if (saved.kind !== "bigint") return fail();
+    validateBigIntData(saved.value);
+    const result = BigInt(saved.value);
+    if (result < 0n) return fail();
+    return result;
+  };
   const unicode = flags.includes("u") || flags.includes("v");
   const character = (value: unknown): string => {
     if (typeof value !== "string" || !(value.length === 1 || unicode && value.length === 2 && value.codePointAt(0)! > 0xffff)) return fail();

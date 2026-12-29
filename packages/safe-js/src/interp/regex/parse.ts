@@ -46,7 +46,7 @@ export type RegexNode =
   | { type: "group"; capturing: boolean; index?: number; name?: string; modifiers?: RegexModifiers; body: RegexNode }
   | { type: "lookahead"; negated: boolean; body: RegexNode }
   | { type: "lookbehind"; negated: boolean; body: RegexNode }
-  | { type: "quantifier"; body: RegexNode; min: number; max?: number; greedy: boolean };
+  | { type: "quantifier"; body: RegexNode; min: number | bigint; max?: number | bigint; greedy: boolean };
 
 export type RegexPattern = {
   source: string;
@@ -56,8 +56,8 @@ export type RegexPattern = {
   groups?: Record<string, number[]>;
 };
 
-type Quantifier = { min: number; max?: number };
-type ParseValue = RegexModifiers | RegexNode | CharacterClassItem | CharacterSet | Quantifier | string | number | string[] | undefined;
+type Quantifier = { min: number | bigint; max?: number | bigint };
+type ParseValue = RegexModifiers | RegexNode | CharacterClassItem | CharacterSet | Quantifier | string | number | bigint | string[] | undefined;
 type ParseFrame = { step: number } & (
   | { kind: "pattern"; flagIndex: number; body?: RegexNode }
   | { kind: "alternation"; alternatives: RegexNode[] }
@@ -76,7 +76,7 @@ type ParseFrame = { step: number } & (
   | { kind: "captures"; index: number; count: number; escaped: boolean; characterClass: boolean }
   | { kind: "name"; start: number; value: string; character: string; begin: number; index: number }
   | { kind: "validate"; node: RegexNode; children: RegexNode[]; index: number; names: string[]; seen: Record<string, boolean>; childNames: string[]; nameIndex: number }
-  | { kind: "quantifier"; start: number; min?: number; max?: number }
+  | { kind: "quantifier"; start: number; min?: number | bigint; max?: number | bigint }
   | { kind: "decimal"; start: number }
 );
 
@@ -697,11 +697,10 @@ class RegexParser {
           this.position++; frame.step = 1; this.push({kind: "decimal", step: 0, start: this.position}); return;
         }
         if (frame.step === 1) {
-          frame.min = this.state.value as number | undefined;
+          frame.min = this.state.value as number | bigint | undefined;
           if (frame.min === undefined) { this.position = frame.start; this.finish(); return; }
           if (this.peek() === "}") {
             this.position++;
-            if (!Number.isSafeInteger(frame.min)) this.fail("Quantifier is too large", frame.start);
             this.guard.allocate(3); this.finish({min: frame.min, max: frame.min}); return;
           }
           if (this.peek() !== ",") {
@@ -710,13 +709,12 @@ class RegexParser {
           }
           this.position++; frame.step = 2; this.push({kind: "decimal", step: 0, start: this.position}); return;
         }
-        const min = frame.min!, max = this.state.value as number | undefined;
+        const min = frame.min!, max = this.state.value as number | bigint | undefined;
         if (this.peek() !== "}") {
           if (!this.unicode) { this.position = frame.start; this.finish(); return; }
           this.fail("Unterminated quantifier", frame.start);
         }
         this.position++;
-        if (!Number.isSafeInteger(min) || (max !== undefined && !Number.isSafeInteger(max))) this.fail("Quantifier is too large", frame.start);
         if (max !== undefined && min > max) this.fail("Quantifier range is out of order", frame.start);
         this.guard.allocate(3); this.finish({min, max}); return;
       }
@@ -726,7 +724,8 @@ class RegexParser {
           if (frame.start === this.position) { this.finish(); return; }
           this.guard.allocate(this.position - frame.start); this.guard.work(this.position - frame.start); frame.step = 1; return;
         }
-        this.finish(Number(this.source.slice(frame.start, this.position))); return;
+        const decimal = this.source.slice(frame.start, this.position), value = Number(decimal);
+        this.finish(Number.isSafeInteger(value) ? value : BigInt(decimal)); return;
       }
     }
   }

@@ -220,7 +220,10 @@ function measureNode(root: RegexNode): number {
           (node.modifiers === undefined ? 0 : 2 + Object.keys(node.modifiers).length);
         pending.push(node.body); break;
       case "lookahead": case "lookbehind": units += 4; pending.push(node.body); break;
-      case "quantifier": units += Object.hasOwn(node, "max") ? 6 : 5; pending.push(node.body); break;
+      case "quantifier":
+        units += Object.hasOwn(node, "max") ? 6 : 5;
+        for (const bound of [node.min, node.max]) if (typeof bound === "bigint") units += bound.toString(16).length - 1;
+        pending.push(node.body); break;
     }
   }
   return units;

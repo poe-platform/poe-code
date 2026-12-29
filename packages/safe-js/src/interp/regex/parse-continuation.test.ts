@@ -15,7 +15,9 @@ const patterns = [
   ["(?im-s:(?<=a)(?!b).)", ""], ["[[a-z]&&[^aeiou]]", "v"], ["[\\q{ab|c}--[d]]", "v"],
   ["\\p{Script=Greek}\\P{ASCII}\\u{1f600}\\uD83D\\uDE00", "u"],
   ["(?<\\u0061>.)\\k<a>", "u"], ["(?<\\u{10400}>a)\\k<\\u{10400}>", "u"],
-  ["a{2,}b{4}c{bad}\\xZ\\uZ", ""], ["[^]", ""], ["[\\q{|ab|😀}]", "v"]
+  ["a{2,}b{4}c{bad}\\xZ\\uZ", ""], ["[^]", ""], ["[\\q{|ab|😀}]", "v"],
+  ["a{9007199254740993}b{0,9007199254740992}?c{9007199254740993,}", "u"],
+  [`a{${"9".repeat(310)}}`, "v"], ["a{0009007199254740993,9007199254740994}", ""]
 ];
 
 it.each(patterns)("resumes parsing %s with flags %s without repeating charged work", (source, flags) => {
@@ -39,7 +41,8 @@ it.each(patterns)("resumes parsing %s with flags %s without repeating charged wo
 it.each([
   ["(", ""], ["[a-", ""], ["a{3,2}", ""], ["*a", ""], ["a", "gg"], ["a", "uv"],
   ["\\k<x>", "u"], ["(?<x>a)(?<x>b)", "u"], ["[a--b&&c]", "v"], ["[^\\q{ab}]", "v"],
-  ["\\u{110000}", "u"], ["(?<1>a)", "u"], ["(?i-i:a)", ""], ["\\p{NoSuchProperty}", "u"]
+  ["\\u{110000}", "u"], ["(?<1>a)", "u"], ["(?i-i:a)", ""], ["\\p{NoSuchProperty}", "u"],
+  ["a{9007199254740993,9007199254740992}", "u"], ["a{9007199254740993,x}", "u"]
 ])("retains syntax errors while parsing %s with flags %s", (source, flags) => {
   let expected: unknown;
   try { parseRegex(source, flags); } catch (error) { expected = error; }

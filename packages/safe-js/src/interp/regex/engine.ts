@@ -18,7 +18,7 @@ type MatchFrame = {
   node: RegexNode; state: MatchState; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1;
   phase: number; index: number; done: boolean;
   child?: MatchFrame; continuation?: MatchFrame;
-  pending?: Array<{state: MatchState; count: number; phase: number; child?: MatchFrame}>;
+  pending?: Array<{state: MatchState; count: number | bigint; phase: number; child?: MatchFrame}>;
   position?: number; reference?: number; end?: number; capture?: Capture;
   lengths?: number[]; unicodeSet?: UnicodeSetProgress;
 };
@@ -217,7 +217,7 @@ class RegexMatcher {
         return;
       }
       case "quantifier": {
-        frame.pending ??= [{state, count: 0, phase: 0}];
+        frame.pending ??= [{state, count: typeof node.min === "bigint" || typeof node.max === "bigint" ? 0n : 0, phase: 0}];
         const current = frame.pending[frame.pending.length - 1];
         if (current === undefined) { this.finish(frame); return; }
         if (current.phase === 0) { this.budget?.visitNode(); current.phase = 1; }
@@ -236,11 +236,13 @@ class RegexMatcher {
           if (outcome.done) current.phase = 5;
           else {
             current.phase = 3; const result = outcome.value!;
+            const count = typeof current.count === "bigint" || current.count === Number.MAX_SAFE_INTEGER
+              ? BigInt(current.count) + 1n : current.count + 1;
             if (result.position === current.state.position) {
               if (current.count >= node.min) return;
-              if (current.count + 1 >= node.min) { this.finish(frame, result); return; }
+              if (count >= node.min) { this.finish(frame, result); return; }
             }
-            frame.pending.push({state: result, count: current.count + 1, phase: 0}); return;
+            frame.pending.push({state: result, count, phase: 0}); return;
           }
         }
         frame.pending.pop();

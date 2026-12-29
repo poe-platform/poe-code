@@ -17,7 +17,12 @@ it.each([
   ["empty range", "[a-z]", "u", (item: any) => { item.from = ""; }],
   ["reversed range", "[a-z]", "u", (item: any) => { item.from = "z"; item.to = "a"; }],
   ["wide character", "[a]", "u", (item: any) => { item.value = "ab"; }],
-  ["infinite minimum", "a{2}", "", (item: any) => { item.min = {kind: "number", value: "Infinity"}; }]
+  ["infinite minimum", "a{2}", "", (item: any) => { item.min = {kind: "number", value: "Infinity"}; }],
+  ["negative bigint minimum", "a{9007199254740993}", "", (item: any) => { item.min = {kind: "bigint", value: "-1"}; }],
+  ["noncanonical bigint maximum", "a{0,9007199254740993}", "", (item: any) => { item.max = {kind: "bigint", value: "01"}; }],
+  ["reversed bigint bounds", "a{9007199254740992,9007199254740993}", "", (item: any) => {
+    item.min = {kind: "bigint", value: "9007199254740993"}; item.max = {kind: "bigint", value: "9007199254740992"};
+  }]
 ])("rejects compiled %s before restoring", (_name, pattern, flags, corrupt) => {
   const source = "await task()", regex = createSandboxRegex(pattern as string, flags as string);
   const snapshot = JSON.parse(JSON.stringify(serialize({source, currentAstNodeId: 1,

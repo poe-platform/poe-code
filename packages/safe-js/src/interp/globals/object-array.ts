@@ -23,7 +23,7 @@ import { nextArrayIterator } from "../methods/array-iterator.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { retainValues, runResources } from "../resources.js";
 import { createCapturedException, createThrowCompletion, isCapturedException } from "../exceptions.js";
-import { HostCallResumabilityError } from "../host-call.js";
+import { isFatalHostError } from "../host-call.js";
 import { isSandboxDate } from "../date.js";
 import { createSandboxBox } from "../boxed.js";
 import { createObjectGlobal, hasOwnSandboxProperty } from "./object.js";
@@ -912,16 +912,16 @@ async function objectFromSandboxEntries(
           default: throw new TypeError("Invalid Object.fromEntries phase.");
         }
       } catch (caught) {
-        const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || caught.reason instanceof HostCallResumabilityError) ? caught.reason : caught;
+        const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
         if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
         if (state.phase === "close-method" || state.phase === "close") {
-          if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+          if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           delete state.property; delete state.closeMethod;
           state.phase = "throw";
           continue;
         }
         if (iterator === undefined || !["step", "key", "entry-value", "convert", "define", "check"].includes(state.phase)) throw error;
-        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
           try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
           throw error;
         }
@@ -1475,16 +1475,16 @@ async function arrayFromSandboxValues(
           default: throw new TypeError("Invalid Array.from phase.");
         }
       } catch (caught) {
-        const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || caught.reason instanceof HostCallResumabilityError) ? caught.reason : caught;
+        const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
         if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
         if (state.phase === "close-method" || state.phase === "close") {
-          if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+          if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           delete state.property; delete state.closeMethod;
           state.phase = "throw";
           continue;
         }
         if (iterator === undefined || !["step", "map", "charge", "define", "check"].includes(state.phase)) throw error;
-        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
           try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
           throw error;
         }

@@ -1,3 +1,4 @@
+import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
@@ -99,6 +100,7 @@ type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resu
 
 export type GuestHeapNode<T> =
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
+  | ({kind: "dynamic-compilation"} & Omit<DynamicCompilationProgress, "parser"> & {parser?: T})
   | ({kind: "reflection-frame"} & ReflectionFrame<T>)
   | ({kind: "iterator-helper-frame"} & IteratorHelperFrame<T>)
   | ({kind: "native-string-frame"} & NativeStringFrame<T>)
@@ -305,6 +307,15 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   };
   const revoker = guestProxyRevokers.get(value);
   if (revoker !== undefined) return {kind: "guest-proxy-revoker", proxy: encode(revoker.proxy), state: captureObjectState(value, encode)!};
+  if (dynamicCompilations.has(value)) {
+    const progress = value as DynamicCompilationProgress;
+    const {parser, syntax, ...cursor} = progress;
+    return {kind: "dynamic-compilation", ...cursor,
+      ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+      ...(cursor.guard === undefined ? {} : {guard: {...cursor.guard}}),
+      ...(parser === undefined ? {} : {parser: encode(parser)})};
+  }
   if (dynamicSourceRecords.has(value)) {
     const name = builtinSourceNames.get(value);
     if (name !== undefined) return {kind: "builtin-source", name};

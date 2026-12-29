@@ -1,5 +1,5 @@
 import {sandboxString} from "../string-coercion.js";
-import {HostCallResumabilityError} from "../host-call.js";
+import {isFatalHostError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -78,7 +78,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                   else state.accumulator = budget.allocateString((state.accumulator as string) + converted);
                 } catch (error) {
                   delete state.conversion;
-                  if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+                  if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
                   close(createThrowCompletion(error, budget, context.stack).value, true);
                   break;
                 }
@@ -138,7 +138,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                     selected = await invokeBuiltinClosure(state.callback as SandboxClosure,
                       name === "reduce" ? [state.accumulator, state.value, state.index] : [state.value, state.index], budget, context, undefined);
                   } catch (error) {
-                    if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+                    if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
                     close(createThrowCompletion(error, budget, context.stack).value, true);
                     break;
                   }
@@ -166,7 +166,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                     if (result === null || typeof result !== "object") throw new TypeError("Iterator return must return an object.");
                   }
                 } catch (error) {
-                  if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError || !state.throwing) throw error;
+                  if (isFatalSandboxError(error) || isFatalHostError(error) || !state.throwing) throw error;
                 }
                 if (state.throwing) throw state.completion;
                 return state.completion;

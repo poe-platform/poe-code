@@ -1,3 +1,4 @@
+import {isFatalHostError} from "./host-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
 import {promiseResolvingFunctions} from "./promise-resolvers.js";
@@ -54,10 +55,10 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   // settles this notification and never executes guest code itself.
   void aborted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
-    if (!isFatalSandboxError(reason) && awaited !== undefined && signal !== undefined && hasPromiseCancellation(awaited, signal)) return;
+    if (!(isFatalSandboxError(reason) || isFatalHostError(reason)) && awaited !== undefined && signal !== undefined && hasPromiseCancellation(awaited, signal)) return;
     const status = awaited === undefined ? undefined : promiseStates.get(awaited)?.status;
-    if (!isFatalSandboxError(reason) && (status === "fulfilled" || status === "rejected")) return;
-    if (isFatalSandboxError(reason)) {
+    if (!(isFatalSandboxError(reason) || isFatalHostError(reason)) && (status === "fulfilled" || status === "rejected")) return;
+    if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
       release();
       driver.phase = "running";
       await withFatalPromiseCleanup(() => advanceAsyncFunction(driver, "rejected", reason, budget, context));
@@ -106,7 +107,7 @@ export function startAsyncFunction(initialize: (onSuspend: () => void, driver: A
     } catch (error) {
       driver.phase = "done";
       if (driver.generator !== undefined) driver.generator.state = "done";
-      if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
+      if ((isFatalSandboxError(error) || isFatalHostError(error)) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
       await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
   }).then(completePrefix, error => {capability.rejectNative(error); failPrefix(error);});
@@ -166,7 +167,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
         asyncFunctionSuspensionNotifications.get(driver)?.(true);
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
-        if (isFatalSandboxError(error)) throw error;
+        if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
         action = "rejected";
         value = createThrowCompletion(error, budget, context?.stack ?? []).value;
       } finally {delete origin.checkpoint;}
@@ -224,7 +225,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     abortReleases.get(driver)?.();
     driver.phase = "done";
     if (driver.generator !== undefined) driver.generator.state = "done";
-    if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
+    if ((isFatalSandboxError(error) || isFatalHostError(error)) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
     await driver.capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
   } finally {release();}
 }

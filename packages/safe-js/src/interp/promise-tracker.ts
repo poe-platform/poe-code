@@ -1,9 +1,10 @@
+import {isFatalHostError} from "./host-call.js";
 import { asyncFunctionResultOwners } from "./async-function-driver.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 
 import type { ErrorSourceSpan } from "../error/shape.js";
-import { SandboxError } from "./budget.js";
+import { isFatalSandboxError } from "./budget.js";
 import { getJobAttribution, withJobAttribution } from "./jobs.js";
 import { promiseStates } from "./promise-state.js";
 import type { SandboxPromise, SandboxValue } from "./values.js";
@@ -22,10 +23,10 @@ export class SandboxPromiseRejectionTracker {
   private readonly records = new Set<TrackedPromise>();
   private readonly recordsByPromise = new WeakMap<SandboxPromise, TrackedPromise>();
   private readonly activeOperations = new WeakSet<object>();
-  private fatalRejection: SandboxError | undefined;
-  private readonly fatalWaiters = new Set<(error: SandboxError) => void>();
+  private fatalRejection: Error | undefined;
+  private readonly fatalWaiters = new Set<(error: Error) => void>();
 
-  get failure(): SandboxError | undefined {
+  get failure(): Error | undefined {
     return this.fatalRejection;
   }
 
@@ -43,7 +44,7 @@ export class SandboxPromiseRejectionTracker {
     if (owner !== undefined) this.activeOperations.delete(owner);
   }
 
-  onFatalRejection(interrupt: (error: SandboxError) => void): () => void {
+  onFatalRejection(interrupt: (error: Error) => void): () => void {
     if (this.fatalRejection === undefined) this.fatalWaiters.add(interrupt);
     else interrupt(this.fatalRejection);
     return () => this.fatalWaiters.delete(interrupt);
@@ -93,8 +94,7 @@ export class SandboxPromiseRejectionTracker {
       (reason: SandboxValue) => {
         if (
           this.fatalRejection === undefined &&
-          reason instanceof SandboxError &&
-          (reason.code === "budgetExceeded" || reason.code === "reentry")
+          (isFatalSandboxError(reason) || isFatalHostError(reason))
         ) {
           this.fatalRejection = reason;
           for (const interrupt of this.fatalWaiters) interrupt(reason);
@@ -168,7 +168,7 @@ export function assertPromiseExecutionAllowed(): void {
 }
 
 export function onFatalPromiseRejection(
-  interrupt: (error: SandboxError) => void
+  interrupt: (error: Error) => void
 ): (() => void) | undefined {
   if (fatalRejectionCleanup.getStore() === true) return undefined;
   return activePromiseTracker.getStore()?.onFatalRejection(interrupt);

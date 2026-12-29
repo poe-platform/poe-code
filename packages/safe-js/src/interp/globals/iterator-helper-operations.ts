@@ -2,7 +2,7 @@ import {isFatalSandboxError, type Budget} from "../budget.js";
 import {invokeBuiltinClosure} from "../builtin-call.js";
 import {createDataCheckpoint} from "../data-checkpoint.js";
 import {createThrowCompletion} from "../exceptions.js";
-import {HostCallResumabilityError} from "../host-call.js";
+import {isFatalHostError} from "../host-call.js";
 import {intrinsicRealmContexts, getFunctionRealm} from "../function-realm.js";
 import {createIteratorHelperFrame, iteratorHelperMethods, iteratorHelperExecutions, type IteratorHelperFrame} from "../iterator-helper-frame.js";
 import {iteratorHelperStates, type IteratorHelperState} from "../iterator-helper.js";
@@ -25,7 +25,7 @@ export function installIteratorHelpers(common:SandboxObject, prototype:SandboxOb
       const size=args[0], undersized=args[1]===undefined?"only-full":args[1];
       let originalError:unknown;
       const close=(error:unknown)=>{
-        if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;
+        if(isFatalSandboxError(error) || isFatalHostError(error))throw error;
         originalError=error;
         frame.error=createThrowCompletion(error,budget,context.stack).value;frame.throwing=true;frame.phase="close-method";
       };
@@ -105,7 +105,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
     return yieldValue(values);
   };
   const close=(error:unknown)=>{
-    if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;
+    if(isFatalSandboxError(error) || isFatalHostError(error))throw error;
     frame.error=createThrowCompletion(error,bodyBudget,context.stack).value;frame.throwing=true;
     frame.inner=false;frame.closeMethod=undefined;frame.phase="close-method";
   };
@@ -248,7 +248,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
         }
       }catch(error){
         if(joint!==undefined){
-          if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;
+          if(isFatalSandboxError(error) || isFatalHostError(error))throw error;
           const closing=frame.phase==="close-method" || frame.phase==="close";
           joint.cursors[frame.position!]=null;
           if(!frame.throwing)close(error);
@@ -262,7 +262,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
     }
   }catch(error){
     finish();
-    if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;
+    if(isFatalSandboxError(error) || isFatalHostError(error))throw error;
     throw createThrowCompletion(error,bodyBudget,context.stack).value;
   }finally{iteratorHelperExecutions.delete(frame.receiver as object);release();}
 }
@@ -280,6 +280,6 @@ async function closeHelperIterator(frame:IteratorHelperFrame,receiver:SandboxVal
       const result=await invokeBuiltinClosure(frame.closeMethod,[],budget,context,receiver);
       if(result===null || typeof result!=="object")throw new TypeError("Iterator return must return an object.");
     }
-  }catch(error){if(!frame.throwing && frame.error===undefined || isFatalSandboxError(error) || error instanceof HostCallResumabilityError)throw error;}
+  }catch(error){if(!frame.throwing && frame.error===undefined || isFatalSandboxError(error) || isFatalHostError(error))throw error;}
   if(frame.throwing || frame.error!==undefined)throw frame.error;
 }

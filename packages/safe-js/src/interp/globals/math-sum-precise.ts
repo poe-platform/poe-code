@@ -1,5 +1,5 @@
 import { isFatalSandboxError, type Budget } from "../budget.js";
-import { HostCallResumabilityError } from "../host-call.js";
+import { isFatalHostError } from "../host-call.js";
 import { isCapturedException } from "../exceptions.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
@@ -112,7 +112,7 @@ export async function sumPrecise(source: SandboxValue, budget: Budget, context?:
             } else await closeIterator(iterator!, true);
           } catch (caught) {
             const error = isCapturedException(caught) ? caught.reason : caught;
-            if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+            if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           }
           delete state.closeMethod; delete state.property; state.phase = "throw";
           break;

@@ -49,7 +49,7 @@ import {
 } from "./interp/promise-tracker.js";
 import {
   HostCallJournal,
-  HostCallResumabilityError,
+  isFatalHostError,
   type HostCallRecord,
   type HostCallReplay,
   type HostCallResumeProvider
@@ -739,10 +739,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
         } catch (caught) {
           const failure = runResources.getStore()?.signal;
-          const reason = failure?.aborted && (isFatalSandboxError(failure.reason) || failure.reason instanceof HostCallResumabilityError)
+          const reason = failure?.aborted && (isFatalSandboxError(failure.reason) || isFatalHostError(failure.reason))
             ? failure.reason : caught;
           const error = moduleController?.signal.aborted ? moduleController.signal.reason
-            : sourceGraph !== undefined && !isFatalSandboxError(reason) && !(reason instanceof HostCallResumabilityError)
+            : sourceGraph !== undefined && !isFatalSandboxError(reason) && !isFatalHostError(reason)
               ? surfaceThrownValue(reason, budget) : reason;
           promiseReplay.fail(error);
           materializeWrappedErrorCause(error);
@@ -750,7 +750,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             try {
               if (cancellationSnapshotError !== undefined) throw cancellationSnapshotError.reason;
               const snapshot = cancellationSnapshot ?? (
-                !isFatalSandboxError(error) && captureExecutionSnapshot !== undefined && executionFrame !== undefined &&
+                !isFatalSandboxError(error) && !isFatalHostError(error) && captureExecutionSnapshot !== undefined && executionFrame !== undefined &&
                 asyncFunctionResultOwners.get(executionFrame)?.phase === "done" &&
                 promiseStates.get(executionFrame)?.status === "fulfilled"
                   ? captureExecutionSnapshot() : createFailureSnapshot());

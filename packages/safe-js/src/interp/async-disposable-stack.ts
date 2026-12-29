@@ -1,3 +1,4 @@
+import {isFatalHostError} from "./host-call.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { registerFunctionRealm } from "./function-realm.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
@@ -81,7 +82,7 @@ export async function advanceAsyncCleanup(cleanup: AsyncCleanupState, budget: Bu
         result = await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
         delete cleanup.current;
       } catch (error) {
-        if (isFatalSandboxError(error)) throw error;
+        if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
         delete cleanup.current;
         const value = createThrowCompletion(error, budget, context?.stack ?? []).value;
         if (current.syncFallback && !current.synchronous) {await wait(value, true); return;}
@@ -97,8 +98,8 @@ export async function advanceAsyncCleanup(cleanup: AsyncCleanupState, budget: Bu
     cleanup.phase = "done";
     await (cleanup.failed ? cleanup.capability.reject : cleanup.capability.resolve).call([cleanup.failure], context);
   } catch (error) {
-    if (isFatalSandboxError(error)) {
-      if (error.budget === "steps" && cleanup.frame !== undefined) cleanup.checkpoint = true;
+    if (isFatalSandboxError(error) || isFatalHostError(error)) {
+      if (isFatalSandboxError(error) && error.budget === "steps" && cleanup.frame !== undefined) cleanup.checkpoint = true;
       throw error;
     }
     cleanup.phase = "done";

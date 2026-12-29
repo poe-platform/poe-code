@@ -9,7 +9,7 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
-import { HostCallResumabilityError } from "./host-call.js";
+import { isFatalHostError } from "./host-call.js";
 import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
@@ -165,7 +165,7 @@ export function attachPendingPromiseReaction(
         value = createIteratorResult(value, iterator.done, budget);
       const asyncContinuation = isSandboxClosure(handler) ? asyncFunctionHandlers.get(handler) : undefined;
       const generatorContinuation = isSandboxClosure(handler) ? asyncGeneratorHandlers.get(handler) : undefined;
-      if (isSandboxClosure(handler) && status === "rejected" && isFatalSandboxError(value) &&
+      if (isSandboxClosure(handler) && status === "rejected" && (isFatalSandboxError(value) || isFatalHostError(value)) &&
           (asyncContinuation !== undefined || (generatorContinuation !== undefined && generatorContinuation.driver.generator.state !== "done"))) {
         capability.fulfill(runPromiseJob(() => {
           continuation.phase = "running";
@@ -190,6 +190,9 @@ export function attachPendingPromiseReaction(
     reason => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onRejected, reason, "rejected")))
   );
   trackPromiseContinuation(capability.promise, continuation);
+  if (reactionCapability !== undefined) void capability.promise.promise.catch(error => {
+    if (isFatalSandboxError(error) || isFatalHostError(error)) pendingPromiseRejectors.get(reactionCapability.promise)?.(error);
+  });
   const asyncHandler = isSandboxClosure(onRejected) ? asyncFunctionHandlers.get(onRejected) : undefined;
   const generatorHandler = isSandboxClosure(onRejected) ? asyncGeneratorHandlers.get(onRejected) : undefined;
   if (generatorHandler !== undefined) {
@@ -252,8 +255,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       else if (isPromiseLike(result)) createSandboxPromise(Promise.resolve(result));
     } catch (error) {
       if (
-        error instanceof SandboxError &&
-        (error.code === "budgetExceeded" || error.code === "reentry")
+        isFatalSandboxError(error) || isFatalHostError(error)
       ) {
         observeSandboxPromise(pending);
         throw error;
@@ -392,7 +394,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
               progress.value = await invokeBuiltinClosure(callback, args, budget, context, undefined);
               progress.phase = "fulfilled";
             } catch (error) {
-              if (isFatalSandboxError(error)) throw error;
+              if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
               progress.value = createThrowCompletion(error, budget, context?.stack ?? []).value;
               progress.phase = "rejected";
             }
@@ -598,7 +600,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
             if (isSandboxPromise(capability.promise)) {
               const rejectNative = pendingPromiseRejectors.get(capability.promise);
               if (rejectNative !== undefined) void completion.promise.catch(error => {
-                if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) rejectNative(error);
+                if (isFatalSandboxError(error) || isFatalHostError(error)) rejectNative(error);
               });
             }
             return capability.promise;
@@ -961,7 +963,7 @@ async function settleIterable(
             return capability.promise;
         }
       } catch (error) {
-        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
           if (!(isFatalSandboxError(error) && error.budget === "steps" && frame !== undefined) &&
               ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);
           if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise, frame !== undefined && isFatalSandboxError(error) && error.budget === "steps");
@@ -1206,7 +1208,7 @@ export function enqueueThenableInvocation(
       return {value};
     } catch(error) {
       const reason=isCapturedException(error)?error.reason:error;
-      if(isFatalSandboxError(reason))throw reason;
+      if(isFatalSandboxError(reason) || isFatalHostError(reason))throw reason;
       bridge.invocation.rejected(createThrowCompletion(error,budget,options.context?.stack ?? []).value);
       return {value:undefined};
     } finally {delete bridge.state.invocation;}
@@ -1217,7 +1219,7 @@ export function enqueueThenableInvocation(
   if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);
   void job.then(({value}) => {
     if (isSandboxPromise(value)) void value.promise.catch(error => {
-      if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry"))
+      if (isFatalSandboxError(error) || isFatalHostError(error))
         bridge.rejectNative(error);
     });
   }, bridge.rejectNative);
@@ -1271,7 +1273,7 @@ export function createThenableBridge(
       fulfilled: () => { state.invocationPending = false; },
       rejected: (error: SandboxValue) => {
         state.invocationPending = false;
-        if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry")) {
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
           reject(error);
           return;
         }
@@ -1320,7 +1322,7 @@ function runCapabilityReaction(
 ): Promise<undefined> {
   return runPromiseJob(async () => {
     if (continuation !== undefined) continuation.phase = "running";
-    if (value instanceof SandboxError && (value.code === "budgetExceeded" || value.code === "reentry")) {
+    if (isFatalSandboxError(value) || isFatalHostError(value)) {
       throw value;
     }
     let completion = continuation?.settlement?.status ?? state;
@@ -1334,7 +1336,7 @@ function runCapabilityReaction(
         finally {leaveCall();}
         completion = "fulfilled";
       } catch (error) {
-        if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry")) {
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
           throw error;
         }
         completion = "rejected";

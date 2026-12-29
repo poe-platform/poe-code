@@ -1,3 +1,4 @@
+import {isFatalHostError} from "./host-call.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
 import {reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
@@ -59,7 +60,7 @@ export function bindAsyncGeneratorSignal(generator: SandboxGenerator, signal: Ab
   const detachFatal = onFatalPromiseRejection(notify);
   void interrupted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
-    if (isFatalSandboxError(reason)) {
+    if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
       release();
       driver.phase = "running";
       await withFatalPromiseCleanup(async () => {
@@ -231,7 +232,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       try {
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
-        if (isFatalSandboxError(error)) throw error;
+        if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
         method = "throw";
         value = createThrowCompletion(error, budget, context?.stack ?? []).value;
       } finally {delete origin.checkpoint;}
@@ -251,7 +252,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
     else await settleGeneratorRequest(driver, "fulfilled", produced, result.done === true, budget, context);
   } catch (error) {
     generator.state = "done";
-    if (isFatalSandboxError(error)) {rejectGeneratorQueue(driver, error); throw error;}
+    if ((isFatalSandboxError(error) || isFatalHostError(error))) {rejectGeneratorQueue(driver, error); throw error;}
     await settleGeneratorRequest(driver, "rejected", createThrowCompletion(error, budget, context?.stack ?? []).value, true, budget, context);
   } finally {release();}
 }

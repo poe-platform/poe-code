@@ -1,7 +1,7 @@
 import { validateRegexPattern } from "./regex-pattern.js";
 import {isNumericTypedArray} from "../interp/typed-array.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
-import { replaceErrorStack, sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
+import { SnapshotValidationError, type SnapshotValidationCode, sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { validateBigIntData } from "./bigint.js";
 import { validateRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
 import { wellKnownSymbols } from "../interp/symbols.js";
@@ -43,29 +43,7 @@ const TAGGED_VALUE_KINDS = new Set([
   "undefined"
 ]);
 
-export type SnapshotValidationCode =
-  | "budgetExceeded"
-  | "danglingReference"
-  | "duplicateId"
-  | "invalidCycle"
-  | "invalidState"
-  | "invalidType"
-  | "invalidValue"
-  | "unknownTag"
-  | "unsupportedVersion";
-
-export class SnapshotValidationError extends Error {
-  readonly code: SnapshotValidationCode;
-  readonly path: string;
-
-  constructor(code: SnapshotValidationCode, path: string, detail: string) {
-    super(`Invalid snapshot at ${path}: ${detail}`);
-    this.name = "SnapshotValidationError";
-    this.code = code;
-    this.path = path;
-    replaceErrorStack(this);
-  }
-}
+export {SnapshotValidationError, type SnapshotValidationCode} from "../error/shape.js";
 
 type ValidationLimits = {
   maxCallDepth: number;
@@ -85,6 +63,7 @@ type ValidationState = {
   dataPrototypes?: WeakSet<object>;
   allowHostFunctionState?: boolean;
   scopeResourceNodes?: ReadonlySet<unknown>;
+  compilationStates?: ReadonlySet<unknown>;
 };
 
 export function validateSnapshotData(value: unknown): void {
@@ -257,7 +236,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-cleanup": {frame: "reflection-frame"},
   "adoption-resolver": { bridge: "promise-adoption" }
 };
-const internalContinuationKinds = new Set([...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+const internalContinuationKinds = new Set(["dynamic-compilation", ...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
 const propertyMapHeapKinds: ReadonlySet<unknown> = new Set([
   "object", "array", "regexp-iterator", "collection-iterator", "float32array", "typedarray"
 ]);
@@ -285,6 +264,14 @@ function validateDumpReferences(
       if (reference.kind === "ref") resources.add(heap[String(reference.id)]);
     }
     state.scopeResourceNodes = resources;
+    const compilations = new Set<unknown>();
+    for (const raw of Object.values(heap)) {
+      const frame = raw as Record<string, unknown>;
+      if (frame.kind !== "reflection-frame" || !["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(String(frame.operation))) continue;
+      const owner = heap[String((frame.state as {id?: number})?.id)] as {entries?: unknown} | undefined;
+      if (owner?.entries !== undefined) compilations.add(owner.entries);
+    }
+    state.compilationStates = compilations;
   }
   if (value === null || typeof value !== "object") return;
   if (depth > state.limits.maxDepth)
@@ -352,7 +339,9 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
+      role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
+        role === "property-map" && state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
+        : (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
         : (role === "continuation-call" || role === "expression" && (record.kind === "field" || record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "resource-state" && key === "awaitFrame" ? "reflection-frame"
@@ -699,8 +688,12 @@ function validateReferences(
       if (record.kind === "generator") validateGenerator(record, path, refs.nodeById);
     }
   }
-  for (const [key, entry] of Object.entries(record))
+  for (const [key, entry] of Object.entries(record)) {
+    // Pending syntax is scalar compiler metadata, already shape-checked above.
+    // Its function kind is not a legacy generator value tag.
+    if (record.kind === "dynamic-compilation" && key === "syntax") continue;
     validateReferences(entry, `${path}${formatKey(key)}`, depth + 1, state, refs);
+  }
 }
 
 function validateValue(value: unknown, path: string, depth: number, state: ValidationState): void {

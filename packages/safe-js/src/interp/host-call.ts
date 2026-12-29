@@ -1,3 +1,5 @@
+import {SnapshotValidationError} from "../error/shape.js";
+import {types} from "#safe-js-platform";
 import { hostCapabilityIdentities, type HostCallInvocation } from "./host-call-state.js";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -154,6 +156,10 @@ export class HostCallResumabilityError extends Error {
     this.callId = record.id;
     this.lifecycle = record.lifecycle;
   }
+}
+
+export function isFatalHostError(error: unknown): error is HostCallResumabilityError | SnapshotValidationError {
+  return error instanceof HostCallResumabilityError || (!types.isProxy(error) && error instanceof SnapshotValidationError);
 }
 
 export class UnresolvedReplayCapabilityError extends TypeError {

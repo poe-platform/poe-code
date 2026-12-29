@@ -16,7 +16,7 @@ import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
 import {invokeBuiltinClosure} from "../interp/builtin-call.js";
 import {coerceThrownValue} from "../interp/exceptions.js";
 import {pendingPromiseRejectors} from "../interp/promise.js";
-import {HostCallResumabilityError} from "../interp/host-call.js";
+import {isFatalHostError} from "../interp/host-call.js";
 import {Budget, isFatalSandboxError, SandboxError} from "../interp/budget.js";
 import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
 
@@ -295,13 +295,13 @@ export class SourceModuleGraph {
       void importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability, entry.attributes)).then(
         namespace => this.jobs.run(() => invokeBuiltinClosure(capability.resolve, [namespace], this.options.budget!, undefined, undefined)),
         reason => {
-          if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
+          if (isFatalSandboxError(reason) || isFatalHostError(reason)) throw reason;
           return this.jobs.run(() => invokeBuiltinClosure(capability.reject,
             [coerceThrownValue(reason, this.options.budget!, [], undefined, true)], this.options.budget!, undefined, undefined));
         }
       ).catch(reason => {
         pendingPromiseRejectors.get(capability.promise)?.(reason);
-        if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) this.jobs.interrupt(reason);
+        if (isFatalSandboxError(reason) || isFatalHostError(reason)) this.jobs.interrupt(reason);
       });
     }
   }
@@ -522,7 +522,7 @@ export class SourceModuleGraph {
       return this.options.serializePreparation
         ? this.jobs.run(() => this.register(source)) : this.register(source);
     })().catch(reason => {
-      if (this.options.budget === undefined || this.options.signal?.aborted || isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
+      if (this.options.budget === undefined || this.options.signal?.aborted || isFatalSandboxError(reason) || isFatalHostError(reason)) throw reason;
       throw coerceThrownValue(reason, this.options.budget, [], undefined, true);
     });
     this.requests.set(key,request);

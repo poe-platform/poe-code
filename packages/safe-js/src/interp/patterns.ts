@@ -1,3 +1,4 @@
+import {isFatalHostError} from "./host-call.js";
 import type {
   ArrayPattern,
   AssignmentPattern,
@@ -339,7 +340,7 @@ async function bindArrayPattern(
     }
     return state.done ? {ok: true} : await close({kind: "normal", hasValue: false, value: undefined});
   } catch (error) {
-    if (!state.done && !isFatalSandboxError(error))
+    if (!state.done && !isFatalSandboxError(error) && !isFatalHostError(error))
       await close(createThrowCompletion(error, budget, callContext.stack));
     throw error;
   } finally {release(); delete iterator.invokeOperation;}

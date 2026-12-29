@@ -1,3 +1,4 @@
+import {isFatalHostError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
@@ -66,7 +67,7 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
               try {
                 await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
               } catch (error) {
-                if (isFatalSandboxError(error)) throw error;
+                if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
                 const thrown = createThrowCompletion(error, budget, context?.stack ?? []).value;
                 if (progress.failed) {
                   const combined = createSubsetErrorValue("SuppressedError", undefined, context?.stack ?? [], budget);

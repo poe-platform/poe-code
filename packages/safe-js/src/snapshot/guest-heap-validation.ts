@@ -1,3 +1,6 @@
+import {parseRegex} from "../interp/regex/parse.js";
+import {buildDynamicCompilationSyntax} from "../parse/parser.js";
+import type {DynamicCompilationInput} from "../parse/dynamic-compilation.js";
 import { validateRegexPattern } from "./regex-pattern.js";
 import { localeBaseOptions, localeExtensionOptions } from "../interp/intl-locale.js";
 import {dateTimeOptions} from "../interp/date-locale.js";
@@ -232,7 +235,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -241,6 +244,66 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Wrong guest heap reference kind.");
     return target;
   };
+  if (node.kind === "dynamic-compilation") {
+    fields(node, ["kind", "index"], ["parsing", "syntax", "task", "operation", "allocation", "scan", "scratch", "guard", "parser"]);
+    integer(node.index);
+    if (node.parsing !== undefined && node.parsing !== true) throw new TypeError("Invalid compilation completion.");
+    if (node.syntax === undefined) {
+      if (["task", "operation", "allocation", "scan", "scratch", "guard", "parser"].some(key => node[key] !== undefined))
+        throw new TypeError("Missing pending compilation syntax.");
+      return true;
+    }
+    if (node.parsing !== undefined) throw new TypeError("Completed compilation has pending syntax.");
+    const input = record(node.syntax);
+    if (input.kind === "eval") {
+      fields(input, ["kind", "body", "context"], ["compactAst"]);
+      if (input.compactAst !== undefined && input.compactAst !== true) throw new TypeError("Invalid syntax storage.");
+      validateGuestHeapNode({kind: "guest-script", body: input.body, context: input.context}, heap);
+    } else {
+      fields(input, ["kind", "body", "parameters"]);
+      if (!["normal", "async", "generator", "async-generator"].includes(String(input.kind))) throw new TypeError("Invalid compiler kind.");
+      validateGuestHeapNode({kind: "guest-source", body: input.body, parameters: input.parameters, functionKind: input.kind}, heap);
+    }
+    const prefix = `${input.kind === "async" || input.kind === "async-generator" ? "async " : ""}function${input.kind === "generator" || input.kind === "async-generator" ? "*" : ""}`;
+    const length = (input.body as string).length + (input.kind === "eval" ? 0 : prefix.length + " anonymous(\n) {\n\n}".length + (input.parameters as string).length);
+    if (node.index !== length) throw new TypeError("Incomplete syntax source charge.");
+    const syntax = buildDynamicCompilationSyntax({index: node.index as number}, input as DynamicCompilationInput);
+    const taskIndex = integer(node.task ?? 0), operationIndex = integer(node.operation ?? 0);
+    const task = syntax.tasks[taskIndex];
+    for (const completed of syntax.tasks.slice(0, taskIndex)) {
+      if (completed.literal === undefined) continue;
+      const raw = completed.literal.raw, slash = raw.lastIndexOf("/");
+      try {parseRegex(raw.slice(1, slash), raw.slice(slash + 1));}
+      catch {throw new TypeError("Invalid completed RegExp syntax.");}
+    }
+    if (task === undefined || task.nesting !== undefined || operationIndex > task.operations.length || node.guard === undefined)
+      throw new TypeError("Invalid pending compilation position.");
+    const guard = record(node.guard);
+    fields(guard, ["allocations", "depth", "work"]);
+    for (const value of Object.values(guard)) integer(value);
+    if (guard.depth !== 0 || guard.allocations !== task.operations.slice(0, operationIndex).reduce((n, op) => n + (op.kind === "allocate" ? op.units : 0), 0))
+      throw new TypeError("Invalid compiler scratch accounting.");
+    const allocating = node.allocation === true;
+    const scanning = node.scan !== undefined;
+    const current = task.operations[operationIndex];
+    if (scanning && (allocating || (current?.kind !== "scan" && current?.kind !== "scan-flags") ||
+        integer(node.scan) === 0 || (node.scan as number) > current.units)) throw new TypeError("Invalid compiler scan position.");
+    const previous = task.operations[operationIndex - (allocating ? 0 : 1)];
+    if (node.allocation !== undefined && (!allocating || previous?.kind !== "allocate"))
+      throw new TypeError("Invalid compiler allocation admission.");
+    if ((guard.work as number) > (scanning ? 1 : previous?.kind === "work" || allocating ? previous.units : 0))
+      throw new TypeError("Invalid pending compiler work.");
+    const retained = syntax.tasks.slice(0, taskIndex).reduce((n, previous) => n + (previous.scratch
+      ? previous.operations.reduce((total, op) => total + (op.kind === "allocate" ? op.units : 0), 0) : 0), 0);
+    if (integer(node.scratch ?? 0) !== retained) throw new TypeError("Invalid retained compiler scratch.");
+    if (node.parser !== undefined) {
+      if (task.literal === undefined || operationIndex !== task.operations.length || guard.work !== 0 || allocating || scanning)
+        throw new TypeError("Unexpected RegExp compilation state.");
+      const slash = task.literal.raw.lastIndexOf("/");
+      validateRegexParser(node.parser, task.literal.raw.slice(1, slash), task.literal.raw.slice(slash + 1), reference);
+    }
+    return true;
+  }
   const sourceReference = (value: unknown) => {
     if (value === undefined) return;
     const entries = record(reference(value, ["object"]).entries);
@@ -1665,7 +1728,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if ((node.operation === "String.replace" || node.operation === "String.replaceAll") && !absent(node.state)) {
       const literal = record(reference(node.state, ["object"]).entries).literal;
       if (literal !== undefined) {
@@ -2708,9 +2771,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (typeof value !== "string") throw new TypeError("Invalid dynamic function argument.");
       } else if (typeof progress.parameters !== "string" || typeof progress.body !== "string")
         throw new TypeError("Invalid dynamic function source.");
-      const compilation = record(reference(progress.compilation, ["object"]).entries);
-      fields(compilation, ["index"], ["parsing"]);
+      const saved = reference(progress.compilation, ["object", "dynamic-compilation"]);
+      const compilation = saved.kind === "object" ? record(saved.entries) : saved;
+      if (saved.kind === "object") fields(compilation, ["index"], ["parsing"]);
       integer(compilation.index);
+      if (compilation.syntax !== undefined) {
+        const input = record(compilation.syntax);
+        const kind = node.operation === "Function.create" ? "normal" : node.operation === "AsyncFunction.create" ? "async"
+          : node.operation === "GeneratorFunction.create" ? "generator" : "async-generator";
+        if (progress.phase !== "compile" || input.kind !== kind || input.parameters !== progress.parameters || input.body !== progress.body)
+          throw new TypeError("Mismatched dynamic compilation source.");
+      }
       if (progress.phase === "prototype") {
         reference(progress.closure, ["guest-function"]);
         if (compilation.parsing !== true || node.conversion !== undefined) throw new TypeError("Invalid compiled dynamic function.");
@@ -3711,8 +3782,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.operation === "Eval.parse") {
       if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
         throw new TypeError("Invalid eval compilation continuation.");
-      const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["index"]);
+      const saved = reference(node.state, ["object", "dynamic-compilation"]);
+      const progress = saved.kind === "object" ? record(saved.entries) : saved;
+      if (saved.kind === "object") fields(progress, ["index"]);
+      if (progress.parsing !== undefined || progress.syntax !== undefined && record(progress.syntax).kind !== "eval")
+        throw new TypeError("Invalid pending eval compilation.");
       integer(progress.index);
     } else if (node.call === undefined && ["Reflect.ownKeys", "Object.getOwnPropertyNames", "Object.getOwnPropertySymbols"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state)) throw new TypeError("Invalid own-key continuation.");
@@ -4898,9 +4972,20 @@ export function validateGuestHeapGraphs(
     if (cleanupOwners.has(frame)) throw new TypeError("Shared synchronous cleanup frame.");
     cleanupOwners.set(frame, id);
   }
-  const cleanupInvocation = (child: string, invocation: Record<string, unknown>) => {
+  const validateInvocation = (child: string, invocation: Record<string, unknown>) => {
     const frame = record(heap[child]);
-    if (frame.kind !== "reflection-frame" || frame.operation !== "DisposableStack.dispose") return;
+    if (frame.kind !== "reflection-frame") return;
+    if (frame.operation === "Eval.parse") {
+      const compilation = record(heap[String(record(frame.state).id)]);
+      if (compilation.kind === "dynamic-compilation" && compilation.syntax !== undefined) {
+        const args = record(heap[String(record(invocation.args).id)]);
+        const first = args.kind === "array" ? array(args.items)[0]
+          : record(array(record(record(args.state).properties).properties).map(array).find(([key]) => key === "0")?.[1]).value;
+        if (record(compilation.syntax).body !== first) throw new TypeError("Pending eval source differs from its call argument.");
+      }
+      return;
+    }
+    if (frame.operation !== "DisposableStack.dispose") return;
     const owner = cleanupOwners.get(child);
     if (owner === undefined || String(record(invocation.thisValue).id) !== owner)
       throw new TypeError("Invalid synchronous cleanup receiver.");
@@ -4913,7 +4998,7 @@ export function validateGuestHeapGraphs(
       const child = String(record(call.frame ?? call.consumer).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
-      cleanupInvocation(child, call);
+      validateInvocation(child, call);
     }
     if ((node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") && node.call !== undefined) {
       const call = record(node.call);
@@ -4922,7 +5007,7 @@ export function validateGuestHeapGraphs(
         const child = String(record(childRef).id);
         if (callParents.has(child)) throw new TypeError("Shared iterator consumer frame.");
         callParents.set(child, id);
-        cleanupInvocation(child, call);
+        validateInvocation(child, call);
       }
     }
     if (node.kind === "iterator-consumer" || node.kind === "native-string-frame" || node.kind === "promise-then-frame" || node.kind === "iterator-helper-frame" || node.kind === "reflection-frame") synchronousFrames.add(id);
@@ -4956,7 +5041,7 @@ export function validateGuestHeapGraphs(
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
       callParents.set(child, id);
-      cleanupInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
+      validateInvocation(child, expression.frame === frame || expression.consumer === frame ? expression : record(expression.call));
     }
   }
   for (const [id, raw] of entries) {

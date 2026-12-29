@@ -26,7 +26,7 @@ import {
   type ErrorSourceSpan
 } from "../error/shape.js";
 import { isFatalSandboxError, SandboxError, type Budget } from "./budget.js";
-import { HostCallResumabilityError } from "./host-call.js";
+import { isFatalHostError } from "./host-call.js";
 import { withFatalPromiseCleanup } from "./promise-tracker.js";
 import type { Scope } from "./scope.js";
 import type { InterpreterError } from "./interpreter.js";
@@ -167,7 +167,7 @@ export async function evaluateTryStatement<TContext extends BlockExceptionContex
     try {
       tryOrCatchResult = await evaluateCatchClause(node.handler, "value" in tryResult ? tryResult.value : undefined, context, evaluateNode, bindCatchParameter);
     } catch (error) {
-      if (isFatalSandboxError(error) || isInterpreterError(error) || error instanceof HostCallResumabilityError) {
+      if (isFatalSandboxError(error) || isInterpreterError(error) || isFatalHostError(error)) {
         throw error;
       }
       catchFailure = createThrowCompletion(error, context.budget, context.callStack, node.span);
@@ -265,6 +265,7 @@ export function createCapturedException(
   stackFrames: readonly string[],
   sandbox = false
 ): CapturedException {
+  if (isFatalHostError(reason)) throw reason;
   return {
     reason,
     sandbox,
@@ -284,7 +285,7 @@ export function coerceThrownValue(
   span?: ErrorSourceSpan,
   sandbox = false
 ): SandboxValue {
-  if (reason instanceof HostCallResumabilityError) {
+  if (isFatalHostError(reason)) {
     throw reason;
   }
 
@@ -342,7 +343,7 @@ export function surfaceThrownValue(
   stackFrames: readonly string[] = [],
   span?: ErrorSourceSpan
 ): SandboxObject {
-  if (reason instanceof HostCallResumabilityError) {
+  if (isFatalHostError(reason)) {
     throw reason;
   }
 

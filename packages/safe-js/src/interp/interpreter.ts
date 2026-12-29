@@ -125,7 +125,7 @@ import {
   type InterpreterYieldPoint
 } from "./async.js";
 import type { GeneratorCompletion } from "./generator.js";
-import { HostCallResumabilityError } from "./host-call.js";
+import { isFatalHostError } from "./host-call.js";
 import { Budget, isFatalSandboxError, SandboxError, type CompileOwner } from "./budget.js";
 import {createRegexParseState, type RegexParseState} from "./regex/parse.js";
 import { CompileScope, RegexCompileGuard } from "./regex/compile-guard.js";
@@ -485,7 +485,7 @@ const dispatchTable: DispatchTable = {
         void namespace.then(
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),
           error => {
-            if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+            if (isFatalSandboxError(error) || isFatalHostError(error)) {
               rejectNative(error);
               return;
             }
@@ -497,7 +497,7 @@ const dispatchTable: DispatchTable = {
     } catch (error) {
       const captured = isCapturedException(error) ? error : undefined;
       const reason = captured === undefined ? error : captured.reason;
-      if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(reason) || isFatalHostError(reason)) throw error;
       const value = coerceThrownValue(reason,context.budget,captured?.stackFrames ?? context.callStack,node.span,captured?.sandbox ?? true);
       await invokeBuiltinClosure(capability.reject,[value],context.budget,callContext,undefined);
     }
@@ -831,7 +831,7 @@ export async function evaluateNode(
     const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
     if (completion.type === "throw") {
-      if (isFatalSandboxError(completion.value) || completion.value instanceof HostCallResumabilityError) throw completion.value;
+      if (isFatalSandboxError(completion.value) || isFatalHostError(completion.value)) throw completion.value;
       return createThrowCompletion(completion.value, context.budget, context.callStack, node.span);
     }
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
@@ -841,7 +841,7 @@ export async function evaluateNode(
   if (checkpoint !== undefined) {
     try {await checkpoint;}
     catch (error) {
-      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       return createThrowCompletion(error, context.budget, context.callStack, node.span);
     }
   }
@@ -915,7 +915,7 @@ export async function evaluateNode(
       return { kind: "normal", hasValue: context.evalCompletion === true && result.hasValue, value: context.evalCompletion ? result.value : undefined };
     return result;
   } catch (error) {
-    if (error instanceof HostCallResumabilityError) {
+    if (isFatalHostError(error)) {
       throw error;
     }
 
@@ -2727,7 +2727,7 @@ async function evaluateForOfIterator(
         await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
       } else await closeIterator(iterator, preserveThrow);
     } catch (error) {
-      if (!preserveThrow || isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (!preserveThrow || isFatalSandboxError(error) || isFatalHostError(error)) throw error;
     } finally {
       delete iterator.invokeOperation;
       delete iterator.awaitValue;
@@ -2808,7 +2808,7 @@ async function evaluateForOfIterator(
       try {
         binding = resuming && saved!.phase === "body" ? { ok: true } : await bindIterationVariable(node.left, nextValue, scope, phaseContext("left"));
       } catch (error) {
-        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+        if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
         await closeLoopIterator(createThrowCompletion(error, context.budget, context.callStack));
         throw error;
       }
@@ -3444,7 +3444,7 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
         ? await suspendIteratorValue(undefined, node, context, delegation!, "resume-return")
         : await suspendAwaitedExpression(undefined, node, context, undefined, "resume-return")};
     } catch (error) {
-      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       return {type: "throw", value: createThrowCompletion(error, context.budget, context.callStack, node.span).value};
     }
   }
@@ -3479,7 +3479,7 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
         : node.delegate ? await suspendIteratorValue(completion.value as SandboxValue, node, context, delegation!, "resume-return")
         : await suspendAwaitedExpression(completion.value as SandboxValue, node, context, undefined, "resume-return") };
     } catch (error) {
-      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       return { type: "throw", value: createThrowCompletion(error, context.budget, context.callStack, node.span).value };
     }
   }

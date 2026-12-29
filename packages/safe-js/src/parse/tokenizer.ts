@@ -922,7 +922,10 @@ class Lexer {
   }
 
   private scanRegexLiteral(start: Position): string {
-    const guard = new RegexCompileGuard(this.options.compilation);
+    const pending = this.options.compilation?.pendingCompilation;
+    const recording = pending === undefined ? undefined : {operations: []};
+    if (recording !== undefined) pending!.push(recording);
+    const guard = new RegexCompileGuard(this.options.compilation, undefined, recording);
     try {
       guard.work(1);
       this.advance();

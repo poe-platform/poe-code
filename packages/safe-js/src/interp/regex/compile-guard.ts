@@ -19,13 +19,24 @@ function compileData(units: number, ticket: CompileTicket | undefined): Compiled
   return freezeCompiledData(setCompiledDataPrototype({ units, ticket }, null));
 }
 
+export type RegexCompilationOperation =
+  | {kind: "length" | "flags" | "work" | "allocate"; units: number}
+  | {kind: "scan" | "scan-flags"; from: number; units: number};
+export type CompilationTask = {
+  operations: RegexCompilationOperation[];
+  scratch?: boolean;
+  nesting?: {depth: number; message: string};
+  literal?: {raw: string; line: number; column: number};
+};
+
 export class CompileScope {
   readonly tickets = new Set<CompileTicket>();
   closed = false;
 
   constructor(
     readonly owner?: CompileOwner,
-    readonly parent?: CompileScope
+    readonly parent?: CompileScope,
+    readonly pendingCompilation?: CompilationTask[]
   ) {}
 
   forward(tickets: Iterable<CompileTicket>, parent: CompileScope): void {
@@ -52,10 +63,10 @@ export class RegexCompileGuard {
   private readonly ticket?: CompileTicket;
   private retained = false;
 
-  constructor(private readonly scope?: CompileScope, private readonly progress?: RegexCompileProgress) {
+  constructor(private readonly scope?: CompileScope, private readonly progress?: RegexCompileProgress, private readonly recording?: CompilationTask) {
     this.allocations = progress?.allocations ?? 0;
     this.depth = progress?.depth ?? 0;
-    if (scope?.owner !== undefined) {
+    if (recording === undefined && scope?.owner !== undefined) {
       this.ticket = scope.owner.budget.createCompileTicket(scope.owner);
       scope.tickets.add(this.ticket);
 
@@ -63,6 +74,7 @@ export class RegexCompileGuard {
   }
 
   checkLength(length: number, flags = false): void {
+    if (this.recording !== undefined) { this.recording.operations.push({kind: flags ? "flags" : "length", units: length}); return; }
     const hard = flags ? REGEX_COMPILE_LIMITS.flagsLength
       : this.scope?.owner?.budget.limits.regexSourceLength ?? REGEX_COMPILE_LIMITS.sourceLength;
     const limit = Math.min(hard, this.scope?.owner?.budget.limits.stringLength ?? hard);
@@ -70,6 +82,21 @@ export class RegexCompileGuard {
   }
 
   work(units: number): void {
+    if (this.recording !== undefined) {
+      const operations = this.recording.operations;
+      const last = operations.at(-1);
+      if (units === 1 && (last?.kind === "length" || last?.kind === "flags")) {
+        operations.pop();
+        const kind = last.kind === "flags" ? "scan-flags" : "scan";
+        const previous = operations.at(-1);
+        if (previous?.kind === kind && previous.from + previous.units === last.units) previous.units++;
+        else operations.push({kind, from: last.units, units: 1});
+        return;
+      }
+      if (last?.kind === "work") last.units += units;
+      else this.recording.operations.push({kind: "work", units});
+      return;
+    }
     if (this.progress !== undefined) { this.progress.work += units; return; }
     const budget = this.scope?.owner?.budget;
     if (budget === undefined) return;
@@ -85,16 +112,21 @@ export class RegexCompileGuard {
   }
 
   allocate(units: number): void {
+    if (this.recording !== undefined) { this.recording.operations.push({kind: "allocate", units}); return; }
+    this.checkAllocation(units);
+    this.work(units);
+    this.admitAllocation(units);
+  }
+
+  checkAllocation(units: number): void {
     const next = this.allocations + units;
     const limit = this.scope?.owner?.budget.limits.regexCompileAllocations ?? REGEX_COMPILE_LIMITS.allocations;
-    if (next > limit) {
-      throw new SandboxError({
-        budget: "dataSize",
-        current: next,
-        limit
-      });
-    }
-    this.work(units);
+    if (next > limit) throw new SandboxError({budget: "dataSize", current: next, limit});
+  }
+
+  admitAllocation(units: number): void {
+    this.checkAllocation(units);
+    const next = this.allocations + units;
     if (this.ticket !== undefined) {
       this.ticket.owner.budget.resizeCompileTicket(this.ticket, next);
     }
@@ -164,6 +196,7 @@ export class RegexCompileGuard {
   }
 
   retainScratch(): void {
+    if (this.recording !== undefined) this.recording.scratch = true;
     this.retained = true;
   }
 

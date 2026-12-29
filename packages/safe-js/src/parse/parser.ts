@@ -1,3 +1,6 @@
+import {SnapshotValidationError} from "../error/shape.js";
+import {compilationSyntax, dynamicCompilations, finishDynamicCompilation, type DynamicCompilationProgress, type DynamicCompilationSyntax} from "./dynamic-compilation.js";
+export type {DynamicCompilationProgress} from "./dynamic-compilation.js";
 import { CompactSourcePositions, compactSourceSpan, compactDerivedPosition } from "./compact-spans.js";
 import { compactTokenReader } from "./compact-tokens.js";
 import { CompactModuleAst, compilerElements, compilerField } from "./compact-module-ast.js";
@@ -811,7 +814,6 @@ export function parseEvalScript(
   filename = "<eval>",
   options: {compactAst?: boolean; progress?: DynamicCompilationProgress} = {}
 ): {node: Module; strict: boolean} {
-  const compilation = new CompileScope(owner);
   try {
     const limit = owner?.budget.limits.stringLength;
     if (limit !== undefined && source.length > limit)
@@ -820,38 +822,35 @@ export function parseEvalScript(
       owner.budget.visitNode();
       if (options.progress !== undefined) options.progress.index = index + 1;
     }
-    if (options.progress !== undefined) options.progress.parsing = true;
-    const grammar = {await: false, yield: false, strict: context.strict === true};
-    const tokenOptions = {
-      allowRegexLiterals: true, statementList: true, allowLegacyNumbers: true, allowLegacyEscapes: true,
-      allowHtmlComments: true, compilation
-    };
-    const tokens = options.compactAst
-      ? tokenizeCompact(source, tokenOptions, new CompactSourcePositions(source), true)
-      : tokenize(source, tokenOptions);
-    const parser = new Parser(tokens, source, compilation, "normal", {
-      grammar, newTarget: context.newTarget === true,
+    const progress = options.progress ?? {index: source.length};
+    dynamicCompilations.add(progress);
+    const evalContext = {
+      strict: context.strict === true, newTarget: context.newTarget === true,
       superProperty: context.superProperty === true, superCall: context.superCall === true,
-      arguments: context.arguments !== false, return: false, await: false, strictAwait: true
-    }, false);
-    if (options.compactAst) parser.enableCompactAst();
-    const parsed = parser.parseScript();
-    parser.finishAstStorage();
-    const node = (options.compactAst ? assignCompactIds : assignIds)(parsed);
-    if (source.includes("#")) validatePrivateNames(node, context.privateNames);
-    for (const statement of node.body) {
-      if (statement.type === "FunctionDeclaration") evalFunctionDeclarations.add(statement);
-    }
-    return {node, strict: grammar.strict};
+      arguments: context.arguments !== false, privateNames: [...(context.privateNames ?? [])]
+    };
+    const saved = progress.syntax;
+    if (saved !== undefined && (saved.kind !== "eval" || saved.body !== source ||
+        saved.compactAst !== (options.compactAst ? true : undefined) ||
+        saved.context.strict !== evalContext.strict || saved.context.newTarget !== evalContext.newTarget ||
+        saved.context.superProperty !== evalContext.superProperty || saved.context.superCall !== evalContext.superCall ||
+        saved.context.arguments !== evalContext.arguments || saved.context.privateNames.length !== evalContext.privateNames.length ||
+        saved.context.privateNames.some((name, index) => name !== evalContext.privateNames[index])))
+      throw new SnapshotValidationError("invalidValue", "$.compilation.syntax", "Pending eval syntax does not match its source and context.");
+    const syntax = compilationSyntax.get(progress) ?? buildDynamicCompilationSyntax(progress, {
+      kind: "eval", body: source, context: evalContext, ...(options.compactAst ? {compactAst: true} : {})
+    });
+    finishDynamicCompilation(progress, syntax, owner);
+    return syntax.result as {node: Module; strict: boolean};
   } catch (error) {
     if (error instanceof SandboxError) throw error;
+    if (options.progress !== undefined) compilationSyntax.delete(options.progress);
+    if (error instanceof SnapshotValidationError) throw error;
     throw createSyntaxDiagnostic(source, filename, error);
-  } finally { compilation.dispose(); }
+  }
 }
 
 export type DynamicFunctionKind = "normal" | "generator" | "async" | "async-generator";
-
-export type DynamicCompilationProgress = {index: number; parsing?: boolean};
 
 export function parseDynamicFunction(
   kind: DynamicFunctionKind,
@@ -860,7 +859,6 @@ export function parseDynamicFunction(
   owner?: CompileOwner,
   progress?: DynamicCompilationProgress
 ): FunctionExpression {
-  const compilation = new CompileScope(owner);
   const prefix = `${kind === "async" || kind === "async-generator" ? "async " : ""}function${kind === "generator" || kind === "async-generator" ? "*" : ""}`;
   try {
     const length = prefix.length + " anonymous(\n) {\n\n}".length + parameters.length + body.length;
@@ -871,26 +869,71 @@ export function parseDynamicFunction(
       owner.budget.visitNode();
       if (progress !== undefined) progress.index = index + 1;
     }
-    if (progress !== undefined) progress.parsing = true;
-    const parameterSource = `(${parameters}\n)`;
-    const bodySource = `{\n${body}\n}`;
-    const source = `${prefix} anonymous(${parameters}\n) ${bodySource}`;
-    const createParser = (text: string, statementList = false) => new Parser(
-      tokenize(text, {allowRegexLiterals: true, statementList, allowLegacyNumbers: true, allowLegacyEscapes: true, allowHtmlComments: true, compilation}), text, compilation,
-      kind, {...ordinaryFunctionContext, grammar: {
-        await: kind === "async" || kind === "async-generator",
-        yield: kind === "generator" || kind === "async-generator", strict: false
-      }}, false
-    );
-    createParser(parameterSource).parseDynamicParameters();
-    createParser(bodySource, true).parseDynamicBody();
-    const node = assignIds(createParser(source).parseDynamicExpression());
-    if (source.includes("#")) validatePrivateNames(node);
-    return node;
+    const state = progress ?? {index: length};
+    dynamicCompilations.add(state);
+    const syntax = compilationSyntax.get(state) ?? buildDynamicCompilationSyntax(state, {kind, parameters, body});
+    finishDynamicCompilation(state, syntax, owner);
+    return syntax.result as FunctionExpression;
   } catch (error) {
     if (error instanceof SandboxError) throw error;
     throw new SyntaxError(error instanceof Error ? error.message : String(error));
-  } finally { compilation.dispose(); }
+  }
+}
+
+export function buildDynamicCompilationSyntax(progress: DynamicCompilationProgress, input = progress.syntax!): DynamicCompilationSyntax {
+  const syntax: DynamicCompilationSyntax = {tasks: []};
+  const compilation = new CompileScope(undefined, undefined, syntax.tasks);
+  progress.syntax = input;
+  dynamicCompilations.add(progress);
+  compilationSyntax.set(progress, syntax);
+  try {
+    if (input.kind === "eval") {
+      const source = input.body;
+      const context = {...input.context, privateNames: new Set(input.context.privateNames)};
+      const grammar = {await: false, yield: false, strict: context.strict === true};
+      const tokenOptions = {
+        allowRegexLiterals: true, statementList: true, allowLegacyNumbers: true, allowLegacyEscapes: true,
+        allowHtmlComments: true, compilation
+      };
+      const tokens = input.compactAst
+        ? tokenizeCompact(source, tokenOptions, new CompactSourcePositions(source), true)
+        : tokenize(source, tokenOptions);
+      const parser = new Parser(tokens, source, compilation, "normal", {
+        grammar, newTarget: context.newTarget === true,
+        superProperty: context.superProperty === true, superCall: context.superCall === true,
+        arguments: context.arguments !== false, return: false, await: false, strictAwait: true
+      }, false);
+      if (input.compactAst) parser.enableCompactAst();
+      const parsed = parser.parseScript();
+      parser.finishAstStorage();
+      const node = (input.compactAst ? assignCompactIds : assignIds)(parsed);
+      if (source.includes("#")) validatePrivateNames(node, context.privateNames);
+      for (const statement of node.body) {
+        if (statement.type === "FunctionDeclaration") evalFunctionDeclarations.add(statement);
+      }
+      syntax.result = {node, strict: grammar.strict};
+    } else {
+      const {kind, parameters, body} = input;
+      const prefix = `${kind === "async" || kind === "async-generator" ? "async " : ""}function${kind === "generator" || kind === "async-generator" ? "*" : ""}`;
+      const parameterSource = `(${parameters}\n)`;
+      const bodySource = `{\n${body}\n}`;
+      const source = `${prefix} anonymous(${parameters}\n) ${bodySource}`;
+      const createParser = (text: string, statementList = false) => new Parser(
+        tokenize(text, {allowRegexLiterals: true, statementList, allowLegacyNumbers: true, allowLegacyEscapes: true, allowHtmlComments: true, compilation}), text, compilation,
+        kind, {...ordinaryFunctionContext, grammar: {
+          await: kind === "async" || kind === "async-generator",
+          yield: kind === "generator" || kind === "async-generator", strict: false
+        }}, false
+      );
+      createParser(parameterSource).parseDynamicParameters();
+      createParser(bodySource, true).parseDynamicBody();
+      const node = assignIds(createParser(source).parseDynamicExpression());
+      if (source.includes("#")) validatePrivateNames(node);
+      syntax.result = node;
+    }
+  } catch (error) { syntax.error = error; }
+  finally { compilation.dispose(); }
+  return syntax;
 }
 
 type ParserBindingKind = "lexical" | "function" | "legacy-function" | "parameter" | "catch";
@@ -1333,11 +1376,11 @@ class Parser {
     }[] = [];
     try {
       while (this.consumePunctuator("?") !== undefined) {
-        if (limit !== Infinity && this.conditionalExpressionDepth + this.conditionalDepth(expression.node) >= limit) {
-          throw new Error(
-            `Conditional expression nesting limit exceeded at line ${token.start.line}, column ${token.start.column}.`
-          );
-        }
+        const depth = this.conditionalExpressionDepth + this.conditionalDepth(expression.node);
+        const message = `Conditional expression nesting limit exceeded at line ${token.start.line}, column ${token.start.column}.`;
+        if (this.compilation?.pendingCompilation !== undefined)
+          this.compilation.pendingCompilation.push({operations: [], nesting: {depth, message}});
+        else if (depth >= limit) throw new Error(message);
         this.conditionalExpressionDepth += 1;
         const consequent = this.parseExpression();
         this.expectPunctuator(":");
@@ -1772,8 +1815,10 @@ class Parser {
         if (result === undefined) {
           const token = this.currentToken();
           if (token.type === "keyword" && token.value === "if") {
-            if (this.ifStatementDepth >= (this.compilation?.owner?.budget.limits.maxCallDepth ?? Infinity))
-              throw new Error(`If statement nesting limit exceeded at line ${token.start.line}, column ${token.start.column}.`);
+            const message = `If statement nesting limit exceeded at line ${token.start.line}, column ${token.start.column}.`;
+            if (this.compilation?.pendingCompilation !== undefined)
+              this.compilation.pendingCompilation.push({operations: [], nesting: {depth: this.ifStatementDepth, message}});
+            else if (this.ifStatementDepth >= (this.compilation?.owner?.budget.limits.maxCallDepth ?? Infinity)) throw new Error(message);
             this.ifStatementDepth++;
             this.index++;
             this.expectPunctuator("(");
@@ -5390,14 +5435,19 @@ function createStringLiteral(token: Token): StringLiteral {
 
 function createRegexLiteral(token: Token, parent?: CompileScope): RegexLiteral {
   const compilation = new CompileScope(parent?.owner);
-  const guard = new RegexCompileGuard(compilation);
+  const pending = parent?.pendingCompilation;
+  const recording = pending === undefined ? undefined : {
+    operations: [], literal: {raw: token.value, line: token.start.line, column: token.start.column}
+  };
+  if (recording !== undefined) pending!.push(recording);
+  const guard = new RegexCompileGuard(compilation, undefined, recording);
   const lastSlash = token.value.lastIndexOf("/");
   try {
     guard.checkLength(Math.max(0, lastSlash - 1));
     guard.checkLength(token.value.length - lastSlash - 1, true);
     guard.allocate(Math.max(0, token.value.length - 2));
     guard.work(Math.max(0, token.value.length - 2));
-    parseRegex(token.value.slice(1, lastSlash), token.value.slice(lastSlash + 1), compilation);
+    if (recording === undefined) parseRegex(token.value.slice(1, lastSlash), token.value.slice(lastSlash + 1), compilation);
   } catch (error) {
     if (error instanceof SyntaxError) {
       const relativePosition = readRegexErrorPosition(error.message);

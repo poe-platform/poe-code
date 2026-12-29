@@ -5,7 +5,7 @@ import { createThrowCompletion } from "../exceptions.js";
 import { sandboxGetOwnPropertyDescriptor } from "../guest-proxy-descriptor.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
-import { HostCallResumabilityError } from "../host-call.js";
+import { isFatalHostError } from "../host-call.js";
 import { createIteratorHelperFrame, iteratorHelperMethods } from "../iterator-helper-frame.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
@@ -158,7 +158,7 @@ export function installJointIteratorHelpers(
               default:throw new TypeError("Invalid joint iterator construction phase.");
             }
           } catch(error) {
-            if(isFatalSandboxError(error) || error instanceof HostCallResumabilityError || joint===undefined || frame.phase==="zip-finish")throw error;
+            if(isFatalSandboxError(error) || isFatalHostError(error) || joint===undefined || frame.phase==="zip-finish")throw error;
             delete creation.property;
             if(frame.throwing) {
               if(frame.position!>=0)joint.cursors[frame.position!]=null;

@@ -23,7 +23,7 @@ import { Budget, isFatalSandboxError } from "./budget.js";
 import { sandboxNumber, sandboxString } from "./string-coercion.js";
 import { isSandboxArguments, type SandboxArguments } from "./arguments.js";
 import { awaitSandboxValue, awaitWithSignal } from "./cancel.js";
-import { HostCallResumabilityError } from "./host-call.js";
+import { isFatalHostError } from "./host-call.js";
 import { SandboxJobQueue, suspendJob } from "./jobs.js";
 import { executionCheckpoint } from "./generator.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
@@ -411,7 +411,7 @@ function asyncFromSyncIterator(
       return state.result ? resolved as unknown as IteratorResult<SandboxValue> : {done: state.done, value: resolved};
     }
     catch (error) {
-      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       if (state.closeOnReject && !state.result) await closeIterator(iterator, true);
       throw error;
     }
@@ -486,7 +486,7 @@ function asyncFromSyncIterator(
             {done, ...(!done && method !== "return" ? {close: iterator} : {})});
         }
       } catch (error) {
-        if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+        if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
         failure = {value: createThrowCompletion(error, budget, context?.stack ?? []).value};
       }
     }
@@ -546,7 +546,7 @@ export async function closeIterator(
       throw new TypeError("Iterator return result must be an object.");
     }
   } catch (error) {
-    if (!preserveThrow || isFatalSandboxError(error) || error instanceof HostCallResumabilityError)
+    if (!preserveThrow || isFatalSandboxError(error) || isFatalHostError(error))
       throw error;
   }
 }
@@ -781,7 +781,7 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
         try {
           if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
         } catch (error) {
-          if (isFatalSandboxError(error)) throw error;
+          if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           resume = "throw";
           reason = createThrowCompletion(error, budget ?? new Budget(), context?.stack ?? []).value;
         } finally {delete origin.checkpoint;}

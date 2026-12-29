@@ -776,7 +776,8 @@ function collectContainerStats(
   ancestors: WeakSet<object>,
   guestValues: Set<object>,
   depth = 0,
-  reached?: (value: WeakCollectionKey, depth: number) => void
+  reached?: (value: WeakCollectionKey, depth: number) => void,
+  forceHeap = false
 ): void {
   if (typeof value === "symbol") {
     reached?.(value, depth);
@@ -805,6 +806,10 @@ function collectContainerStats(
   }
 
   stat.count += 1;
+  if (!stat.forceHeap && forceHeap) {
+    stat.forceHeap = true;
+    stat.expanded = false;
+  }
 
   if (ancestors.has(value)) {
     stat.cyclic = true;
@@ -831,11 +836,7 @@ function collectContainerStats(
   if (guest !== undefined) {
     if (!isNumericTypedArray(value) && !isSandboxArrayBuffer(value) && !isSandboxSharedArrayBuffer(value) && !isSandboxDataView(value)) guestValues.add(value);
     for (const entry of guestEntries) {
-      collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached);
-      if (entry !== null && typeof entry === "object") {
-        const entryStat = stats.get(entry);
-        if (entryStat !== undefined) entryStat.forceHeap = true;
-      }
+      collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached, true);
     }
     ancestors.delete(value);
     return;
@@ -877,13 +878,13 @@ function collectContainerStats(
     });
   }
   for (const entry of entries) {
-    collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached);
+    collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached, stat.forceHeap);
   }
   for (const key of ownSerializableSymbolKeys(value)) {
     collectContainerStats(key, stats, ancestors, guestValues, depth + 1, reached);
     const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
     if ("value" in descriptor)
-      collectContainerStats(descriptor.value, stats, ancestors, guestValues, depth + 1, reached);
+      collectContainerStats(descriptor.value, stats, ancestors, guestValues, depth + 1, reached, stat.forceHeap);
   }
 
   ancestors.delete(value);

@@ -1,3 +1,4 @@
+import {SnapshotValidationError} from "../error/shape.js";
 import {invokeRawClosure} from "./values.js";
 import {runCallTrampoline} from "./tail-call.js";
 import {internalSymbols} from "./internal-symbols.js";
@@ -59,6 +60,7 @@ import {
 import {
   digestHostCallArguments,
   HostCallResumabilityError,
+  isFatalHostError,
   UnresolvedReplayCapabilityError,
   type HostCallJournal,
   type HostCallOutcome,
@@ -767,7 +769,7 @@ function executeHostCall(
   try {
     result = invoke();
   } catch (error) {
-    if (!types.isProxy(error) && error instanceof HostCallResumabilityError) {
+    if (!types.isProxy(error) && isFatalHostError(error)) {
       throw error;
     }
 
@@ -1224,10 +1226,10 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return typeof value === "object" && value !== null && "then" in value;
 }
 
-function isFatalBridgeError(error: unknown): error is SandboxError | HostCallResumabilityError {
+function isFatalBridgeError(error: unknown): error is SandboxError | HostCallResumabilityError | SnapshotValidationError {
   return (
     !types.isProxy(error) && (
-      error instanceof HostCallResumabilityError ||
+      isFatalHostError(error) ||
       (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry"))
     )
   );

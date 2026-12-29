@@ -1,3 +1,4 @@
+import {isFatalHostError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -25,7 +26,7 @@ export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identi
       const closeOnThrow = async (error: unknown): Promise<never> => {
         try { await closeIterator(iterator, true); }
         catch (closeError) {
-          if (!isFatalSandboxError(error) && isFatalSandboxError(closeError)) throw closeError;
+          if (!isFatalSandboxError(error) && !isFatalHostError(error) && (isFatalSandboxError(closeError) || isFatalHostError(closeError))) throw closeError;
         }
         throw error;
       };

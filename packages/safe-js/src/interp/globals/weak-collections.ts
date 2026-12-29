@@ -1,3 +1,4 @@
+import {isFatalHostError} from "../host-call.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { readPropertyDescriptor } from "../accessors.js";
@@ -56,7 +57,7 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
                 entry = key = value = undefined;
               } catch (error) {
                 try { await closeIterator(iterator, true); }
-                catch (closeError) { if (!isFatalSandboxError(error) && isFatalSandboxError(closeError)) throw closeError; }
+                catch (closeError) { if (!isFatalSandboxError(error) && !isFatalHostError(error) && (isFatalSandboxError(closeError) || isFatalHostError(closeError))) throw closeError; }
                 throw error;
               }
             }

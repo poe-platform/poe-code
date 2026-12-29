@@ -1,3 +1,4 @@
+import {isFatalHostError} from "./host-call.js";
 import type {YieldExpression} from "../parse/parser.js";
 import {TailCallHandoff, tailCallPositions, type InvocationResult} from "./tail-call.js";
 import type {
@@ -466,7 +467,7 @@ export function executeAsyncFunction(
             : allocateProducedSandboxValue(value, budget)
         );
       } catch (error) {
-        reject(isFatalSandboxError(error) ? error
+        reject(isFatalSandboxError(error) || isFatalHostError(error) ? error
           : createThrowCompletion(error, budget, callContext?.stack ?? []).value);
       } finally {
         completePrefix();
@@ -748,7 +749,7 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   try {
     const completion = await context.generatorYield!(awaited, node.nodeId);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
-    if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) ||
+    if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) || isFatalHostError(completion.value) ||
         (context.signal?.aborted && completion.value === context.signal.reason))))
       allocateProducedSandboxValue(completion.value as SandboxValue, context.budget);
     if (completion.type === "throw") throw completion.value;

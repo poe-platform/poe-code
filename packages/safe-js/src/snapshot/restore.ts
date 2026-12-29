@@ -1,3 +1,5 @@
+import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
+import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
@@ -18,7 +20,7 @@ import { prepareLegacyBlockFunctions, prepareLegacyEvalFunctions } from "../inte
 import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
-import { HostCallResumabilityError, UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
+import { isFatalHostError, HostCallResumabilityError, UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { createWeakReferenceState, weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
 import { createOwnedFinalizationRegistryState, type FinalizationActivation } from "../interp/owned-finalization-registry.js";
@@ -1442,6 +1444,21 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return set;
   }
 
+  if (serialized.kind === "dynamic-compilation") {
+    const {kind: ignoredKind, parser: savedParser, syntax, ...progress} = serialized;
+    const cursor: DynamicCompilationProgress = {...progress,
+      ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+      ...(progress.guard === undefined ? {} : {guard: {...progress.guard}})};
+    dynamicCompilations.add(cursor);
+    state.heapValueById.set(id, cursor as unknown as SandboxValue);
+    if (cursor.syntax !== undefined) buildDynamicCompilationSyntax(cursor);
+    if (savedParser !== undefined) state.initializeIterators.push(() => {
+      cursor.parser = deserializeValue(savedParser, state) as unknown as DynamicCompilationProgress["parser"];
+    });
+    return cursor as unknown as SandboxValue;
+  }
+
   if (serialized.kind === "reflection-frame") {
     const frame={} as ReflectionFrame;reflectionFrames.add(frame);
     state.heapValueById.set(id,frame as unknown as SandboxValue);
@@ -1749,7 +1766,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             void journal.reconcileImportedPromise(callId, node, capability.promise).then(
               value => capability.resolve.call([value]),
               error => {
-                if (error instanceof HostCallResumabilityError) throw error;
+                if (isFatalHostError(error)) throw error;
                 return capability.reject.call([error]);
               }
             ).catch(capability.rejectNative);
@@ -1788,7 +1805,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
                 finally { if (isSandboxPromise(result) && result.hostCall?.lifecycle === "settled") journal.consume(result.hostCall); }
                 await capability.resolve.call([value]);
               }, error => {
-                if (error instanceof HostCallResumabilityError) throw error;
+                if (isFatalHostError(error)) throw error;
                 return capability.reject.call([error]);
               }).catch(capability.rejectNative);
           });

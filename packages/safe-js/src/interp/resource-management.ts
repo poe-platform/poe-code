@@ -6,7 +6,7 @@ import { isFatalSandboxError, type Budget } from "./budget.js";
 import { awaitSandboxValue } from "./cancel.js";
 import { createDataCheckpoint } from "./data-checkpoint.js";
 import { createThrowCompletion, type CompletionResult, type EvaluationResult } from "./exceptions.js";
-import { HostCallResumabilityError } from "./host-call.js";
+import { isFatalHostError } from "./host-call.js";
 import { suspendJob } from "./jobs.js";
 import { getSandboxPropertyDescriptor } from "./object-model.js";
 import { createPendingPromiseCapability } from "./promise.js";
@@ -149,7 +149,7 @@ export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget
   try {
     completion = scope.resourceState?.completion ?? await body();
   } catch (error) {
-    if (scope.resourceState === undefined || isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+    if (scope.resourceState === undefined || isFatalSandboxError(error) || isFatalHostError(error)) throw error;
     completion = createThrowCompletion(error, budget, context?.stack ?? []);
   }
   const state = scope.resourceState;
@@ -185,7 +185,7 @@ export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget
         context?.onSuspend?.(); await suspendJob(settled);
       }
     } catch (error) {
-      if (cleanup.phase !== "done" || isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (cleanup.phase !== "done" || isFatalSandboxError(error) || isFatalHostError(error)) throw error;
     }
     return cleanup.failed ? {kind: "throw", hasValue: true, value: cleanup.failure} : completion;
   } finally {

@@ -1,3 +1,4 @@
+import {isFatalHostError} from "../host-call.js";
 import { isFatalSandboxError, type Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
@@ -67,7 +68,7 @@ export function createAsyncDisposableStackGlobal(realmBudget: Budget): SandboxCl
           try {await advanceAsyncCleanup(cleanup, budget, context);}
           finally {if (cleanup.frame === frame && !cleanup.checkpoint) delete cleanup.frame;}
         } catch (error) {
-          if (isFatalSandboxError(error)) throw error;
+          if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
         }
       })().then(completePrefix, failPrefix);

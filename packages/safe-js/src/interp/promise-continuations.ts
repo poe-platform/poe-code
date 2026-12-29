@@ -1,3 +1,6 @@
+import {isFatalSandboxError} from "./budget.js";
+import {isFatalHostError} from "./host-call.js";
+import {pendingPromiseRejectors} from "./promise.js";
 import type { SandboxClosure, SandboxObject, SandboxPromise, SandboxValue } from "./values.js";
 
 export type ThenableContinuation = {
@@ -82,6 +85,9 @@ export function linkPromiseAggregateProducer(producer: SandboxPromise, aggregate
   let producers = promiseProducers.get(aggregate);
   if (producers === undefined) promiseProducers.set(aggregate, producers = new Set());
   producers.add(producer);
+  void producer.promise.catch(error => {
+    if (isFatalSandboxError(error) || isFatalHostError(error)) pendingPromiseRejectors.get(aggregate)?.(error);
+  });
 }
 
 export function trackPromiseContinuation(promise: SandboxPromise, continuation: PromiseContinuation): void {

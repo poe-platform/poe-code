@@ -40,6 +40,30 @@ export class SandboxError extends Error {
   }
 }
 
+export type SnapshotValidationCode =
+  | "budgetExceeded"
+  | "danglingReference"
+  | "duplicateId"
+  | "invalidCycle"
+  | "invalidState"
+  | "invalidType"
+  | "invalidValue"
+  | "unknownTag"
+  | "unsupportedVersion";
+
+export class SnapshotValidationError extends Error {
+  readonly code: SnapshotValidationCode;
+  readonly path: string;
+
+  constructor(code: SnapshotValidationCode, path: string, detail: string) {
+    super(`Invalid snapshot at ${path}: ${detail}`);
+    this.name = "SnapshotValidationError";
+    this.code = code;
+    this.path = path;
+    replaceErrorStack(this);
+  }
+}
+
 export type ErrorSourceSpan = {
   start: ErrorSourcePosition;
   end: ErrorSourcePosition;

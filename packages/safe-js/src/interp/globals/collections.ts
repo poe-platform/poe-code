@@ -1,5 +1,5 @@
 import { isFatalSandboxError, type Budget } from "../budget.js";
-import {HostCallResumabilityError} from "../host-call.js";
+import {isFatalHostError} from "../host-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createCapturedException, createThrowCompletion, isCapturedException } from "../exceptions.js";
 import {reflectionMethods} from "../reflection-frame.js";
@@ -115,16 +115,16 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context, true);
   };
   const fail = (error: unknown): SandboxMap | SandboxSet | Promise<SandboxMap | SandboxSet> => {
-    if (isCapturedException(error) && (isFatalSandboxError(error.reason) || error.reason instanceof HostCallResumabilityError)) error = error.reason;
+    if (isCapturedException(error) && (isFatalSandboxError(error.reason) || isFatalHostError(error.reason))) error = error.reason;
     if (progress.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
     if (progress.phase === "close-method" || progress.phase === "close") {
-      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       progress.phase = "throw";
       return execute();
     }
     if (!["charge", "key", "entry-value", "append", "check"].includes(progress.phase)) throw error;
     originalFailure = {error};
-    if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) {
+    if (isFatalSandboxError(error) || isFatalHostError(error)) {
       const rethrow = (): never => {throw error;};
       if (iterator!.getOperation !== undefined || iterator!.generator || iterator!.asynchronous)
         return closeIterator(iterator!, true).then(rethrow, rethrow);

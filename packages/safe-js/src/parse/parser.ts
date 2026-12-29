@@ -1958,7 +1958,7 @@ class Parser {
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
     if ((token.type === "punctuator" && token.value === "{") ||
-        (token.type === "keyword" && ["if", "while", "do", "try"].includes(token.value)) ||
+        (token.type === "keyword" && ["if", "while", "do", "try", "for"].includes(token.value)) ||
         (token.type === "identifier" && token.value === "switch")) {
       return this.parseStructuredStatement();
     }
@@ -1968,10 +1968,6 @@ class Parser {
       this.isAsyncFunctionDeclarationStart()
     ) {
       return this.parseFunctionDeclaration();
-    }
-
-    if (token.type === "keyword" && token.value === "for") {
-      return this.parseForStatement();
     }
 
     if (token.type === "keyword" && token.value === "with") {
@@ -2102,8 +2098,7 @@ class Parser {
     }
     for (const label of labels) this.activeLabels.set(label, iteration);
     try {
-      if (token.type === "keyword" && token.value === "for") return this.parseForStatement(labels);
-      if (token.type === "keyword" && (token.value === "while" || token.value === "do")) return this.parseStructuredStatement(labels);
+      if (token.type === "keyword" && ["for", "while", "do"].includes(token.value)) return this.parseStructuredStatement(labels);
       if (token.type === "punctuator" && token.value === "{") return { ...this.parseBlockStatement(), labels };
       if (token.type === "keyword" && token.value === "function" &&
           this.lexicalContext.grammar?.strict === false && this.peekToken(1).value !== "*") {
@@ -2135,12 +2130,15 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement {
+  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement | ForStatement | ForInStatement | ForOfStatement {
     type Frame =
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
       | { kind: "block"; token: Token; body: Statement[] }
       | { kind: "while"; token: Token; test: Expression; labels?: string[] }
       | { kind: "do"; token: Token; labels?: string[] }
+      | { kind: "for"; token: Token; init?: ForStatement["init"]; test?: Expression; update?: Expression; labels?: string[] }
+      | { kind: "for-in"; token: Token; left: ForInStatement["left"]; right: Expression; labels?: string[] }
+      | { kind: "for-of"; token: Token; left: ForOfStatement["left"]; right: Expression; await?: true; labels?: string[] }
       | { kind: "try"; token: Token; phase: "block" | "catch" | "finally"; block?: BlockStatement;
           handler?: CatchClause; catchToken?: Token; param?: CatchClause["param"] }
       | { kind: "switch"; token: Token; discriminant: Expression; openBrace: Token; cases: SwitchCase[]; hasDefault: boolean };
@@ -2225,6 +2223,58 @@ class Parser {
             this.breakableDepth++;
             continue;
           }
+          if (token.type === "keyword" && token.value === "for") {
+            this.index++;
+            const awaitToken = this.consumeKeyword("await");
+            if (awaitToken !== undefined && this.functionContext !== "top-level" &&
+                this.functionContext !== "async" && this.functionContext !== "async-generator")
+              throw new Error("for await is only valid at top level or inside an async function.");
+            const loopLabels = pending.length === 0 ? labels : undefined;
+            this.scopes.push(new Map());
+            this.expectPunctuator("(");
+            const iterationOperator = this.findTopLevelForIterationOperator(this.index);
+            if (awaitToken !== undefined && iterationOperator?.value !== "of")
+              throw new Error("for await requires an of loop.");
+            if (iterationOperator?.value === "in") {
+              if (this.resourceDeclarationHint() !== undefined) throw unexpectedTokenError(this.currentToken());
+              const left = this.parseForOfLeft(this.lexicalContext.grammar?.strict === false ? iterationOperator : undefined);
+              this.expectKeyword("in");
+              const right = this.parseExpression({ allowSequence: true }).node;
+              this.expectPunctuator(")");
+              pending.push({ kind: "for-in", token, left, right, labels: loopLabels });
+            } else if (iterationOperator?.value === "of") {
+              if (this.currentToken().type === "keyword" && this.currentToken().value === "let" &&
+                  !this.isVariableDeclarationStart()) throw unexpectedTokenError(this.currentToken());
+              if (awaitToken === undefined && this.currentToken().type === "keyword" &&
+                  this.currentToken().value === "async" && this.peekToken(1).value === "of")
+                throw unexpectedTokenError(this.currentToken());
+              const left = this.parseForOfLeft();
+              this.expectKeyword("of");
+              const right = this.parseExpression().node;
+              this.expectPunctuator(")");
+              pending.push({ kind: "for-of", token, left, right,
+                ...(awaitToken === undefined ? {} : { await: true }), labels: loopLabels });
+            } else {
+              let init: ForStatement["init"];
+              if (this.consumePunctuator(";") === undefined) {
+                init = this.resourceDeclarationHint() !== undefined ? this.parseResourceDeclaration(false, false) :
+                  this.isVariableDeclarationStart() ? this.parseVariableDeclaration(false) :
+                    this.parseExpression({ allowSequence: true, allowIn: false }).node;
+                this.expectPunctuator(";");
+              }
+              let test: Expression | undefined;
+              if (this.consumePunctuator(";") === undefined) {
+                test = this.parseExpression({ allowSequence: true }).node;
+                this.expectPunctuator(";");
+              }
+              const update = this.isCurrentPunctuator(")") ? undefined : this.parseExpression({ allowSequence: true }).node;
+              this.expectPunctuator(")");
+              pending.push({ kind: "for", token, init, test, update, labels: loopLabels });
+            }
+            this.loopDepth++;
+            this.breakableDepth++;
+            continue;
+          }
           if (token.type === "punctuator" && token.value === "{") {
             this.index++;
             this.scopes.push(new Map());
@@ -2239,7 +2289,7 @@ class Parser {
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement;
+        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement | ForStatement | ForInStatement | ForOfStatement;
         if (frame.kind === "switch") {
           const statement = result!;
           if (this.lexicalContext.grammar !== undefined && statement.type === "VariableDeclaration" && statement.disposal !== undefined)
@@ -2299,6 +2349,32 @@ class Parser {
             span: createSpan(frame.token.start, finalizer?.span.end ?? frame.handler?.span.end ?? frame.block!.span.end) };
           continue;
         }
+        if (frame.kind === "for" || frame.kind === "for-in" || frame.kind === "for-of") {
+          pending.pop();
+          this.scopes.pop();
+          this.loopDepth--;
+          this.breakableDepth--;
+          const body = result!;
+          if (frame.kind === "for-in") {
+            const loop: ForInStatement = { type: "ForInStatement", left: frame.left, right: frame.right, body,
+              ...createLoopLabelFields(frame.labels), span: createSpan(frame.token.start, body.span.end) };
+            const left = frame.left;
+            const declaration = left.type === "VariableDeclaration" ? left.declarations[0] : undefined;
+            if (left.type === "VariableDeclaration" && declaration?.init !== undefined && declaration.id.type === "Identifier") {
+              const { init: ignoredInit, ...binding } = declaration;
+              loop.left = { ...left, declarations: [{ ...binding, id: { ...declaration.id }, span: declaration.id.span }] };
+              result = { type: "BlockStatement", body: [left, loop], span: loop.span };
+            } else result = loop;
+          } else if (frame.kind === "for-of") {
+            result = { type: "ForOfStatement", ...(frame.await === undefined ? {} : { await: true }),
+              left: frame.left, right: frame.right, body, ...createLoopLabelFields(frame.labels),
+              span: createSpan(frame.token.start, body.span.end) };
+          } else {
+            result = { type: "ForStatement", init: frame.init, test: frame.test, update: frame.update, body,
+              ...createLoopLabelFields(frame.labels), span: createSpan(frame.token.start, body.span.end) };
+          }
+          continue;
+        }
         if (frame.kind === "while" || frame.kind === "do") {
           pending.pop();
           this.loopDepth--;
@@ -2349,100 +2425,6 @@ class Parser {
   private isCurrentPunctuator(value: string): boolean {
     const token = this.currentToken();
     return token.type === "punctuator" && token.value === value;
-  }
-
-  private parseForStatement(labels?: string[]): ForInStatement | ForOfStatement | ForStatement | BlockStatement {
-    const forToken = this.expectKeyword("for");
-    const awaitToken = this.consumeKeyword("await");
-    if (awaitToken !== undefined && this.functionContext !== "top-level" &&
-        this.functionContext !== "async" && this.functionContext !== "async-generator") {
-      throw new Error("for await is only valid at top level or inside an async function.");
-    }
-    return this.withScope(() => {
-      this.expectPunctuator("(");
-      const iterationOperator = this.findTopLevelForIterationOperator(this.index);
-      if (awaitToken !== undefined && iterationOperator?.value !== "of") {
-        throw new Error("for await requires an of loop.");
-      }
-
-      if (iterationOperator?.value === "in") {
-        if (this.resourceDeclarationHint() !== undefined) throw unexpectedTokenError(this.currentToken());
-        const left = this.parseForOfLeft(this.lexicalContext.grammar?.strict === false ? iterationOperator : undefined);
-        this.expectKeyword("in");
-        const right = this.parseExpression({allowSequence: true}).node;
-        this.expectPunctuator(")");
-        const body = this.withLoopContext(() => this.parseStatement(false));
-        const loop: ForInStatement = {
-          type: "ForInStatement",
-          left,
-          right,
-          body,
-          ...createLoopLabelFields(labels),
-          span: createSpan(forToken.start, body.span.end)
-        };
-        const declaration = left.type === "VariableDeclaration" ? left.declarations[0] : undefined;
-        if (left.type === "VariableDeclaration" && declaration?.init !== undefined && declaration.id.type === "Identifier") {
-          const { init: ignoredInit, ...binding } = declaration;
-          loop.left = {...left, declarations: [{...binding, id: {...declaration.id}, span: declaration.id.span}]};
-          return {type: "BlockStatement", body: [left, loop], span: loop.span};
-        }
-        return loop;
-      }
-
-      if (iterationOperator?.value === "of") {
-        if (this.currentToken().type === "keyword" && this.currentToken().value === "let" &&
-            !this.isVariableDeclarationStart()) throw unexpectedTokenError(this.currentToken());
-        if (awaitToken === undefined && this.currentToken().type === "keyword" &&
-            this.currentToken().value === "async" && this.peekToken(1).value === "of")
-          throw unexpectedTokenError(this.currentToken());
-        const left = this.parseForOfLeft();
-        this.expectKeyword("of");
-        const right = this.parseExpression().node;
-        this.expectPunctuator(")");
-        const body = this.withLoopContext(() => this.parseStatement(false));
-        return {
-          type: "ForOfStatement",
-          ...(awaitToken === undefined ? {} : { await: true }),
-          left,
-          right,
-          body,
-          ...createLoopLabelFields(labels),
-          span: createSpan(forToken.start, body.span.end)
-        };
-      }
-
-      let init: Expression | VariableDeclaration | undefined;
-      if (this.consumePunctuator(";") === undefined) {
-        init = this.resourceDeclarationHint() !== undefined ? this.parseResourceDeclaration(false, false) :
-          this.isVariableDeclarationStart()
-            ? this.parseVariableDeclaration(false)
-            : this.parseExpression({ allowSequence: true, allowIn: false }).node;
-        this.expectPunctuator(";");
-      }
-
-      let test: Expression | undefined;
-      if (this.consumePunctuator(";") === undefined) {
-        test = this.parseExpression({ allowSequence: true }).node;
-        this.expectPunctuator(";");
-      }
-
-      const update =
-        this.currentToken().type === "punctuator" && this.currentToken().value === ")"
-          ? undefined
-          : this.parseExpression({ allowSequence: true }).node;
-
-      this.expectPunctuator(")");
-      const body = this.withLoopContext(() => this.parseStatement(false));
-      return {
-        type: "ForStatement",
-        init,
-        test,
-        update,
-        body,
-        ...createLoopLabelFields(labels),
-        span: createSpan(forToken.start, body.span.end)
-      };
-    });
   }
 
   private parseForOfLeft(legacyInitializerEnd?: Token): PatternTarget | CallExpression | VariableDeclaration {
@@ -4442,17 +4424,6 @@ class Parser {
       context = {...context, grammar: {...previous.grammar}};
     this.lexicalContext = context;
     try { return callback(); } finally { this.lexicalContext = previous; }
-  }
-
-  private withLoopContext<T>(callback: () => T): T {
-    this.breakableDepth += 1;
-    this.loopDepth += 1;
-    try {
-      return callback();
-    } finally {
-      this.breakableDepth -= 1;
-      this.loopDepth -= 1;
-    }
   }
 
   private withScope<T>(callback: () => T, functionBody = false): T {

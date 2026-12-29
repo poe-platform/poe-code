@@ -60,8 +60,8 @@ it.each([
   `outer:for(let i=0;i<1;i++){for(await using value of [{[Symbol.asyncDispose](){events.push('dispose');return c.promise}}]){events.push('body');continue outer}}`,
   `outer:for(let i=0;i<1;i++){for(await using value of [{[Symbol.asyncDispose](){events.push('dispose');return c.promise}}]){events.push('body');break outer}}`,
   `for(await using value={[Symbol.asyncDispose](){events.push('dispose');return c.promise}};false;){}`,
-  `switch(1){case 1:await using value={[Symbol.asyncDispose](){events.push('dispose');return c.promise}};events.push('body');break}`
-])("restores pending cleanup of a non-block lexical scope: %s", async body => {
+  `switch(1){case 1:{await using value={[Symbol.asyncDispose](){events.push('dispose');return c.promise}};events.push('body');break}}`
+])("restores pending cleanup of a loop or switch block: %s", async body => {
   const source=`const events=[];const c=Promise.withResolvers();const pending=(async()=>{${body};events.push('after');return 1})();return async()=>{c.resolve();return [await pending,events]};`;
   const fresh=await run(source);assert(fresh.ok);
   const snapshot=serialize({source,currentAstNodeId:1,scopeChain:[{id:'module',bindings:{read:fresh.returnValue as RuntimeSnapshotValue}}],callStack:[],pendingPromises:[],moduleBindings:{}});

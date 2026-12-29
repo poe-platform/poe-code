@@ -51,9 +51,9 @@ it("disposes classic loop initializers once when the loop exits", async () => {
     .toMatchObject({ok:true,returnValue:['closed']});
 });
 
-it("disposes switch resources after fallthrough and break", async () => {
-  expect(await run(`const events=[];switch(1){case 1:using r={[Symbol.dispose](){events.push('closed')}};events.push('body');case 2:break}return events;`))
-    .toMatchObject({ok:true,returnValue:['body','closed']});
+it.each(["", "break;"])("disposes switch block resources on exit: %s", async exit => {
+  expect(await run(`const events=[];switch(1){case 1:{using r={[Symbol.dispose](){events.push('closed')}};events.push('body');${exit}}case 2:events.push('fallthrough');break}return events;`))
+    .toMatchObject({ok:true,returnValue:['body','closed',...(exit ? [] : ['fallthrough'])]});
 });
 
 it("disposes a single top-level resource declaration", async () => {

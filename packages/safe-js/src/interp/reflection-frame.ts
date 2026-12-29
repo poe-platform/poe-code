@@ -41,6 +41,7 @@ export const reflectionPaths = {
   "Math.tan": ["Math", "tan"],
   "Math.tanh": ["Math", "tanh"],
   "Math.trunc": ["Math", "trunc"],
+  "Math.sumPrecise": ["Math", "sumPrecise"],
   "Map.getOrInsertComputed": ["Map", "prototype", "getOrInsertComputed"],
   "WeakMap.getOrInsertComputed": ["WeakMap", "prototype", "getOrInsertComputed"],
   "Intl.ListFormat.create": ["Intl", "ListFormat"],
@@ -279,6 +280,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Math.abs", "Math.acos", "Math.acosh", "Math.asin", "Math.asinh", "Math.atan", "Math.atan2", "Math.atanh", "Math.ceil", "Math.cbrt", "Math.clz32", "Math.cos", "Math.cosh", "Math.exp", "Math.expm1", "Math.floor", "Math.f16round", "Math.fround", "Math.hypot", "Math.imul", "Math.log", "Math.log1p", "Math.log10", "Math.log2", "Math.max", "Math.min", "Math.pow", "Math.round", "Math.sign", "Math.sin", "Math.sinh", "Math.sqrt", "Math.tan", "Math.tanh", "Math.trunc",
+  "Math.sumPrecise",
   "Map.getOrInsertComputed", "WeakMap.getOrInsertComputed",
   "Intl.NumberFormat.format", "Intl.NumberFormat.formatToParts", "Intl.NumberFormat.formatRange", "Intl.NumberFormat.formatRangeToParts",
   "Intl.PluralRules.select", "Intl.PluralRules.selectRange",

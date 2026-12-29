@@ -1933,7 +1933,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (active === undefined || reference(active) !== node || node.call !== undefined && record(node.call).getter !== true)
         throw new TypeError("Invalid promise resolution frame.");
     }
-    if (String(node.operation).startsWith("Math.")) {
+    if (String(node.operation).startsWith("Math.") && node.operation !== "Math.sumPrecise") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["numbers", "phase"]);
       if (node.phase !== "key" || !absent(node.key) || !["step", "convert"].includes(String(progress.phase)) ||
@@ -1968,6 +1968,30 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (node.operation !== "Promise.try" || call !== undefined && (call.getter !== undefined || call.construct !== undefined)) {
         throw new TypeError("Missing Promise factory capability.");
       }
+    }
+    if (node.operation === "Math.sumPrecise") {
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "sum", "sumSize", "special", "minusZero", "count"], ["iterator", "acquisition", "property", "current", "closeMethod", "error"]);
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined ||
+          !["acquire", "step", "next", "done", "value", "sum", "close-method", "close", "throw", "finish"].includes(phase) ||
+          typeof progress.minusZero !== "boolean") throw new TypeError("Invalid Math.sumPrecise progress.");
+      const sum = record(progress.sum);
+      fields(sum, ["kind", "value"]);
+      if (sum.kind !== "bigint") throw new TypeError("Invalid Math.sumPrecise sum.");
+      validateBigIntData(sum.value);
+      integer(progress.sumSize); integer(progress.count);
+      if (progress.sumSize === 0) throw new TypeError("Invalid Math.sumPrecise sum size.");
+      if (!absent(progress.special) && typeof progress.special !== "number" && record(progress.special).kind !== "number")
+        throw new TypeError("Invalid Math.sumPrecise special value.");
+      if (["done", "value", "sum"].includes(phase) !== Object.hasOwn(progress, "current"))
+        throw new TypeError("Invalid Math.sumPrecise current value.");
+      if (["close-method", "close", "throw"].includes(phase) ? progress.error !== "count" && progress.error !== "type" : progress.error !== undefined)
+        throw new TypeError("Invalid Math.sumPrecise completion.");
+      if (phase !== "acquire" && phase !== "finish" && progress.iterator === undefined)
+        throw new TypeError("Missing Math.sumPrecise iterator.");
+      for (const key of ["iterator", "acquisition", "property"]) if (progress[key] !== undefined) reference(progress[key], ["object"]);
+      if (progress.closeMethod !== undefined) callable(progress.closeMethod);
+      if (phase === "close" && progress.closeMethod === undefined) throw new TypeError("Missing Math.sumPrecise close method.");
     }
     if (node.operation === "Promise.resolve") {
       const progress = record(reference(node.state, ["object"]).entries);

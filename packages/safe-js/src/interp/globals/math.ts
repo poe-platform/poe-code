@@ -110,6 +110,8 @@ export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals
     })
   });
 
+  reflectionMethods.set(mathObject.sumPrecise as import("../values.js").SandboxClosure, "Math.sumPrecise");
+
   for (const [name, method] of Object.entries(mathMethods)) {
     const variadic = method === Math.max || method === Math.min || method === Math.hypot;
     mathObject[name] = createSandboxClosure({

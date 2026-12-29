@@ -17398,7 +17398,7 @@ struct PrOptions {
     numbered: bool,
     digits: usize,
     number_separator: char,
-    start_number: Option<i64>,
+    start_number: Option<i32>,
     separator: String,
     use_separator: bool,
     truncate: bool,
@@ -17565,7 +17565,7 @@ struct PrFormatter {
     number_width: usize,
     store: bool,
     columns: Vec<PrColumn>,
-    line_number: i64,
+    line_number: i32,
     page_number: usize,
     input_position: usize,
     output_position: usize,
@@ -17753,7 +17753,7 @@ impl PrFormatter {
 
     fn number(&mut self, col_idx: usize) {
         let num_s = format!("{:>width$}", self.line_number, width = self.opts.digits);
-        self.line_number += 1;
+        self.line_number = self.line_number.wrapping_add(1);
         let tail: String = num_s
             .chars()
             .rev()
@@ -18565,7 +18565,7 @@ fn cmd_pr(
                         -2_147_483_648,
                         "'-N NUMBER' invalid starting line number",
                     ) {
-                        Ok(n) => opts.start_number = Some(n),
+                        Ok(n) => opts.start_number = Some(n as i32),
                         Err(msg) => return err_out(&msg, 1),
                     }
                 }

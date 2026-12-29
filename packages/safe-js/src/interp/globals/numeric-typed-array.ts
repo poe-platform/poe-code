@@ -1,6 +1,6 @@
 import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
   checkTypedArrayAllocation,
@@ -16,7 +16,7 @@ import {
   type NumericTypedArrayConstructor
 } from "../typed-array.js";
 import { createSandboxClosure, isSandboxClosure, measureSandboxData, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
-import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
+import { accessorAdapter } from "../accessors.js";
 import { typedArrayPrototypes } from "../typed-array-prototypes.js";
 import { createIntrinsicObject, getBoxedPrototype, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
@@ -700,7 +700,7 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key) || key === "toLocaleString") && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
@@ -843,27 +843,57 @@ export function getTypedArrayMember(
         })();
       }
       if (key === "toLocaleString") {
+        const initial = {phase: "next", index: 0, length: storage.length, text: ""};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; index: number; length: number; text: string; element?: SandboxValue;
+          method?: SandboxValue; value?: SandboxValue; part?: string;
+          property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+        };
         return (async () => {
-          let text = "";
-          const release = retainValues(budget, () => [receiver, text, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            for (let index = 0; index < storage.length; index++) {
-              budget.visitNode();
-              const element = receiver[index];
-              let part = "";
-              if (element !== undefined) {
-                const descriptor = context?.getProperty === undefined && elementPrototype !== undefined
-                  ? getSandboxPropertyDescriptor(elementPrototype, "toLocaleString", budget) : undefined;
-                const method = context?.getProperty === undefined && elementPrototype !== undefined
-                  ? descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, element, bridge)
-                  : await bridge.getProperty!(element, "toLocaleString");
-                if (!isSandboxClosure(method)) throw new TypeError("Element toLocaleString must be callable.");
-                const converted = await invokeBuiltinClosure(method, [args[0], args[1]], budget, bridge, element);
-                part = await sandboxString(converted, budget, bridge);
+            for (;;) {
+              switch (state.phase) {
+                case "next":
+                  if (state.index === state.length) return state.text;
+                  budget.visitNode();
+                  state.element = receiver[state.index];
+                  if (state.element === undefined) {state.part = ""; state.phase = "append";}
+                  else state.phase = "get";
+                  break;
+                case "get":
+                  state.method = context?.getProperty === undefined && elementPrototype !== undefined
+                    ? await sandboxGetProperty(elementPrototype, "toLocaleString", state.element, budget, bridge, undefined, state.property ??= {phase: "init"})
+                    : await bridge.getProperty!(state.element, "toLocaleString", undefined, state.property ??= {phase: "init"});
+                  delete state.property;
+                  if (!isSandboxClosure(state.method)) throw new TypeError("Element toLocaleString must be callable.");
+                  state.phase = "call";
+                  break;
+                case "call":
+                  state.value = await invokeBuiltinClosure(state.method as SandboxClosure, [args[0], args[1]], budget, bridge, state.element);
+                  delete state.method;
+                  state.phase = "convert";
+                  break;
+                case "convert":
+                  if (state.value !== null && typeof state.value === "object")
+                    state.value = await objectToPrimitive(state.value, budget, bridge, new Set(), "string", false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  delete state.conversion; state.phase = "string";
+                  break;
+                case "string":
+                  state.part = await sandboxString(state.value, budget, bridge);
+                  delete state.value; state.phase = "append";
+                  break;
+                case "append":
+                  state.text = budget.allocateString(state.text + (state.index === 0 ? "" : ",") + state.part);
+                  delete state.element; delete state.part;
+                  state.index++; state.phase = "next";
+                  break;
+                default: throw new TypeError("Invalid typed array locale phase.");
               }
-              text = budget.allocateString(text + (index === 0 ? "" : ",") + part);
             }
-            return text;
+          } catch (error) {
+            if (["string", "append"].includes(state.phase) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
           } finally { release(); }
         })();
       }
@@ -1214,7 +1244,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key) || key === "toLocaleString") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

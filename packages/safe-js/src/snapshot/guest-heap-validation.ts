@@ -3514,6 +3514,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "TypedArray.toLocaleString") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length", "text"], ["element", "method", "value", "part", "property", "conversion"]);
+      const length = integer(progress.length), index = integer(progress.index);
+      if (length > maxArrayLength || index > length || !["next", "get", "call", "convert", "string", "append"].includes(phase) ||
+          phase !== "next" && index === length || typeof progress.text !== "string" || index === 0 && progress.text !== "")
+        throw new TypeError("Invalid typed array locale cursor.");
+      if ((phase !== "next") !== Object.hasOwn(progress, "element") ||
+          (phase === "call") !== Object.hasOwn(progress, "method") ||
+          (["convert", "string"].includes(phase)) !== Object.hasOwn(progress, "value") ||
+          (phase === "append") !== Object.hasOwn(progress, "part")) throw new TypeError("Invalid typed array locale values.");
+      if (Object.hasOwn(progress, "element") && typeof progress.element !== "number" &&
+          !(phase === "append" && absent(progress.element)) &&
+          !(progress.element !== null && typeof progress.element === "object" && ["number", "bigint"].includes(String(record(progress.element).kind))))
+        throw new TypeError("Invalid typed array locale element.");
+      if (phase === "call") {callable(progress.method); if (node.call === undefined) throw new TypeError("Missing typed array locale call.");}
+      if (phase === "append" && typeof progress.part !== "string" || ["next", "string", "append"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Invalid typed array locale result.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          record(progress.value).kind === "ref") reference(progress.value, ["symbol"]);
+      if (progress.property !== undefined) {
+        if (phase !== "get") throw new TypeError("Unexpected typed array locale lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected typed array locale conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array locale conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array locale conversion entry.");
+      }
+    }
     if (node.operation === "TypedArray.reverse" || node.operation === "TypedArray.toReversed") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid typed array reversal frame.");

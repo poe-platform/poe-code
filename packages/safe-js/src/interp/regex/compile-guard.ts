@@ -187,49 +187,41 @@ function measurePattern(pattern: RegexPattern): number {
   return units;
 }
 
-function measureNode(node: RegexNode): number {
-  switch (node.type) {
-    case "empty":
-    case "dot":
-      return 2;
-    case "literal":
-      return 3 + node.value.length;
-    case "namedBackreference":
-      return 3 + node.name.length;
-    case "anchor":
-    case "wordBoundary":
-    case "backreference":
-      return 3;
-    case "characterClass": {
-      let usage = 5 + node.items.length;
-      if (node.operation !== undefined) usage += 1 + node.operation.length;
-      if (node.strings !== undefined) usage += 1;
-      for (const item of node.items) {
-        usage +=
-          item.type === "character"
-            ? 3 + item.value.length
-            : item.type === "range"
-              ? 4 + item.from.length + item.to.length
-              : item.type === "property" ? 4 + item.value.length + (item.strings === undefined ? 0 : 1)
-                : item.type === "set" ? 3 + measureNode({ type: "characterClass", ...item.value })
-                  : item.type === "strings" ? 4 + item.values.reduce((total, value) => total + 1 + value.length, 0) : 4;
+function measureNode(root: RegexNode): number {
+  const pending = [root];
+  let units = 0;
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    switch (node.type) {
+      case "empty": case "dot": units += 2; break;
+      case "literal": units += 3 + node.value.length; break;
+      case "namedBackreference": units += 3 + node.name.length; break;
+      case "anchor": case "wordBoundary": case "backreference": units += 3; break;
+      case "characterClass":
+        units += 5 + node.items.length;
+        if (node.operation !== undefined) units += 1 + node.operation.length;
+        if (node.strings !== undefined) units += 1;
+        for (const item of node.items) {
+          if (item.type === "set") { units += 3; pending.push({type: "characterClass", ...item.value}); }
+          else units += item.type === "character" ? 3 + item.value.length
+            : item.type === "range" ? 4 + item.from.length + item.to.length
+            : item.type === "property" ? 4 + item.value.length + (item.strings === undefined ? 0 : 1)
+            : item.type === "strings" ? 4 + item.values.reduce((total, value) => total + 1 + value.length, 0) : 4;
+        }
+        break;
+      case "sequence": case "alternation": {
+        const children = node.type === "sequence" ? node.elements : node.alternatives;
+        units += 4 + children.length;
+        for (const child of children) pending.push(child);
+        break;
       }
-      return usage;
+      case "group":
+        units += 5 + (node.name === undefined ? 0 : 1 + node.name.length) +
+          (node.modifiers === undefined ? 0 : 2 + Object.keys(node.modifiers).length);
+        pending.push(node.body); break;
+      case "lookahead": case "lookbehind": units += 4; pending.push(node.body); break;
+      case "quantifier": units += Object.hasOwn(node, "max") ? 6 : 5; pending.push(node.body); break;
     }
-    case "sequence":
-    case "alternation": {
-      const children = node.type === "sequence" ? node.elements : node.alternatives;
-      let usage = 4 + children.length;
-      for (const child of children) usage += measureNode(child);
-      return usage;
-    }
-    case "group":
-      return 5 + measureNode(node.body) + (node.name === undefined ? 0 : 1 + node.name.length) +
-        (node.modifiers === undefined ? 0 : 2 + Object.keys(node.modifiers).length);
-    case "lookahead":
-    case "lookbehind":
-      return 4 + measureNode(node.body);
-    case "quantifier":
-      return (Object.hasOwn(node, "max") ? 6 : 5) + measureNode(node.body);
   }
+  return units;
 }

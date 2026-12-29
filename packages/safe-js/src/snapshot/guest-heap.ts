@@ -62,7 +62,7 @@ import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterat
 import { Scope, type ScopeFrame } from "../interp/scope.js";
 import { asyncFunctionDrivers, asyncFunctionHandlers, asyncFunctionResultOwners } from "../interp/async-function-driver.js";
 import { asyncGeneratorDrivers, asyncGeneratorHandlers, asyncGeneratorRequestOwners, type AsyncGeneratorRequest } from "../interp/async-generator-driver.js";
-import { isSandboxClosure, isSandboxRegex, isSandboxMap, isSandboxSet, isSandboxPromise, isSandboxGenerator, isSandboxArguments, getRegexProperties, getPromiseProperties } from "../interp/values.js";
+import { isSandboxClosure, isSandboxRegex, getSandboxRegexPattern, isSandboxMap, isSandboxSet, isSandboxPromise, isSandboxGenerator, isSandboxArguments, getRegexProperties, getPromiseProperties } from "../interp/values.js";
 import { importedPromiseOrigins, promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "../interp/promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, promiseProducers, promiseAdoptions, promiseAdoptionBridges, promiseAdoptionResolvers } from "../interp/promise-continuations.js";
@@ -129,7 +129,7 @@ export type GuestHeapNode<T> =
   | { kind: "aggregate-handler"; entry: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T> }
   | { kind: "finally-handler"; action: "fulfilled" | "rejected"; handler:
       {kind: "callback"; callback: T; constructor: T; prototype: T} | {kind: "value"; value: T}; state: GuestObjectState<T> }
-  | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
+  | { kind: "guest-regex"; source: string; flags: string; pattern?: T; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
   | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
@@ -619,7 +619,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     return { kind: "guest-collator", options: { ...options }, ...(compare === undefined ? {} : { compare: encode(compare) }), state: captureObjectState(value, encode)! };
   }
   if (getIntrinsicIdentity(value) === undefined && (hasExplicitSandboxPrototype(value) || hasGuestObjectState(value) || privateElements.has(value))) {
-    if (isSandboxRegex(value)) return { kind: "guest-regex", source: value.source, flags: value.flags, state: captureObjectState(value, encode)! };
+    if (isSandboxRegex(value)) return { kind: "guest-regex", source: value.source, flags: value.flags, pattern: encode(getSandboxRegexPattern(value)), state: captureObjectState(value, encode)! };
     if (isSandboxBox(value)) return { kind: "guest-boxed", value: encode(boxedValue(value)), state: captureObjectState(value, encode)! };
     if (isSandboxDate(value)) return { kind: "guest-date", value: encode(dateTime(value)), state: captureObjectState(value, encode)! };
   }

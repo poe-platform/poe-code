@@ -783,6 +783,19 @@ export function createSandboxRegex(
     );
   }
   const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length, parseState);
+  return createSandboxRegexFromPattern(source, flags, pattern, lastIndex);
+}
+
+export function createSandboxRegexFromPattern(
+  source: string, flags: string, pattern: RegexPattern, lastIndex: SandboxValue = 0, compilation?: CompileScope
+): SandboxRegex {
+  if (compilation !== undefined) {
+    const guard = new RegexCompileGuard(compilation);
+    try {
+      guard.checkLength(source.length);
+      guard.checkLength(flags.length, true);
+    } finally { guard.close(); }
+  }
   const regex = { kind: "regex", source, flags, lastIndex } as SandboxRegex;
   const storage = Object.create(null) as SandboxObject;
   Object.defineProperty(storage, "lastIndex", { value: lastIndex, writable: true });

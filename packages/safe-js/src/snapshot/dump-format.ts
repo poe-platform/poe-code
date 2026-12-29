@@ -5,7 +5,7 @@ import { createWeakSnapshotGraph } from "./weak-graph.js";
 import type { WeakCollectionKey } from "../interp/weak-collection.js";
 export const DUMP_FORMAT_VERSION = 2;
 export const inMemoryRunSnapshots = new WeakMap<object, string | undefined>();
-import { getRegexProperties, isSandboxClosure, isSandboxPromise, isSandboxRegex, type SandboxPromise } from "../interp/values.js";
+import { getRegexProperties, getSandboxRegexPattern, isSandboxClosure, isSandboxPromise, isSandboxRegex, type SandboxPromise } from "../interp/values.js";
 import { promiseContinuations, promiseProducers, promiseReactionResults, promiseAdoptions, promiseAdoptionBridges, thenableContinuations } from "../interp/promise-continuations.js";
 import { isPromiseResolvingFunction } from "../interp/promise.js";
 import { unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
@@ -15,7 +15,7 @@ import { asyncGeneratorDrivers } from "../interp/async-generator-driver.js";
 import { asyncCleanupStates } from "../interp/async-disposable-stack.js";
 import { SnapshotNotReadyError } from "./not-ready.js";
 import { isSandboxRegExpIterator, regexpIteratorState } from "../interp/regexp-iterator.js";
-import { hasCustomRegexProperties, serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
+import { serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
 export const EXECUTION_SEMANTICS = "jobs-v9";
 import { assertSnapshotGraphDepth, assertSnapshotDataDepth } from "../graph-depth.js";
 import { captureGuestHeapNode, captureGuestHeapRealm, captureGuestModuleSource, type GuestHeapNode } from "./guest-heap.js";
@@ -53,7 +53,7 @@ type DumpHeapValue =
   | (SharedArrayBufferData<DumpValue> & {state:ReturnType<typeof captureArrayBufferState<DumpValue>>})
   | GuestHeapNode<DumpValue>
   | { kind: "regexp-iterator"; matcher: DumpValue; input: DumpValue; exhausted: boolean; global?: boolean; unicode?: boolean; entries: Record<string, DumpValue>; symbolEntries?: Array<SerializedSymbolProperty<DumpValue>> }
-  | ({ kind: "regex-object"; source: string; flags: string; lastIndex: DumpValue } & RegexPropertyData<DumpValue>)
+  | ({ kind: "regex-object"; source: string; flags: string; pattern?: DumpValue; lastIndex: DumpValue } & RegexPropertyData<DumpValue>)
   | SerializedSymbol
   | BoxedData<DumpValue>
   | SerializedDate<DumpValue>
@@ -259,7 +259,7 @@ function serializeDumpValue(
     throw new TypeError("Guest function properties and prototype links cannot be serialized.");
   }
 
-  if (isSandboxSharedArrayBuffer(value) || isSandboxDataView(value) || isSandboxArrayBuffer(value) || isSandboxRegExpIterator(value) || (isSandboxRegex(value) && hasCustomRegexProperties(value)) || isSandboxBox(value) || isSandboxDate(value) || isNumericTypedArray(value)) return serializeHeapReference(value, path, state)!;
+  if (isSandboxSharedArrayBuffer(value) || isSandboxDataView(value) || isSandboxArrayBuffer(value) || isSandboxRegExpIterator(value) || isSandboxRegex(value) || isSandboxBox(value) || isSandboxDate(value) || isNumericTypedArray(value)) return serializeHeapReference(value, path, state)!;
 
   if (Array.isArray(value)) {
     const reference = serializeHeapReference(value, path, state);
@@ -303,9 +303,7 @@ function serializeHeapReference(
     if (isSandboxRegExpIterator(value)) {
       const snapshot = regexpIteratorState(value);
       const matcher = snapshot.matcher;
-      const serializedMatcher: DumpValue | typeof SKIP_VALUE = snapshot.global === undefined && isSandboxRegex(matcher)
-        ? { kind: "regex", source: matcher.source, flags: matcher.flags, lastIndex: Number(matcher.lastIndex) }
-        : serializeDumpValue(matcher, `${path}.<matcher>`, state);
+      const serializedMatcher: DumpValue | typeof SKIP_VALUE = serializeDumpValue(matcher, `${path}.<matcher>`, state);
       if (serializedMatcher === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator matcher in public dump.");
       const entries: Record<string, DumpValue> = Object.create(null);
       state.heap[String(id)] = {
@@ -331,7 +329,7 @@ function serializeHeapReference(
         if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp property in public dump.");
         return serialized;
       };
-      state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags,
+      state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags, pattern: encode(getSandboxRegexPattern(value)),
         lastIndex: encode(value.lastIndex), ...serializeRegexProperties(value, encode) };
     } else if (isSandboxBox(value)) {
       state.heap[String(id)] = encodeBoxedData(value, (entry, key) => {
@@ -526,9 +524,7 @@ function collectContainerStats(
       reached?.(value, depth);
     }
 
-    if (!stat.forceHeap && (frame.forceHeap || (isSandboxRegex(value) &&
-        (hasCustomRegexProperties(value) || !Number.isSafeInteger(value.lastIndex) ||
-          (typeof value.lastIndex === "number" && value.lastIndex < 0) || Object.is(value.lastIndex, -0))))) {
+    if (!stat.forceHeap && (frame.forceHeap || isSandboxRegex(value))) {
       stat.forceHeap = true;
       stat.expanded = false;
     }
@@ -583,10 +579,12 @@ function collectContainerStats(
     }
 
     const entries = isSandboxRegex(value)
-      ? Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
+      ? [getSandboxRegexPattern(value), ...Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
         const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
         return "value" in descriptor ? [descriptor.value] : [];
-      })
+      })]
+      : isSandboxRegExpIterator(value)
+      ? [regexpIteratorState(value).matcher, regexpIteratorState(value).input, ...Object.values(value)]
       : isSandboxDate(value)
       ? dateDataProperties(value).flatMap(([key, descriptor]) => typeof key === "string" ? [descriptor.value] : [])
       : isSandboxBox(value)

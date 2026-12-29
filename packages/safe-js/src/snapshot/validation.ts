@@ -1,3 +1,4 @@
+import { validateRegexPattern } from "./regex-pattern.js";
 import {isNumericTypedArray} from "../interp/typed-array.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { replaceErrorStack, sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
@@ -184,6 +185,8 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
     }
     if (entry.kind === "regex-object") {
       validateTaggedValue(entry, path, state);
+      try { if (entry.pattern !== undefined) validateRegexPattern(entry.pattern, entry.source as string, entry.flags as string, heap); }
+      catch (error) { fail("invalidValue", path, String(error)); }
       continue;
     }
     if (entry.kind === "boxed") {
@@ -821,6 +824,8 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
       return;
     }
   } catch (error) { fail("invalidValue", path, String(error)); }
+  try { if (record.kind === "regex-object" && record.pattern !== undefined) validateRegexPattern(record.pattern, record.source as string, record.flags as string, heap); }
+  catch (error) { fail("invalidValue", path, String(error)); }
   validateErrorType(record, path);
   if (!["symbol", "arguments", "array", "object", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview", "date", "boxed", "collection-iterator", "regexp-iterator", "regex-object"].includes(String(record.kind)))
     fail("unknownTag", `${path}.kind`, "unknown heap tag");

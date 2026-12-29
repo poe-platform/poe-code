@@ -4,7 +4,7 @@ import { hashSource } from "../parse/hash.js";
 import { type WeakCollectionKey } from "../interp/weak-collection.js";
 import type { PropertyDescriptorData } from "./property-descriptors.js";
 import { serializeCollectionProperties } from "./collection-properties.js";
-import { hasCustomRegexProperties, serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
+import { serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
 import { ownSerializableSymbolKeys, serializeSymbol, serializeSymbolProperties, type SerializedSymbol, type SerializedSymbolProperty } from "./symbols.js";
 import { collectionIteratorState, isSandboxCollectionIterator, snapshotCollectionIterator, type CollectionIterationMethod, type SandboxCollectionIterator } from "../interp/collection-iterator.js";
 import { isSandboxRegExpIterator, regexpIteratorState, type SandboxRegExpIterator } from "../interp/regexp-iterator.js";
@@ -33,7 +33,7 @@ import {
   isSandboxGenerator,
   isSandboxMap,
   isSandboxRegex,
-  getRegexProperties,
+  getRegexProperties, getSandboxRegexPattern,
   isSandboxSet,
   type SandboxMap,
   type SandboxClosure,
@@ -98,7 +98,7 @@ export type SerializedHeapValue =
   | { kind: "regexp-iterator"; matcher: SerializedSnapshotValue; input: SerializedSnapshotValue; exhausted: boolean; global?: boolean; unicode?: boolean; entries: Record<string, SerializedSnapshotValue>; symbolEntries?: Array<SerializedSymbolProperty<SerializedSnapshotValue>> }
   | SerializedSymbol
   | BoxedData<SerializedSnapshotValue>
-  | ({ kind: "regex-object"; source: string; flags: string; lastIndex: SerializedSnapshotValue } & RegexPropertyData<SerializedSnapshotValue>)
+  | ({ kind: "regex-object"; source: string; flags: string; pattern?: SerializedSnapshotValue; lastIndex: SerializedSnapshotValue } & RegexPropertyData<SerializedSnapshotValue>)
   | { kind: "collection-iterator"; collectionKind: "map" | "set"; method: CollectionIterationMethod; collection: SerializedSnapshotValue; index: number; exhausted: boolean; entries: Record<string, SerializedSnapshotValue> }
   | SerializedDate<SerializedSnapshotValue>
   | (TypedArrayData<SerializedReferenceValue> & { entries: Record<string, SerializedSnapshotValue>; state?: GuestObjectState<SerializedSnapshotValue> })
@@ -545,6 +545,7 @@ function serializeHeapReference(
 
     if (isSandboxRegex(value)) {
       state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags,
+        pattern: serializeValue(getSandboxRegexPattern(value) as unknown as RuntimeSnapshotValue, `${path}.<pattern>`, state),
         lastIndex: serializeValue(value.lastIndex as RuntimeSnapshotValue, `${path}.lastIndex`, state),
         ...serializeRegexProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<regex-property>`, state)) };
     } else if (isSandboxRegExpIterator(value)) {
@@ -746,8 +747,7 @@ function indexHeapContainers(input: SerializeInput): Pick<SerializationState, "h
       isPlainObject(value) ||
       hasNullObjectPrototype(value) ||
       ownSerializableSymbolKeys(value).length > 0 ||
-      (isSandboxRegex(value) && (hasCustomRegexProperties(value) || !Number.isSafeInteger(value.lastIndex) ||
-        (typeof value.lastIndex === "number" && value.lastIndex < 0) || Object.is(value.lastIndex, -0))) ||
+      isSandboxRegex(value) ||
       isSandboxBox(value) ||
       isSandboxDate(value) ||
       isNumericTypedArray(value) ||
@@ -849,10 +849,10 @@ function collectContainerStats(
   }
 
   const entries = isSandboxRegex(value)
-    ? Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
+    ? [getSandboxRegexPattern(value), ...Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
       const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
       return "value" in descriptor ? [descriptor.value] : [];
-    })
+    })]
     : isSandboxDate(value)
     ? dateDataProperties(value).flatMap(([key, descriptor]) => typeof key === "string" ? [descriptor.value] : [])
     : isSandboxBox(value)

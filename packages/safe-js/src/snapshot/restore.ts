@@ -156,7 +156,7 @@ import {
   createSandboxGenerator,
   createSandboxMap,
   createSandboxPromise,
-  createSandboxRegex,
+  createSandboxRegex, createSandboxRegexFromPattern, getSandboxRegexPattern,
   createSandboxSet,
   reconcileCompiledValues,
   type SandboxCallContext,
@@ -422,6 +422,16 @@ export function restore(
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
     const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
     for (const initialize of state.initializeIterators) initialize();
+    // Patterns share normal heap hydration, but become immutable before guest execution.
+    const patterns: object[] = [...state.heapValueById.values()].filter(isSandboxRegex).map(getSandboxRegexPattern);
+    const frozenPatterns = new Set<object>();
+    while (patterns.length > 0) {
+      const value = patterns.pop()!;
+      if (frozenPatterns.has(value)) continue;
+      frozenPatterns.add(value);
+      for (const child of Object.values(value)) if (child !== null && typeof child === "object") patterns.push(child);
+      Object.freeze(value);
+    }
     for (const scope of state.guestScopes.values()) {
       if (scope.resourceState !== undefined) assertResourceScopeState(scope.resourceState);
     }
@@ -1220,7 +1230,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
   if (serialized.kind === "regex-object") {
-    const value = createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation);
+    const value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation)
+      : createSandboxRegexFromPattern(serialized.source, serialized.flags, deserializeValue(serialized.pattern, state) as unknown as import("../interp/regex/parse.js").RegexPattern, 0, state.compilation);
     state.heapValueById.set(id, value);
     value.lastIndex = deserializeValue(serialized.lastIndex, state) as SandboxValue;
     restoreRegexProperties(value, serialized, entry => deserializeValue(entry, state));
@@ -1881,7 +1892,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         else reject(outcome);
       });
     } else if (serialized.kind === "guest-regex") {
-      value = createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation);
+      value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation)
+      : createSandboxRegexFromPattern(serialized.source, serialized.flags, deserializeValue(serialized.pattern, state) as unknown as import("../interp/regex/parse.js").RegexPattern, 0, state.compilation);
     } else if (serialized.kind === "guest-boxed") {
       value = createSandboxBox(deserializeValue(serialized.value, state));
     } else if (serialized.kind === "guest-temporal-instant") {

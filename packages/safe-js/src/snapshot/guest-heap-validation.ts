@@ -1,3 +1,4 @@
+import { validateRegexPattern } from "./regex-pattern.js";
 import { localeBaseOptions, localeExtensionOptions } from "../interp/intl-locale.js";
 import {dateTimeOptions} from "../interp/date-locale.js";
 import {dateMethods} from "../interp/date.js";
@@ -918,8 +919,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("A promise cannot fulfill with itself.");
     state(node.state);
   } else if (node.kind === "guest-regex") {
-    fields(node, ["kind", "source", "flags", "state"]);
+    fields(node, ["kind", "source", "flags", "state"], ["pattern"]);
     if (typeof node.source !== "string" || typeof node.flags !== "string") throw new TypeError("Invalid guest RegExp payload.");
+    if (node.pattern !== undefined) validateRegexPattern(node.pattern, node.source, node.flags, heap);
     state(node.state);
   } else if (node.kind === "guest-datetimeformat") {
     fields(node, ["kind", "options", "state"], ["format", "requestedOptions"]);

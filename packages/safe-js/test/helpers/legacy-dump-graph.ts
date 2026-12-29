@@ -118,6 +118,7 @@ export function expectLegacyDumpGraph(actual: RecordValue, legacy: RecordValue, 
       };
       const lastIndex = state.properties.properties[0]?.[1].value;
       expect(current).toEqual({ kind: "guest-regex", source: entries.source, flags: entries.flags,
+        pattern: {kind: "ref", id: expect.any(Number)},
         state: {
           prototype: { kind: "ref", id: expect.any(Number) },
           properties: { extensible: true, properties: [["lastIndex", {
@@ -125,6 +126,7 @@ export function expectLegacyDumpGraph(actual: RecordValue, legacy: RecordValue, 
           }]] }
         }
       });
+      expect(actualHeap[(current.pattern as {id: number}).id]).toMatchObject({kind: "object", entries: {source: entries.source}});
       expect(actualHeap[state.prototype.id]).toMatchObject({ kind: "intrinsic", id: '["RegExp","prototype"]' });
       compare(lastIndex, entries.lastIndex, [...path, "lastIndex"]);
       return;

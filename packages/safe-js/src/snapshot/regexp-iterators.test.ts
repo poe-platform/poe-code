@@ -46,5 +46,8 @@ it("includes the live matcher in public dump data", () => {
   const iterator = restoreSandboxRegExpIterator({ matcher: createSandboxRegex("a", "g"), input: "aba", exhausted: false });
   nextRegExpIterator(iterator);
   const data = JSON.parse(serializeSafeJSSnapshot({ sourceHash: "iterator", bindings: { iterator } }));
-  expect(data.heap?.[data.bindings.iterator.id]).toMatchObject({ kind: "regexp-iterator", exhausted: false, input: "aba", matcher: { kind: "regex", source: "a", flags: "g", lastIndex: 1 } });
+  const saved = data.heap[data.bindings.iterator.id];
+  expect(saved).toMatchObject({ kind: "regexp-iterator", exhausted: false, input: "aba" });
+  expect(data.heap[saved.matcher.id]).toMatchObject({kind: "regex-object", source: "a", flags: "g", lastIndex: 1});
+  expect(data.heap[data.heap[saved.matcher.id].pattern.id].entries.source).toBe("a");
 });

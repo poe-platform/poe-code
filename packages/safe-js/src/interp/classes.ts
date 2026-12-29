@@ -320,13 +320,7 @@ export function createConstructionEnvironment(
       state.thisScope = scope;
       if (!derived) await initializeConstructionFields(state, execution, evaluateNode);
     },
-    superConstructor: () => {
-      // Resolve after evaluating arguments, and retain the selected constructor during its call.
-      const parent = getSandboxPrototype(state.constructor, context.budget);
-      if (!isSandboxClosure(parent) || parent.construct === undefined)
-        throw new TypeError("Super constructor is not a constructor.");
-      return parent;
-    },
+    superConstructor: () => getSandboxPrototype(state.constructor, context.budget) as SandboxValue,
     initializeThis: async (receiver: SandboxValue, execution: AsyncEvaluationContext, resumed: boolean) => {
       const represented = execution.checkpointRoot !== undefined && execution.generatorYield !== undefined;
       if (!represented) state.activeCalls++;

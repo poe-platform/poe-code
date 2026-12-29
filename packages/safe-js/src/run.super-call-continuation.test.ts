@@ -69,6 +69,8 @@ it("keeps the same receiver across super and derived bodies across successive ch
 it.each([
   {name: "derived body", source: "let count=0;class B{constructor(n){let total=0;for(let i=0;i<3;i++)total+=i;this.n=n}}class C extends B{#n=3;constructor(){let n=1;n++;super(n);count++;this.n+=this.#n}}return [new C().n,count];", expected: [5,1]},
   {name: "super arguments", source: "const log=[];function arg(){log.push('arg');return 7}class B{constructor(a,b){log.push('parent');this.n=b}}class C extends B{constructor(){super(log.push('first'),arg());log.push('last')}}return [new C().n,log];", expected: [7,["first","arg","parent","last"]]},
+  {name: "super selection before argument mutation", source: "class B{constructor(){this.n=1}}class Other{constructor(){this.n=2}}class C extends B{constructor(){super(Object.setPrototypeOf(C,Other))}}return new C().n;", expected: 1},
+  {name: "invalid super selection before argument mutation", source: "class B{}class C extends B{constructor(){super(Object.setPrototypeOf(C,B))}}Object.setPrototypeOf(C,null);try{new C()}catch(e){return e.name}", expected: "TypeError"},
   {name: "nested constructors", source: "let count=0;class I{constructor(){count++;this.n=7}}class C{constructor(){count++;this.inner=new I();this.n=3}}const c=new C();return [c.n,c.inner.n,count];", expected: [3,7,2]},
 ])("restores every scheduled super checkpoint in $name", async ({source, expected}) => {
   let time = 0;

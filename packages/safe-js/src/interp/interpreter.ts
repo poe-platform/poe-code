@@ -4299,7 +4299,10 @@ async function evaluateCallExpression(
     const construction = context.functionEnvironment?.construction;
     if (construction === undefined)
       throw new ReferenceError("Super constructor binding is unavailable.");
-    const call = createCallContinuation(node, undefined, context, restored?.kind === "call" ? restored.thisValue : undefined);
+    // GetSuperConstructor precedes arguments; IsConstructor follows them.
+    // Older argument continuations did not retain the selected constructor.
+    const callee = restored?.kind === "call" && restored.callee !== undefined ? restored.callee : construction.superConstructor();
+    const call = createCallContinuation(node, callee, context, restored?.kind === "call" ? restored.thisValue : undefined);
     const initialize = async (resumed: boolean) => {
       const initialization = {...call.context,
         ...(call.context.generatorResume === undefined || !resumed ? {} : {generatorResume: {...call.context.generatorResume, yieldNodeId: call.state.fieldYield!}}),
@@ -4323,7 +4326,6 @@ async function evaluateCallExpression(
         : Array.from({length: values.length as number}, (_value, index) => values[index])};
     } else args = await evaluateCallArguments(node, call.context, call.state);
     if (!args.ok) return args.result;
-    const callee = restored?.kind === "call" && restored.frame !== undefined ? restored.callee : construction.superConstructor();
     if (!isSandboxClosure(callee) || (callee.construct === undefined && call.state.tail !== true)) throw new TypeError("Super constructor is not a constructor.");
     call.state.callee = callee;
     call.state.args = args.value;

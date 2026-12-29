@@ -20,7 +20,9 @@ it.each([
   {name: "derived invalid primitive", source: "class C extends null{constructor(){mark();return 1}}try{new C()}catch(e){return e.name}", expected: "TypeError"},
   {name: "derived uninitialized receiver", source: "class C extends null{constructor(){mark();return}}try{new C()}catch(e){return e.name}", expected: "ReferenceError"},
   {name: "super argument progress", source: "const events=[];function arg(){mark();return 7}class B{constructor(a,b){this.n=b}}class C extends B{constructor(){super(events.push('first'),arg())}}return [new C().n,events];", expected: [7,["first"]]},
-  {name: "changed super constructor", source: "class B{constructor(){this.n=1}}class Other{constructor(){this.n=7}}function arg(){Object.setPrototypeOf(C,Other);mark();return 0}class C extends B{constructor(){super(arg())}}return new C().n;", expected: 7},
+  {name: "changed super constructor", source: "class B{constructor(){this.n=1}}class Other{constructor(){this.n=7}}function arg(){Object.setPrototypeOf(C,Other);mark();return 0}class C extends B{constructor(){super(arg())}}return new C().n;", expected: 1},
+  {name: "removed super constructor", source: "class B{constructor(){this.n=1}}function arg(){Object.setPrototypeOf(C,null);mark();return 0}class C extends B{constructor(){super(arg())}}return new C().n;", expected: 1},
+  {name: "initially invalid super constructor", source: "class B{}function arg(){Object.setPrototypeOf(C,B);mark();return 0}class C extends B{constructor(){super(arg())}}Object.setPrototypeOf(C,null);try{new C()}catch(e){return e.name}", expected: "TypeError"},
   {name: "nested class constructors", source: "class Inner{constructor(){mark();this.n=7}}class Outer{constructor(){this.inner=new Inner()}}return new Outer().inner.n;", expected: 7},
   {name: "abrupt completion", source: "const log=[];class C{constructor(){try{mark();throw new TypeError('bad')}finally{log.push('finally')}}}try{new C()}catch(e){return [e.name,log]}", expected: ["TypeError",["finally"]]},
 ])("resumes a class constructor with $name", async ({source, expected}) => {

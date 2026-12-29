@@ -102,7 +102,7 @@ export type AsyncEvaluationContext = {
     construction?: {
       derived: boolean;
       initialize(scope: Scope, context: AsyncEvaluationContext): Promise<void>;
-      superConstructor(): SandboxClosure;
+      superConstructor(): SandboxValue;
       initializeThis(receiver: SandboxValue, context: AsyncEvaluationContext, resumed: boolean): Promise<SandboxValue>;
     };
   };

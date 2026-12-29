@@ -447,7 +447,12 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         const bytes = format === "@-"
           ? await collectBytes(borrowed, { signal, maxBytes: limits.maxBufferBytes })
           : await collectBytes(readFuseFileStream(context.fs, pathOf(context, format!.slice(1)), { signal }), { signal, maxBytes: limits.maxBufferBytes });
-        format = decodeBytes(encodeBytes(bytes), "utf8");
+        // curl's file2string strips these bytes before decoding file/stdin formats.
+        let length = 0;
+        for (const byte of bytes) {
+          if (byte !== 0 && byte !== 10 && byte !== 13) bytes[length++] = byte;
+        }
+        format = decodeBytes(encodeBytes(bytes.subarray(0, length)), "utf8");
       } catch { signal.throwIfAborted(); throw new CurlError(26, "Failed reading write-out format"); }
     }
     formatReady = format !== undefined;

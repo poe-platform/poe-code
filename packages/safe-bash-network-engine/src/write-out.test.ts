@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import type { CurlArguments } from "./args.js";
 import { createTransferCommand } from "./transfer.js";
 import type { NetworkCommandsOptions } from "./types.js";
 
-async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions = {}, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal) {
+async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions = {}, fs: FuseFileSystem = createMemoryFuseFileSystem(), signal = new AbortController().signal, stdin = toByteSource("")) {
   let stdout = "", stderr = "", requests = 0, disposed = 0;
   const command = createTransferCommand({ authorize: () => true, transport: async () => {
     requests++;
@@ -25,13 +26,89 @@ async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions
     }),
   });
   const result = await command.execute({
-    command: "curl", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(""),
+    command: "curl", args: [], cwd: "/", env: {}, fs, stdin,
     signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   return { ...result, stdout, stderr, requests, disposed, fs };
 }
+
+// Recorded curl 8.10.1: file2string removes physical CR, LF and NUL before
+// interpreting file/stdin formats. Literal arguments retain those bytes.
+for (const source of ["file", "stdin"] as const) {
+  for (const chunkSize of [1, 3, 4096]) {
+    for (const [name, template, stdout, stderr] of [
+      ["trailing LF", "%{http_code}\n", "200", ""],
+      ["split directive", "%{http_\r\n\0code}", "200", ""],
+      ["mixed terminators", "a\rb\nc\0d\r\n", "abcd", ""],
+      ["routing", "%{stderr}\n%{http_code}\r%{stdout}\0%{size_download}", "4", "200"],
+      ["spaces and escapes", " \t%{http_code}\\n", " \t200\n", ""],
+      ["plain Unicode", "café", "café", ""],
+    ]) test(`write-out ${source} normalizes ${name} in ${chunkSize}-byte chunks`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      const bytes = new TextEncoder().encode(template);
+      await writeFuseFile(fs, "/format", bytes);
+      const chunkedFs: FuseFileSystem = { ...fs,
+        read(ino, fh, offset, size, options) {
+          return fs.read(ino, fh, offset, Math.min(size, chunkSize), options);
+        },
+      };
+      const stdin = { async *[Symbol.asyncIterator]() {
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);
+      } };
+      try {
+        const result = await run({ output: "/body", writeOut: source === "file" ? "@/format" : "@-" },
+          { limits: { maxBufferBytes: chunkSize === 4096 ? Infinity : 128 } }, chunkedFs, undefined, stdin);
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stdout, stdout);
+        assert.equal(result.stderr, stderr);
+        assert.equal(result.requests, 1);
+        assert.equal(result.disposed, 1);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/body")), "body");
+        assert.deepEqual(await readFuseFile(fs, "/format"), bytes);
+        assert.deepEqual(bytes, new TextEncoder().encode(template));
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
+test("literal write-out retains physical CR, LF and NUL", async () => {
+  const result = await run({ output: "/body", writeOut: " \t%{http_code}\r\n\0\\n" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, " \t200\r\n\0\n");
+  assert.equal(result.stderr, "");
+});
+
+for (const source of ["file", "stdin"] as const) test(`write-out ${source} counts removed bytes against the input limit`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new TextEncoder().encode("\r\n\0".repeat(64));
+  await writeFuseFile(fs, "/format", bytes);
+  try {
+    const result = await run({ writeOut: source === "file" ? "@/format" : "@-" },
+      { limits: { maxBufferBytes: 128 } }, fs, undefined, toByteSource(bytes));
+    assert.equal(result.exitCode, 26);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "curl: (26) Failed reading write-out format\n");
+    assert.equal(result.requests, 0);
+    assert.deepEqual(await readFuseFile(fs, "/format"), bytes);
+  } finally { await fs.destroy(); }
+});
+
+test("write-out stdin preserves cancellation while collecting removed bytes", async () => {
+  const controller = new AbortController();
+  const reason = new Error("caller canceled");
+  let closed = false;
+  const stdin = { async *[Symbol.asyncIterator]() {
+    try {
+      yield new Uint8Array([13, 10, 0]);
+      controller.abort(reason);
+      yield new Uint8Array([13, 10, 0]);
+    } finally { closed = true; }
+  } };
+  await assert.rejects(run({ writeOut: "@-" }, {}, undefined, controller.signal, stdin), error => error === reason);
+  assert.equal(closed, true);
+});
 
 // curl's documented write-out contract: routing changes only write-out output;
 // %header is case-insensitive and missing headers are empty. Fetch-only values

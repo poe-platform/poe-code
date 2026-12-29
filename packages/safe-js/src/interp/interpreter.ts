@@ -5882,8 +5882,8 @@ async function invokeSandboxClosure(
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
             errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
-        const nativeBudgetFrame = helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || nativeMethod === "regexp-to-string" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
-        if (nativeBudgetFrame && frame !== undefined && (nativeFrame as unknown as ReflectionFrame).call === undefined &&
+        const nativeBudgetFrame = consumer !== undefined || helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || nativeMethod === "regexp-to-string" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
+        if (nativeBudgetFrame && (frame !== undefined || consumer !== undefined) && ((nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">).call === undefined &&
             context.generatorResume?.checkpoint && !context.generatorResume.completed &&
             context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {
           context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
@@ -5935,7 +5935,7 @@ async function invokeSandboxClosure(
 
         if (result instanceof Promise) result = await result;
         } catch (error) {
-            if (nativeBudgetFrame && nativeFrame !== undefined && callNode !== undefined &&
+            if (nativeBudgetFrame && (nativeFrame !== undefined || consumer !== undefined) && callNode !== undefined &&
                 (helperMethod === undefined || ["limit", "next-method", "close-method"].includes((nativeFrame as unknown as IteratorHelperFrame).phase)) &&
                 (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
                 (reflectionMethod !== "Promise.prototype.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "invoke") &&

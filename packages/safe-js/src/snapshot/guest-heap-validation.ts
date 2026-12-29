@@ -4693,9 +4693,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     }
   } else if (node.kind === "iterator-consumer") {
-    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion"]);
+    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion", "visited", "property"]);
+    if (node.visited !== undefined && node.visited !== true) throw new TypeError("Invalid iterator consumer visit.");
+    if (node.property !== undefined) {
+      if (!["next-method", "done", "value", "close-method"].includes(String(node.phase))) throw new TypeError("Invalid iterator consumer lookup phase.");
+      reference(node.property, ["object"]);
+    }
     if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes", "join"].includes(String(node.method)) ||
-        !["separator", "join-value", "next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
+        !["validate", "separator", "join-value", "next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
         typeof node.initialized !== "boolean" || typeof node.throwing !== "boolean") throw new TypeError("Invalid iterator consumer progress.");
     integer(node.index);
     reference(node.receiver, objectKinds);

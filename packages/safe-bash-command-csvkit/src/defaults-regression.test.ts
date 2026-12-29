@@ -26,12 +26,62 @@ async function invoke(name: string, input: string | Uint8Array, args: string[], 
   return { ...result, stdout, stderr };
 }
 
-test.each(["csvlook", "csvjson", "csvsort", "csvstat"])("%s rejects empty input before emitting output", async name => {
-  expect(await invoke(name, "", [])).toEqual({ exitCode: 1, stdout: "", stderr: sniffWarning + "StopIteration: \n" });
+// Recorded csvkit 2.2.0 / Agate 1.14.2 on CPython 3.12.3.
+test.each([
+  ["csvjson", "[]"], ["csvlook", "||\n|  |\n"], ["csvsort", "\n"]
+])("%s accepts empty and BOM-only input", async (name, stdout) => {
+  for (const input of ["", "\ufeff"]) {
+    for (const args of [[], ["-y", "0"], ["-H"]]) {
+      const expected = { exitCode: 0, stdout, stderr: args.includes("-y") ? "" : sniffWarning };
+      expect(await invoke(name, input, args)).toEqual(expected);
+      expect(await invoke(name, "", [...args, "/empty.csv"], { "/empty.csv": input })).toEqual(expected);
+    }
+  }
+});
+
+test.each([["csvcut", "\n"], ["csvformat", ""]])("%s preserves direct empty-stream output", async (name, stdout) => {
+  for (const input of ["", "\ufeff"]) {
+    expect(await invoke(name, input, [])).toEqual({ exitCode: 0, stdout, stderr: "" });
+  }
+});
+
+test.each([
+  ["csvjson", "[]"], ["csvlook", "| a | b |\n| - | - |\n"], ["csvsort", "a,b\n"]
+])("%s preserves header-only output", async (name, stdout) => {
+  expect(await invoke(name, "a,b\n", [])).toEqual({ exitCode: 0, stdout, stderr: "" });
+});
+
+test("csvjson preserves custom null markers before the positional separator", async () => {
+  expect(await invoke("csvjson", "", ["--null-value", "ordinary", "--", "/data.csv"], {
+    "/data.csv": "name,note\nAlice,ordinary\nBob,kept\n"
+  })).toEqual({ exitCode: 0, stdout: '[{"name": "Alice", "note": null}, {"name": "Bob", "note": "kept"}]', stderr: "" });
 });
 
 test.each(["csvlook", "csvjson", "csvsort", "csvstat"])("%s accepts a header without data rows", async name => {
   expect((await invoke(name, "name\n", [])).exitCode).toBe(0);
+});
+
+// Recorded csvkit 2.2.0 / Agate 1.14.2 on CPython 3.12.3.
+test.each([
+  ["csvjson", "[{}]", "[]"],
+  ["csvlook", "||\n|  |\n||\n", "||\n|  |\n"],
+  ["csvsort", "\n\n", "\n"]
+])("%s preserves a headerless zero-column record", async (name, stdout, headerOnly) => {
+  const files = { "/blank.csv": Uint8Array.of(10) };
+  expect(await invoke(name, "", ["-H", "/blank.csv"], files))
+    .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
+  expect(await invoke(name, "\n", []))
+    .toEqual({ exitCode: 0, stdout: headerOnly, stderr: sniffWarning });
+});
+
+test.each(["csvjson", "csvlook", "csvsort"])("%s rejects values beyond zero columns", async name => {
+  expect(await invoke(name, "\nx\n", ["-H", "-y0"]))
+    .toEqual({ exitCode: 1, stdout: "", stderr: "ValueError: Row 1 has 1 values, but Table only has 0 columns.\n" });
+});
+
+test("csvstat counts a headerless zero-column record", async () => {
+  expect(await invoke("csvstat", "\n", ["-H", "--count"]))
+    .toEqual({ exitCode: 0, stdout: "1\n", stderr: "" });
 });
 
 test("portable commands normalize missing and duplicate headers", async () => {

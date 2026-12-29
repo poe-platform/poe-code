@@ -69,10 +69,15 @@ test("boolean inference excludes headers and distinguishes absent cells from emp
 
 test("direct typed tables retain unqualified header warning cases as blockers", () => {
   for (const [headers, rows] of [
-    [["a", "a"], [["x", "y"]]], [["", "b"], [["x", "y"]]], [[], [[], []]]
+    [["a", "a"], [["x", "y"]]], [["", "b"], [["x", "y"]]]
   ] as const) {
     expect(() => inferTable(headers, rows, { noInference: true })).toThrow("Agate duplicate/unnamed column warning provenance");
   }
+});
+
+test("zero-column tables preserve empty rows and still validate row widths", () => {
+  expect(inferTable([], [[], []])).toEqual({ headers: [], columns: [], rows: [[], []], rawRows: [[], []] });
+  expect(() => inferTable([], [[], ["x"]])).toThrow("ValueError: Row 1 has 1 values, but Table only has 0 columns.");
 });
 
 test("native and text dates share inference without applying text formats to native values", () => {

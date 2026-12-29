@@ -64,7 +64,7 @@ export function createAsyncDisposableStackGlobal(realmBudget: Budget): SandboxCl
           }
           if (frame !== undefined) {frame.state = cleanup; cleanup.frame = frame;}
           try {await advanceAsyncCleanup(cleanup, budget, context);}
-          finally {if (cleanup.frame === frame) delete cleanup.frame;}
+          finally {if (cleanup.frame === frame && !cleanup.checkpoint) delete cleanup.frame;}
         } catch (error) {
           if (isFatalSandboxError(error)) throw error;
           await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);

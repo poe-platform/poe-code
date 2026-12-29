@@ -806,7 +806,8 @@ export async function evaluateNode(
   const resourceScope = (node.nodeId === undefined ? undefined : context.restoredGeneratorBlockScopes?.get(node.nodeId)) ??
     (resumedExpression?.kind === "for" ? resumedExpression.loopScope :
       resumedExpression !== undefined && "scope" in resumedExpression ? resumedExpression.scope as Scope : context.scope);
-  const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId && resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose";
+  const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId &&
+    (resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose" || resourceScope.resourceState?.awaitFrame !== undefined);
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||

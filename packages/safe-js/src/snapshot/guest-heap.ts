@@ -117,7 +117,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-function-driver"; generator: T; capability: {promise:T;resolve:T;reject:T}; phase:"waiting"|"done";generation:number}
   | {kind: "async-function-handler"; driver:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
   | {kind: "async-disposable-stack"; disposed: boolean; resources: T | AsyncResourceData<T>[]; state: GuestObjectState<T>}
-  | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "running" | "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number; current?: T; preparation?: T; frame?: T}
+  | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "running" | "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number; current?: T; preparation?: T; frame?: T; checkpoint?: true}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; cleanup?: T; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
   | {kind: "thenable-state"; resolution?: T; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
@@ -371,11 +371,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     resources: encode(asyncStack.resources), state: captureObjectState(value, encode)!};
   const cleanup = asyncCleanupStates.get(value);
   if (cleanup !== undefined) {
-    if ((cleanup.phase === "running" || cleanup.preparation !== undefined) && cleanup.frame?.call === undefined) throw new SnapshotNotReadyError("Cannot snapshot an active async cleanup invocation.");
+    if ((cleanup.phase === "running" || cleanup.preparation !== undefined) && cleanup.frame?.call === undefined && !cleanup.checkpoint) throw new SnapshotNotReadyError("Cannot snapshot an active async cleanup invocation.");
     return {kind: "async-cleanup", resources: encode(cleanup.resources),
       capability: {promise: encode(cleanup.capability.promise), resolve: encode(cleanup.capability.resolve), reject: encode(cleanup.capability.reject)},
       phase: cleanup.phase, failed: cleanup.failed, failure: encode(cleanup.failure), needsAwait: cleanup.needsAwait,
       hasAwaited: cleanup.hasAwaited, generation: cleanup.generation,
+      ...(cleanup.checkpoint ? {checkpoint: true} : {}),
       ...(cleanup.current === undefined ? {} : {current: encode(cleanup.current)}),
       ...(cleanup.preparation === undefined ? {} : {preparation: encode(cleanup.preparation)}),
       ...(cleanup.frame === undefined ? {} : {frame: encode(cleanup.frame)})};

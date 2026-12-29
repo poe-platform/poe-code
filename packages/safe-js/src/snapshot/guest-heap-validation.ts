@@ -1332,7 +1332,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     state(node.state);
   } else if (node.kind === "async-disposable-stack" || node.kind === "async-cleanup") {
     fields(node, node.kind === "async-disposable-stack" ? ["kind", "disposed", "resources", "state"] :
-      ["kind", "resources", "capability", "phase", "failed", "failure", "needsAwait", "hasAwaited", "generation"], node.kind === "async-cleanup" ? ["current", "preparation", "frame"] : []);
+      ["kind", "resources", "capability", "phase", "failed", "failure", "needsAwait", "hasAwaited", "generation"], node.kind === "async-cleanup" ? ["current", "preparation", "frame", "checkpoint"] : []);
     disposableResources(node.resources, true);
     if (node.kind === "async-disposable-stack") {
       if (typeof node.disposed !== "boolean") throw new TypeError("Invalid async stack state.");
@@ -1344,7 +1344,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.current !== undefined) {
         const current = record(reference(node.current, ["object"]).entries);
         disposableResources([{...current, args: Array.isArray(current.args) ? current.args : reference(current.args, ["array"]).items}], true);
-        if (node.phase !== "running" || absent(current.method) || node.preparation !== undefined) throw new TypeError("Invalid active cleanup resource.");
+        if (node.phase !== "running" || absent(current.method) && node.checkpoint !== true || node.preparation !== undefined) throw new TypeError("Invalid active cleanup resource.");
       }
       if (node.preparation !== undefined) {
         const preparation = record(reference(node.preparation, ["object"]).entries);
@@ -1354,9 +1354,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.frame !== undefined) {
         const frame = reference(node.frame, ["reflection-frame"]);
-        if (!["AsyncDisposableStack.disposeAsync", "AsyncCleanup", "Scope.dispose"].includes(String(frame.operation)) || reference(frame.state) !== node || frame.call === undefined ||
+        if (!["AsyncDisposableStack.disposeAsync", "AsyncCleanup", "Scope.dispose"].includes(String(frame.operation)) || reference(frame.state) !== node || frame.call === undefined && node.checkpoint !== true ||
             (node.current === undefined && node.preparation === undefined)) throw new TypeError("Invalid active cleanup frame.");
       } else if (node.phase === "running" || node.current !== undefined || node.preparation !== undefined) throw new TypeError("Missing active cleanup frame.");
+      if (node.checkpoint !== undefined && (node.checkpoint !== true || node.frame === undefined || node.phase === "done"))
+        throw new TypeError("Invalid cleanup checkpoint.");
       integer(node.generation);
       const capability = record(node.capability);
       fields(capability, ["promise", "resolve", "reject"]);
@@ -1681,15 +1683,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);
       if (reference(cleanup.frame, ["reflection-frame"]) !== node) throw new TypeError("Invalid cleanup frame ownership.");
-      const call = record(node.call);
-      if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid async cleanup call.");
+      const call = node.call === undefined ? undefined : record(node.call);
+      if (call === undefined ? cleanup.checkpoint !== true : call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid async cleanup call.");
       const preparation = cleanup.preparation === undefined ? undefined : record(reference(cleanup.preparation, ["object"]).entries);
-      if (preparation !== undefined && call.tail === true) throw new TypeError("Invalid cleanup preparation tail call.");
+      if (preparation !== undefined && call?.tail === true) throw new TypeError("Invalid cleanup preparation tail call.");
       const current = preparation === undefined ? record(reference(cleanup.current, ["object"]).entries) : undefined;
       const expected = preparation === undefined
         ? [current!.method, current!.receiver, ...array(Array.isArray(current!.args) ? current!.args : reference(current!.args, ["array"]).items)]
         : [preparation.method, {kind: "undefined"}, preparation.value];
-      if (call.tail !== true) {
+      if (call !== undefined && call.tail !== true) {
         const actual = [call.callee, call.thisValue, ...array(reference(call.args, ["array"]).items)];
         if (actual.length !== expected.length || expected.some((value, index) => {
           const candidate = actual[index];
@@ -1720,9 +1722,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const args = array(Array.isArray(current.args) ? current.args : reference(current.args, ["array"]).items);
       if (args.length > 1)
         throw new TypeError("Invalid active disposer arguments.");
-      const call = record(node.call);
-      if (call.getter !== undefined || call.construct !== undefined) throw new TypeError("Invalid synchronous cleanup call.");
-      if (call.tail !== true) {
+      const call = node.call === undefined ? undefined : record(node.call);
+      if (call !== undefined && (call.getter !== undefined || call.construct !== undefined)) throw new TypeError("Invalid synchronous cleanup call.");
+      if (call !== undefined && call.tail !== true) {
         const expected = [current.method, current.receiver, ...args];
         const actual = [call.callee, call.thisValue, ...array(reference(call.args, ["array"]).items)];
         if (actual.length !== expected.length || expected.some((value, index) => {
@@ -4535,6 +4537,11 @@ export function validateGuestHeapGraphs(
     if (node.suspendedScope !== undefined) {
       const scope = record(heap[String(record(node.suspendedScope).id)]);
       const resourceState = scope.resourceState === undefined ? undefined : record(record(heap[String(record(scope.resourceState).id)]).entries);
+      if (resourceState?.awaitFrame !== undefined) {
+        const child = String(record(resourceState.awaitFrame).id);
+        if (record(heap[child]).operation !== "Promise.resolve" || callParents.has(child)) throw new TypeError("Invalid resource await frame.");
+        callParents.set(child, id);
+      }
       const cleanup = resourceState?.cleanup === undefined ? undefined : record(heap[String(record(resourceState.cleanup).id)]);
       if (cleanup?.frame !== undefined) {
         const child = String(record(cleanup.frame).id);

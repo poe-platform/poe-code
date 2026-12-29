@@ -1581,6 +1581,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       Object.assign(cleanup, {resources: restoreAsyncResources(serialized.resources, state), capability: {promise, resolve, reject},
         phase: serialized.phase, failed: serialized.failed, failure: deserializeValue(serialized.failure, state),
         needsAwait: serialized.needsAwait, hasAwaited: serialized.hasAwaited, generation: serialized.generation,
+        ...(serialized.checkpoint ? {checkpoint: true} : {}),
         ...(serialized.current === undefined ? {} : {current: deserializeValue(serialized.current, state)}),
         ...(serialized.preparation === undefined ? {} : {preparation: deserializeValue(serialized.preparation, state)}),
         ...(serialized.frame === undefined ? {} : {frame: deserializeValue(serialized.frame, state)})});

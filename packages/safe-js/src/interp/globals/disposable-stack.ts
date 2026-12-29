@@ -57,10 +57,11 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
           const progress = restored ?? {failed: false, failure: undefined, current: undefined};
           if (frame !== undefined) {frame.state = progress; state.activeFrame = frame;}
           const release = retainValues(budget, () => [receiver, progress]);
+          let interrupted = false;
           try {
             while ((progress.current ??= state.resources.pop()) !== undefined) {
               const current = progress.current;
-              budget.visitNode();
+              if (frame?.call === undefined) budget.visitNode();
               try {
                 await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
               } catch (error) {
@@ -79,7 +80,10 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
             }
             if (progress.failed) throw progress.failure;
             return undefined;
-          } finally { state.active = false; delete state.activeFrame; release(); }
+          } catch (error) {
+            interrupted = isFatalSandboxError(error) && error.budget === "steps";
+            throw error;
+          } finally { state.active = false; if (!interrupted) delete state.activeFrame; release(); }
         }
         const frame = name === "use" ? context?.reflectionFrame : undefined;
         const restored = frame?.state as {resources: DisposableResource[]} | undefined;

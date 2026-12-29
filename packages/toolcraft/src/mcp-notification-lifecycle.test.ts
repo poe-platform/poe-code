@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { S } from "toolcraft-schema";
-import { ToolError } from "tiny-stdio-mcp-server";
+import { createServer, ToolError, type CustomMethodHandler } from "tiny-stdio-mcp-server";
 import { defineGroup, defineStreamCommand } from "./index.js";
-import { createMCPServer } from "./mcp.js";
+import { createMCPServer, createMCPServerForTransport, MCP_STREAM_METHODS } from "./mcp.js";
 
 type NotificationListener = Parameters<ReturnType<typeof createMCPServer>["createMessageSession"]>[0];
 
@@ -155,7 +155,46 @@ describe("MCP stream notification ownership", () => {
       await started;
       expect(await session.handleMessage("toolcraft/streams/unsubscribe", { subscriptionId: subscription.result?.subscriptionId })).toEqual({ error: { code: -32602, message: failure.message } });
       expect(cleanup).toHaveBeenCalledOnce();
+      expect(await session.handleMessage("toolcraft/streams/unsubscribe", { subscriptionId: subscription.result?.subscriptionId })).toEqual({ result: { unsubscribed: false } });
     } finally { release!({ done: true, value: undefined }); session.close(); }
+  });
+
+  it("forgets a closed session's subscription before its pending producer settles", async () => {
+    const methods = new Map<string, CustomMethodHandler>();
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<IteratorResult<string>>();
+    const cleanup = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const controller = new AbortController();
+    const session = { signal: controller.signal, notify: async () => undefined };
+    const command = defineStreamCommand({
+      name: "watch", scope: ["mcp"], params: S.Object({}), event: S.String(),
+      handler: () => ({ [Symbol.asyncIterator]: () => ({
+        next: () => { started.resolve(); return pending.promise; },
+        return: cleanup
+      }) })
+    });
+    await createMCPServerForTransport(defineGroup({ name: "audit", children: [command] }), {
+      name: "audit", version: "1", errorReports: false
+    }, {
+      createServer(options) {
+        const server = createServer(options);
+        vi.spyOn(server, "method").mockImplementation((name, handler) => {
+          methods.set(name, handler);
+          return server;
+        });
+        return server;
+      }
+    });
+    try {
+      const subscription = await methods.get(MCP_STREAM_METHODS.subscribe)!({ name: "audit__watch" }, session) as { subscriptionId: string };
+      await started.promise;
+      controller.abort();
+      expect(await methods.get(MCP_STREAM_METHODS.unsubscribe)!(subscription, session)).toEqual({ unsubscribed: false });
+      expect(cleanup).toHaveBeenCalledOnce();
+    } finally {
+      controller.abort();
+      pending.resolve({ done: true, value: undefined });
+    }
   });
 
   it.each([undefined, null, "sink failed"])("owns a non-Error rejection: %s", async (failure) => {

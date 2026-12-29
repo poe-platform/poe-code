@@ -4,7 +4,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
-test("root import cannot statically evaluate optional spreadsheet, PDF, media or Git engines", async () => {
+test("root import cannot statically evaluate optional spreadsheet, PDF, media, Graphviz or Git engines", async () => {
   const result = await build({
     absWorkingDir: root,
     entryPoints: ["packages/safe-bash/src/core.ts"],
@@ -43,6 +43,8 @@ test("root import cannot statically evaluate optional spreadsheet, PDF, media or
     assert.ok(
       ![
         "spreadsheet-engine/",
+        "graphviz-ast/",
+        "safe-bash-command-svgo/",
         "pdf-ast/",
         "mp4-ast/",
         "git-rust/",

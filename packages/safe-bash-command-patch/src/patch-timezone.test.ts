@@ -14,7 +14,7 @@ const references = [
   ["UTC", 1705322096123456789n, 1721051157123456789n],
 ] as const;
 
-for (const form of ["iso", "traditional", "explicit", "utc"] as const) {
+for (const form of ["iso", "iso-spaced", "traditional", "explicit", "utc"] as const) {
   for (const force of [false, true]) {
     test(`${form} timestamps reuse one command across context timezones${force ? " with --force" : ""}`, async t => {
       const command = createPatchCommand();
@@ -27,8 +27,9 @@ for (const form of ["iso", "traditional", "explicit", "utc"] as const) {
           const oldNs = form === "traditional" ? oldTime - 123456789n : oldTime;
           const newNs = form === "traditional" ? newTime - 123456789n : newTime;
           const suffix = form === "explicit" ? " +0000" : "";
-          const oldHeader = form === "traditional" ? "Mon Jan 15 12:34:56 2024" : `2024-01-15 12:34:56.123456789${suffix}`;
-          const newHeader = form === "traditional" ? "Mon Jul 15 13:45:57 2024" : `2024-07-15 13:45:57.123456789${suffix}`;
+          const space = form === "iso-spaced" ? "  " : " ";
+          const oldHeader = form === "traditional" ? "Mon Jan 15 12:34:56 2024" : `2024-01-15${space}12:34:56.123456789${suffix}`;
+          const newHeader = form === "traditional" ? "Mon Jul 15 13:45:57 2024" : `2024-07-15${space}13:45:57.123456789${suffix}`;
           const fs = await filesystem({ target: "old\n" });
           const entry = await resolveFusePath(fs, "/work/target");
           await fs.setattr!(entry.ino, { mtimeNs: oldNs + (force ? 1n : 0n) });

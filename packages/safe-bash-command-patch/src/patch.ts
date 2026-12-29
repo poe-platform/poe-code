@@ -654,9 +654,10 @@ function patchTimestamp(header: string | undefined, zone: "local" | "utc", timez
   const separator = header?.indexOf("\t") ?? -1;
   if (separator < 0) return undefined;
   let text = header!.slice(separator + 1).trim();
-  // Default every accepted date format to UTC, retaining explicit zones.
+  // Parse wall-clock fields in UTC before applying the command's local zone.
+  // Explicit header zones take precedence over both -T and -Z defaults.
   const explicitZone = /\b(?:UT|UTC|GMT|[ECMP][SD]T)\b|Z$|(?:[+-]\d{2}:?\d{2}|\s[+-]\d{1,2})(?:\s|$)/iu.test(text);
-  if (zone === "utc" && !explicitZone) text += /^\d{4}-\d{2}-\d{2}T/iu.test(text) ? "Z" : " UTC";
+  if (!explicitZone) text += /^\d{4}-\d{2}-\d{2}T/iu.test(text) ? "Z" : " UTC";
   // Parse only whole seconds as a number; retain the fraction as nanoseconds.
   const fraction = /(:\d{2})\.(\d+)/u.exec(text);
   let nanos = 0n;
@@ -664,11 +665,8 @@ function patchTimestamp(header: string | undefined, zone: "local" | "utc", timez
     nanos = BigInt(fraction[2]!.slice(0, 9).padEnd(9, "0"));
     text = text.slice(0, fraction.index) + fraction[1] + text.slice(fraction.index + fraction[0].length);
   }
-  // Only timezone-less ISO and traditional diff headers use virtual local
-  // time. An explicit offset or zone in the header always takes precedence.
-  const local = zone === "local" && /^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}|(?:[A-Za-z]{3}\s+)?[A-Za-z]{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/u.test(text);
-  const time = Date.parse(local ? text.replace(/(\d)T(\d)/u, "$1 $2") + " UTC" : text);
-  if (local && Number.isFinite(time)) {
+  const time = Date.parse(text);
+  if (zone === "local" && !explicitZone && Number.isFinite(time)) {
     const date = new Date(time);
     return new TimeZone(timezone ?? "UTC").instant({
       year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),

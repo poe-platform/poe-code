@@ -646,6 +646,9 @@ inspect the resulting state before repeating the action.
       if (indexed && !indexed.complete) await diagnostic(context, new UsageError("indexed search is incomplete; missing matches do not prove absence"));
       const maxCountArgument = value(parsed, "m");
       let maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
+      // No patterns select no records; -v and -L still need to examine input.
+      if (patterns.length === 0 && !parsed.flags.has("v") &&
+          (!parsed.flags.has("L") || parsed.flags.has("q"))) return { exitCode: 1 };
       // GNU grep skips input for a sole inverted empty pattern, except with -L.
       if (patterns.length === 1 && patterns[0] === "" && parsed.flags.has("v") &&
           !parsed.flags.has("w") && !parsed.flags.has("x") &&

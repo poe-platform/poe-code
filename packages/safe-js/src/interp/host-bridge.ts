@@ -16,7 +16,7 @@ import { types } from "#safe-js-platform";
 import { nativePromiseDataProperties } from "./native-promise-properties.js";
 import { readNativeRegExp } from "./native-regexp.js";
 import { importedPromises } from "./promise-state.js";
-import { observeSandboxPromise } from "./promise-tracker.js";
+import { activePromiseTracker, observeSandboxPromise } from "./promise-tracker.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
@@ -1139,6 +1139,7 @@ function wrapSandboxClosureForHost(
     } catch (error) {
       if (isFatalBridgeError(error)) {
         promiseReplayContext.getStore()?.fail(error);
+        activePromiseTracker.getStore()?.recordFatalRejection(error);
         runResources.getStore()?.reportError?.(error);
       }
       throw error;

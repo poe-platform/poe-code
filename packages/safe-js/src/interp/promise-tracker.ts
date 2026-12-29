@@ -73,6 +73,13 @@ export class SandboxPromiseRejectionTracker {
     }
   }
 
+  recordFatalRejection(reason: unknown): void {
+    if (this.fatalRejection !== undefined || !(isFatalSandboxError(reason) || isFatalHostError(reason))) return;
+    this.fatalRejection = reason;
+    for (const interrupt of this.fatalWaiters) interrupt(reason);
+    this.fatalWaiters.clear();
+  }
+
   track(promise: SandboxPromise, outcome?: Promise<SandboxValue>): void {
     const existing = this.recordsByPromise.get(promise);
     if (existing !== undefined && outcome === undefined) {
@@ -92,14 +99,7 @@ export class SandboxPromiseRejectionTracker {
     pending.then(
       () => undefined,
       (reason: SandboxValue) => {
-        if (
-          this.fatalRejection === undefined &&
-          (isFatalSandboxError(reason) || isFatalHostError(reason))
-        ) {
-          this.fatalRejection = reason;
-          for (const interrupt of this.fatalWaiters) interrupt(reason);
-          this.fatalWaiters.clear();
-        }
+        this.recordFatalRejection(reason);
         if (record.rejected) return;
         record.rejected = true;
         record.rejectionReason = reason;

@@ -2,6 +2,7 @@ import { SandboxError } from "../error/shape.js";
 export { SandboxError } from "../error/shape.js";
 import { releaseTemplateObjects } from "./template-cache.js";
 import {getJobAttribution, withJobAttribution} from "./jobs.js";
+import { getSymbolRegistry, symbolRegistries } from "./symbol-registry.js";
 
 export type BudgetName =
   | "steps"
@@ -206,6 +207,7 @@ export class Budget {
     const view = new Budget();
     view.ownAccounting = this.accounting;
     view.realmView = true;
+    symbolRegistries.set(view, getSymbolRegistry(this));
     return view;
   }
 

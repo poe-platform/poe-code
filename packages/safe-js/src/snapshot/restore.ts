@@ -112,7 +112,7 @@ import { thenableContinuations } from "../interp/promise-continuations.js";
 import type { PromiseCapabilityExecutorState, PromiseFinallyHandler } from "../interp/promise-continuations.js";
 import { promiseAdoptionBridges, promiseContinuations, trackPromiseContinuation, type PromiseContinuation } from "../interp/promise-continuations.js";
 import { SandboxJobQueue, runPromiseJob } from "../interp/jobs.js";
-import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
+import { symbolRegistries, symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { isSandboxPromise, isSandboxGenerator, getPromiseProperties } from "../interp/values.js";
 import type { PrivateElementData } from "./guest-heap.js";
 import type { AsyncResourceData } from "./guest-heap.js";
@@ -274,6 +274,8 @@ type RestoreState = {
   promiseReactionOrders: Map<SandboxPromise, SandboxPromise[]>;
   pendingCapabilities: WeakMap<SandboxPromise, ReturnType<typeof createPendingPromiseCapability>>;
   symbolRegistries: Map<number, Map<string, symbol>>;
+  restoredSymbolRegistries: Map<number, ReturnType<typeof createSandboxMap>>;
+  previousSymbolRegistries: Map<Budget, ReturnType<typeof symbolRegistries.get>>;
   guestScopes: Map<number, Scope>;
   rootNode: ParseResult;
   signal?: AbortSignal;
@@ -308,6 +310,7 @@ export function restore(
   let restored!: RestoredSnapshot;
   const cleanupErrors: unknown[] = [];
   const intrinsicBudgets = new Map<number, Budget>();
+  const previousSymbolRegistries = new Map<Budget, ReturnType<typeof symbolRegistries.get>>();
   const resumeStepCounting = budget.suspendStepCounting();
   try {
     validateSnapshotSourceHash(snapshot);
@@ -366,6 +369,8 @@ export function restore(
       rootNode: currentNode,
       signal: options.signal,
       intrinsicBudgets,
+      previousSymbolRegistries,
+      restoredSymbolRegistries: new Map(),
       symbolRegistries: new Map(),
       initializeIterators: [],
       detachBuffers: [],
@@ -631,6 +636,10 @@ export function restore(
     for (const view of intrinsicBudgets.values()) {
       try { releaseObjectPrototype(view); }
       catch (error) { cleanupErrors.push(error); }
+    }
+    for (const [view, previous] of previousSymbolRegistries) {
+      if (previous === undefined) symbolRegistries.delete(view);
+      else symbolRegistries.set(view, previous);
     }
   }
   finishData(failure === undefined && cleanupErrors.length === 0);
@@ -1058,7 +1067,26 @@ function initializeIntrinsicRealm(state: RestoreState, realm = 0): Budget {
   if (listIntrinsicIdentities(budget).length !== 0)
     throw new TypeError("Snapshot restoration requires a fresh intrinsic realm budget.");
   state.intrinsicBudgets.set(realm, budget);
+  state.previousSymbolRegistries.set(budget.realm, symbolRegistries.get(budget.realm));
   const nodes = Object.values(state.heap).filter(node => node.kind === "intrinsic" && (node.realm ?? 0) === realm);
+  const registries = nodes.flatMap(node => node.kind === "intrinsic" && node.symbolRegistry !== undefined ? [node.symbolRegistry] : []);
+  const reference = registries.find(registry => !Array.isArray(registry));
+  if (reference !== undefined) {
+    if (registries.some(registry => Array.isArray(registry) || (registry as SerializedReferenceValue).id !== (reference as SerializedReferenceValue).id))
+      throw new TypeError("Conflicting symbol registries.");
+    const id = (reference as SerializedReferenceValue).id;
+    let registry = state.restoredSymbolRegistries.get(id);
+    if (registry === undefined) {
+      const record = state.heap[String(id)];
+      if (record?.kind !== "symbol-registry") throw new TypeError("Invalid symbol registry.");
+      registry = createSandboxMap(record.entries.map(([key, symbol]) => [key, deserializeValue(symbol, state) as symbol]));
+      state.restoredSymbolRegistries.set(id, registry);
+    }
+    symbolRegistries.set(budget.realm, {map: registry});
+  } else {
+    // Legacy snapshots stored entries separately for each originating realm.
+    symbolRegistries.set(budget.realm, {});
+  }
   const prototype = nodes.find(node => node.kind === "intrinsic" && node.id === '["%FunctionPrototype%"]');
   // Older heaps could omit this property or contain a guest-defined hook.
   // Do not preinstall a nonconfigurable property over their captured state.
@@ -1103,6 +1131,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized === undefined) {
     throw new Error(`Snapshot references unknown heap value ${id}.`);
   }
+  if (serialized.kind === "symbol-registry") throw new TypeError("Internal symbol registries cannot be guest data.");
 
   if (serialized.kind === "bound-function" && isSerializedReferenceValue(serialized.target) &&
       !state.heapValueById.has(serialized.target.id)) {
@@ -2093,11 +2122,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           stats: {currentDataSize: 0, nodeVisits: 0, peakDataSize: 0}
         });
       });
-      if (serialized.symbolRegistry !== undefined) state.initializeIterators.push(() => {
+      if (Array.isArray(serialized.symbolRegistry)) state.initializeIterators.push(() => {
         const registry = isSandboxClosure(value) ? symbolRegistryOrigins.get(value) : undefined;
         if (registry === undefined) throw new TypeError("Invalid symbol registry owner.");
         const entries = new Map<string, symbol>();
-        for (const [key, reference] of serialized.symbolRegistry!) {
+        for (const [key, reference] of serialized.symbolRegistry as Array<[string, SerializedSnapshotValue]>) {
           const symbol = deserializeValue(reference, state);
           if (typeof symbol !== "symbol") throw new TypeError("Invalid registered symbol.");
           entries.set(key, symbol);
@@ -2107,8 +2136,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           [...entries].some(([key, symbol]) => existing.get(key) !== symbol)))
           throw new TypeError("Conflicting symbol registries.");
         state.symbolRegistries.set(serialized.realm ?? 0, entries);
-        registry.clear();
-        for (const [key, symbol] of entries) registry.set(key, symbol);
+        registry.entries.clear();
+        for (const [key, symbol] of entries) registry.entries.set(key, symbol);
       });
     } else if (serialized.kind === "guest-class") {
       valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);

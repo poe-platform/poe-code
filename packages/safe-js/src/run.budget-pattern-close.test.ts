@@ -25,16 +25,16 @@ it.each([
   expect(result).toMatchObject({ok:true,returnValue:expected});
 });
 
-it("does not reissue an opaque native failure inside a close getter",async()=>{
+it("resumes native parsing inside a close getter without repeating the getter",async()=>{
   const source="let calls=0;const it={[Symbol.iterator](){return this},next(){return {value:1,done:false}},get return(){calls++;if(calls===1)JSON.parse('[1,2,3,4,5]');return function(){return {}}}};const [x]=it;return calls;";
-  let snapshot:RunSnapshot|undefined;
+  let snapshot:RunSnapshot|undefined,result;
   for(let slice=0;slice<100;slice++){
     const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
-    await expect(task).rejects.toMatchObject({code:"budgetExceeded",budget:"steps"});
+    try{result=await task;break;}catch(error){expect(error).toMatchObject({code:"budgetExceeded",budget:"steps"});}
     snapshot=JSON.parse(await dump(task,{onFailure:"checkpoint"}));
-    if(snapshot?.execution===undefined)return;
+    expect(snapshot?.execution).toBeDefined();
   }
-  throw new Error("No opaque native failure encountered.");
+  expect(result).toMatchObject({ok:true,returnValue:1});
 });
 
 it("retains a proxy handler getter during iterator close",async()=>{

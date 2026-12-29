@@ -216,6 +216,8 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     while (slash >= 0 && value[slash] !== "/" && value[slash] !== 47) { { const s = budget.step(); if (s) await s; } slash--; }
     start = code === "f" ? slash + 1 : 0;
     finish = code === "f" ? end : slash === 0 ? 1 : slash;
+    // GNU basename keeps one trailing slash after a nonempty final component.
+    if (code === "f" && end < value.length && slash < end - 1) finish++;
     if (code === "f" && end === 1 && (value[0] === "/" || value[0] === 47)) start = 0;
     if (code === "h" && slash < 0) { value = "."; finish = 1; }
   }

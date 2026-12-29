@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BytePath, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { mkdirFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, shellValueBytes, shellValueFromBytes, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createFindCommand } from "./index.js";
 
@@ -33,6 +33,35 @@ async function fixture() {
     },
   };
   return { fs, backing };
+}
+
+for (const suffix of ["/", "///"]) {
+  for (const action of ["-printf", "-fprintf"]) {
+    test(`find formats a byte root basename with ${suffix} through ${action}`, async t => {
+      const { fs } = await fixture();
+      t.after(() => fs.destroy());
+      const root = Buffer.concat([directory, Buffer.from(suffix)]);
+      const values = createCommandArguments([
+        shellValueFromBytes(root), "-maxdepth", "0", "-name", shellValueFromBytes(Uint8Array.of(255)),
+        action, ...(action === "-fprintf" ? ["/selection"] : []), "%f|%4f|%-4f|%.1f|%.2f|%.3f|%h\\0",
+      ]);
+      const writes: Uint8Array[] = [];
+      let stderr = "";
+      const result = await createFindCommand().execute({
+        command: "find", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+        signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write(bytes) { writes.push(bytes.slice()); } },
+        stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } },
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stderr, "");
+      const expected = Buffer.from("ff2f7c2020ff2f7cff2f20207cff7cff2f7cff2f7c2f6400", "hex");
+      if (action === "-fprintf") {
+        assert.equal(Buffer.concat(writes).length, 0);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/selection")), expected);
+      } else assert.deepEqual(Buffer.concat(writes), expected);
+    });
+  }
 }
 
 for (const root of [Buffer.from("/d//"), Buffer.concat([directory, Buffer.from("//")])]) {

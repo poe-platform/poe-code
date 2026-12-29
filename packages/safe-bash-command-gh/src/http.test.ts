@@ -696,7 +696,7 @@ for (const flag of ["-F", "-f", "--field", "--raw-field"]) {
   });
 }
 
-test("HTTP API creates empty arrays without conflating empty strings or null elements", async () => {
+test("HTTP API creates empty arrays for markers and typed null while retaining empty strings", async () => {
   for (const flag of ["-F", "-f"]) {
     const h = harness(() => json({}));
     const result = await h.run([
@@ -708,7 +708,7 @@ test("HTTP API creates empty arrays without conflating empty strings or null ele
     assert.equal(result.stderr, "");
     assert.equal(h.requests.length, 1);
     assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), {
-      labels: [], nested: { values: [] }, name: "", strings: [""], nulls: [null], count: 2,
+      labels: [], nested: { values: [] }, name: "", strings: [""], nulls: [], count: 2,
     });
   }
 });

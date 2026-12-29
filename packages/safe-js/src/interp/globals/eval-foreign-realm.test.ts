@@ -6,7 +6,9 @@ import { isSandboxClosure } from "../values.js";
 
 it.each(["eval", "(0,eval)", "eval?."])(
   "evaluates foreign eval in its owning realm: %s", async invocation => {
-    const source = `globalThis.marker="caller";return eval=>{const local=11;return ${invocation}(${JSON.stringify("typeof local+':'+globalThis.marker")})}`;
+    const body = `const local=11;return ${invocation}(${JSON.stringify("typeof local+':'+globalThis.marker")})`;
+    // An eval parameter is legal in the non-strict body created by Function.
+    const source = `globalThis.marker="caller";return Function("eval",${JSON.stringify(body)})`;
     const ownerSource = 'globalThis.marker="owner";return eval';
     const nativeCaller = runInNewContext(`(()=>{${source}})()`);
     const nativeEval = runInNewContext(`(()=>{${ownerSource}})()`);
@@ -21,7 +23,8 @@ it.each(["eval", "(0,eval)", "eval?."])(
 
 it("keeps foreign eval writes and declarations in its owner across replay", async () => {
   const code = 'marker="changed";var created=13;[marker,created,typeof local,typeof ownerLocal]';
-  const source = `globalThis.marker="caller";await 0;return eval=>{const local=11;return [eval(${JSON.stringify(code)}),globalThis.marker]}`;
+  const body = `const local=11;return [eval(${JSON.stringify(code)}),globalThis.marker]`;
+  const source = `globalThis.marker="caller";await 0;return Function("eval",${JSON.stringify(body)})`;
   const ownerSource = 'const ownerLocal=19;globalThis.marker="owner";await 0;return [eval,()=>[globalThis.marker,globalThis.created]]';
   const nativeCaller = await runInNewContext(`(async()=>{${source}})()`);
   const nativeOwner = await runInNewContext(`(async()=>{${ownerSource}})()`);
@@ -49,7 +52,8 @@ it("keeps foreign eval writes and declarations in its owner across replay", asyn
 });
 
 it("creates foreign eval errors in the owning realm", async () => {
-  const source = `return eval=>{try{eval(${JSON.stringify('throw new TypeError("owner error")')})}catch(error){return error}}`;
+  const body = `try{eval(${JSON.stringify('throw new TypeError("owner error")')})}catch(error){return error}`;
+  const source = `return Function("eval",${JSON.stringify(body)})`;
   const ownerSource = 'return [eval,TypeError.prototype]';
   const nativeCaller = runInNewContext(`(()=>{${source}})()`);
   const nativeOwner = runInNewContext(`(()=>{${ownerSource}})()`);

@@ -1,7 +1,7 @@
 import { directoryStackEntries } from "./directory-stack.js";
 import { bytesToHex } from "../byte-encoding.js";
 import { VariableAttributes } from "./variable-attributes.js";
-import { numericIndex } from "./arrays/syntax.js";
+import { numericIndex, type ArrayIndex } from "./arrays/syntax.js";
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { resolvePath } from "../contracts/index.js";
 import { ArrayOwner } from "./arrays/ledger.js";
@@ -21,14 +21,25 @@ import type {
 } from "./types.js";
 
 const cachedArraySnapshots = new WeakMap<IndexedBinding, { snapshot: ShellSessionArraySnapshot; version: number; assigned: boolean }>();
-const capturedArraySnapshots = new WeakSet<ShellSessionArraySnapshot>();
+const capturedArraySnapshots = new WeakMap<ShellSessionArraySnapshot, ArrayIndex>();
 
 // Only our immutable snapshots can be reused without revalidating their contents.
 // Finite budgets use the eager restore path, including its per-element admissions.
 function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArraySnapshot, signal: AbortSignal): void {
+  const readValues = new Map<ArrayIndex, OwnedText>();
+  const restoreToken = (value: ShellSessionValue): OwnedText => {
+    const restored = typeof value === "string" ? value : shellValueFromBytes(Uint8Array.from(value));
+    const bytes = shellValueByteLength(restored);
+    return new OwnedText(restored, bytes, binding.owner.reserve({
+      payload: bytes,
+      metadata: 32 + (typeof restored === "string" ? 0 : shellValueRetainedBytes(restored) - bytes),
+      work: bytes + 4,
+    }));
+  };
   const materialize = (): void => {
     signal.throwIfAborted();
     binding.owner.assertOpen();
+    Reflect.deleteProperty(binding, "getValue");
     const assigned = binding.assigned;
     Object.defineProperties(binding, {
       values: { value: new Map(), writable: true, configurable: true, enumerable: true },
@@ -44,22 +55,35 @@ function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArrayS
         ? binding.resolveOrInsertKeySync(bytesToHex(shellValueBytes(key)), key, shellValueByteLength(key))
         : numericIndex({ source: key, decimal: key });
       if (index === undefined || index < 0) continue;
-      let token: OwnedText | undefined;
-      if (value !== null) {
-        const restored = typeof value === "string" ? value : shellValueFromBytes(Uint8Array.from(value));
-        const bytes = shellValueByteLength(restored);
-        token = new OwnedText(restored, bytes, binding.owner.reserve({
-          payload: bytes,
-          metadata: 32 + (typeof restored === "string" ? 0 : shellValueRetainedBytes(restored) - bytes),
-          work: bytes + 4,
-        }));
-      }
+      const token = value === null ? undefined : readValues.get(index) ?? restoreToken(value);
       try { binding.insert(index, token); }
       catch (error) { token?.release(); throw error; }
     }
     binding.assigned = assigned;
   };
+  if (!binding.associative) {
+    // The snapshot owns immutable values, independently of the closed turn that
+    // captured them. Read only the requested cell until mutable storage is needed.
+    binding.maximum = capturedArraySnapshots.get(snapshot)!;
+    Object.defineProperty(binding, "getValue", {
+      configurable: true,
+      value(index: ArrayIndex): ShellValue | undefined {
+        signal.throwIfAborted();
+        binding.owner.assertOpen();
+        const value = snapshot.elements[String(index)];
+        if (value === undefined || value === null) return undefined;
+        let token = readValues.get(index);
+        if (!token) {
+          binding.owner.reserve({ slots: 1, metadata: 32, work: 5 });
+          token = restoreToken(value);
+          readValues.set(index, token);
+        }
+        return token.shellValue;
+      },
+    });
+  }
   for (const field of ["values", "keys", "keyByIndex", "maximum"] as const) {
+    if (field === "maximum" && !binding.associative) continue;
     Object.defineProperty(binding, field, {
       configurable: true,
       enumerable: true,
@@ -165,7 +189,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
         ...(binding.associative ? { keyOrder: Object.freeze(keyOrder) } : {}),
         assigned: binding.assigned,
       });
-      capturedArraySnapshots.add(snapshot);
+      capturedArraySnapshots.set(snapshot, binding.maximum);
       cachedArraySnapshots.set(binding, { snapshot, version: binding.version, assigned: binding.assigned });
       arrays[name] = snapshot;
     }

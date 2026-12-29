@@ -2,6 +2,77 @@ import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
 import { test } from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
+import { IndexedBinding } from "../../src/shell/arrays/bindings.js";
+
+test("single-element live reads do not visit or rebuild unrelated saved elements", async context => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(agentCommands());
+  const session = shell.createSession();
+  const insert = IndexedBinding.prototype.insert;
+  const keys = Object.keys;
+  const entries = Object.entries;
+  const values = Object.values;
+  try {
+    for (const size of [8, 64]) {
+      assert.equal((await session.exec(`a=(${Array.from({ length: size }, (_, i) => `v${i}`).join(" ")})`)).exitCode, 0);
+      const saved = session.state!.arrays!.a!;
+      let unrelatedInserts = 0;
+      let traversals = 0;
+      context.mock.method(IndexedBinding.prototype, "insert", function (this: IndexedBinding, ...args: Parameters<typeof insert>) {
+        if (args[0] > 0 && args[0] !== size - 1) unrelatedInserts++;
+        return insert.apply(this, args);
+      });
+      context.mock.method(Object, "keys", (object: object) => { if (object === saved.elements) traversals++; return keys(object); });
+      context.mock.method(Object, "entries", (object: object) => { if (object === saved.elements) traversals++; return entries(object); });
+      context.mock.method(Object, "values", (object: object) => { if (object === saved.elements) traversals++; return values(object); });
+      try {
+        for (let turn = 0; turn < 3; turn++) {
+          const result = await session.exec('printf "%s\\n" "${a[0]}" "${a[-1]}" "${a[1000]-missing}"');
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+          assert.equal(result.stdout, `v0\nv${size - 1}\nmissing\n`);
+          assert.equal(session.state!.arrays!.a, saved);
+        }
+        assert.equal(unrelatedInserts, 0, `unrelated inserts for ${size} entries`);
+        assert.equal(traversals, 0, `snapshot traversals for ${size} entries`);
+      } finally { context.mock.restoreAll(); }
+    }
+  } finally {
+    await session.dispose();
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
+
+test("partial live reads preserve sparse byte snapshots through mutation and JSON restoration", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+  const session = shell.createSession();
+  try {
+    const setup = await session.exec(String.raw`a=([2]=$'\xff' [7]=seven [9007199254740993]=huge)`);
+    assert.equal(setup.exitCode, 0, setup.stderr);
+    const saved = session.state!;
+    const serialized = JSON.stringify(saved);
+    for (const state of [saved, JSON.parse(serialized)]) {
+      session.state = state;
+      const result = await session.exec('printf "%q\\n" "${a[2]}" "${a[2]}"; a[7]=changed; a+=(tail); unset "a[2]"; printf "%s\\n" "${!a[@]}" "${a[@]}"');
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, "$'\\377'\n$'\\377'\n7\n9007199254740993\n9007199254740994\nchanged\nhuge\ntail\n");
+      assert.equal(JSON.stringify(saved), serialized);
+    }
+    session.state = saved;
+    const isolated = await session.exec('printf "%q\\n" "${a[2]}"; (a[2]=child); f() { local -a a=(local); printf "%s\\n" "${a[0]}"; }; f; printf "%q\\n" "${a[2]}"; a=(); printf "%s\\n" "${#a[@]}"');
+    assert.equal(isolated.exitCode, 0, isolated.stderr);
+    assert.equal(isolated.stderr, "");
+    assert.equal(isolated.stdout, "$'\\377'\nlocal\n$'\\377'\n0\n");
+    assert.equal(JSON.stringify(saved), serialized);
+  } finally {
+    await session.dispose();
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
 
 test("unrelated live turns do not rebuild saved indexed or associative elements", async () => {
   const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());

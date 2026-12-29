@@ -385,7 +385,10 @@ export class IndexedBinding {
     if (identity !== undefined) this.keys.get(identity)?.admission.release();
   }
 
-  get(index: ArrayIndex): string | undefined { return this.values.get(index)?.text?.value; }
+  get(index: ArrayIndex): string | undefined {
+    const value = this.getValue(index);
+    return value === undefined ? undefined : shellValueText(value);
+  }
 
   getValue(index: ArrayIndex): ShellValue | undefined { return this.values.get(index)?.text?.shellValue; }
 

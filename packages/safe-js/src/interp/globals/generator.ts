@@ -6,7 +6,7 @@ import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, 
 import { createSandboxClosure, type SandboxObject } from "../values.js";
 import { installAsyncIteratorDispose } from "./async-iterator-dispose.js";
 
-export function createGeneratorPrototypes(realmBudget: Budget): void {
+export function createGeneratorPrototypes(realmBudget: Budget, disposalIntrinsics: SandboxObject): void {
   const asyncIteratorPrototype: SandboxObject = createIntrinsicObject();
   const asyncIterator = createSandboxClosure({ guest: true, sandbox: true,
     name: "[Symbol.asyncIterator]", length: 0, call: (_args, context) => context?.thisValue });
@@ -14,7 +14,7 @@ export function createGeneratorPrototypes(realmBudget: Budget): void {
     value: asyncIterator, writable: true, configurable: true
   });
   setSandboxPrototype(asyncIteratorPrototype, getSandboxPrototype(Object.create(null), realmBudget));
-  installAsyncIteratorDispose(asyncIteratorPrototype, realmBudget);
+  installAsyncIteratorDispose(asyncIteratorPrototype, realmBudget, disposalIntrinsics);
   registerBuiltinIdentities(realmBudget, { "%AsyncIteratorPrototype%": asyncIteratorPrototype });
   registerIntrinsicObject(realmBudget, asyncIteratorPrototype);
   registerIntrinsicFunction(realmBudget, asyncIterator);

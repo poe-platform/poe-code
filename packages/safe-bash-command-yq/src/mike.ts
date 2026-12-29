@@ -104,6 +104,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     let qualified = false;
     let splitIndex = 0;
     const frontMatterBodies = new Map<number, string>();
+    let frontMatterOpeningCRLF = false;
     const fallback = { fileIndex: 0, documentIndex: 0 };
     let previous: { fileIndex: number; documentIndex: number } | undefined;
     let original: InPlaceTarget | undefined;
@@ -135,8 +136,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
             encoded += "\0";
           }
           let text = separator + encoded;
+          if (candidate.document.fileIndex === 0 && frontMatterOpeningCRLF && text.startsWith("---\n")) text = `---\r\n${text.slice(4)}`;
           const frontMatterBody = frontMatterBodies.get(candidate.document.fileIndex);
-          if (frontMatterBody !== undefined && options.frontMatter === "process") text = `${text}---\n${frontMatterBody}`;
+          if (frontMatterBody !== undefined && options.frontMatter === "process") text += frontMatterBody;
           work.output(utf8ByteLength(text));
           if (splitProgram) {
             const [index] = await evaluator.run({kind: "literal", value: BigInt(splitIndex++)}, []);
@@ -223,6 +225,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
         catch { throw new MikeError(`bad file '${filename}': invalid UTF-8`); }
         if (options.frontMatter !== undefined && fileIndex === 0) {
+          frontMatterOpeningCRLF = text.startsWith("---\r\n");
           const firstEnd = text.indexOf("\n");
           let end = firstEnd >= 0 && text.slice(0, firstEnd).trimEnd() === "---" ? firstEnd + 1 : 0;
           while (end < text.length) {
@@ -230,8 +233,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
             const newline = text.indexOf("\n", end);
             const lineEnd = newline < 0 ? text.length : newline;
             const line = text.slice(end, lineEnd).trimEnd();
-            if (line === "---" || line === "...") {
-              frontMatterBodies.set(fileIndex, text.slice(newline < 0 ? text.length : newline + 1));
+            if (/^(?:---|\.\.\.)(?:[ \t]+#.*)?$/u.test(line)) {
+              // The closing line belongs to the untouched body, not the YAML expression input.
+              frontMatterBodies.set(fileIndex, text.slice(end));
               text = text.slice(0, end);
               break;
             }

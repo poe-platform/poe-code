@@ -548,12 +548,31 @@ export class Evaluator {
       }
       for (const [key, pair] of incomingPairs) {
         { const t = this.work.tick(); if (t) await t; }
-        const existing = existingPairs.get(key);
-        if (existing) existing.value = await this.merge(existing.value as Node, pair.value as Node, flags, depth + 1);
-        else if (!flags.includes("?")) output.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
-          !yaml.isMap(left) && yaml.isMap(pair.value)
-            ? await this.merge(left, pair.value, flags, depth + 1)
-            : await cloneNode(pair.value as Node, yaml, this.work)));
+        let target = existingPairs.get(key);
+        const existing = target !== undefined;
+        if (target) target.value = await this.merge(target.value as Node, pair.value as Node, flags, depth + 1);
+        else {
+          if (flags.includes("?")) continue;
+          target = new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
+            !yaml.isMap(left) && yaml.isMap(pair.value)
+              ? await this.merge(left, pair.value, flags, depth + 1)
+              : await cloneNode(pair.value as Node, yaml, this.work));
+          output.items.push(target);
+        }
+        if ((!existing || !flags.includes("n")) && yaml.isNode(target.key) && yaml.isNode(pair.key)) {
+          const head = this.work.commentEdits.get(pair.key)?.head_comment ?? this.work.headComments.get(pair.key);
+          if (head) {
+            const t = this.work.tick(head.length + 1); if (t) await t;
+            // The first document's root header may be stored on its first key.
+            // Preserve it separately from the incoming key's own header.
+            if (existing && target === output.items[0] && target.key.commentBefore && !output.commentBefore && !this.work.headComments.has(target.key)
+              && !this.work.commentEdits.get(target.key)?.head_comment && this.work.headComments.has(output)) {
+              output.commentBefore = target.key.commentBefore;
+            }
+            target.key.commentBefore = null;
+            this.work.commentEdits.set(target.key, { ...this.work.commentEdits.get(target.key), head_comment: head });
+          }
+        }
       }
       return output;
     }

@@ -654,8 +654,9 @@ function patchTimestamp(header: string | undefined, zone: "local" | "utc", timez
   const separator = header?.indexOf("\t") ?? -1;
   if (separator < 0) return undefined;
   let text = header!.slice(separator + 1).trim();
-  const parts = text.split(" ").filter(Boolean);
-  if (zone === "utc" && parts.length === 2) text += " +0000";
+  // Default every accepted date format to UTC, retaining explicit zones.
+  const explicitZone = /\b(?:UT|UTC|GMT|[ECMP][SD]T)\b|Z$|(?:[+-]\d{2}:?\d{2}|\s[+-]\d{1,2})(?:\s|$)/iu.test(text);
+  if (zone === "utc" && !explicitZone) text += /^\d{4}-\d{2}-\d{2}T/iu.test(text) ? "Z" : " UTC";
   // Parse only whole seconds as a number; retain the fraction as nanoseconds.
   const fraction = /(:\d{2})\.(\d+)/u.exec(text);
   let nanos = 0n;

@@ -8,6 +8,10 @@ const emptySegments = new NativeSegmenter("en").segment("");
 const nativeIterator = Object.getPrototypeOf(emptySegments)[Symbol.iterator];
 const nativeNext = Object.getPrototypeOf(Reflect.apply(nativeIterator, emptySegments, [])).next;
 export type SegmenterOptions = { locale: string; granularity: "grapheme" | "word" | "sentence" };
+export const segmenterOptions = [
+  ["localeMatcher", ["lookup", "best fit"]],
+  ["granularity", ["grapheme", "word", "sentence"]]
+] as const;
 const segmenters = new WeakMap<object, { native: Intl.Segmenter; options: SegmenterOptions }>();
 export type SegmentState = { segmenter: SandboxObject; input: string; index?: number };
 const segments = new WeakMap<object, SegmentState & { native: Intl.Segments }>();

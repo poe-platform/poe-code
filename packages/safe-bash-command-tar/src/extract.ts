@@ -172,33 +172,6 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
   return published;
 }
 
-function verbose(entry: ReadEntry, options: TarOptions, context: CommandContext, zone: TimeZone): string {
-  const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : entry.type === "V" ? "V" : "-";
-  let permissions = "";
-  for (const bit of [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001]) permissions += entry.mode & bit ? (bit & 0o444 ? "r" : bit & 0o222 ? "w" : "x") : "-";
-  for (const [offset, special, execute, lower, upper] of [[2, 0o4000, 0o100, "s", "S"], [5, 0o2000, 0o010, "s", "S"], [8, 0o1000, 0o001, "t", "T"]] as const) {
-    if (entry.mode & special) permissions = permissions.slice(0, offset) + (entry.mode & execute ? lower : upper) + permissions.slice(offset + 1);
-  }
-  const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "V" ? "--Volume Header--" : "";
-  let timestamp = "-";
-  if (entry.mtime !== undefined) {
-    const fields = zone.fields(BigInt(Math.floor(entry.mtime)) * 1_000_000_000n);
-    const pad = (value: number) => String(value).padStart(2, "0");
-    timestamp = `${String(fields.year).padStart(4, "0")}-${pad(fields.month)}-${pad(fields.day)} ${pad(fields.hour)}:${pad(fields.minute)}`;
-    if (options.metadata.fullTime) {
-      timestamp += `:${pad(fields.second)}`;
-      let fraction = entry.mtime.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 9 }).split(".")[1] ?? "";
-      if (entry.mtime < 0 && fraction) fraction = String(10n ** BigInt(fraction.length) - BigInt(fraction)).padStart(fraction.length, "0");
-      while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
-      if (fraction) timestamp += `.${fraction}`;
-    }
-  }
-  const owner = `${!options.metadata.numericOwner && entry.uname ? entry.uname : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? entry.gname : entry.gid ?? "-"}`;
-  const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
-  const size = String(displaySize).padStart(Math.max(1, 18 - owner.length));
-  return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;
-}
-
 export interface ArchiveVisitor {
   readonly mutation?: boolean;
   trailing?(start: number, end: number): Promise<void>;
@@ -215,6 +188,37 @@ interface PendingHardlink {
 
 export async function readArchive(context: CommandContext, source: ByteSource, options: TarOptions, budget: Budget, visitor?: ArchiveVisitor): Promise<void> {
   const zone = options.verbose ? new TimeZone(options.utc ? "UTC" : ownEnvironment(context, "TZ") ?? "UTC") : undefined;
+  // GNU tar retains the combined owner/size byte width of displayed rows.
+  let ownerSizeWidth = 18;
+  function verbose(entry: ReadEntry): string {
+    const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : entry.type === "V" ? "V" : "-";
+    let permissions = "";
+    for (const bit of [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001]) permissions += entry.mode & bit ? (bit & 0o444 ? "r" : bit & 0o222 ? "w" : "x") : "-";
+    for (const [offset, special, execute, lower, upper] of [[2, 0o4000, 0o100, "s", "S"], [5, 0o2000, 0o010, "s", "S"], [8, 0o1000, 0o001, "t", "T"]] as const) {
+      if (entry.mode & special) permissions = permissions.slice(0, offset) + (entry.mode & execute ? lower : upper) + permissions.slice(offset + 1);
+    }
+    const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "V" ? "--Volume Header--" : "";
+    let timestamp = "-";
+    if (entry.mtime !== undefined) {
+      const fields = zone!.fields(BigInt(Math.floor(entry.mtime)) * 1_000_000_000n);
+      const pad = (value: number) => String(value).padStart(2, "0");
+      timestamp = `${String(fields.year).padStart(4, "0")}-${pad(fields.month)}-${pad(fields.day)} ${pad(fields.hour)}:${pad(fields.minute)}`;
+      if (options.metadata.fullTime) {
+        timestamp += `:${pad(fields.second)}`;
+        let fraction = entry.mtime.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 9 }).split(".")[1] ?? "";
+        if (entry.mtime < 0 && fraction) fraction = String(10n ** BigInt(fraction.length) - BigInt(fraction)).padStart(fraction.length, "0");
+        while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
+        if (fraction) timestamp += `.${fraction}`;
+      }
+    }
+    const owner = `${!options.metadata.numericOwner && entry.uname ? entry.uname : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? entry.gname : entry.gid ?? "-"}`;
+    const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
+    const ownerBytes = byteLength(owner);
+    const sizeText = String(displaySize);
+    ownerSizeWidth = Math.max(ownerSizeWidth, ownerBytes + sizeText.length);
+    const size = sizeText.padStart(ownerSizeWidth - ownerBytes);
+    return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;
+  }
   const reader = new Reader(source, context.signal);
   const exclusions = new Exclusions(options.excludes, budget.limits.maxPatternSteps);
   const transformedNames = new TransformedNames(context, options.transforms, budget.limits);
@@ -359,7 +363,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         // Labels describe the volume, not the next file or its pending metadata.
         if (options.mode === "t" || options.verbose) {
           const label = applyPax(header, new Map(), new Map());
-          await budget.output(options.mode === "t" && options.verbose ? verbose(label, options, context, zone!)
+          await budget.output(options.mode === "t" && options.verbose ? verbose(label)
             : `${quoteName(label.name, options.quotingStyle, context.env)}\n`, options.mode !== "t" && options.toStdout);
         }
         continue;
@@ -447,7 +451,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (options.showTransformedNames && options.strip > 0) {
           shown.name = (relativeName(shown.name, options.strip) ?? "") + (entry.name.endsWith("/") ? "/" : "");
         }
-        await budget.output(options.verbose ? verbose(shown, options, context, zone!) : `${quoteName(shown.name, options.quotingStyle, context.env)}\n`);
+        await budget.output(options.verbose ? verbose(shown) : `${quoteName(shown.name, options.quotingStyle, context.env)}\n`);
         await reader.discard(entry.size); await reader.padding(entry.size); continue;
       }
       if (["3", "4", "6"].includes(entry.type)) {

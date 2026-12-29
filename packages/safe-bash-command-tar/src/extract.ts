@@ -193,7 +193,7 @@ function verbose(entry: ReadEntry, options: TarOptions, context: CommandContext,
       if (fraction) timestamp += `.${fraction}`;
     }
   }
-  const owner = `${!options.metadata.numericOwner && entry.uname ? quoteName(entry.uname, options.quotingStyle, context.env) : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? quoteName(entry.gname, options.quotingStyle, context.env) : entry.gid ?? "-"}`;
+  const owner = `${!options.metadata.numericOwner && entry.uname ? entry.uname : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? entry.gname : entry.gid ?? "-"}`;
   const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
   const size = String(displaySize).padStart(Math.max(1, 18 - owner.length));
   return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;

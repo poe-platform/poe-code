@@ -1,0 +1,119 @@
+{
+  "reference": "GNU tar 1.35; LC_ALL=C.UTF-8; TZ=UTC",
+  "fixtures": [
+    {
+      "name": "plain",
+      "archive": "H4sIAAAAAAAA/+3UOw7CMBCE4T0KR5g4djgP4hHRJJIfko+PRFIgGipsgf6vGWu1xTbj2z2mbN8lSZP3z9Swp3dbbsOXt0w6jiHYQdZASfkUTSof9mb7S7X3AegqXc/rcundf/fe/yBH/1uofAAAAAAAAAAAAAAAAAD2yx7bcJPjACgAAA==",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=escape"
+          ],
+          "stdout": "-rw-r--r-- u/g               1 1970-01-01 00:00 first\n-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=escape",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=escape",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=c"
+          ],
+          "stdout": "-rw-r--r-- u/g               1 1970-01-01 00:00 \"first\"\n-rw-r--r-- u/g               2 1970-01-01 00:00 \"second\"\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=c",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 \"first\"\n-rw-r--r-- 12/34             2 1970-01-01 00:00 \"second\"\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=c",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 \"second\"\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=shell-always"
+          ],
+          "stdout": "-rw-r--r-- u/g               1 1970-01-01 00:00 'first'\n-rw-r--r-- u/g               2 1970-01-01 00:00 'second'\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=shell-always",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 'first'\n-rw-r--r-- 12/34             2 1970-01-01 00:00 'second'\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=shell-always",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 'second'\n"
+        }
+      ]
+    },
+    {
+      "name": "spaced",
+      "archive": "H4sIAAAAAAAA/+3UQQqDMBCF4TmKR3iR2J4n2Fi6qBaj0OML6sJFwZWGyv9t3hBmkc2b5tWnwY4lSTfv55Rb05dLLo+bWSbnnCorZCcY0xB6k9In1LFowzv+3nvaJX1zfwBZpVh37SN3/7ezTLpXKk/u/7izd9X+cwAAAAAAAAAAAAAAAADsn02t9TcaACgAAA==",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=escape"
+          ],
+          "stdout": "-rw-r--r-- space name/g      1 1970-01-01 00:00 first\n-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=c"
+          ],
+          "stdout": "-rw-r--r-- space name/g      1 1970-01-01 00:00 \"first\"\n-rw-r--r-- u/g               2 1970-01-01 00:00 \"second\"\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--quoting-style=shell-always"
+          ],
+          "stdout": "-rw-r--r-- space name/g      1 1970-01-01 00:00 'first'\n-rw-r--r-- u/g               2 1970-01-01 00:00 'second'\n"
+        }
+      ]
+    }
+  ]
+}

@@ -1933,6 +1933,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (active === undefined || reference(active) !== node || node.call !== undefined && record(node.call).getter !== true)
         throw new TypeError("Invalid promise resolution frame.");
     }
+    if (String(node.operation).startsWith("Math.")) {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["numbers", "phase"]);
+      if (node.phase !== "key" || !absent(node.key) || !["step", "convert"].includes(String(progress.phase)) ||
+          (progress.phase === "convert") !== (node.conversion !== undefined) || progress.phase === "step" && node.call !== undefined)
+        throw new TypeError("Invalid Math numeric conversion progress.");
+      const numbers = array(reference(progress.numbers, ["array"]).items);
+      if (numbers.some(value => typeof value !== "number" && record(value).kind !== "number"))
+        throw new TypeError("Invalid Math numeric arguments.");
+    }
     if (node.operation === "Promise.resolve") {
       const progress = record(reference(node.state, ["object"]).entries);
       const call = node.call === undefined ? undefined : record(node.call);

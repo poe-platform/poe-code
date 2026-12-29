@@ -1,4 +1,5 @@
-import { createSandboxClosure, isSandboxClosure, type SandboxObject, type SandboxValue, type SandboxCallContext } from "../values.js";
+import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
+import { createSandboxClosure, isSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue, type SandboxCallContext } from "../values.js";
 import { Budget } from "../budget.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
@@ -121,6 +122,7 @@ export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals
       },
       name
     });
+    reflectionMethods.set(mathObject[name] as SandboxClosure, `Math.${name}` as ReflectionOperation);
   }
 
   for (const [name, value] of Object.entries(mathObject)) {
@@ -153,7 +155,10 @@ function callNumericMethod(
   context?: SandboxCallContext
 ): number | Promise<number> {
   const count = variadic ? args.length : Math.min(args.length, method.length);
-  const numbers: number[] = [];
+  const frame = context?.reflectionFrame?.operation.startsWith("Math.") ? context.reflectionFrame : undefined;
+  const progress = (frame?.state ?? {numbers: [], phase: "step"}) as {numbers: number[]; phase: "step" | "convert"};
+  if (frame !== undefined) frame.state = progress;
+  const numbers = progress.numbers;
   const release = retainValues(budget, () => [...args, numbers]);
   try {
     const result = advance();
@@ -167,16 +172,21 @@ function callNumericMethod(
 
   function advance(): number | Promise<number> {
     while (numbers.length < count) {
-      budget.visitNode();
+      if (progress.phase === "step") {budget.visitNode(); progress.phase = "convert";}
       const input = args[numbers.length];
       const number = context === undefined
         ? +(input as number)
-        : sandboxNumber(input, budget, context);
+        : sandboxNumber(input, budget, context, false,
+          frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
       if (number instanceof Promise) return number.then(value => {
         numbers.push(value);
+        progress.phase = "step";
+        if (frame !== undefined) delete frame.conversion;
         return advance();
       });
       numbers.push(number);
+      progress.phase = "step";
+      if (frame !== undefined) delete frame.conversion;
     }
     return Reflect.apply(method, Math, numbers);
   }

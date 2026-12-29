@@ -178,6 +178,27 @@ describe.each(["create", "run"] as const)("HTTP %s option forwarding", (entrypoi
   });
 });
 
+it.each([undefined, 1])("forwards the active-request limit without adding a default: %s", async (maxActiveRequests) => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const handler = vi.fn(async () => { await held; return "done"; });
+  const commands = defineGroup({ name: "audit", children: [defineCommand({ name: "held", scope: ["mcp"], params: S.Object({}), handler })] });
+  const server = await createHTTPMCPServer(commands, {
+    name: "audit", version: "1", errorReports: false, sessionIdGenerator: undefined, maxActiveRequests
+  });
+  const handle = await server.listenHttp({ port: 0 });
+  cleanups.push(handle.close);
+  await server.handleMessage("initialize", {});
+  const calls = Array.from({ length: 129 }, () => server.handleMessage("tools/call", { name: "audit__held", arguments: {} }));
+  try {
+    await setImmediate();
+    expect(handler).toHaveBeenCalledTimes(maxActiveRequests ?? 129);
+    release();
+    const results = await Promise.all(calls);
+    expect(results.filter(result => result.error === undefined)).toHaveLength(maxActiveRequests ?? 129);
+  } finally { release(); await Promise.all(calls); }
+});
+
 it.each([0, 1, 2])("preserves a queued-call capacity of %s in the HTTP server", async (maxQueuedToolCalls) => {
   let release!: () => void;
   let signalStarted!: () => void;

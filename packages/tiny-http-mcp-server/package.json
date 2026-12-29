@@ -53,7 +53,7 @@
   "license": "MIT",
   "dependencies": {
     "jose": "^6.1.2",
-    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
+    "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.40.tgz",
     "@noble/hashes": "2.4.0",
     "saxes": "6.0.0",
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1"

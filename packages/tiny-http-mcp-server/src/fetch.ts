@@ -19,9 +19,9 @@ export { defineSchema, ToolError } from "tiny-stdio-mcp-server/core";
 export type { CallToolResult, TypedSchema, TypedOutputSchema, ToolInputSchema, ToolOutputSchema } from "tiny-stdio-mcp-server/core";
 
 export interface FetchServerOptions extends ServerOptions {
-  /** Defaults to 1 MiB. Enforced while reading the stream. */
+  /** Enforced while reading the stream; omitted means unlimited. */
   maxRequestBytes?: number;
-  /** Defaults to 1 MiB. */
+  /** Maximum response bytes; omitted means unlimited. */
   maxResponseBytes?: number;
   /** Browser origins allowed to call this endpoint; absent rejects all Origin headers. */
   allowedOrigins?: readonly string[];
@@ -75,10 +75,10 @@ function validateRequest(request: Request, options: FetchServerOptions): Respons
 
 /** Stateless Streamable HTTP. Authentication must run in the host before fetch(). */
 export function createFetchServer<TContext = undefined>(options: FetchServerOptions): FetchServer<TContext> {
-  const maxRequestBytes = options.maxRequestBytes ?? 1024 * 1024;
-  const maxResponseBytes = options.maxResponseBytes ?? 1024 * 1024;
+  const maxRequestBytes = options.maxRequestBytes;
+  const maxResponseBytes = options.maxResponseBytes;
   for (const bound of [maxRequestBytes, maxResponseBytes]) {
-    if (!Number.isSafeInteger(bound) || bound < 1) throw new Error("Fetch byte limits must be positive safe integers");
+    if (bound !== undefined && (!Number.isSafeInteger(bound) || bound < 1)) throw new Error("Fetch byte limits must be positive safe integers");
   }
   const protocol = createProtocolServer({ ...options, supportNotifications: false, supportResourceSubscriptions: false });
   function wrap<TIn, TOut>(handler: FetchToolHandler<TIn, TContext, TOut>) {
@@ -141,7 +141,7 @@ export function createFetchServer<TContext = undefined>(options: FetchServerOpti
         request.signal.throwIfAborted();
         const response = { jsonrpc: "2.0", id: message.id, ...handled };
         const body = JSON.stringify(response);
-        if (new TextEncoder().encode(body).byteLength > maxResponseBytes)
+        if (maxResponseBytes !== undefined && new TextEncoder().encode(body).byteLength > maxResponseBytes)
           return failure(-32603, "Response exceeds byte limit", 200, message.id);
         return json(response);
       } catch (error) {

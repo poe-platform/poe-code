@@ -6,11 +6,13 @@ import { createServer, defineSchema, StreamableHttpTransport } from "./index.js"
 it.each([
   { modern: true, enableJsonResponse: true }, { modern: true, enableJsonResponse: false },
   { modern: false, enableJsonResponse: true }, { modern: false, enableJsonResponse: false }
-])("rejects oversized UTF-8 tool responses before writing with %j", async ({ modern, enableJsonResponse }) => {
-  const handler = vi.fn(() => "🦊".repeat(100));
+].flatMap(options => [
+  { ...options, maxResponseBytes: 256 }, { ...options, maxResponseBytes: undefined }
+]))("only bounds UTF-8 tool responses when a limit is configured: %j", async ({ modern, enableJsonResponse, maxResponseBytes }) => {
+  const handler = vi.fn(() => "🦊".repeat(maxResponseBytes === undefined ? 4 * 1024 * 1024 + 1 : 100));
   const server = createServer({ name: "size", version: "1" }).tool("large", "Large", defineSchema({}), handler);
   if (!modern) await server.handleMessage("initialize", { protocolVersion: "2025-11-25" });
-  const transport = new StreamableHttpTransport(server, { enableJsonResponse, sessionIdGenerator: undefined, maxResponseBytes: 256 });
+  const transport = new StreamableHttpTransport(server, { enableJsonResponse, sessionIdGenerator: undefined, maxResponseBytes });
   const request = Object.assign(Readable.from([JSON.stringify({
     jsonrpc: "2.0", id: 1, method: "tools/call", params: {
       name: "large", arguments: {},
@@ -29,8 +31,14 @@ it.each([
   try {
     await transport.handleRequest(request, response);
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(response.destroyed).toBe(true);
-    expect(frames).toHaveLength(0);
-    expect(response.writeHead).not.toHaveBeenCalled();
+    if (maxResponseBytes === undefined) {
+      expect(frames).toHaveLength(1);
+      expect(Buffer.byteLength(frames[0]!, "utf8")).toBeGreaterThan(16 * 1024 * 1024);
+      expect(response.writeHead).toHaveBeenCalled();
+    } else {
+      expect(response.destroyed).toBe(true);
+      expect(frames).toHaveLength(0);
+      expect(response.writeHead).not.toHaveBeenCalled();
+    }
   } finally { response.destroy(); await transport.close(); }
 });

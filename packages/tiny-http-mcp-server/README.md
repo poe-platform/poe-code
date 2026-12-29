@@ -279,12 +279,21 @@ exceptions are sanitized; return an explicit MCP `isError` result for an error
 message intended for callers.
 
 `.tool(...)` and `.registerTool(...)` support the same typed schemas, structured
-outputs, and content results as the Node API. Request and response byte limits
-default to 1 MiB. Tool concurrency, queue bounds, active request limits, and tool
-timeouts use the shared server options. Stateless Fetch does not support
+outputs, and content results as the Node API. Request and response bytes are
+unlimited unless `maxRequestBytes` or `maxResponseBytes` is supplied. Tool
+concurrency, queue bounds, active request limits, and tool timeouts use the shared
+server options. Stateless Fetch does not support
 subscriptions or server-initiated notification streams.
 
 ## Production Deployment
+
+The Node HTTP API has no request/response byte, SSE buffer byte, tool concurrency,
+tool queue, active-request, batch-size, or tool execution time limit unless the
+caller supplies the corresponding option: `maxRequestBytes`, `maxResponseBytes`,
+`maxStreamBufferBytes`, `maxConcurrentToolCalls`, `maxQueuedToolCalls`,
+`maxActiveRequests`, `maxBatchSize`, or `toolCallTimeoutMs`. Numeric limits remain
+opt-in; `maxQueuedToolCalls: 0` disables waiting for tool capacity. Session limits
+and Node HTTP connection timers have separate defaults.
 
 Prefer the standalone `listenHttp()` server behind a TLS-terminating reverse proxy such as nginx or an AWS Application Load Balancer. Reserve the Express adapter for embedding MCP into an existing Express application; it adds middleware-ordering concerns without replacing the transport's production controls.
 

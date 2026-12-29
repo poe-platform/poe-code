@@ -119,6 +119,7 @@ function createTransportOptions<TServices extends object>(
     sseKeepAliveMs: options.sseKeepAliveMs,
     maxConcurrentToolCalls: options.maxConcurrentToolCalls,
     maxQueuedToolCalls: options.maxQueuedToolCalls,
+    maxActiveRequests: options.maxActiveRequests,
     sessionStore: options.sessionStore,
     requestIdGenerator: options.requestIdGenerator,
     observability: options.observability,

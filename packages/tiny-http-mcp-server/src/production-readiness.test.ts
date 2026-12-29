@@ -1061,7 +1061,7 @@ describe("HTTP MCP production readiness", () => {
     );
   });
 
-  it("queues default HTTP concurrency across sessions while retaining each request context", async () => {
+  it("allows concurrent HTTP calls across sessions without a configured quota and retains each context", async () => {
     const server = createHttpServer({ name: "shared-http-admission", version: "1", enableJsonResponse: true });
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -1095,7 +1095,7 @@ describe("HTTP MCP production readiness", () => {
     }, { sessionId, headers: { "x-test-subject": String(id) } }));
     try {
       await setImmediate();
-      expect(started).toEqual(["0", "1", "2", "3"]);
+      expect(started).toEqual(sessions.map((_, id) => String(id)));
       release();
       const responses = await Promise.all(calls);
       for (const response of responses) {
@@ -1287,10 +1287,11 @@ describe("HTTP MCP production readiness", () => {
     resumed.response.end();
   });
 
-  it("ends stalled GET streams while retaining notifications for replay", async () => {
+  it.each([undefined, 1024 * 1024])("only bounds stalled GET streams with a configured buffer limit: %s", async (maxStreamBufferBytes) => {
     const server = createHttpServer({
       name: "stream-backpressure",
       version: "1.0.0",
+      maxStreamBufferBytes,
       sessionIdGenerator: () => "stream-backpressure-session"
     });
     const sessionId = await initializeSession(server);
@@ -1307,8 +1308,9 @@ describe("HTTP MCP production readiness", () => {
 
     await server.notifyToolsChanged();
 
-    expect(stalled.response.writableEnded).toBe(true);
-    expect(stalled.response.chunks).toHaveLength(0);
+    expect(stalled.response.writableEnded).toBe(maxStreamBufferBytes !== undefined);
+    expect(stalled.response.chunks).toHaveLength(maxStreamBufferBytes === undefined ? 1 : 0);
+    stalled.response.end();
 
     const replay = await dispatchRaw(server, {
       method: "GET",
@@ -1321,6 +1323,7 @@ describe("HTTP MCP production readiness", () => {
 
     expect(replayText).toContain("id: 1");
     expect(replayText).toContain("notifications/tools/list_changed");
+    replay.response.end();
   });
 
   it("writes to GET streams whose buffered bytes equal the configured limit", async () => {

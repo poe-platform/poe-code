@@ -79,6 +79,7 @@ export interface StreamableHttpTransportOptions {
   allowedOrigins?: readonly string[];
   allowedHosts?: readonly string[];
   maxRequestBytes?: number;
+  /** Maximum response or SSE frame bytes; omitted means unlimited. */
   maxResponseBytes?: number;
   maxBatchSize?: number;
   maxSessions?: number;
@@ -86,6 +87,7 @@ export interface StreamableHttpTransportOptions {
   maxSessionsPerSubject?: number;
   sessionTtlMs?: number;
   maxStreamsPerSession?: number;
+  /** Maximum buffered SSE bytes; omitted means unlimited. */
   maxStreamBufferBytes?: number;
   maxSseEventHistory?: number;
   sseKeepAliveMs?: number;
@@ -126,13 +128,13 @@ export class StreamableHttpTransport {
   private readonly allowedOrigins: ReadonlySet<string>;
   private readonly allowedHosts: ReadonlySet<string>;
   private readonly maxRequestBytes: number | undefined;
-  private readonly maxResponseBytes: number;
+  private readonly maxResponseBytes: number | undefined;
   private readonly maxBatchSize: number | undefined;
   private readonly maxSessions: number;
   private readonly maxSessionsPerSubject: number;
   private readonly sessionTtlMs: number;
   private readonly maxStreamsPerSession: number;
-  private readonly maxStreamBufferBytes: number;
+  private readonly maxStreamBufferBytes: number | undefined;
   private readonly maxSseEventHistory: number;
   private readonly sseKeepAliveMs: number;
   private readonly maxConcurrentToolCalls: number | undefined;
@@ -176,7 +178,7 @@ export class StreamableHttpTransport {
       1
     );
     this.maxBatchSize = validateOptionalIntegerOption("maxBatchSize", options.maxBatchSize, 1);
-    this.maxResponseBytes = validateOptionalIntegerOption("maxResponseBytes", options.maxResponseBytes, 1) ?? 16 * 1024 * 1024;
+    this.maxResponseBytes = validateOptionalIntegerOption("maxResponseBytes", options.maxResponseBytes, 1);
     this.maxSessions = validateOptionalIntegerOption("maxSessions", options.maxSessions, 1) ?? 128;
     this.maxSessionsPerSubject =
       validateOptionalIntegerOption("maxSessionsPerSubject", options.maxSessionsPerSubject, 1) ??
@@ -186,8 +188,7 @@ export class StreamableHttpTransport {
     this.maxStreamsPerSession =
       validateOptionalIntegerOption("maxStreamsPerSession", options.maxStreamsPerSession, 1) ?? 1;
     this.maxStreamBufferBytes =
-      validateOptionalIntegerOption("maxStreamBufferBytes", options.maxStreamBufferBytes, 0) ??
-      1024 * 1024;
+      validateOptionalIntegerOption("maxStreamBufferBytes", options.maxStreamBufferBytes, 0);
     this.maxSseEventHistory =
       validateOptionalIntegerOption("maxSseEventHistory", options.maxSseEventHistory, 0) ?? 100;
     this.sseKeepAliveMs =
@@ -673,7 +674,7 @@ export class StreamableHttpTransport {
     }
 
     const frames = formattedResponses.map((data) => formatSseEvent({ data }));
-    if (frames.some((frame) => Buffer.byteLength(frame, "utf8") > this.maxResponseBytes)) {
+    if (frames.some((frame) => this.maxResponseBytes !== undefined && Buffer.byteLength(frame, "utf8") > this.maxResponseBytes)) {
       res.destroy();
       return;
     }
@@ -731,12 +732,12 @@ export class StreamableHttpTransport {
     const write = (data: string): void => {
       if (controller.signal.aborted || res.destroyed || res.writableEnded) return;
       const frame = formatSseEvent({ data });
-      if (Buffer.byteLength(frame, "utf8") > this.maxResponseBytes) {
+      if (this.maxResponseBytes !== undefined && Buffer.byteLength(frame, "utf8") > this.maxResponseBytes) {
         controller.abort(new Error("Modern SSE response size limit exceeded"));
         res.destroy();
         return;
       }
-      if ((res.writableLength ?? 0) > this.maxStreamBufferBytes) {
+      if (this.maxStreamBufferBytes !== undefined && (res.writableLength ?? 0) > this.maxStreamBufferBytes) {
         controller.abort(new Error("Modern SSE output buffer limit exceeded"));
         res.destroy();
         return;
@@ -1251,7 +1252,7 @@ export class StreamableHttpTransport {
       id: String(id),
       data
     });
-    if (Buffer.byteLength(event, "utf8") > this.maxResponseBytes) {
+    if (this.maxResponseBytes !== undefined && Buffer.byteLength(event, "utf8") > this.maxResponseBytes) {
       for (const response of streams ?? []) response.destroy();
       return;
     }
@@ -1270,11 +1271,11 @@ export class StreamableHttpTransport {
 
   private writeToLiveStream(response: ServerResponse, data: string): void {
     if (response.destroyed || response.writableEnded) return;
-    if (Buffer.byteLength(data, "utf8") > this.maxResponseBytes) {
+    if (this.maxResponseBytes !== undefined && Buffer.byteLength(data, "utf8") > this.maxResponseBytes) {
       response.destroy();
       return;
     }
-    if ((response.writableLength ?? 0) > this.maxStreamBufferBytes) {
+    if (this.maxStreamBufferBytes !== undefined && (response.writableLength ?? 0) > this.maxStreamBufferBytes) {
       response.end();
       return;
     }
@@ -1496,7 +1497,7 @@ export class StreamableHttpTransport {
     headers?: Record<string, string>,
     body?: string
   ): void {
-    if (body !== undefined && Buffer.byteLength(body, "utf8") > this.maxResponseBytes) {
+    if (body !== undefined && this.maxResponseBytes !== undefined && Buffer.byteLength(body, "utf8") > this.maxResponseBytes) {
       res.destroy();
       return;
     }

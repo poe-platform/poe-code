@@ -2,10 +2,10 @@ export class FetchBodyError extends Error {
   constructor(readonly status: 400 | 413, message: string) { super(message); }
 }
 
-/** Bound bytes while reading, including bodies without Content-Length. */
-export async function readFetchBody(request: Request, maxBytes: number): Promise<string> {
+/** Apply a supplied byte limit while reading, including bodies without Content-Length. */
+export async function readFetchBody(request: Request, maxBytes?: number): Promise<string> {
   const length = request.headers.get("content-length");
-  if (length !== null && Number(length) > maxBytes) {
+  if (maxBytes !== undefined && length !== null && Number(length) > maxBytes) {
     await request.body?.cancel();
     throw new FetchBodyError(413, "Payload too large");
   }
@@ -23,7 +23,7 @@ export async function readFetchBody(request: Request, maxBytes: number): Promise
       request.signal.throwIfAborted();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > maxBytes) throw new FetchBodyError(413, "Payload too large");
+      if (maxBytes !== undefined && bytes > maxBytes) throw new FetchBodyError(413, "Payload too large");
       text += decoder.decode(chunk.value, { stream: true });
     }
     return text + decoder.decode();

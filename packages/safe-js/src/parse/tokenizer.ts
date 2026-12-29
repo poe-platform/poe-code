@@ -87,7 +87,7 @@ const KEYWORDS = new Set([
   "of"
 ]);
 
-const EXPRESSION_ENDING_KEYWORDS = new Set(["true", "false", "null"]);
+const EXPRESSION_ENDING_KEYWORDS = new Set(["true", "false", "null", "this", "async", "as", "let"]);
 export const RESERVED_IDENTIFIER_SPELLINGS = new Set(["case", "default", "debugger", "enum", "export", "new", "switch", "var"]);
 const CONTROL_FLOW_PAREN_KEYWORDS = new Set(["if", "while", "with", "for", "catch", "switch"]);
 const MAX_UNICODE_CODE_POINT = 0x10ffff;
@@ -467,9 +467,11 @@ class Lexer {
       if (isIdentifierStart(this.currentCodePointChar()) || this.startsUnicodeEscape()) {
         let value = "";
         let isStart = true;
+        let escapedKeyword = false;
 
         while (!this.isAtEnd()) {
           if (this.startsUnicodeEscape()) {
+            escapedKeyword = true;
             const escapeStart = this.position();
             const escaped = this.readUnicodeEscape();
             const isValidIdentifierCharacter = isStart
@@ -499,7 +501,8 @@ class Lexer {
           isStart = false;
         }
 
-        tokens.push({ type: KEYWORDS.has(value) ? "keyword" : "identifier", value });
+        tokens.push({ type: escapedKeyword && (KEYWORDS.has(value) || RESERVED_IDENTIFIER_SPELLINGS.has(value))
+          ? "escaped-keyword" : KEYWORDS.has(value) ? "keyword" : "identifier", value });
         lastClosedStatementBoundary = false;
         continue;
       }
@@ -1284,6 +1287,7 @@ function shouldRejectRegexLiteral(
 
   if (
     previousToken.type === "identifier" ||
+    previousToken.type === "escaped-keyword" ||
     previousToken.type === "private-identifier" ||
     previousToken.type === "numeric" ||
     previousToken.type === "string" ||
@@ -1293,6 +1297,7 @@ function shouldRejectRegexLiteral(
   }
 
   if (previousToken.type === "keyword") {
+    if (tokens.at(-2)?.value === "." || tokens.at(-2)?.value === "?.") return false;
     if (previousToken.value === "of") return endsWithForOfSeparator(tokens);
     return !EXPRESSION_ENDING_KEYWORDS.has(previousToken.value);
   }
@@ -1428,11 +1433,13 @@ function isDeclarationPosition(
 ): boolean {
   const parent = groupingStack[groupingStack.length - 1];
   if (parent === undefined ? !initialStatementList : parent.statementList !== true) return false;
-  if (tokens[index - 1]?.value === "async") index--;
+  if (tokens[index - 1]?.type === "keyword" && tokens[index - 1]?.value === "async" &&
+      tokens[index - 2]?.value !== "." && tokens[index - 2]?.value !== "?.") index--;
   const previous = tokens[index - 1];
   return previous === undefined || ["{", "}", ";", ")", "]", "export", "default"].includes(previous.value) ||
-    ["identifier", "numeric", "string", "template", "regex"].includes(previous.type) ||
-    (previous.type === "keyword" && EXPRESSION_ENDING_KEYWORDS.has(previous.value));
+    ["identifier", "escaped-keyword", "numeric", "string", "template", "regex"].includes(previous.type) ||
+    (previous.type === "keyword" && (EXPRESSION_ENDING_KEYWORDS.has(previous.value) ||
+      tokens[index - 2]?.value === "." || tokens[index - 2]?.value === "?."));
 }
 
 function popGroupingContext(

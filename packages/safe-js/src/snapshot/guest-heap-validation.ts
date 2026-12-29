@@ -2766,6 +2766,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    if (node.operation === "Error.toString") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error.toString frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {name: [], "name-string": ["value"], message: ["name"], "message-string": ["name", "value"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid Error.toString phase.");
+      fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
+      if (progress.name !== undefined && typeof progress.name !== "string") throw new TypeError("Invalid saved Error name.");
+      if (progress.property !== undefined) {
+        if (phase !== "name" && phase !== "message") throw new TypeError("Unexpected Error.toString property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "name-string" && phase !== "message-string") throw new TypeError("Unexpected Error.toString conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Error.toString conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Error.toString conversion entry.");
+      }
+    }
     if (node.operation === "Map.create" || node.operation === "Set.create" || node.operation === "WeakMap.create" || node.operation === "WeakSet.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       const map = node.operation === "Map.create" || node.operation === "WeakMap.create";

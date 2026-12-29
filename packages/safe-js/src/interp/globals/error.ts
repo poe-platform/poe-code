@@ -106,18 +106,36 @@ export function createErrorPrototypes(realmBudget: Budget, constructors: ErrorGl
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Error.prototype.toString requires an object.");
-        let name: string | undefined;
-        const release = retainValues(budget, () => [receiver, name]);
+        const frame = context?.reflectionFrame?.operation === "Error.toString" ? context.reflectionFrame : undefined;
+        const progress = (frame?.state ?? {phase: "name"}) as {
+          phase: "name" | "name-string" | "message" | "message-string";
+          value?: SandboxValue; name?: string; property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+        };
+        if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
+        const release = retainValues(budget, () => [receiver, progress as unknown as SandboxValue]);
         try {
-          const rawName = await readErrorProperty(receiver, "name", budget, context);
-          name = rawName === undefined ? "Error" : await sandboxString(rawName, budget, context);
-          const rawMessage = await readErrorProperty(receiver, "message", budget, context);
-          const message = rawMessage === undefined ? "" : await sandboxString(rawMessage, budget, context);
+          if (progress.phase === "name") {
+            progress.value = await readErrorProperty(receiver, "name", budget, context, progress.property ??= {phase: "init"});
+            delete progress.property; progress.phase = "name-string";
+          }
+          if (progress.phase === "name-string") {
+            progress.name = progress.value === undefined ? "Error" : await sandboxString(progress.value, budget, context, undefined,
+              progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            delete progress.value; delete progress.conversion; progress.phase = "message";
+          }
+          if (progress.phase === "message") {
+            progress.value = await readErrorProperty(receiver, "message", budget, context, progress.property ??= {phase: "init"});
+            delete progress.property; progress.phase = "message-string";
+          }
+          const message = progress.value === undefined ? "" : await sandboxString(progress.value, budget, context, undefined,
+            progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          const name = progress.name!;
           return budget.allocateString(name === "" ? message : message === "" ? name : `${name}: ${message}`);
         } finally { release(); }
       }
     })
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototypes.get("Error")!, "toString")!.value, "Error.toString");
   const isError = createSandboxClosure({
     guest: true, sandbox: true, name: "isError", length: 1,
     call: ([value]) => typeof value === "object" && value !== null &&

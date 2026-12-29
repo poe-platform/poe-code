@@ -241,7 +241,8 @@ export function writeFormat(
   memory: AudioMemory,
   maxOutputBytes: number,
   charge: (samples: number) => void,
-  comments?: Uint8Array
+  comments?: Uint8Array,
+  repeatable = false
 ): Uint8Array {
   const type = options.type ?? "wav";
   if (type !== "flac") comments = undefined;
@@ -396,7 +397,7 @@ export function writeFormat(
     view.setUint32(12, 0x434f4d54); // COMT
     view.setUint32(16, 26);
     view.setUint16(20, 1);
-    view.setUint32(22, Math.floor(Date.now() / 1000) + 2082844800); // Seconds since 1904.
+    view.setUint32(22, (repeatable ? 0 : Math.floor(Date.now() / 1000)) + 2082844800); // Seconds since 1904.
     view.setUint16(28, 16); // Marker ID at 26 remains zero.
     new TextEncoder().encodeInto("Processed by SoX", result.subarray(30, 46));
     memory.free([bytes]);

@@ -142,7 +142,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     } else if (element.kind === "switch") {
       lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
     } else if (element.kind === "probe") emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && element.kind !== "opamp") {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

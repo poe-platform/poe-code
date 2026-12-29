@@ -59,3 +59,12 @@ test("canvas bounds include labels chosen to the left of a component", () => {
   const translation = Number(svg.split('<g transform="translate(')[1]!.split(' ')[0]);
   expect(translation).toBeGreaterThan(64);
 });
+
+test("loaded logic outputs do not animate current on ideal zero-current inputs", () => {
+  const circuit = parseCircuit("L 0 0 -32 0 0 0 false 5 0\nI 0 0 100 0 0 0.5\nr 100 0 100 80 0 1000\ng 100 80 100 96 0");
+  const state = new CircuitSimulation(circuit).step();
+  expect(state.elements[1]!.currents[0]).toBe(0);
+  expect(Math.abs(state.elements[1]!.current)).toBeGreaterThan(0.001);
+  const gate = renderCircuit(circuit, state).split('data-element="1"')[1]!.split('data-element="2"')[0]!;
+  expect(gate).not.toContain('fill="#2563eb" stroke="none"');
+});

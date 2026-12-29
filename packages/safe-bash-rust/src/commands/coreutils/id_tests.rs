@@ -81,7 +81,7 @@ fn id_current_numeric_modes_use_process_ids_without_account_reads() {
         ("-g", "52\n"),
         ("-gr", "51\n"),
         ("-G", "52 51\n"),
-        ("-Gz", "52\051\0"),
+        ("-Gz", "52\x0051\0"),
     ] {
         let budget = ExecutionBudget::new(
             ShellLimits {

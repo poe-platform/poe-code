@@ -10,6 +10,7 @@ pub(super) fn expand(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> Result<Vec<String>, String> {
+    #[allow(clippy::unnecessary_to_owned, reason = "Response-file frames also own their token iterators.")]
     let mut stack = vec![(String::new(), args.to_vec().into_iter())];
     let mut result = Vec::new();
     let mut files = 0;

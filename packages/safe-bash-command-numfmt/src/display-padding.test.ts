@@ -49,6 +49,36 @@ test("format affixes surround the padded value and preserve precision", async ()
     { exitCode: 0, stdout: Buffer.from("字1.25e\u0301   é\n"), stderr: "" });
 });
 
+// Recorded GNU coreutils 9.7 outputs for 1000, -1000, 1234567, 999 and 0.
+for (const [locale, format, expected] of [
+  ["fr_FR.UTF-8", "%'010f", "000001\u202f000\n-00001\u202f000\n01\u202f234\u202f567\n0000000999\n0000000000\n"],
+  ["fr_FR.UTF-8", "[%'020.2f]", "[0000000000001\u202f000,00]\n[-000000000001\u202f000,00]\n[000000001\u202f234\u202f567,00]\n[00000000000000999,00]\n[00000000000000000,00]\n"],
+  ["en_US.UTF-8", "%'010f", "000001,000\n-00001,000\n01,234,567\n0000000999\n0000000000\n"],
+  ["en_US.UTF-8", "[%'020.2f]", "[0000000000001,000.00]\n[-000000000001,000.00]\n[000000001,234,567.00]\n[00000000000000999.00]\n[00000000000000000.00]\n"],
+  ["de_DE.UTF-8", "%'010f", "000001.000\n-00001.000\n01.234.567\n0000000999\n0000000000\n"],
+  ["de_DE.UTF-8", "[%'020.2f]", "[0000000000001.000,00]\n[-000000000001.000,00]\n[000000001.234.567,00]\n[00000000000000999,00]\n[00000000000000000,00]\n"],
+  ["C", "%'010f", "0000001000\n-000001000\n0001234567\n0000000999\n0000000000\n"],
+  ["C", "[%'020.2f]", "[00000000000001000.00]\n[-0000000000001000.00]\n[00000000001234567.00]\n[00000000000000999.00]\n[00000000000000000.00]\n"],
+] as const) {
+  for (const stdin of [false, true]) test(`grouped zero padding: ${locale}, ${format}, stdin=${stdin}`, async () => {
+    const values = ["1000", "-1000", "1234567", "999", "0"];
+    assert.deepEqual(await run([`--format=${format}`, ...(stdin ? [] : ["--", ...values])],
+      stdin ? values.join("\n") + "\n" : "8888\n", { LC_ALL: locale }),
+    { exitCode: 0, stdout: Buffer.from(expected), stderr: "" });
+  });
+}
+
+test("grouped zero padding charges output bytes rather than columns", async () => {
+  const args = ["--format=[%'010f]", "1000"];
+  const env = { LC_ALL: "fr_FR.UTF-8" };
+  const expected = Buffer.from("[000001\u202f000]\n");
+  assert.deepEqual(await run(args, "", env, { maxOutputBytes: expected.length }),
+    { exitCode: 0, stdout: expected, stderr: "" });
+  const result = await run(args, "", env, { maxOutputBytes: expected.length - 1 });
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stdout.length < expected.length);
+});
+
 test("the simple-line path measures UTF-8 unit separators in columns", async () => {
   for (const left of [false, true]) {
     const args = ["--to=si", "--unit-separator=字", `--padding=${left ? "-" : ""}8`, "1000"];

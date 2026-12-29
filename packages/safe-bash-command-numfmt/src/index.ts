@@ -372,7 +372,8 @@ class Converter {
     if (settings.zeroPadding > 0n) {
       if (settings.zeroPadding > 127n) throw new NumfmtDiagnostic(`failed to prepare value '${result.printed}' for printing`);
       const negative = rendered.startsWith("-");
-      rendered = (negative ? "-" : "") + (negative ? rendered.slice(1) : rendered).padStart(Number(settings.zeroPadding) - Number(negative), "0");
+      const zeros = "0".repeat(Math.max(0, Number(settings.zeroPadding) - displayWidth(rendered, settings.utf8)));
+      rendered = (negative ? "-" : "") + zeros + (negative ? rendered.slice(1) : rendered);
     }
     if (settings.to !== "none" && powerIndex) {
       rendered += (settings.unitSeparator ?? "") + (settings.to === "si" && powerIndex === 1 ? "k" : unitPrefixes[powerIndex - 1] ?? "(error)");

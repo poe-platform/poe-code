@@ -17,7 +17,9 @@ export function* findMermaidFencesSteps(source: string, budget: MermaidBudget) {
     const newline = source.indexOf("\n", offset);
     const end = newline < 0 ? source.length : newline;
     const next = newline < 0 ? source.length : end + 1;
-    const line = source.slice(offset, end).trim();
+    // Opening and closing fences allow at most three leading spaces. Deeper
+    // indentation is literal code (or content of the currently open fence).
+    const line = source.slice(offset, end).replace(/^ {0,3}/, "").trimEnd();
     budget.chargeWork(end - offset + 1);
     const marker = line[0];
     if (marker === "`" || marker === ":" || marker === "~") {

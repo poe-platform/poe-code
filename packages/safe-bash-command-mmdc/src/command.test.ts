@@ -539,7 +539,44 @@ it("renders Markdown fences into numbered images and preserves surrounding text"
 const containerDiagram = "flowchart LR\nA[Start] --> B[Finish]\n";
 const containerFence = "```mermaid\n" + containerDiagram + "```";
 const containerImage = "![diagram](./output-1.svg)";
+// Recorded CommonMark 0.31.2 block classifications: four columns (including
+// a tab) introduce literal code; fenced blocks allow at most three spaces.
+// https://spec.commonmark.org/0.31.2/#indented-code-blocks
+for (const [name, literal] of [
+  ["four spaces", "    ```mermaid\n    flowchart LR\n    A[Draft] --> B[Review]\n    ```\n"],
+  ["eight spaces", "        ```mermaid\n        flowchart LR\n        A[Draft] --> B[Review]\n        ```\n"],
+  ["tab", "\t```mermaid\n\tflowchart LR\n\tA[Draft] --> B[Review]\n\t```\n"],
+  ["invalid syntax", "    ```mermaid\n    flowchart BAD\n    ```\n"],
+  ["indented backtick closer", "````text\n    ````\n```mermaid\nflowchart BAD\n```\n````\n"],
+  ["indented tilde closer", "~~~~text\n\t~~~~\n~~~mermaid\nflowchart BAD\n~~~\n~~~~\n"]
+] as const) {
+  for (const realDiagram of [false, true]) {
+    it(`preserves literal Markdown code: ${name}, real diagram: ${realDiagram}`, async () => {
+      const prefix = `Example:\n\n${literal}\n`;
+      const source = prefix + (realDiagram ? `${containerFence}\n` : "");
+      const vfs = await createTestVfs({ "/vfs/notes.md": source });
+      const run = createMockContext(["-i", "notes.md", "-o", "output.md", "-q"], vfs);
+      const result = await createMmdcCommand().execute(run.context);
+      assert.equal(result.exitCode, 0, run.stderrText());
+      assert.equal(run.stderrText(), "");
+      assert.equal(run.stdoutText(), "");
+      assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.md")),
+        prefix + (realDiagram ? `${containerImage}\n` : ""));
+      assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/notes.md")), source);
+      if (realDiagram) {
+        const svg = new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output-1.svg"));
+        assert.ok(svg.startsWith("<svg"));
+        assert.ok(svg.includes("Start"));
+        assert.ok(!svg.includes("Draft"));
+      }
+      await assert.rejects(readFuseFile(vfs.fs, `/vfs/output-${realDiagram ? 2 : 1}.svg`));
+    });
+  }
+}
+
 for (const [name, source, expected, diagrams] of [
+  ["one-space fence (CommonMark)", ` ${containerFence.replaceAll("\n", "\n ")}\n`, `${containerImage}\n`, 1],
+  ["three-space fence (CommonMark)", `   ${containerFence.replaceAll("\n", "\n   ")}\n`, `${containerImage}\n`, 1],
   ["note", `:::note\n\n${containerFence}\n\n:::\n`, `:::note\n\n${containerImage}\n\n:::\n`, 1],
   ["titled tip", `:::tip[Diagram]\nBefore\n${containerFence}\nAfter\n:::\n`, `:::tip[Diagram]\nBefore\n${containerImage}\nAfter\n:::\n`, 1],
   ["nested containers", `::::note\n:::tip\n${containerFence}\n:::\n::::\n`, `::::note\n:::tip\n${containerImage}\n:::\n::::\n`, 1],

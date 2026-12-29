@@ -578,7 +578,8 @@ function wrapCallerInjectedFunction(
           options,
           context?.span,
           callbacks,
-          hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
+          hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs),
+          awaitResult
         );
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
@@ -672,7 +673,8 @@ function executeHostCall(
   options: HostBridgeOptions,
   span?: ErrorSourceSpan,
   callbacks?: HostCallbacks,
-  onReplay?: (outcome: HostCallOutcome) => void
+  onReplay?: (outcome: HostCallOutcome) => void,
+  awaitResult = false
 ): SandboxValue {
   const hostCalls = options.hostCalls as HostCallJournal;
   let replayed: HostCallOutcome | undefined;
@@ -789,7 +791,10 @@ function executeHostCall(
 
   record.asynchronous = true;
   hostCalls.captureSharedPrefix(record);
-  const outcome = wrapHostPromiseWithSignal(Promise.resolve(result), options.signal).then(
+  // Ordinary promise results can checkpoint after the current guest job yields.
+  // awaitResult retains that job, so its cancellation must remain immediate.
+  const outcome = wrapHostPromiseWithSignal(Promise.resolve(result), options.signal,
+    awaitResult || options.signal === undefined ? undefined : captureJobScheduler()).then(
     (value): HostCallOutcome => {
       try {
         return {
@@ -1239,15 +1244,11 @@ function isFatalBridgeError(error: unknown): error is SandboxError | HostCallRes
 
 function wrapHostPromiseWithSignal<TValue>(
   promise: Promise<TValue>,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  schedule?: ReturnType<typeof captureJobScheduler>
 ): Promise<TValue> {
   if (signal === undefined) {
     return promise;
-  }
-
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    return Promise.reject(readAbortReason(signal));
   }
 
   return new Promise((resolve, reject) => {
@@ -1265,10 +1266,17 @@ function wrapHostPromiseWithSignal<TValue>(
       complete();
     };
     const onAbort = () => {
-      settle(() => reject(readAbortReason(signal)));
+      settle(() => {
+        if (schedule === undefined) reject(readAbortReason(signal));
+        else void schedule(() => {
+          SandboxJobQueue.requestFailureCheckpoint();
+          return SandboxJobQueue.checkpoint();
+        }).then(() => reject(readAbortReason(signal)), error => reject(isFatalBridgeError(error) ? error : readAbortReason(signal)));
+      });
     };
 
     signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
     promise.then(
       (value) => {
         settle(() => resolve(value));

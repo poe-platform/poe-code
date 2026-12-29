@@ -262,7 +262,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         let snapshotScheduler: SnapshotScheduler<RunSnapshot> | undefined;
         const captureCancellationSnapshot = () => {
           try {
-            cancellationSnapshot = createFailureSnapshot?.();
+            const capture = captureExecutionSnapshot ?? createFailureSnapshot;
+            if (capture !== undefined) cancellationSnapshot = JSON.parse(serializeSafeJSSnapshot(capture())) as RunSnapshot;
           } catch (reason) {
             cancellationSnapshotError = { reason };
           }
@@ -533,6 +534,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             if (cancellationSnapshot !== undefined) return;
             try {
               cancellationSnapshot = JSON.parse(serializeSafeJSSnapshot((captureExecutionSnapshot ?? createFailureSnapshot!)())) as RunSnapshot;
+              cancellationSnapshotError = undefined;
             } catch (reason) { cancellationSnapshotError = {reason}; }
           };
           let snapshotIteration = 0;
@@ -749,7 +751,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           materializeWrappedErrorCause(error);
           if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
             try {
-              if (cancellationSnapshotError !== undefined) throw cancellationSnapshotError.reason;
+              if (cancellationSnapshotError !== undefined && !(cancellationSnapshotError.reason instanceof SnapshotNotReadyError))
+                throw cancellationSnapshotError.reason;
               const snapshot = cancellationSnapshot ?? (
                 !isFatalSandboxError(error) && !isFatalHostError(error) && captureExecutionSnapshot !== undefined && executionFrame !== undefined &&
                 asyncFunctionResultOwners.get(executionFrame)?.phase === "done" &&

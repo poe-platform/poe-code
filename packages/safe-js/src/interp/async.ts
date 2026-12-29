@@ -728,10 +728,7 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   const iteratorState = node.nodeId === undefined ? undefined : context.generatorExpressionStates?.get(node.nodeId);
   if (iteratorState?.kind === "for-of-iterator" || iteratorState?.kind === "yield-delegate") {delete iteratorState.frame; delete iteratorState.awaited;}
   const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId;
-  if (!restoring && context.signal?.aborted && !hasPromiseCancellation(awaited, context.signal)) {
-    observeSandboxPromise(awaited, true);
-    await awaitWithSignal(awaited.promise, context.signal);
-  }
+  const cancelled = !restoring && context.signal?.aborted && !hasPromiseCancellation(awaited, context.signal);
   context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates, context.statementCompletions);
   context.onSuspend?.();
   const otelSpan = getBoundOtelSpan(value);
@@ -752,6 +749,12 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   try {
     const completion = await context.generatorYield!(awaited, node.nodeId);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
+    // Record the await frame before cancellation unwinds it, including a
+    // settled promise whose value would otherwise win the driver's race.
+    if (cancelled && !(completion.type === "throw" && (isFatalSandboxError(completion.value) || isFatalHostError(completion.value)))) {
+      observeSandboxPromise(awaited, true);
+      await awaitWithSignal(awaited.promise, context.signal);
+    }
     if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) || isFatalHostError(completion.value) ||
         (context.signal?.aborted && completion.value === context.signal.reason))))
       allocateProducedSandboxValue(completion.value as SandboxValue, context.budget);

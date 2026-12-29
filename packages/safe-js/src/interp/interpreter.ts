@@ -100,6 +100,7 @@ import type {
   UpdateExpression,
   ExpressionStatement,
   VariableDeclaration,
+  VariableDeclarator,
   RestElement,
   WhileStatement
 } from "../parse.js";
@@ -1515,23 +1516,33 @@ async function evaluateAssignmentExpression(
     };
   }
 
+  return evaluateIdentifierAssignment(node, node.left, node.right, node.operator, context);
+}
+
+async function evaluateIdentifierAssignment(
+  node: AssignmentExpression | VariableDeclarator,
+  left: Identifier,
+  rightNode: Expression,
+  operator: AssignmentExpression["operator"],
+  context: EvaluationContext
+): Promise<EvaluationResult> {
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && restored.kind !== "identifier-assignment") throw new TypeError("Invalid identifier assignment continuation.");
-  const binding = restored === undefined ? await evaluateBinding(node.left, context, node.operator === "=" ? "resolve" : "get") : undefined;
+  const binding = restored === undefined ? await evaluateBinding(left, context, operator === "=" ? "resolve" : "get") : undefined;
   const reference: BindingReference = restored?.referenceKind === "object"
-    ? {kind: "object", name: node.left.name, object: restored.referenceObject as SandboxObject, withEnvironment: false}
+    ? {kind: "object", name: left.name, object: restored.referenceObject as SandboxObject, withEnvironment: false}
     : restored?.referenceKind === "binding"
-      ? {kind: "binding", name: node.left.name, scope: restored.referenceScope!}
-      : restored?.referenceKind === "unresolvable" ? {kind: "unresolvable", name: node.left.name}
+      ? {kind: "binding", name: left.name, scope: restored.referenceScope!}
+      : restored?.referenceKind === "unresolvable" ? {kind: "unresolvable", name: left.name}
         : binding!.reference;
-  if (reference.kind === "unresolvable" && node.operator !== "=")
-    throw new ReferenceError(`Cannot assign to undeclared binding '${node.left.name}'.`);
+  if (reference.kind === "unresolvable" && operator !== "=")
+    throw new ReferenceError(`Cannot assign to undeclared binding '${left.name}'.`);
   const current = restored === undefined
     ? binding!.value
     : restored.current;
 
-  if (node.operator === "&&=" && !isTruthy(current)) {
+  if (operator === "&&=" && !isTruthy(current)) {
     return {
       kind: "normal",
       hasValue: true,
@@ -1539,7 +1550,7 @@ async function evaluateAssignmentExpression(
     };
   }
 
-  if (node.operator === "||=" && isTruthy(current)) {
+  if (operator === "||=" && isTruthy(current)) {
     return {
       kind: "normal",
       hasValue: true,
@@ -1547,7 +1558,7 @@ async function evaluateAssignmentExpression(
     };
   }
 
-  if (node.operator === "??=" && current !== null && current !== undefined) {
+  if (operator === "??=" && current !== null && current !== undefined) {
     return {
       kind: "normal",
       hasValue: true,
@@ -1575,15 +1586,19 @@ async function evaluateAssignmentExpression(
       context.generatorResume.completed = true;
       if (completion.type === "throw") throw completion.value;
     }
-    const right = state.frame !== undefined ? {kind: "normal" as const, value: state.value} : state.phase === undefined ? await evaluateNode(node.right, {
-      ...context, inferredName: node.parenthesizedLeft ? undefined : node.left.name
+    const restoredValue = node.type === "VariableDeclarator" && restored === undefined
+      ? context.scope.consumeRestoredBinding(left.name) : {found: false as const};
+    const right = state.frame !== undefined ? {kind: "normal" as const, value: state.value}
+      : restoredValue.found && isRestorableBindingValue(restoredValue.value)
+      ? {kind: "normal" as const, value: restoredValue.value} : state.phase === undefined ? await evaluateNode(rightNode, {
+      ...context, inferredName: node.type === "AssignmentExpression" && node.parenthesizedLeft ? undefined : left.name
     }) : {kind: "normal" as const, value: state.right};
     if (right.kind !== "normal") {
       return right;
     }
 
     value = right.value;
-    if (state.frame === undefined && node.operator !== "=" && node.operator !== "&&=" && node.operator !== "||=" && node.operator !== "??=")
+    if (node.type === "AssignmentExpression" && state.frame === undefined && operator !== "=" && operator !== "&&=" && operator !== "||=" && operator !== "??=")
       value = await evaluateBinaryOperation(node, current, value, context, state);
 
     if (reference.kind === "object" || reference.kind === "unresolvable" && context.strict === false) {
@@ -1594,11 +1609,11 @@ async function evaluateAssignmentExpression(
         ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
           ? createNativeCallContext(node, frame, context, context.callStack) : {})};
       if (reference.kind === "object") await setObjectReferenceValue(reference, value, context, callContext, frame);
-      else await setSandboxProperty(getRealmGlobalObject(context.budget), node.left.name, value, context.budget, true, callContext, false,
+      else await setSandboxProperty(getRealmGlobalObject(context.budget), left.name, value, context.budget, true, callContext, false,
         frame.property as PropertyOperationState);
     } else if (reference.kind === "binding") {
       reference.scope.assignOwnBinding(reference.name, value, context.strict !== false);
-    } else throw new ReferenceError(`Cannot assign to undeclared binding '${node.left.name}'.`);
+    } else throw new ReferenceError(`Cannot assign to undeclared binding '${left.name}'.`);
 
     return {
       kind: "normal",
@@ -2048,6 +2063,12 @@ async function evaluateVariableDeclaration(
       declarator.init === undefined &&
       declarator.id.type === "Identifier"
     ) {
+      continue;
+    }
+
+    if (node.kind === "var" && declarator.id.type === "Identifier" && declarator.init !== undefined) {
+      const result = await evaluateIdentifierAssignment(declarator, declarator.id, declarator.init, "=", context);
+      if (result.kind !== "normal") return result;
       continue;
     }
 
@@ -5810,7 +5831,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  callNode?: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
@@ -5969,7 +5990,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -6032,7 +6053,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: ParseResult | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

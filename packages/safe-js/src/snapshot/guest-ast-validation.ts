@@ -130,13 +130,15 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; phase?: "admit"; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean; accessor?: number; prototype?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
-  const pending: Array<{ value: unknown; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
+  const pending: Array<{ value: unknown; varDeclarator?: boolean; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
     const frame = pending.pop()!;
     if (frame.value === null || typeof frame.value !== "object") continue;
     const node = frame.value as Record<string, unknown>;
+    const varInitializer = frame.varDeclarator === true && node.type === "VariableDeclarator" &&
+      node.init !== undefined && (node.id as Record<string, unknown>).type === "Identifier";
     if (node.type === "CallExpression" && fieldCalls[0]?.[0] === String(node.nodeId)) {
       if ((node.callee as {type: string}).type !== "Super") throw new TypeError("Invalid field initialization call.");
       pending.push({...frame, value: field?.type === "PropertyDefinition" ? field : undefined,
@@ -173,7 +175,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const updateBoundary = node.type === "UpdateExpression" && (updateState?.call !== undefined || updateState?.frame !== undefined || updateState?.phase === "compute" || checkpoint && updateState?.conversion !== undefined);
     const bindingState = (record.expressionStates as Record<string, {phase: string; lookupPhase: string; frame?: unknown}> | undefined)?.[String(node.nodeId)];
     const bindingBoundary = node.type === "Identifier" && bindingState?.frame !== undefined;
-    const identifierWriteBoundary = node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "Identifier" && bindingState?.frame !== undefined;
+    const identifierWriteBoundary = (varInitializer || node.type === "AssignmentExpression" && (node.left as Record<string, unknown>).type === "Identifier") && bindingState?.frame !== undefined;
     const memberBoundary = node.type === "MemberExpression" &&
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
@@ -373,7 +375,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         continue;
       }
       if (node.type === "VariableDeclaration" && key === "declarations" && typeof node.nodeId === "number" && Array.isArray(value)) {
-        value.forEach((declarator, index) => pending.push({ value: declarator, blocks, finalizers: frame.finalizers,
+        value.forEach((declarator, index) => pending.push({ value: declarator, varDeclarator: node.kind === "var", blocks, finalizers: frame.finalizers,
           expressions: new Map([...frame.expressions, [node.nodeId as number, { kind: "declaration", index, disposal: node.disposal as "sync" | "async" | undefined }]]) }));
         continue;
       }
@@ -450,8 +452,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           ? new Map([...frame.expressions, [node.nodeId, { kind: "binary", operation: node.operator === "in" ? "Reflect.has" : undefined }]])
           : node.type === "ImportExpression" && key === "options" && typeof node.nodeId === "number"
           ? new Map([...frame.expressions, [node.nodeId, { kind: "dynamic-import" }]])
-          : node.type === "AssignmentExpression" && key === "right" && typeof node.nodeId === "number" &&
-              (node.left as Record<string, unknown>).type === "Identifier"
+          : (varInitializer && key === "init" || node.type === "AssignmentExpression" && key === "right" &&
+              (node.left as Record<string, unknown>).type === "Identifier") && typeof node.nodeId === "number"
             ? new Map([...frame.expressions, [node.nodeId, { kind: "identifier-assignment" }]])
           : node.type === "AssignmentExpression" && key === "right" && typeof node.nodeId === "number" &&
               (node.left as Record<string, unknown>).type === "MemberExpression"

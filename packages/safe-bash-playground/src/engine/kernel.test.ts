@@ -112,6 +112,16 @@ describe("real safe-bash browser kernel", () => {
     expect(inputs.some(input => input.split("/").includes("node_modules") && input.endsWith("/safe-bash-contracts/dist/command.js"))).toBe(true);
   });
 
+  it("renders Falstad circuits through the default browser command set", async () => {
+    const { shell } = await fixture();
+    onTestFinished(() => shell.dispose());
+    expect(kernel.supportedCommands).toContain("falstad");
+    const result = await shell.exec("printf 'R 0 0 -32 0 0 0 40 5 0\\nr 0 0 100 0 0 1000\\ng 100 0 100 16 0\\n' | falstad");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('<svg');
+    expect(result.stdout).toContain('1 kΩ');
+  });
+
   it("preserves filesystem paths across the worker protocol", async () => {
     const fs = kernel.createMemoryFuseFileSystem();
     const host = kernel.createFilesystemHost(fs);
@@ -629,7 +639,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("registers the full agent command bundle in the browser", () => {
     const expected = [
-      "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
+      "falstad", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
       "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
       "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find", "cmp", "fmt", "shuf", "numfmt",
       "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",

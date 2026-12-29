@@ -1,0 +1,58 @@
+# Circuit engine
+
+Turn Falstad plain-text circuits into electrical measurements and SVG diagrams.
+The engine runs entirely in JavaScript, without network access, native processes,
+or browser globals. Light and dark diagrams use the same slate/blue palette as
+the repository's visualization tools.
+
+```ts
+import { parseCircuit, CircuitSimulation, renderCircuit } from "safe-bash-circuit-engine";
+
+const circuit = parseCircuit(`
+R 0 0 -32 0 0 0 40 5 0
+r 0 0 100 0 0 1000
+c 100 0 100 80 0 0.000001 0
+g 100 80 100 96 0
+`);
+const simulation = new CircuitSimulation(circuit);
+const state = simulation.advance(0.001);
+const svg = renderCircuit(circuit, state, { theme: "dark" });
+```
+
+| API | Result |
+| --- | --- |
+| `parseCircuit(text, limits?)` | Circuit geometry, component parameters, initial conditions and timestep |
+| `new CircuitSimulation(circuit, limits?)` | Independent electrical simulation |
+| `step(timeStep?)` / `advance(seconds)` | A snapshot with time, terminal voltages/currents, branch voltage/current and integrated charge |
+| `snapshot()` / `reset()` | Read a copy of state or restore initial conditions |
+| `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
+
+Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
+inductors (`l`), voltage/current sources (`v`, `R`, `i`), switches (`s`), probes
+(`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
+inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
+555 timers (`165`), and decade counters (`163`). Header timestep and saved
+capacitor voltage/inductor current are respected. Display-only scope, slider,
+and viewport records are ignored. Unknown components fail with their line number.
+
+The solver uses modified nodal analysis, partial pivoting, damped Newton
+iterations for nonlinear devices, and trapezoidal integration after an initial
+backward-Euler step. Component flag `2` selects backward Euler throughout. Diodes
+use Shockley's equation; op-amps use finite gain and output rails. Logic gates
+and ICs use behavioral models; this is not a transistor-level timing or thermal
+model. Custom diode model declarations and unsupported component types are not
+silently approximated. A 555 uses supply-relative one-third/two-thirds thresholds
+and discharge leakage; a decade counter advances on rising edges and resets
+high. Ideal wire-loop circulating current is indeterminate; the reported currents
+satisfy KCL using a spanning tree.
+
+Only coincident terminals connect. Crossing wires without a shared terminal do
+not connect. With no ground or ground-referenced source, one terminal supplies
+the voltage reference. Conflicting ideal sources, unresolved floating nodes,
+overflow, convergence failure and exceeded resource limits produce errors.
+
+Default bounds are 1 MiB input, 1,024 elements, 256 nodes, a 384-row matrix,
+200,000 steps, 100 nonlinear iterations per step, 500 million estimated work
+units, and 16 MiB SVG output. Step/work budgets apply to a simulation lifetime;
+`reset()` restores them. Rendering and solving do not mutate the source circuit.
+This private workspace is also available through the Falstad command's SDK.

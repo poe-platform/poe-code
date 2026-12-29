@@ -183,6 +183,7 @@ async function getProviderEntryPoints(root) {
 
 const { entryPoints: providerEntryPoints, sourceNames: providerSourceNames } = await getProviderEntryPoints(rootDir);
 const mainEntryPoints = {
+  "safe-bash/falstad": "packages/safe-bash-command-falstad/src/index.ts",
   ...Object.fromEntries([
     "index", "cli-entry", "cli/poe-agent-main", "remote-execution", "remote-execution-server",
     "agent", "credentials", "config", "config-testing", "skills"
@@ -216,6 +217,7 @@ await publishBundleOutputs(mainBuild, {
 consumerBuilds.push(mainBuild);
 // Browser entry points share portable code without bringing Node modules into Workers.
 const browserEntryPoints = {
+  "safe-bash/falstad/browser": "packages/safe-bash-command-falstad/src/browser.ts",
   "agent.browser": path.join(rootDir, "src/agent.ts"),
   "memory.browser": path.join(rootDir, "packages/memory/src/index.ts")
 };

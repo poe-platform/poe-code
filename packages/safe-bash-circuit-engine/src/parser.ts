@@ -1,0 +1,103 @@
+import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
+
+const kinds: Readonly<Record<string, ElementKind>> = {
+  w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
+  v: "voltage", R: "rail", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
+  d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade"
+};
+
+function tokens(line: string): string[] {
+  const result: string[] = [];
+  let start = -1;
+  for (let i = 0; i <= line.length; i++) {
+    if (i === line.length || line.charCodeAt(i) <= 32) {
+      if (start >= 0) result.push(line.slice(start, i));
+      start = -1;
+    } else if (start < 0) start = i;
+  }
+  return result;
+}
+
+export function parseCircuit(source: string, options: Partial<CircuitLimits> = {}): Circuit {
+  const limits = circuitLimits(options);
+  if (source.length > limits.maxInputBytes || new TextEncoder().encode(source).length > limits.maxInputBytes)
+    throw new Error("circuit input byte limit exceeded");
+  const elements: CircuitElement[] = [];
+  let timeStep = 5e-6;
+  for (const [index, line] of source.split("\n").entries()) {
+    const words = tokens(line), type = words[0];
+    if (!type || type.startsWith("#")) continue;
+    const fail = (message: string): never => { throw new Error(`line ${index + 1}: ${message}`); };
+    const number = (position: number, fallback?: number): number => {
+      if (words[position] === undefined && fallback !== undefined) return fallback;
+      const value = Number(words[position]);
+      if (!Number.isFinite(value)) fail(`expected finite number at field ${position + 1}`);
+      return value;
+    };
+    if (type === "$") {
+      timeStep = number(2);
+      if (timeStep <= 0 || timeStep > 1) fail("time step must be between 0 and 1 second");
+      continue;
+    }
+    // Scope display settings, sliders, and viewport metadata carry no circuit branches.
+    if (["o", "h", "&", "%", "?", "B"].includes(type)) continue;
+    const kind = Object.hasOwn(kinds, type) ? kinds[type] : undefined;
+    if (!kind) fail(`unsupported element '${type}'`);
+    if (words.length < 6) fail("missing coordinates or flags");
+    if (elements.length >= limits.maxElements) fail("circuit element limit exceeded");
+    const coordinates = [number(1), number(2), number(3), number(4)];
+    if (coordinates.some(value => !Number.isInteger(value) || Math.abs(value) > 1_000_000)) fail("invalid coordinates");
+    const flags = number(5);
+    if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
+    let params: number[] = [], label = "";
+    if (kind === "resistor" || kind === "capacitor" || kind === "inductor") {
+      params = [number(6), number(7, 0)];
+      if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
+      if (kind === "resistor") params.pop();
+    } else if (kind === "voltage" || kind === "rail") {
+      params = [number(6), number(7, 40), number(8, 5), number(9, 0), number(10, 0), number(11, 0.5)];
+      if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 5) fail("unsupported voltage waveform");
+      if (params[1]! < 0 || params[5]! < 0 || params[5]! > 1) fail("invalid waveform frequency or duty cycle");
+    } else if (kind === "diode") {
+      params = [words[6] === "default" ? 0.805904783 : number(6, 0.805904783)];
+      if (params[0]! <= 0) fail("expected positive diode forward voltage");
+    } else if (kind === "led") {
+      params = [2.1024259, number(6, 1), number(7, 0), number(8, 0)];
+      if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
+    } else if (kind === "opamp") {
+      params = [number(6, 15), number(7, -15), 100000];
+      if (params[0]! <= params[1]!) fail("invalid op-amp voltage rails");
+    } else if (kind === "logic-input") {
+      params = [words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6, 0), number(8, 5), number(9, 0)];
+      if (params[0] !== 0 && params[0] !== 1) fail("logic input must be 0 or 1");
+    } else if (["and", "nand", "or", "nor", "xor"].includes(kind!)) {
+      params = [number(6, 2), number(7, 0), number(8, 5)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("logic gate input count must be 1..16");
+      if (params[2]! <= 0) fail("gate high voltage must be positive");
+    } else if (kind === "inverter") params = [number(6, 0.5), number(7, 5)];
+    else if (kind === "timer") params = [number(6, 0)];
+    else if (kind === "decade") {
+      const count = number(6, 10);
+      if (!Number.isInteger(count) || count < 2 || count > 16) fail("decade output count must be 2..16");
+      params = [count, ...Array.from({ length: count }, (_, i) => number(7 + i, i === 0 ? 5 : 0))];
+    } else if (kind === "current") params = [number(6, 0.01)];
+    else if (kind === "switch") {
+      if (!["0", "1", "true", "false"].includes(words[6] ?? "")) fail("invalid switch position");
+      params = [words[6] === "true" || words[6] === "1" ? 1 : 0];
+    } else if (kind === "text") {
+      params = [number(6, 16)];
+      try { label = decodeURIComponent(words.slice(7).join(" ")); }
+      catch { fail("invalid text escape"); }
+      for (const character of label) {
+        const code = character.codePointAt(0)!;
+        if ((code < 32 && ![9, 10, 13].includes(code)) || (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff)
+          fail("text contains a character invalid in XML");
+      }
+    }
+    elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
+      end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params), label, line: index + 1 }));
+  }
+  if (!elements.length) throw new Error("circuit contains no elements");
+  return Object.freeze({ elements: Object.freeze(elements), timeStep });
+}

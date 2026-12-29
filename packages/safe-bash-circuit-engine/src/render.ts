@@ -1,0 +1,202 @@
+import { circuitLimits, type Circuit, type CircuitLimits, type CircuitState } from "./types.js";
+import { elementPins } from "./geometry.js";
+
+export interface CircuitRenderOptions {
+  readonly theme?: "light" | "dark";
+  readonly limits?: Partial<CircuitLimits>;
+}
+
+export function formatQuantity(value: number, unit: string): string {
+  if (value === 0) return `0 ${unit}`;
+  for (const [factor, prefix] of [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]] as const) {
+    if (Math.abs(value) >= factor) return `${Number((value / factor).toPrecision(3))} ${prefix}${unit}`;
+  }
+  return `${value.toExponential(2)} ${unit}`;
+}
+
+function escape(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function labelLines(label: string): string[] {
+  return label.split("\n").flatMap(line => {
+    const characters = Array.from(line), result: string[] = [];
+    for (let i = 0; i < characters.length; i += 60) result.push(characters.slice(i, i + 60).join(""));
+    return result.length ? result : [""];
+  });
+}
+
+export function renderCircuit(circuit: Circuit, state: CircuitState, options: CircuitRenderOptions = {}): string {
+  const limits = circuitLimits(options.limits);
+  const dark = options.theme === "dark";
+  const palette = dark
+    ? { canvas: "#0b1120", surface: "#1e293b", text: "#f8fafc", muted: "#94a3b8", border: "#334155", accent: "#60a5fa", accentSurface: "#172554" }
+    : { canvas: "#f8fafc", surface: "#ffffff", text: "#0f172a", muted: "#475569", border: "#cbd5e1", accent: "#2563eb", accentSurface: "#eff6ff" };
+  if (state.elements.length !== circuit.elements.length) throw new Error("circuit state does not match element count");
+  const points = circuit.elements.flatMap(e => {
+    if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
+    const lines = labelLines(e.label), font = Math.min(24, Math.max(10, e.params[0]!));
+    const half = Math.max(...lines.map(line => Array.from(line).length)) * font / 2;
+    return [e.start, e.end, [e.start[0] - half, e.start[1] - font] as const,
+      [e.start[0] + half, e.start[1] + lines.length * font * 1.4] as const];
+  });
+  let bytes = 0;
+  const parts: string[] = [];
+  const emit = (value: string): void => {
+    bytes += new TextEncoder().encode(value).length;
+    if (bytes > limits.maxOutputBytes) throw new Error("circuit output byte limit exceeded");
+    parts.push(value);
+  };
+  const f = (value: number): string => {
+    if (!Number.isFinite(value)) throw new Error("non-finite circuit render geometry");
+    return String(Math.round(value * 1000) / 1000);
+  };
+  const text = (x: number, y: number, value: string, color = palette.muted, size = 12): string =>
+    `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="middle">${escape(value)}</text>`;
+  const connections = new Map<string, { x: number; y: number; count: number }>();
+  const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
+  for (const [index, element] of circuit.elements.entries()) {
+    const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y;
+    const length = Math.hypot(dx, dy), center = length / 2;
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    const measurement = state.elements[index]!;
+    if (![measurement.voltage, measurement.current, ...measurement.voltages].every(Number.isFinite)) throw new Error("non-finite circuit measurement");
+    const voltageColor = (voltage: number): string => Math.abs(voltage) < 0.01 ? palette.muted : voltage >= 0 ? palette.accent : "#d97706";
+    const color = voltageColor(measurement.voltages[0] ?? 0);
+    if (element.kind === "text") {
+      const font = Math.min(24, Math.max(10, element.params[0]!));
+      labelLines(element.label).forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font)));
+      continue;
+    }
+    for (const point of elementPins(element)) {
+      const key = point.join(","), previous = connections.get(key);
+      connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
+    }
+    emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${element.kind}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.kind === "timer" || element.kind === "decade") {
+      const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer";
+      const bodyX = x + spacing / 2, bodyY = y + (timer ? spacing / 2 : -spacing / 2);
+      const bodyWidth = timer ? spacing * 3 : spacing * element.params[0]!;
+      const bodyHeight = timer ? spacing * 4 : spacing * 2;
+      emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "4017", palette.text, 16));
+      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "GND", "OUT", "RST"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`)];
+      pins.forEach(([px, py], pin) => {
+        const top = py < bodyY, bottom = py > bodyY + bodyHeight;
+        const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
+        const by = top ? bodyY : bottom ? bodyY + bodyHeight : py;
+        const active = measurement.voltages[pin]! > 2.5;
+        emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${active ? palette.accent : palette.muted}"/>`);
+        emit(text(top || bottom ? px : bx + (px < bodyX ? 16 : -16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9));
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}"/>`);
+      });
+      emit("</g>"); continue;
+    }
+    emit(`<g transform="translate(${x} ${y}) rotate(${f(angle)})">`);
+    const uprightText = (px: number, py: number, value: string, size = 12): string =>
+      `<g transform="rotate(${f(-angle)} ${f(px)} ${f(py)})">${text(px, py + size / 3, value, palette.text, size)}</g>`;
+    const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
+    const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
+    if (element.kind === "wire") emit(`<path d="M0 0H${f(length)}"/>`);
+    else if (element.kind === "resistor") {
+      lead();
+      emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
+    } else if (element.kind === "capacitor") {
+      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
+    } else if (element.kind === "inductor") {
+      lead();
+      let path = `M${f(left)} 0`;
+      for (let k = 0; k < 4; k++) path += `a${f((right - left) / 8)} 8 0 0 1 ${f((right - left) / 4)} 0`;
+      emit(`<path d="${path}"/>`);
+    } else if (element.kind === "diode" || element.kind === "led") {
+      lead();
+      const glow = element.kind === "led" && measurement.current > 1e-5;
+      const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.round(c * 255)).join(",")})`;
+      if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
+      emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12" fill="${glow ? ledColor : palette.surface}"/>`);
+      if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
+    } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
+      const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
+      const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, count * spacing);
+      for (let input = 0; input < count; input++) {
+        const offset = (input - (count - 1) / 2) * spacing * 2;
+        emit(`<path d="M0 ${offset}H${f(left)}" stroke="${voltageColor(measurement.voltages[input]!)}"/>`);
+      }
+      emit(`<rect x="${f(left)}" y="${-halfHeight}" width="${f(right - left)}" height="${halfHeight * 2}" rx="6" fill="${palette.surface}"/>`);
+      emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
+      emit(`<path d="M${f(right + (inverted ? 7 : 0))} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
+      if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
+    } else if (element.kind === "opamp") {
+      const offset = element.flags & 2 ? 8 : 16;
+      emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
+      emit(uprightText(left + 7, -offset, element.flags & 1 ? "+" : "−"));
+      emit(uprightText(left + 7, offset, element.flags & 1 ? "−" : "+"));
+    } else if (element.kind === "voltage" || element.kind === "current") {
+      lead(); emit(`<circle cx="${f(center)}" cy="0" r="18" fill="${palette.surface}"/>`);
+      if (element.kind === "current") emit(`<path d="M${f(center - 9)} 0H${f(center + 9)}l-5 -4m5 4l-5 4"/>`);
+      else emit(`<path d="M${f(center - 10)} -4V4M${f(center + 10)} -4V4M${f(center + 6)} 0h8"/>`);
+    } else if (element.kind === "ground") {
+      emit(`<path d="M0 0H12M12 -10V10M17 -6V6M22 -2V2"/>`);
+    } else if (element.kind === "rail" || element.kind === "logic-input" || element.kind === "logic-output") {
+      emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
+    } else if (element.kind === "switch") {
+      lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
+    } else if (element.kind === "probe") emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && element.kind !== "opamp") {
+      const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
+      emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
+    }
+    emit("</g>");
+    let label = "";
+    if (element.kind === "resistor") label = formatQuantity(element.params[0]!, "Ω");
+    if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
+    if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
+    if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if (element.kind === "current") label = formatQuantity(measurement.current, "A");
+    if (element.kind === "diode") label = "Diode";
+    if (element.kind === "led") label = "LED";
+    if (element.kind === "logic-input" || element.kind === "logic-output") label = measurement.voltage > 2.5 ? "1" : "0";
+    if (label) {
+      const vertical = Math.abs(dy) > Math.abs(dx);
+      const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
+      const clearance = element.kind === "led" ? 32 : 18;
+      const candidates = vertical
+        ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
+        : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
+      let position = candidates[0]!, best = Infinity;
+      for (const candidate of candidates) {
+        const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - 12, bottom: candidate[1]! + 3 };
+        const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+        let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
+        for (const other of circuit.elements) {
+          if (other === element || other.kind === "text") continue;
+          const pins = [other.start, other.end, ...elementPins(other)];
+          const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
+          if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty++;
+        }
+        if (penalty < best) { best = penalty; position = candidate; }
+      }
+      labelBoxes.push({ left: position[0]! - halfWidth, right: position[0]! + halfWidth, top: position[1]! - 12, bottom: position[1]! + 3 });
+      emit(text(position[0]!, position[1]!, label));
+    }
+    emit("</g>");
+  }
+  for (const point of connections.values()) if (point.count > 2)
+    emit(`<circle cx="${point.x}" cy="${point.y}" r="3" fill="${palette.accent}" stroke="${palette.canvas}" stroke-width="1"/>`);
+  const body = parts.join("");
+  parts.length = 0;
+  let minX = Math.min(...points.map(p => p[0])) - 64, minY = Math.min(...points.map(p => p[1])) - 64;
+  let maxX = Math.max(...points.map(p => p[0])) + 96, maxY = Math.max(...points.map(p => p[1])) + 96;
+  for (const box of labelBoxes) {
+    minX = Math.min(minX, box.left - 16); minY = Math.min(minY, box.top - 16);
+    maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
+  }
+  const width = Math.max(400, maxX - minX), height = Math.max(240, maxY - minY);
+  emit(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}" height="${f(height + 52)}" viewBox="0 0 ${f(width)} ${f(height + 52)}" role="img" aria-label="Circuit simulation" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">`);
+  emit(`<rect width="100%" height="100%" rx="12" fill="${palette.canvas}"/><path d="M0 52H${f(width)}" stroke="${palette.border}"/>`);
+  emit(`<text x="24" y="32" fill="${palette.text}" font-size="14" font-weight="600">Circuit</text><text x="${f(width - 24)}" y="32" fill="${palette.muted}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" text-anchor="end">${escape(formatQuantity(state.time, "s"))}</text>`);
+  emit(`<g transform="translate(${f(-minX)} ${f(52 - minY)})" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">`);
+  parts.push(body);
+  emit("</g></svg>");
+  return parts.join("");
+}

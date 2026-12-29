@@ -1,0 +1,61 @@
+export type Point = readonly [number, number];
+export type ElementKind = "wire" | "ground" | "resistor" | "capacitor" | "inductor" |
+  "voltage" | "rail" | "current" | "switch" | "probe" | "text" | "diode" | "led" | "opamp" |
+  "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade";
+
+export interface CircuitElement {
+  readonly kind: ElementKind;
+  readonly type: string;
+  readonly start: Point;
+  readonly end: Point;
+  readonly flags: number;
+  readonly params: readonly number[];
+  readonly label: string;
+  readonly line: number;
+}
+export interface Circuit {
+  readonly elements: readonly CircuitElement[];
+  readonly timeStep: number;
+}
+export interface CircuitLimits {
+  readonly maxInputBytes: number;
+  readonly maxElements: number;
+  readonly maxNodes: number;
+  readonly maxSteps: number;
+  readonly maxIterations: number;
+  readonly maxMatrixSize: number;
+  readonly maxWork: number;
+  readonly maxOutputBytes: number;
+}
+export const defaultCircuitLimits: CircuitLimits = Object.freeze({
+  maxInputBytes: 1_048_576,
+  maxElements: 1024,
+  maxNodes: 256,
+  maxSteps: 200_000,
+  maxIterations: 100,
+  maxMatrixSize: 384,
+  maxWork: 500_000_000,
+  maxOutputBytes: 16_777_216
+});
+export function circuitLimits(options: Partial<CircuitLimits> = {}): CircuitLimits {
+  const limits = { ...defaultCircuitLimits, ...options };
+  for (const [key, value] of Object.entries(limits)) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(`invalid circuit limit: ${key}`);
+  }
+  return limits;
+}
+export interface ElementState {
+  /** Start minus end voltage; a rail is measured against ground. */
+  readonly voltage: number;
+  /** Conventional current from start to end. */
+  readonly current: number;
+  readonly voltages: readonly number[];
+  /** Current entering each physical terminal, in elementPins order. */
+  readonly currents: readonly number[];
+  /** Integrated conventional charge, used to animate current continuously. */
+  readonly charge: number;
+}
+export interface CircuitState {
+  readonly time: number;
+  readonly elements: readonly ElementState[];
+}

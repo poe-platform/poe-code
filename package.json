@@ -47,6 +47,8 @@
     "packages/providers-rust",
     "packages/py-poe-spawn",
     "packages/ralph",
+    "packages/safe-bash-circuit-engine",
+    "packages/safe-bash-command-falstad",
     "packages/safe-bash-e2e",
     "packages/safe-bash-playground",
     "packages/safe-bash-rust",
@@ -260,6 +262,14 @@
       "browser": "./dist/published/remote-execution/providers/*.js",
       "node": "./dist/published/remote-execution/providers/*.js",
       "default": "./dist/published/remote-execution/providers/*.js"
+    },
+    "./safe-bash/falstad": {
+      "types": "./dist/types/safe-bash-command-falstad/index.d.ts",
+      "import": "./dist/safe-bash/falstad.js"
+    },
+    "./safe-bash/falstad/browser": {
+      "types": "./dist/types/safe-bash-command-falstad/browser.d.ts",
+      "import": "./dist/safe-bash/falstad/browser.js"
     }
   },
   "engines": {
@@ -552,7 +562,8 @@
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.59",
     "gray-matter": "^4.0.3",
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
-    "tokenfill": "^0.0.14"
+    "tokenfill": "^0.0.14",
+    "safe-bash-command-falstad": "*"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -745,6 +756,12 @@
     "@poe-code/safe-playwright"
   ],
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.1109"
+    "@poe-platform/safe-fs": "1.0.1109",
+    "@poe-platform/safe-bash": "1.0.1109"
+  },
+  "peerDependenciesMeta": {
+    "@poe-platform/safe-bash": {
+      "optional": true
+    }
   }
 }

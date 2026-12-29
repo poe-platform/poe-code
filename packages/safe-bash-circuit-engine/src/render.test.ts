@@ -1,0 +1,61 @@
+import { expect, test } from "vitest";
+import { CircuitSimulation, parseCircuit, renderCircuit, formatQuantity } from "./index.js";
+
+test("zero measurements do not acquire a giga prefix", () => {
+  expect(formatQuantity(0, "V")).toBe("0 V");
+  expect(formatQuantity(0, "s")).toBe("0 s");
+});
+
+test("renders electrical symbols with the existing slate/blue design tokens", () => {
+  const circuit = parseCircuit("R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nc 100 0 100 80 0 1e-6 0\ng 100 80 100 96 0");
+  const state = new CircuitSimulation(circuit).step();
+  const svg = renderCircuit(circuit, state);
+  expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
+  expect(svg).toContain("#f8fafc");
+  expect(svg).toContain("#2563eb");
+  expect(svg).toContain("1 kΩ");
+  expect(svg).toContain("1 µF");
+  expect(svg).not.toContain("NaN");
+  expect(renderCircuit(circuit, state, { theme: "dark" })).toContain("#0b1120");
+});
+
+test("escapes source labels and keeps user data out of executable markup", () => {
+  const circuit = parseCircuit("x -100 -100 0 0 4 16 %3Cscript%3E%26%22");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  expect(svg).toContain("&lt;script&gt;&amp;&quot;");
+  expect(svg).not.toContain("<script>");
+  expect(svg).not.toContain("http://fonts");
+});
+
+test("rejects oversized output before returning a partial SVG", () => {
+  const circuit = parseCircuit("r 0 0 100 0 0 1000");
+  expect(() => renderCircuit(circuit, new CircuitSimulation(circuit).snapshot(), { limits: { maxOutputBytes: 5 } })).toThrow("output byte limit");
+});
+
+test("rotated logic glyphs stay upright and output leads use their own voltage", () => {
+  const circuit = parseCircuit("151 100 100 100 200 0 2 0\nL 116 100 148 100 0 0 false 5 0\nL 84 100 52 100 0 1 false 5 0");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).step());
+  expect(svg).toContain('rotate(-90 50 0)');
+  expect(svg).toContain('d="M75 0H100" stroke="#2563eb"');
+  expect(svg).toContain('d="M0 -16H32" stroke="#475569"');
+});
+
+test("rotated amplifier polarity remains upright", () => {
+  const circuit = parseCircuit("a 0 0 0 100 0 15 -15 100000");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  expect(svg).toContain('rotate(-90 39 -16)');
+  expect(svg).toContain('rotate(-90 39 16)');
+});
+
+test("vertical LEDs leave room for emission arrows", () => {
+  const circuit = parseCircuit("162 0 0 0 100 0 0 1 0 0");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  expect(svg).toContain('<text x="45.5" y="54"');
+});
+
+test("canvas bounds include labels chosen to the left of a component", () => {
+  const circuit = parseCircuit("c 0 0 0 100 0 0.0000000000000001 0\nw 20 0 20 100 0");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  const translation = Number(svg.split('<g transform="translate(')[1]!.split(' ')[0]);
+  expect(translation).toBeGreaterThan(64);
+});

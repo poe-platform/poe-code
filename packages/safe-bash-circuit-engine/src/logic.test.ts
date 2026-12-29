@@ -1,0 +1,62 @@
+import { expect, test } from "vitest";
+import { CircuitSimulation, parseCircuit } from "./index.js";
+
+for (const [type, operation] of [
+  ["150", (a: boolean, b: boolean) => a && b], ["151", (a: boolean, b: boolean) => !(a && b)],
+  ["152", (a: boolean, b: boolean) => a || b], ["153", (a: boolean, b: boolean) => !(a || b)],
+  ["154", (a: boolean, b: boolean) => a !== b]
+] as const) {
+  test.each([[false, false], [false, true], [true, false], [true, true]])(`gate ${type} truth table %s %s`, (a, b) => {
+    const source = `${type} 100 100 200 100 0 2 0\nL 100 84 68 84 0 ${a ? 1 : 0} false 5 0\nL 100 116 68 116 0 ${b ? 1 : 0} false 5 0\nM 200 100 232 100 0 2.5`;
+    const state = new CircuitSimulation(parseCircuit(source)).step();
+    expect(state.elements[3]!.voltage).toBeCloseTo(operation(a, b) ? 5 : 0, 8);
+  });
+}
+
+test("inverter chains settle within a timestep and retain load currents", () => {
+  const source = "L 0 0 -32 0 0 0 false 5 0\nI 0 0 100 0 0 0.5\nI 100 0 200 0 0 0.5\nr 100 0 100 80 0 1000\ng 100 80 100 96 0\nM 200 0 232 0 0 2.5";
+  const state = new CircuitSimulation(parseCircuit(source)).step();
+  expect(state.elements[3]!.current).toBeCloseTo(0.005, 8);
+  expect(state.elements[5]!.voltage).toBeCloseTo(0, 8);
+});
+
+test("legacy boolean logic input positions load as low/high", () => {
+  expect(parseCircuit("L 0 0 -32 0 0 false false 5 0").elements[0]!.params[0]).toBe(0);
+  expect(parseCircuit("L 0 0 -32 0 0 true false 5 0").elements[0]!.params[0]).toBe(1);
+});
+
+test("555 output-feedback oscillator permits an unused discharge terminal", () => {
+  const source = "165 176 96 192 96 4 0\nR 304 128 336 128 0 0 40 5 0\nw 176 192 176 224 0\nr 176 224 304 160 0 1000\nc 176 224 176 288 0 0.000001 0\ng 176 288 176 304 0\ng 272 256 272 272 0";
+  expect(new CircuitSimulation(parseCircuit(source)).advance(0.002).elements[0]!.voltage).toBeGreaterThanOrEqual(0);
+});
+
+test("555 astable changes state at one-third/two-thirds supply and oscillates", () => {
+  // A clean-room astable using the public 165 pin coordinate format.
+  const source = "$ 1 0.00001 10 50 5\n165 176 96 192 96 6 0\nR 304 128 336 128 0 0 40 5 0\nr 304 128 112 128 0 1000\nr 112 128 112 192 0 1000\nw 112 128 176 128 0\nw 112 192 176 192 0\nw 112 192 112 224 0\nw 112 224 176 224 0\nc 112 224 112 288 0 0.000001 0\ng 112 288 112 304 0\nw 272 256 272 288 0\ng 272 288 272 304 0\nO 304 160 352 160 0";
+  const sim = new CircuitSimulation(parseCircuit(source));
+  const edges: number[] = []; let high = false;
+  for (let i = 0; i < 1500; i++) {
+    const state = sim.step(), next = state.elements[12]!.voltage > 2.5;
+    if (next && !high) edges.push(state.time);
+    high = next;
+    expect(state.elements[8]!.voltage).toBeGreaterThanOrEqual(-0.01);
+    expect(state.elements[8]!.voltage).toBeLessThan(3.5);
+  }
+  expect(edges.length).toBeGreaterThan(4);
+  const period = edges.at(-1)! - edges.at(-2)!;
+  expect(Math.abs(period - Math.log(2) * 3000 * 1e-6)).toBeLessThan(0.0001);
+});
+
+test("decade counter advances one-hot on clock edges and resets", () => {
+  const source = "$ 1 0.00001 10 50 5\n163 160 272 208 272 0 10 5 0 0 0 0 0 0 0 0 0\nR 160 304 112 304 0 2 100 2.5 2.5\nL 480 336 480 368 0 0 false 5 0";
+  const sim = new CircuitSimulation(parseCircuit(source));
+  const first = sim.step().elements[0]!.voltages.slice(2);
+  expect(first.filter(v => v > 2.5)).toHaveLength(1);
+  const initial = first.findIndex(v => v > 2.5);
+  const later = sim.advance(0.01).elements[0]!.voltages.slice(2);
+  expect(later.filter(v => v > 2.5)).toHaveLength(1);
+  expect(later.findIndex(v => v > 2.5)).toBe((initial + 1) % 10);
+  const reset = new CircuitSimulation(parseCircuit(source.replace("0 0 false 5 0", "0 1 false 5 0"))).advance(0.02).elements[0]!.voltages.slice(2);
+  expect(reset[0]).toBe(5);
+  expect(reset.slice(1)).toEqual(Array(9).fill(0));
+});

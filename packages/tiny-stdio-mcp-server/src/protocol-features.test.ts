@@ -9,6 +9,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createServer } from "./index.js";
 import { defineSchema } from "./schema.js";
 
+it("returns optional server instructions during initialization", async () => {
+  const server = createServer({ name: "artwork", version: "1", instructions: "Keep artwork in the workspace." });
+  await expect(server.handleMessage("initialize", { protocolVersion: "2025-11-25" })).resolves.toMatchObject({
+    result: { instructions: "Keep artwork in the workspace." }
+  });
+  const plain = createServer({ name: "plain", version: "1" });
+  const initialized = await plain.handleMessage("initialize", { protocolVersion: "2025-11-25" });
+  expect(initialized.result).not.toHaveProperty("instructions");
+});
+
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T,

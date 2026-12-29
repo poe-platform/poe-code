@@ -71,6 +71,7 @@ export interface Implementation {
 }
 
 export interface InitializeResult {
+  instructions?: string;
   protocolVersion: string;
   capabilities: {
     extensions?: Record<string, Record<string, unknown>>;
@@ -273,6 +274,7 @@ export interface JSONSchemaProperty extends Record<string, unknown> {
 export interface ServerOptions {
   name: string;
   version: string;
+  instructions?: string;
   toolCallTimeoutMs?: number;
   /** Shared active tool-handler capacity across sessions; defaults to four. */
   maxConcurrentToolCalls?: number;

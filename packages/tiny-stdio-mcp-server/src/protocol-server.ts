@@ -302,6 +302,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
       const requestedProtocol =
         typeof params?.protocolVersion === "string" ? params.protocolVersion : undefined;
       const result: InitializeResult = {
+        ...(options.instructions === undefined ? {} : { instructions: options.instructions }),
         protocolVersion:
           requestedProtocol !== undefined && requestedProtocol !== MODERN_PROTOCOL_VERSION &&
           SUPPORTED_PROTOCOL_VERSIONS.has(requestedProtocol)

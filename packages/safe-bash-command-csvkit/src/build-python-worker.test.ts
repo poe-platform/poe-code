@@ -1,15 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { Volume, createFsFromVolume } from "memfs";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { decompress } from "brotli/decompress";
 import { createHash } from "node:crypto";
 import { unzipSync, zipSync } from "fflate";
 
-it("generates the Python worker without debug sections, pytimeparse tests or an existing dist directory", async () => {
+it("uses the qualified interpreter and generates the worker without debug sections, pytimeparse tests or an existing dist directory", async () => {
   const root = new URL("../", import.meta.url);
   const output = fileURLToPath(new URL("dist/python-worker-source.js", root));
-  const wasm = createRequire(import.meta.url).resolve("@antonz/python-wasi/dist/python.wasm");
+  const wasm = fileURLToPath(new URL("vendor/python/python.wasm", root));
   const header = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
   const debugName = Buffer.from(".debug_info");
   const manifestPath = new URL("vendor/python/manifest.json", root);

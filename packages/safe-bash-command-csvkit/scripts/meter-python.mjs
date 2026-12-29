@@ -4,7 +4,23 @@ const module=binaryen.readBinary(bytes);
 if(module.hasMemory()) {
  const memory=module.getMemoryInfo();
  if(memory.shared||memory.is64||memory.initial>4096)throw new Error('Unsupported Python WASM memory');
- const segments=Array.from({length:module.getNumMemorySegments()},(_,index)=>{const segment=module.getMemorySegmentInfo(String(index));return {offset:module.i32.const(segment.offset??0),data:new Uint8Array(segment.data),passive:segment.passive};});
+ // Binaryen 123's JS segment getter leaks stack allocations for each name.
+ // Use its C API with explicitly freed buffers for large Python data tables.
+ const segments=Array.from({length:module.getNumMemorySegments()},(_,index)=>{
+  const name=Buffer.from(String(index)+'\0');
+  const namePtr=binaryen._malloc(name.length);
+  let dataPtr=0;
+  try {
+   binaryen.HEAPU8.set(name,namePtr);
+   const passive=!!binaryen._BinaryenGetMemorySegmentPassive(module.ptr,namePtr);
+   const offset=passive?0:binaryen._BinaryenGetMemorySegmentByteOffset(module.ptr,namePtr);
+   const length=binaryen._BinaryenGetMemorySegmentByteLength(module.ptr,namePtr);
+   dataPtr=binaryen._malloc(length);
+   binaryen._BinaryenCopyMemorySegmentData(module.ptr,namePtr,dataPtr);
+   const data=binaryen.HEAPU8.slice(dataPtr,dataPtr+length);
+   return {offset:module.i32.const(offset),data,passive};
+  } finally {binaryen._free(dataPtr);binaryen._free(namePtr);}
+ });
  module.setMemory(memory.initial,4096,null,segments,false,false);
 }
 // Charge every function entry and loop iteration. Guest Python cannot disable

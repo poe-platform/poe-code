@@ -1,15 +1,13 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {brotliCompressSync,constants} from 'node:zlib';
-import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {unzipSync,zipSync} from 'fflate';
 import {meterPythonWasm} from './meter-python.mjs';
 import {compactBabelWheel} from './compact-babel.mjs';
 import {stripWasmDebug} from '../../../scripts/strip-wasm-debug.mjs';
-const require=createRequire(import.meta.url);
 const root=new URL('../',import.meta.url);
-const python=await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm'));
+const python=await readFile(new URL('vendor/python/python.wasm',root));
 const metered=meterPythonWasm(python);
 const wasm=brotliCompressSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset,metered.byteLength)),{params:{
  [constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_LGWIN]:24

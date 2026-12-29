@@ -26,3 +26,17 @@ test('meters recursion even without loop instructions', async () => {
   expect(()=>(instance.exports.again as () => void)()).toThrow('exhausted');
   expect(work).toBe(21);
 });
+
+test('preserves large initialized data tables while capping memory', async () => {
+  const m=new binaryen.Module();
+  const expected=Uint8Array.from({length:85000},(_,index)=>index%255+1);
+  m.setMemory(2,65536,'memory',Array.from(expected,(value,index)=>({
+    offset:m.i32.const(index),data:new Uint8Array([value]),passive:false
+  })));
+  const input=m.emitBinary();m.dispose();
+  const bytes=meterPythonWasm(input);
+  const {instance}=await WebAssembly.instantiate(bytes,{csvpy:{work(){}}});
+  const memory=instance.exports.memory as WebAssembly.Memory;
+  expect(new Uint8Array(memory.buffer,0,expected.length)).toEqual(expected);
+  expect(()=>memory.grow(4095)).toThrow(RangeError);
+});

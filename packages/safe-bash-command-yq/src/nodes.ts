@@ -523,10 +523,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     }
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
-    // A blank line before the trailing comment makes it a document footer.
+    // A blank line or a final block collection keeps the footer on the root.
+    // An immediate footer otherwise belongs to the last mapping key/seq item.
     if (yaml.isCollection(doc.contents) && !doc.contents.flow && source?.token.end?.find(token => token.type !== "space")?.type === "comment") {
       const child = yaml.isMap(doc.contents) ? doc.contents.items.at(-1)?.key : doc.contents.items.at(-1);
-      if (yaml.isNode(child)) work.documentFootCommentNodes.set(doc, child);
+      if (yaml.isNode(child) && !(yaml.isCollection(child) && !child.flow && child.items.length)) work.documentFootCommentNodes.set(doc, child);
     }
     if (format === "yaml") await recordComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
     if (firstOnly) {

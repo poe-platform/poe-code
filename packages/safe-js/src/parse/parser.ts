@@ -1964,8 +1964,8 @@ class Parser {
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
     if ((token.type === "punctuator" && token.value === "{") ||
-        (token.type === "keyword" && token.value === "if")) {
-      return this.parseIfOrBlockStatement();
+        (token.type === "keyword" && ["if", "while", "do"].includes(token.value))) {
+      return this.parseStructuredStatement();
     }
 
     if (token.type === "identifier" && token.value === "switch") {
@@ -1983,10 +1983,6 @@ class Parser {
       return this.parseForStatement();
     }
 
-    if (token.type === "keyword" && token.value === "while") {
-      return this.parseWhileStatement();
-    }
-
     if (token.type === "keyword" && token.value === "with") {
       if (this.lexicalContext.grammar?.strict !== false) throw new DisallowedSyntaxError("with", token.start);
       this.index++;
@@ -1995,10 +1991,6 @@ class Parser {
       this.expectPunctuator(")");
       const body = this.parseStatement(false);
       return {type: "WithStatement", object, body, span: createSpan(token.start, body.span.end)};
-    }
-
-    if (token.type === "keyword" && token.value === "do") {
-      return this.parseDoWhileStatement();
     }
 
     if (token.type === "keyword" && token.value === "try") {
@@ -2124,8 +2116,7 @@ class Parser {
     for (const label of labels) this.activeLabels.set(label, iteration);
     try {
       if (token.type === "keyword" && token.value === "for") return this.parseForStatement(labels);
-      if (token.type === "keyword" && token.value === "while") return this.parseWhileStatement(labels);
-      if (token.type === "keyword" && token.value === "do") return this.parseDoWhileStatement(labels);
+      if (token.type === "keyword" && (token.value === "while" || token.value === "do")) return this.parseStructuredStatement(labels);
       if (token.type === "punctuator" && token.value === "{") return { ...this.parseBlockStatement(), labels };
       if (token.type === "keyword" && token.value === "function" &&
           this.lexicalContext.grammar?.strict === false && this.peekToken(1).value !== "*") {
@@ -2157,13 +2148,17 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseIfOrBlockStatement(): IfStatement | BlockStatement {
+  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement {
     type Frame =
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
-      | { kind: "block"; token: Token; body: Statement[] };
+      | { kind: "block"; token: Token; body: Statement[] }
+      | { kind: "while"; token: Token; test: Expression; labels?: string[] }
+      | { kind: "do"; token: Token; labels?: string[] };
     const pending: Frame[] = [];
     const initialDepth = this.ifStatementDepth;
     const initialScopes = this.scopes.length;
+    const initialLoops = this.loopDepth;
+    const initialBreakable = this.breakableDepth;
     let result: Statement | undefined;
     try {
       for (;;) {
@@ -2182,16 +2177,30 @@ class Parser {
             pending.push({ kind: "if", token, test });
             continue;
           }
+          if (token.type === "keyword" && (token.value === "while" || token.value === "do")) {
+            this.index++;
+            const loopLabels = pending.length === 0 ? labels : undefined;
+            if (token.value === "while") {
+              this.expectPunctuator("(");
+              const test = this.parseExpression({ allowSequence: true }).node;
+              this.expectPunctuator(")");
+              pending.push({ kind: "while", token, test, labels: loopLabels });
+            } else pending.push({ kind: "do", token, labels: loopLabels });
+            this.loopDepth++;
+            this.breakableDepth++;
+            continue;
+          }
           if (token.type === "punctuator" && token.value === "{") {
             this.index++;
             this.scopes.push(new Map());
             pending.push({ kind: "block", token, body: [] });
           } else {
-            result = pending.at(-1)?.kind === "block" ? this.parseStatement() : this.parseIfClause();
+            result = pending.at(-1)?.kind === "block" ? this.parseStatement()
+              : pending.at(-1)?.kind === "if" ? this.parseIfClause() : this.parseStatement(false);
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement | BlockStatement;
+        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement;
         if (frame.kind === "block") {
           if (result !== undefined) {
             frame.body.push(result);
@@ -2206,6 +2215,25 @@ class Parser {
           pending.pop();
           this.scopes.pop();
           result = { type: "BlockStatement", body: frame.body, span: createSpan(frame.token.start, this.previousToken().end) };
+          continue;
+        }
+        if (frame.kind === "while" || frame.kind === "do") {
+          pending.pop();
+          this.loopDepth--;
+          this.breakableDepth--;
+          const body = result!;
+          if (frame.kind === "while") {
+            result = { type: "WhileStatement", test: frame.test, body, ...createLoopLabelFields(frame.labels),
+              span: createSpan(frame.token.start, body.span.end) };
+          } else {
+            this.expectKeyword("while");
+            this.expectPunctuator("(");
+            const test = this.parseExpression({ allowSequence: true }).node;
+            const closeParen = this.expectPunctuator(")");
+            result = { type: "DoWhileStatement", body, test, ...createLoopLabelFields(frame.labels),
+              span: createSpan(frame.token.start, closeParen.end) };
+            if (pending.length > 0 && pending.at(-1)!.kind !== "block") this.consumePunctuator(";");
+          }
           continue;
         }
         if (frame.consequent === undefined) {
@@ -2226,6 +2254,8 @@ class Parser {
     } finally {
       this.ifStatementDepth = initialDepth;
       this.scopes.length = initialScopes;
+      this.loopDepth = initialLoops;
+      this.breakableDepth = initialBreakable;
     }
   }
 
@@ -2461,37 +2491,6 @@ class Parser {
       declarations: [declarator],
       kind: kindToken.value,
       span: createSpan(kindToken.start, init?.span.end ?? id.span.end)
-    };
-  }
-
-  private parseWhileStatement(labels?: string[]): WhileStatement {
-    const whileToken = this.expectKeyword("while");
-    this.expectPunctuator("(");
-    const test = this.parseExpression({ allowSequence: true }).node;
-    this.expectPunctuator(")");
-    const body = this.withLoopContext(() => this.parseStatement(false));
-    return {
-      type: "WhileStatement",
-      test,
-      body,
-      ...createLoopLabelFields(labels),
-      span: createSpan(whileToken.start, body.span.end)
-    };
-  }
-
-  private parseDoWhileStatement(labels?: string[]): DoWhileStatement {
-    const doToken = this.expectKeyword("do");
-    const body = this.withLoopContext(() => this.parseStatement(false));
-    this.expectKeyword("while");
-    this.expectPunctuator("(");
-    const test = this.parseExpression({ allowSequence: true }).node;
-    const closeParen = this.expectPunctuator(")");
-    return {
-      type: "DoWhileStatement",
-      body,
-      test,
-      ...createLoopLabelFields(labels),
-      span: createSpan(doToken.start, closeParen.end)
     };
   }
 

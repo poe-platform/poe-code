@@ -8,6 +8,12 @@ import { templateTimeAgo, templateTimeFormat } from "./template-time.js";
 import stringWidth from "fast-string-width";
 type YqInput = Parameters<ReturnType<typeof createYqQuerySession>["run"]>[0];
 
+export class TemplateIndexError extends Error {
+  constructor(message: string, readonly output: string) {
+    super(`error calling index: ${message}`);
+  }
+}
+
 export function selectJsonFields(
   item: Record<string, unknown>,
   requestedFields: readonly string[],
@@ -263,9 +269,18 @@ function* evalSingleCall(
     case "index": {
       let value = args[0];
       for (const key of args.slice(1)) {
-        if (value === null || value === undefined || (typeof value !== "object" && typeof value !== "string")) throw new Error("cannot index template value");
-        if (typeof value === "string") value = encodeUtf8(value);
-        value = Object.hasOwn(Object(value), String(key)) ? (value as Record<string, unknown>)[String(key)] : undefined;
+        if (typeof value === "string" || Array.isArray(value)) {
+          if (typeof key !== "number" || !Number.isInteger(key)) {
+            throw new TemplateIndexError(`cannot index slice/array with type ${typeof key}`, output.text);
+          }
+          const indexed = typeof value === "string" ? encodeUtf8(value) : value;
+          if (key < 0 || key > indexed.length) throw new TemplateIndexError(`index out of range: ${key}`, output.text);
+          if (key === indexed.length) throw new TemplateIndexError(`reflect: ${typeof value === "string" ? "string" : "slice"} index out of range`, output.text);
+          value = indexed[key];
+        } else {
+          if (value === null || typeof value !== "object") throw new TemplateIndexError("cannot index template value", output.text);
+          value = Object.hasOwn(value, String(key)) ? (value as Record<string, unknown>)[String(key)] : undefined;
+        }
       }
       return value;
     }

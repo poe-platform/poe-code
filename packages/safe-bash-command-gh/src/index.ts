@@ -28,7 +28,7 @@ import { RELEASE_FLAG_SCHEMAS, RELEASE_JSON_FIELDS } from "./commands/release-ru
 import { REPO_JSON_FIELDS } from "./commands/repo.js";
 import { bytesToHex, sha1Sync } from "./crypto-ssh.js";
 import { parseRepoSpec, type RepoCoordinates } from "./git-vfs.js";
-import { formatCommandOutputSync } from "./template.js";
+import { formatCommandOutputSync, TemplateIndexError } from "./template.js";
 import type { GhIssue, GhLabel, GhPullRequest, GhRelease, GhRepo, GhVariable } from "./types.js";
 import { handleApiCommand } from "./commands/api.js";
 import { handleAuthCommand } from "./commands/auth.js";
@@ -472,6 +472,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
         const message = error instanceof Error ? error.message : "gh execution failed";
         let bytes: Uint8Array;
         try {
+          if (error instanceof TemplateIndexError && error.output) await writeOut(error.output);
           bytes = encodeOutput(`gh: ${message}\n`);
         } catch (outputError) {
           if (outputError !== outputLimitError) throw outputError;

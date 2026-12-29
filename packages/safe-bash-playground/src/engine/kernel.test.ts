@@ -1,5 +1,4 @@
 import { onTestFinished, afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { transform } from "esbuild";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { resolveObjectURL } from "node:buffer";
 import { existsSync } from "node:fs";
@@ -73,7 +72,7 @@ describe("real safe-bash browser kernel", () => {
         }
       }
     );
-    const built = await buildBrowserEngine();
+    const built = await buildBrowserEngine({ define: { "import.meta.url": JSON.stringify("https://playground.test/assets/safe-bash-kernel.js") } });
     engine = built;
     inputs = built.inputs;
     vi.stubGlobal("fetch", async (url: URL) => {
@@ -81,9 +80,8 @@ describe("real safe-bash browser kernel", () => {
       const asset = built.outputFiles.find(file => filename === `/assets/${file.path.split("/assets/").at(-1)}`);
       return new Response(asset?.contents, { status: asset ? 200 : 404 });
     });
-    const compiled = await transform(built.code, { define: { "import.meta.url": JSON.stringify("https://playground.test/assets/safe-bash-kernel.js") }, format: "esm" });
     kernel = await import(
-      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${compiled.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
+      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${built.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
     );
   });
   afterAll(() => vi.unstubAllGlobals());

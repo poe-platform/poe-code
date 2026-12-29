@@ -113,6 +113,7 @@ export async function buildBrowserEngine(options = {}) {
   }
   const result = options.workersOnly ? undefined : await build({
     ...shared,
+    define: options.define,
     ...(options.entry
       ? { entryPoints: [resolve(directory, options.entry)] }
       : options.kernelOnly

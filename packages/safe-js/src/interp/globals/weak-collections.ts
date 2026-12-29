@@ -1,16 +1,13 @@
-import {isFatalHostError} from "../host-call.js";
+import { populateCollection } from "./collections.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import { isFatalSandboxError, type Budget } from "../budget.js";
-import { readPropertyDescriptor } from "../accessors.js";
+import type { Budget } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { getFunctionRealmPrototype } from "../function-realm.js";
-import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "../iteration.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { canHoldWeakTarget } from "../weak-reference.js";
-import { createWeakCollection, deleteWeakEntry, setWeakEntry, weakCollectionStates } from "../weak-collection.js";
-import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, measureSandboxData, type SandboxClosure, type SandboxValue } from "../values.js";
+import { deleteWeakEntry, setWeakEntry, weakCollectionStates } from "../weak-collection.js";
+import { createSandboxClosure, isSandboxClosure, measureSandboxData, type SandboxClosure, type SandboxValue } from "../values.js";
 
 export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: SandboxClosure; WeakSet: SandboxClosure } {
   const constructors = {} as { WeakMap: SandboxClosure; WeakSet: SandboxClosure };
@@ -19,53 +16,12 @@ export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: San
     const constructor = createSandboxClosure({
       guest: true, sandbox: true, name, length: 0,
       call: () => { throw new TypeError(`Constructor ${name} requires 'new'.`); },
-      construct: async ([source], context) => {
+      construct: ([source], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const collection = createWeakCollection(kind);
-        const read = async (value: SandboxValue, key: string): Promise<SandboxValue> => {
-          budget.visitNode();
-          if (context?.getProperty !== undefined) return context.getProperty(value, key);
-          const descriptor = getSandboxPropertyDescriptor(value, key, budget);
-          return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
-        };
-        let entry: SandboxValue, key: SandboxValue, value: SandboxValue, adder: SandboxValue;
-        const release = retainValues(budget, () => [source, collection, entry, key, value, adder]);
-        try {
-          const selected = context?.newTarget === undefined ? prototype : await read(context.newTarget, "prototype");
-          setSandboxPrototype(collection, typeof selected === "object" && selected !== null ? selected
-            : getFunctionRealmPrototype(context?.newTarget ?? constructor, name, prototype), budget);
-          allocateProducedSandboxValue(collection, budget);
-          if (source === undefined || source === null) return collection;
-          adder = await read(collection, adderName);
-          if (!isSandboxClosure(adder)) throw new TypeError(`${name} constructor adder must be callable.`);
-          const iterator = context === undefined ? getSandboxIterator(source, budget) : await acquireSandboxIterator(source, budget, context);
-          if (iterator === undefined) throw new TypeError(`${name} constructor requires an iterable.`);
-          const releaseIterator = retainValues(budget, () => [iterator.retainedValue]);
-          try {
-            while (true) {
-              const next = await iterator.next();
-              if ((await readIteratorResult(iterator, next, "done")).value) break;
-              entry = (await readIteratorResult(iterator, next, "value")).value;
-              try {
-                budget.visitNode();
-                if (kind === "map") {
-                  if (entry === null || typeof entry !== "object") throw new TypeError("WeakMap constructor requires entry objects.");
-                  key = await read(entry, "0");
-                  value = await read(entry, "1");
-                  await invokeBuiltinClosure(adder, [key, value], budget, context, collection);
-                } else await invokeBuiltinClosure(adder, [entry], budget, context, collection);
-                entry = key = value = undefined;
-              } catch (error) {
-                try { await closeIterator(iterator, true); }
-                catch (closeError) { if (!isFatalSandboxError(error) && !isFatalHostError(error) && (isFatalSandboxError(closeError) || isFatalHostError(closeError))) throw closeError; }
-                throw error;
-              }
-            }
-          } finally { releaseIterator(); }
-          return collection;
-        } finally { release(); }
+        return populateCollection(source, name, budget, context, prototype);
       }
     });
+    reflectionMethods.set(constructor, `${name}.create`);
     Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
     Object.defineProperties(prototype, {
       constructor: { value: constructor, writable: true, configurable: true },

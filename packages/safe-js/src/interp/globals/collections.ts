@@ -17,6 +17,7 @@ import { readPropertyDescriptor } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { getIntrinsicIdentity } from "../intrinsics.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
+import { createWeakCollection } from "../weak-collection.js";
 import { installCollectionPrototypes } from "./collection-prototypes.js";
 import { createGroupBy } from "./group-by.js";
 import { materializeFunctionProperties } from "../object-model.js";
@@ -24,11 +25,13 @@ import {
   createSandboxClosure,
   createSandboxMap,
   createSandboxSet,
+  allocateProducedSandboxValue,
   isSandboxClosure,
   measureSandboxData,
   type SandboxCallContext,
   type SandboxClosure,
   type SandboxMap,
+  type SandboxObject,
   type SandboxSet,
   type SandboxValue
 } from "../values.js";
@@ -92,18 +95,20 @@ export function isSandboxSetConstructor(value: unknown): value is SandboxClosure
   );
 }
 
-function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: Budget, context?: SandboxCallContext): SandboxMap | SandboxSet | Promise<SandboxMap | SandboxSet> {
+export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "WeakMap" | "WeakSet", budget: Budget, context?: SandboxCallContext, defaultPrototype?: SandboxObject): SandboxValue | Promise<SandboxValue> {
+  const weak = name === "WeakMap" || name === "WeakSet";
+  const map = name === "Map" || name === "WeakMap";
   const frame = context?.reflectionFrame?.operation === `${name}.create` ? context.reflectionFrame : undefined;
-  const progress = (frame?.state ?? {phase: "prototype", collection: name === "Map" ? createSandboxMap([]) : createSandboxSet([])}) as {
+  const progress = (frame?.state ?? {phase: "prototype", collection: weak ? createWeakCollection(map ? "map" : "set") : map ? createSandboxMap([]) : createSandboxSet([])}) as {
     phase: "prototype" | "install" | "adder" | "acquire" | "next" | "done" | "value" | "charge" | "key" | "entry-value" | "append" | "check" | "finish" | "close-method" | "close" | "throw";
-    collection: SandboxMap | SandboxSet; prototype?: SandboxValue; adder?: SandboxClosure;
+    collection: SandboxMap | SandboxSet | SandboxObject; prototype?: SandboxValue; adder?: SandboxClosure;
     acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot; result?: SandboxValue;
     entry?: SandboxValue; key?: SandboxValue; value?: SandboxValue; growth?: number;
     failure?: SandboxValue; closeMethod?: SandboxClosure;
   };
   if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
   const collection = progress.collection;
-  const method = name === "Map" ? "set" : "add";
+  const method = map ? "set" : "add";
   let iterator: SandboxIterator | undefined;
   let originalFailure: {error: unknown} | undefined;
   const retained = {};
@@ -114,7 +119,7 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
     const descriptor = getSandboxPropertyDescriptor(value, key, budget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context, true);
   };
-  const fail = (error: unknown): SandboxMap | SandboxSet | Promise<SandboxMap | SandboxSet> => {
+  const fail = (error: unknown): SandboxValue | Promise<SandboxValue> => {
     if (isCapturedException(error) && (isFatalSandboxError(error.reason) || isFatalHostError(error.reason))) error = error.reason;
     if (progress.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
     if (progress.phase === "close-method" || progress.phase === "close") {
@@ -136,7 +141,7 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
     progress.phase = "close-method";
     return execute();
   };
-  const execute = (): SandboxMap | SandboxSet | Promise<SandboxMap | SandboxSet> => {
+  const execute = (): SandboxValue | Promise<SandboxValue> => {
     for (;;) {
       try {
         let pending: unknown;
@@ -144,14 +149,15 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
         switch (progress.phase) {
           case "prototype":
             budget.allocateCollectionEntries(0);
-            pending = context?.newTarget === undefined ? undefined : read(context.newTarget, "prototype");
+            pending = context?.newTarget === undefined ? defaultPrototype : read(context.newTarget, "prototype");
             accept = value => {progress.prototype = value; progress.phase = "install";};
             break;
           case "install": {
             let prototype = progress.prototype;
             if (typeof prototype !== "object" || prototype === null)
-              prototype = getFunctionRealmPrototype(context?.newTarget, name, getSandboxPrototype(collection, budget)) as SandboxValue;
+              prototype = getFunctionRealmPrototype(context?.newTarget, name, defaultPrototype ?? getSandboxPrototype(collection, budget)) as SandboxValue;
             if (typeof prototype === "object" && prototype !== null) setSandboxPrototype(collection, prototype, budget);
+            if (weak) allocateProducedSandboxValue(collection, budget);
             delete progress.prototype;
             progress.phase = source === undefined || source === null ? "finish" : "adder";
             continue;
@@ -160,7 +166,7 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
             pending = read(collection, method);
             accept = value => {
               if (!isSandboxClosure(value)) throw new TypeError(`${name} constructor adder must be callable.`);
-              if (getIntrinsicIdentity(value) !== JSON.stringify([name, "prototype", method])) progress.adder = value;
+              if (weak || getIntrinsicIdentity(value) !== JSON.stringify([name, "prototype", method])) progress.adder = value;
               progress.acquisition = {}; progress.phase = "acquire";
             };
             break;
@@ -195,8 +201,8 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
           }
           case "charge":
             budget.visitNode();
-            if (name === "Map" && (typeof progress.entry !== "object" || progress.entry === null)) throw new TypeError("Map constructor requires entry objects.");
-            progress.phase = name === "Map" ? "key" : "append";
+            if (map && (typeof progress.entry !== "object" || progress.entry === null)) throw new TypeError(`${name} constructor requires entry objects.`);
+            progress.phase = map ? "key" : "append";
             continue;
           case "key":
             pending = read(progress.entry, 0);
@@ -208,7 +214,7 @@ function populateCollection(source: SandboxValue, name: "Map" | "Set", budget: B
             break;
           case "append": {
             if (progress.adder !== undefined) {
-              pending = invokeBuiltinClosure(progress.adder, name === "Map" ? [progress.key, progress.value] : [progress.entry], budget, context, collection);
+              pending = invokeBuiltinClosure(progress.adder, map ? [progress.key, progress.value] : [progress.entry], budget, context, collection);
             } else if (name === "Map") {
               const map = collection as SandboxMap;
               const added = map.entries.has(progress.key) ? 0 : 1;

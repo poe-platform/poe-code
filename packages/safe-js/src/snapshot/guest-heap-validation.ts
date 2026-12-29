@@ -2705,10 +2705,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer transfer conversion entry.");
       }
     }
-    if (node.operation === "Map.create" || node.operation === "Set.create") {
+    if (node.operation === "Map.create" || node.operation === "Set.create" || node.operation === "WeakMap.create" || node.operation === "WeakSet.create") {
       const progress = record(reference(node.state, ["object"]).entries);
-      const map = node.operation === "Map.create";
-      reference(progress.collection, [map ? "map" : "set"]);
+      const map = node.operation === "Map.create" || node.operation === "WeakMap.create";
+      const weak = node.operation === "WeakMap.create" || node.operation === "WeakSet.create";
+      const collection = reference(progress.collection, [weak ? "guest-weakcollection" : map ? "map" : "set"]);
+      if (weak && collection.collectionKind !== (map ? "map" : "set")) throw new TypeError("Invalid weak collection construction kind.");
       const phases: Record<string, string[]> = {
         prototype: [], install: ["prototype"], adder: [], acquire: ["acquisition"], next: ["iterator"], charge: ["iterator", "entry"],
         done: ["iterator", "result"], value: ["iterator", "result"], key: ["iterator", "entry"],
@@ -2719,6 +2721,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (!Object.hasOwn(phases, phase) || !map && (phase === "key" || phase === "entry-value"))
         throw new TypeError("Invalid collection construction phase.");
       fields(progress, ["phase", "collection", ...phases[phase]], phase === "prototype" || phase === "adder" ? [] : ["adder"]);
+      if (weak && !["prototype", "install", "adder"].includes(phase) && progress.adder === undefined)
+        throw new TypeError("Missing weak collection construction adder.");
       if (progress.adder !== undefined) callable(progress.adder);
       if (progress.closeMethod !== undefined) callable(progress.closeMethod);
       if (progress.acquisition !== undefined) {

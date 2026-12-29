@@ -1027,9 +1027,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             y: topBoxY - p.y - rh,
                             width: rw,
                             height: rh,
-                            fill: rgbColor(0.92, 0.94, 0.98, grayscale),
-                            stroke: rgbColor(0.3, 0.4, 0.6, grayscale),
-                            strokeWidth: 0.8,
+                            fill: rgbColor(0, 0, 0, grayscale),
                         });
                     }
                     else if (p.kind === "text" && p.text) {

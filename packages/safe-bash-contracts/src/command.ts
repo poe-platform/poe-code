@@ -252,6 +252,8 @@ export interface CommandInvokeOptions {
   readonly replaceEnv?: boolean;
   /** Prefer registered external command variants and exclude unexported shell functions. */
   readonly externalInvocation?: boolean;
+  /** Notify after executable lookup succeeds, before the command runs or consumes input. */
+  readonly onLaunch?: () => void;
   /** Report a launch failure instead of writing the shell diagnostic; child stderr is unchanged. */
   readonly onLaunchFailure?: (reason: string) => void | Promise<void>;
 }

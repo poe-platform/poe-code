@@ -28,7 +28,7 @@ import { acquireSandboxIterator, readIteratorResult, restoreSandboxIterator, typ
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxBox } from "../boxed.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "../array-buffer.js";
-import { isSandboxSharedArrayBuffer } from "../shared-array-buffer.js";
+import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "../shared-array-buffer.js";
 import { installUint8Hex } from "./uint8-hex.js";
 import { installUint8Base64 } from "./uint8-base64.js";
 import { budgetedBigInt, sandboxBigInt } from "./bigint.js";
@@ -1118,33 +1118,117 @@ export function getTypedArrayMember(
         })();
       }
       if (key === "set") {
+        const initial = {phase: "offset", index: 0};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; index: number; offset?: number; targetLength?: number; length?: number;
+          source?: SandboxValue; current?: SandboxValue; copy?: NumericTypedArray;
+          property?: PropertyOperationState; conversion?: PrimitiveConversionState; cost?: {index: number};
+        };
         return (async () => {
-          const [source, offsetValue = 0] = args;
-          let current: SandboxValue;
-          let sourceObject: SandboxValue;
-          const release = retainValues(budget, () => [receiver, sourceObject, current, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            const number = await sandboxNumber(offsetValue, budget, bridge);
-            const offset = Number.isNaN(number) ? 0 : Math.trunc(number);
-            if (offset < 0) throw new RangeError("Float32Array#set offset is out of bounds.");
-            const targetStorage = typedArrayStorage(receiver, true);
-            if (source === null || source === undefined) throw new TypeError("Float32Array#set requires a non-null source.");
-            let length: number;
-            if (isNumericTypedArray(source)) length = typedArrayStorage(source, true).length;
-            else {
-              sourceObject = typeof source === "object" ? source : createSandboxBox(source);
-              current = await bridge.getProperty!(sourceObject, "length");
-              const size = await sandboxNumber(current, budget, bridge);
-              length = Number.isNaN(size) || size <= 0 ? 0 : Math.min(Math.trunc(size), Number.MAX_SAFE_INTEGER);
+            for (;;) {
+              switch (state.phase) {
+                case "offset": {
+                  const number = await sandboxNumber(args[1], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  state.offset = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+                  if (state.offset < 0) throw new RangeError("TypedArray#set offset is out of bounds.");
+                  delete state.conversion; state.phase = "source";
+                  break;
+                }
+                case "source":
+                  state.targetLength = typedArrayStorage(receiver, true).length;
+                  if (args[0] === null || args[0] === undefined) throw new TypeError("TypedArray#set requires a non-null source.");
+                  state.source = typeof args[0] === "object" ? args[0] : createSandboxBox(args[0]);
+                  if (isNumericTypedArray(state.source)) {
+                    state.length = typedArrayStorage(state.source, true).length;
+                    state.phase = "bounds";
+                  } else state.phase = "length";
+                  break;
+                case "length":
+                  state.current = await bridge.getProperty!(state.source, "length", undefined, state.property ??= {phase: "init"});
+                  delete state.property; state.phase = "length-number";
+                  break;
+                case "length-number": {
+                  const size = await sandboxNumber(state.current, budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  state.length = Number.isNaN(size) || size <= 0 ? 0 : Math.min(Math.trunc(size), Number.MAX_SAFE_INTEGER);
+                  delete state.current; delete state.conversion; state.phase = "bounds";
+                  break;
+                }
+                case "bounds": {
+                  if (state.offset! + state.length! > state.targetLength!) throw new RangeError("TypedArray#set source is out of bounds.");
+                  if (!isNumericTypedArray(state.source)) {state.phase = "step"; break;}
+                  const from = typedArrayStorage(state.source);
+                  if (hasBigIntContent(from.Native) !== hasBigIntContent(storage.Native)) throw new TypeError("Cannot mix BigInt and Number typed arrays.");
+                  const shared = isSandboxSharedArrayBuffer(storage.buffer) && isSandboxSharedArrayBuffer(from.buffer) &&
+                    sharedArrayBufferStorage(storage.buffer).block === sharedArrayBufferStorage(from.buffer).block;
+                  state.phase = storage.buffer === from.buffer || shared ? "allocate" : "typed-copy";
+                  break;
+                }
+                case "allocate": {
+                  const from = typedArrayStorage(state.source as NumericTypedArray);
+                  checkTypedArrayAllocation(state.length!, budget, from.elementSize);
+                  state.copy = createOwnedTypedArray(from.Native, [state.length!], budget);
+                  state.phase = "clone";
+                  createDataCheckpoint(budget, bridge)(state.copy, 0, true);
+                  break;
+                }
+                case "clone": {
+                  const from = typedArrayStorage(state.source as NumericTypedArray), to = typedArrayStorage(state.copy!);
+                  const input = new Uint8Array(from.buffer), output = new Uint8Array(to.buffer);
+                  while (state.index < state.length!) {
+                    budget.visitNode();
+                    for (let byte = 0; byte < from.elementSize; byte++) output[state.index * from.elementSize + byte] = input[from.byteOffset + state.index * from.elementSize + byte];
+                    state.index++;
+                  }
+                  state.index = 0; state.phase = "typed-copy";
+                  break;
+                }
+                case "typed-copy": {
+                  const source = state.copy ?? state.source as NumericTypedArray;
+                  const from = typedArrayStorage(source), to = typedArrayStorage(receiver);
+                  const input = new Uint8Array(from.buffer), output = new Uint8Array(to.buffer);
+                  while (state.index < state.length!) {
+                    budget.visitNode();
+                    if (from.Native === to.Native) {
+                      for (let byte = 0; byte < from.elementSize; byte++)
+                        output[to.byteOffset + (state.offset! + state.index) * to.elementSize + byte] = input[from.byteOffset + state.index * from.elementSize + byte];
+                    } else receiver[state.offset! + state.index] = source[state.index];
+                    state.index++;
+                  }
+                  return undefined;
+                }
+                case "step":
+                  if (state.index === state.length) return undefined;
+                  budget.visitNode(); state.phase = "get";
+                  break;
+                case "get":
+                  state.current = await bridge.getProperty!(state.source, String(state.index), undefined, state.property ??= {phase: "init"});
+                  delete state.property; state.phase = "convert";
+                  break;
+                case "convert": {
+                  const conversion = state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+                  if (hasBigIntContent(storage.Native)) {
+                    if (state.current !== null && typeof state.current === "object") state.current = await objectToPrimitive(state.current, budget, bridge, new Set(), "number", false, conversion);
+                    state.cost = {index: 0}; state.phase = "bigint";
+                  } else {
+                    state.current = await sandboxNumber(state.current, budget, bridge, false, conversion);
+                    state.phase = "write";
+                  }
+                  delete state.conversion;
+                  break;
+                }
+                case "bigint":
+                  state.current = budgetedBigInt(state.current, budget, false, state.cost);
+                  delete state.cost; state.phase = "write";
+                  break;
+                case "write":
+                  receiver[state.offset! + state.index] = state.current as number | bigint;
+                  delete state.current; state.index++; state.phase = "step";
+                  break;
+                default: throw new TypeError("Invalid typed array set phase.");
+              }
             }
-            if (offset + length > targetStorage.length) throw new RangeError("Float32Array#set source is out of bounds.");
-            if (isNumericTypedArray(source)) copyTypedArrayElements(receiver, source, offset, budget);
-            else for (let index = 0; index < length; index++) {
-              budget.visitNode();
-              current = await bridge.getProperty!(sourceObject, String(index));
-              receiver[offset + index] = await typedArrayElement(current, targetStorage.Native, budget, bridge);
-            }
-            return undefined;
           } finally { release(); }
         })();
       }
@@ -1305,7 +1389,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString" || key === "copyWithin") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString" || key === "copyWithin" || key === "set") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

@@ -3514,6 +3514,61 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "TypedArray.set") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array set frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index"], ["offset", "targetLength", "length", "source", "current", "copy", "property", "conversion", "cost"]);
+      const phases = ["offset", "source", "length", "length-number", "bounds", "allocate", "clone", "typed-copy", "step", "get", "convert", "bigint", "write"];
+      const position = phases.indexOf(phase), index = integer(progress.index);
+      if (position < 0 || position < 6 && index !== 0) throw new TypeError("Invalid typed array set cursor.");
+      if ((position > 0) !== Object.hasOwn(progress, "offset") ||
+          (position > 1) !== Object.hasOwn(progress, "targetLength") ||
+          (position > 1) !== Object.hasOwn(progress, "source") ||
+          (position > 3) !== Object.hasOwn(progress, "length") ||
+          ["length-number", "convert", "bigint", "write"].includes(phase) !== Object.hasOwn(progress, "current") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "cost")) throw new TypeError("Invalid typed array set values.");
+      if (position > 0 && !(typeof progress.offset === "number" && Number.isInteger(progress.offset) && progress.offset >= 0) &&
+          !(position <= 4 && progress.offset !== null && typeof progress.offset === "object" && record(progress.offset).kind === "number" && record(progress.offset).value === "Infinity"))
+        throw new TypeError("Invalid typed array set offset.");
+      if (position > 1 && integer(progress.targetLength) > maxArrayLength) throw new TypeError("Invalid typed array set target length.");
+      const length = position > 3 ? integer(progress.length) : 0;
+      if (position > 3 && (index > length || position > 4 && (Number(progress.offset) + length > Number(progress.targetLength) ||
+          ["get", "convert", "bigint", "write"].includes(phase) && index === length))) throw new TypeError("Invalid typed array set range.");
+      if (position > 1) {
+        const source = reference(progress.source);
+        const typed = ["float32array", "typedarray"].includes(String(source.kind));
+        if (typed && ["length", "length-number", "step", "get", "convert", "bigint", "write"].includes(phase) ||
+            !typed && ["allocate", "clone", "typed-copy"].includes(phase)) throw new TypeError("Invalid typed array set source.");
+        if (progress.copy !== undefined) {
+          if (!["clone", "typed-copy"].includes(phase)) throw new TypeError("Unexpected typed array set copy.");
+          const copy = reference(progress.copy, ["float32array", "typedarray"]);
+          if (copy.length !== length || copy.lengthTracking !== undefined || copy.kind !== source.kind || copy.arrayType !== source.arrayType)
+            throw new TypeError("Invalid typed array set copy.");
+        } else if (phase === "clone") throw new TypeError("Missing typed array set copy.");
+      } else if (progress.copy !== undefined) throw new TypeError("Unexpected typed array set copy.");
+      if (progress.property !== undefined) {
+        if (!["length", "get"].includes(phase)) throw new TypeError("Unexpected typed array set property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["offset", "length-number", "convert"].includes(phase)) throw new TypeError("Unexpected typed array set conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array set conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array set conversion entry.");
+      }
+      if (phase === "bigint") {
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (integer(cost.index) > (typeof progress.current === "string" ? progress.current.length : 256)) throw new TypeError("Invalid typed array set BigInt conversion cost.");
+        if (progress.current !== null && typeof progress.current === "object" && record(progress.current).kind === "ref") reference(progress.current, ["symbol"]);
+      }
+      if (phase === "write" && typeof progress.current !== "number" &&
+          !(progress.current !== null && typeof progress.current === "object" && ["number", "bigint"].includes(String(record(progress.current).kind)))) throw new TypeError("Invalid typed array set element.");
+      if (!["offset", "length", "length-number", "get", "convert"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected typed array set call.");
+    }
     if (node.operation === "TypedArray.with" || node.operation === "TypedArray.fill") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array replacement frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

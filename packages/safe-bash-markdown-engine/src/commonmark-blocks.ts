@@ -787,7 +787,8 @@ export async function parseCommonMarkBlocks(
       container.node.source.end = endPoint(line);
     }
   }
-  finish();
+  // EOF terminates enclosing quotes just like a following unquoted line.
+  finish(stack.some(container => container.kind === "quote"));
   context.checkpoint(0);
   return document;
 }

@@ -3514,6 +3514,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "TypedArray.reverse" || node.operation === "TypedArray.toReversed") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid typed array reversal frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length"], ["result"]);
+      const length = integer(progress.length), index = integer(progress.index);
+      const copy = node.operation === "TypedArray.toReversed";
+      if (length > maxArrayLength || !(copy ? ["allocate", "copy"] : ["reverse"]).includes(phase) ||
+          index > (copy ? length : Math.floor(length / 2)) || phase === "allocate" && index !== 0)
+        throw new TypeError("Invalid typed array reversal cursor.");
+      if (phase === "copy") {
+        const result = reference(progress.result, ["float32array", "typedarray"]);
+        if (result.length !== length || result.lengthTracking !== undefined) throw new TypeError("Invalid reversed copy.");
+      } else if (progress.result !== undefined) throw new TypeError("Unexpected reversed copy.");
+    }
     if (node.operation === "TypedArray.sort" || node.operation === "TypedArray.toSorted") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array sort frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

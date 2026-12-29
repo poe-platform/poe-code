@@ -685,6 +685,7 @@ export function getTypedArrayMember(
   if (key === "BYTES_PER_ELEMENT") return storage.elementSize;
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
   const sorting = key === "sort" || key === "toSorted";
+  const reversing = key === "reverse" || key === "toReversed";
   const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
   const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
   const method = createSandboxClosure({
@@ -699,39 +700,44 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || searchMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
       const prototypeValue = defaultConstructor === undefined ? undefined : getSandboxDataProperty(defaultConstructor, "prototype", budget);
       const resultPrototype = prototypeValue !== null && typeof prototypeValue === "object" ? prototypeValue : undefined;
-      if (key === "toReversed") {
-        let result: NumericTypedArray | undefined;
-        const release = retainValues(budget, () => [receiver, result, ...args]);
+      if (reversing) {
+        const initial = {phase: key === "toReversed" ? "allocate" : "reverse", length: storage.length, index: 0};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; length: number; index: number; result?: NumericTypedArray;
+        };
+        const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
         try {
-          checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-          result = createOwnedTypedArray(storage.Native, [storage.length], budget);
-          if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          for (let index = 0; index < storage.length; index++) {
-            budget.visitNode();
-            result[index] = receiver[storage.length - index - 1]!;
+          if (state.phase === "allocate") {
+            checkTypedArrayAllocation(state.length, budget, storage.elementSize);
+            state.result = createOwnedTypedArray(storage.Native, [state.length], budget);
+            if (resultPrototype !== undefined) setSandboxPrototype(state.result, resultPrototype, budget);
+            state.phase = "copy";
+            createDataCheckpoint(budget, context)(state.result, 0, true);
           }
-          return result;
-        } finally { release(); }
-      }
-      if (key === "reverse") {
-        const release = retainValues(budget, () => [receiver, ...args]);
-        try {
-          const bytes = new Uint8Array(storage.buffer, storage.byteOffset, storage.length * storage.elementSize);
-          for (let lower = 0; lower < Math.floor(storage.length / 2); lower++) {
-            const upper = storage.length - lower - 1;
-            for (let offset = 0; offset < storage.elementSize; offset++) {
+          if (state.phase === "copy") {
+            while (state.index < state.length) {
               budget.visitNode();
-              const saved = bytes[lower * storage.elementSize + offset];
-              bytes[lower * storage.elementSize + offset] = bytes[upper * storage.elementSize + offset];
+              state.result![state.index] = receiver[state.length - state.index - 1]!;
+              state.index++;
+            }
+            return state.result;
+          }
+          const bytes = new Uint8Array(storage.buffer, storage.byteOffset, state.length * storage.elementSize);
+          while (state.index < Math.floor(state.length / 2)) {
+            const upper = state.length - state.index - 1;
+            budget.visitNode();
+            for (let offset = 0; offset < storage.elementSize; offset++) {
+              const saved = bytes[state.index * storage.elementSize + offset];
+              bytes[state.index * storage.elementSize + offset] = bytes[upper * storage.elementSize + offset];
               bytes[upper * storage.elementSize + offset] = saved;
             }
+            state.index++;
           }
           return receiver;
         } finally { release(); }
@@ -1208,7 +1214,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || searchMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

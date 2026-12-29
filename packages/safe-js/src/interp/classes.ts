@@ -6,7 +6,7 @@ import { getFunctionRealmPrototype, registerFunctionRealm, inheritExecution } fr
 import { getFunctionLength } from "../parse/bindings.js";
 import { functionSources } from "../parse/function-source.js";
 import { dynamicNodeSources, dynamicValueSources } from "../parse/function-source.js";
-import { accessorAdapter } from "./accessors.js";
+import { accessorAdapter, restrictedArgumentsAccessors } from "./accessors.js";
 import { createInterpretedClosure, executeClosure, type AsyncEvaluationContext, type AsyncEvaluationResult, type EvaluateAsyncNode } from "./async.js";
 import { createReflectionFrame, reflectionKey, type ReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
@@ -221,6 +221,7 @@ export function createClassConstructor(
   const scope = context.scope;
   const classContext = { ...context, inferredName: undefined, strict: true };
   const constructorNode = classConstructorNode(node);
+  const argumentsAccessor = restrictedArgumentsAccessors.get(context.budget.realm);
   const derived = node.superClass !== undefined;
   const appendCapturedValues = (append: (value: SandboxValue) => void): void => {
     if (classContext.sourceReference !== undefined) append(classContext.sourceReference);
@@ -279,7 +280,7 @@ export function createClassConstructor(
           ...invocationContext,
           compilation: invocation?.compilation ?? context.compilation,
           callStack: [...(invocation?.stack ?? context.callStack)],
-          functionEnvironment: {newTarget, homeObject: prototype, construction}
+          functionEnvironment: {newTarget, homeObject: prototype, construction, argumentsAccessor}
         }, evaluateNode, invocation?.executeSyncFrame === undefined ? invocation : {
           ...invocation,
           executeSyncFrame: async frame => {

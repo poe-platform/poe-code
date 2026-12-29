@@ -1,6 +1,6 @@
 import { createSandboxArguments, type SandboxArguments } from "./arguments.js";
 import { recordDeferredMaterialization, scopeDataRoots } from "./scope-data-roots.js";
-import type { SandboxObject, SandboxValue } from "./values.js";
+import type { SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
 
 const freeze = Object.freeze;
 const setPrototypeOf = Object.setPrototypeOf;
@@ -22,14 +22,15 @@ export class DeferredArguments {
     units: number;
     iterator: symbol;
     iteratorValue: SandboxValue;
+    restricted?: SandboxClosure;
   };
 
-  constructor(values: readonly SandboxValue[], iteratorValue?: SandboxValue) {
+  constructor(values: readonly SandboxValue[], iteratorValue?: SandboxValue, restricted?: SandboxClosure) {
     const captured: SandboxValue[] = setPrototypeOf([], null);
     const references: SandboxValue[] = setPrototypeOf([], null);
     // Object unit and length property. Symbol properties use the fresh internal
-    // symbol registry during measurement. The restricted native callee accessor
-    // retains no guest closure and has no data charge.
+    // symbol registry during measurement. Native callee accessors have no charge;
+    // guest accessors retain their creating realm's intrinsic.
     let units = 8;
     let eligible = true;
     for (let index = 0; index < values.length; index++) {
@@ -41,6 +42,10 @@ export class DeferredArguments {
       else if (typeof value === "symbol" || (typeof value === "object" && value !== null))
         references[references.length] = value;
     }
+    if (restricted !== undefined) {
+      units += 7;
+      references[references.length] = restricted;
+    }
     this.eligible = eligible;
     this.#snapshot = freeze({
       values: freeze(captured),
@@ -48,7 +53,8 @@ export class DeferredArguments {
       length: values.length,
       units,
       iterator,
-      iteratorValue
+      iteratorValue,
+      restricted
     });
     scopeDataRoots.set(this.root, {
       arguments: {
@@ -64,7 +70,7 @@ export class DeferredArguments {
     this.#resolving = true;
     try {
       const snapshot = this.#snapshot!;
-      const value = createSandboxArguments(snapshot.values, undefined, snapshot.iteratorValue);
+      const value = createSandboxArguments(snapshot.values, undefined, snapshot.iteratorValue, snapshot.restricted);
       if (value.length !== snapshot.length) value.length = snapshot.length;
       this.#value = value;
       this.#snapshot = undefined;

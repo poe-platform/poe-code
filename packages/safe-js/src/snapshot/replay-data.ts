@@ -1,3 +1,4 @@
+import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import { MAX_DATA_DEPTH } from "../graph-depth.js";
 import { getClosureOrigin } from "../interp/closure-origin.js";
 import { classOrigins } from "../interp/classes.js";
@@ -1064,7 +1065,8 @@ export function decodeReplayData(
         validateArgumentsProperties(data, "arguments");
         if (data.kind !== "arguments") throw new TypeError("Invalid replay arguments.");
         const iterator = compilation.owner === undefined ? undefined : getArrayValuesIntrinsic(compilation.owner.budget);
-        const args = createSandboxArguments([], undefined, iterator);
+        const args = createSandboxArguments([], undefined, iterator, compilation.owner === undefined ? undefined
+          : restrictedArgumentsAccessors.get(compilation.owner.budget.realm));
         restored.set(id, args);
         initializeValues.push(() => {
           if (!data.lengthBeforeCallee) delete args.length;

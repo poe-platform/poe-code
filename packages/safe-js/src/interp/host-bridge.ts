@@ -1,3 +1,4 @@
+import { restrictedArgumentsAccessors } from "./accessors.js";
 import {SnapshotValidationError} from "../error/shape.js";
 import {invokeRawClosure} from "./values.js";
 import {runCallTrampoline} from "./tail-call.js";
@@ -1830,7 +1831,7 @@ function* copyHostValueNode(
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
     const copy = createSandboxArguments([], unrestrictedArgumentObjects.has(value) ? {callee: undefined} : undefined,
-      getArrayValuesIntrinsic(budget));
+      getArrayValuesIntrinsic(budget), restrictedArgumentsAccessors.get(budget.realm));
     state.seen.set(value, copy);
     yield copySandboxArgumentPropertiesOperation(value, copy, (entry, key) => {
       const segment = budget.allocateString(String(key));

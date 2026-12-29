@@ -7,6 +7,7 @@ type NativeAccessor = (...args: never[]) => unknown;
 const accessorClosures = new WeakMap<object, SandboxClosure>();
 const getterAdapters = new WeakMap<SandboxClosure, () => undefined>();
 const setterAdapters = new WeakMap<SandboxClosure, (value: unknown) => void>();
+export const restrictedArgumentsAccessors = new WeakMap<Budget, SandboxClosure>();
 const readAccessorClosure = WeakMap.prototype.get.bind(accessorClosures);
 const writeAccessorClosure = WeakMap.prototype.set.bind(accessorClosures);
 const readGetterAdapter = WeakMap.prototype.get.bind(getterAdapters);

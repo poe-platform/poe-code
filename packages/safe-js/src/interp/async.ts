@@ -45,6 +45,7 @@ import { generatorPrototypes } from "./generator-prototypes.js";
 import { retainValues, runResources } from "./resources.js";
 import { functionSources, functionStrictness } from "../parse/function-source.js";
 import { getRealmGlobalObject } from "./intrinsics.js";
+import { restrictedArgumentsAccessors } from "./accessors.js";
 import { createSandboxBox } from "./boxed.js";
 import { createMappedSandboxArguments } from "./arguments.js";
 import { getGeneratorOrigin, registerClosureOrigin, registerGeneratorOrigin, type GeneratorOrigin } from "./closure-origin.js";
@@ -94,6 +95,7 @@ export type AsyncEvaluationContext = {
   strict?: boolean;
   inferredName?: string;
   functionEnvironment?: {
+    argumentsAccessor?: SandboxClosure;
     classInitializer?: true;
     newTarget?: SandboxClosure;
     homeObject?: SandboxObject | SandboxClosure;
@@ -245,7 +247,8 @@ export function createInterpretedClosure(
   if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
     context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined};
   if (node.type !== "ArrowFunctionExpression") {
-    context = { ...context, functionEnvironment: { homeObject } };
+    context = { ...context, functionEnvironment: { homeObject,
+      argumentsAccessor: restrictedArgumentsAccessors.get(context.budget.realm) } };
     ownsCaptureContext = true;
   }
   if (node.type !== "ArrowFunctionExpression" && node.generator) {
@@ -286,7 +289,7 @@ export function createInterpretedClosure(
             {
               ...invocationContext,
               callee: closure,
-              functionEnvironment: { newTarget },
+              functionEnvironment: { newTarget, argumentsAccessor: context.functionEnvironment?.argumentsAccessor },
               compilation: callContext?.execution !== undefined || callContext?.compilation?.owner?.budget === invocationContext.budget ? callContext?.compilation : context.compilation,
               callStack: [...(callContext?.stack ?? context.callStack)]
             },
@@ -879,9 +882,10 @@ export async function createClosureScope(
       context.budget.allocateArrayLength(args.length);
       if (!mapped) {
         const kind = functionStrictness.get(node) === false && !separateParameters ? "var" : "let";
+        const restricted = context.functionEnvironment?.argumentsAccessor ?? restrictedArgumentsAccessors.get(context.budget.realm);
         if (context.scriptScope !== undefined || context.moduleInstantiated !== undefined)
-          scope.declareDeferredArguments("arguments", kind, args, getArrayValuesIntrinsic(context.budget));
-        else scope.declare("arguments", kind, createSandboxArguments(args, undefined, getArrayValuesIntrinsic(context.budget)));
+          scope.declareDeferredArguments("arguments", kind, args, getArrayValuesIntrinsic(context.budget), restricted);
+        else scope.declare("arguments", kind, createSandboxArguments(args, undefined, getArrayValuesIntrinsic(context.budget), restricted));
       }
     }
   }

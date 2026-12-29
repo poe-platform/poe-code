@@ -1,3 +1,4 @@
+import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
@@ -1368,7 +1369,9 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       restorePropertyDescriptors(properties, serialized.state.properties, (entry: SerializedSnapshotValue) => deserializeValue(entry, state));
       const descriptors: Record<PropertyKey, PropertyDescriptor> = Object.getOwnPropertyDescriptors(properties);
       if (serialized.nativeIterator) descriptors[Symbol.iterator] = {...descriptors[Symbol.iterator], value: getArrayValuesIntrinsic(state.budget) ?? Array.prototype.values};
-      if (serialized.restrictedCallee) descriptors.callee = Object.getOwnPropertyDescriptor(createSandboxArguments([]), "callee")!;
+      if (serialized.restrictedCallee && "value" in descriptors.callee)
+        descriptors.callee = Object.getOwnPropertyDescriptor(createSandboxArguments([], undefined, undefined,
+          restrictedArgumentsAccessors.get(state.budget.realm)), "callee")!;
       Object.defineProperties(args, descriptors);
       markDescriptorObject(args);
       if (serialized.state.prototype !== undefined)
@@ -1381,16 +1384,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   }
 
   if (serialized.kind === "arguments") {
-    const args = createSandboxArguments([]);
-    if (!serialized.lengthBeforeCallee) delete args.length;
+    const args = Object.defineProperty({}, sandboxArgumentsBrand, {value: true});
     state.heapValueById.set(id, args as RuntimeSnapshotValue);
-    for (const [key, descriptor] of Object.entries(serialized.properties)) {
-      Object.defineProperty(args, key, {
-        ...descriptor,
-        value: deserializeValue(descriptor.value, state)
-      });
-    }
+    const properties = Object.fromEntries(Object.entries(serialized.properties).map(([key, descriptor]) =>
+      [key, {...descriptor, value: deserializeValue(descriptor.value, state)}]));
     state.initializeIterators.push(() => {
+      const defaults = createSandboxArguments([], undefined, undefined, restrictedArgumentsAccessors.get(state.budget.realm));
+      if (!serialized.lengthBeforeCallee) delete defaults.length;
+      Object.defineProperties(args, Object.getOwnPropertyDescriptors(defaults));
+      Object.defineProperties(args, properties);
       if (serialized.iterator === null) {
         Reflect.deleteProperty(args, Symbol.iterator);
       } else {
@@ -2786,7 +2788,8 @@ async function executeRestoredClosure(
     if (node.type !== "ArrowFunctionExpression") {
       scope.declare("this", "const", thisValue);
       state.budget.allocateArrayLength(args.length);
-      scope.declare("arguments", "let", createSandboxArguments(args, undefined, getArrayValuesIntrinsic(state.budget)));
+      scope.declare("arguments", "let", createSandboxArguments(args, undefined, getArrayValuesIntrinsic(state.budget),
+        restrictedArgumentsAccessors.get(state.budget.realm)));
     }
 
     for (let index = 0; index < node.params.length; index += 1) {

@@ -13,7 +13,7 @@ import { retainValues } from "../resources.js";
 import type { DynamicFunctionKind, DynamicCompilationProgress } from "../../parse/parser.js";
 import { asyncFunctionPrototypes, generatorPrototypes } from "../generator-prototypes.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { accessorAdapter } from "../accessors.js";
+import { accessorAdapter, restrictedArgumentsAccessors } from "../accessors.js";
 
 export function createFunctionPrototype(realmBudget: Budget, installHasInstance = true) {
   const prototype = createSandboxClosure({ guest: true, sandbox: true, name: "", length: 0, call: () => undefined });
@@ -21,6 +21,7 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
   const restricted = createSandboxClosure({ guest: true, sandbox: true, name: "", length: 0,
     call: () => { throw new TypeError("Restricted function property."); }
   });
+  restrictedArgumentsAccessors.set(realmBudget.realm, restricted);
   const restrictedProperties = materializeFunctionProperties(restricted);
   Object.defineProperties(restrictedProperties, {
     length: { configurable: false }, name: { configurable: false }

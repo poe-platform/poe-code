@@ -1,5 +1,6 @@
 import { createTrackedProxy } from "../platform/types.js";
-import type { SandboxObject, SandboxValue } from "./values.js";
+import type { SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
+import {accessorAdapter} from "./accessors.js";
 import { getIntrinsicIdentity } from "./intrinsics.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { hasOwnPropertyBrand } from "./object-model.js";
@@ -65,12 +66,14 @@ export function createMappedSandboxArguments(
   return result;
 }
 
-export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}, iterator?: SandboxValue): SandboxArguments {
-  const result = (unrestricted === undefined ? (function () {
+export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}, iterator?: SandboxValue, restricted?: SandboxClosure): SandboxArguments {
+  const result = (unrestricted === undefined && restricted === undefined ? (function () {
     return arguments;
   })() : Object.defineProperties({}, {
     length: {value: 0, writable: true, configurable: true},
-    callee: {value: unrestricted.callee, writable: true, configurable: true},
+    callee: unrestricted === undefined
+      ? {get: accessorAdapter(restricted!, "get"), set: accessorAdapter(restricted!, "set")}
+      : {value: unrestricted.callee, writable: true, configurable: true},
     [Symbol.iterator]: {value: Array.prototype.values, writable: true, configurable: true}
   })) as unknown as SandboxObject;
   for (let index = 0; index < values.length; index += 1) {

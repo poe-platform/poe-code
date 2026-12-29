@@ -33,7 +33,7 @@ import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js
 import { getCollectionProperties, collectionGuestProperties, copyCollectionPropertiesOperation } from "./collection-properties.js";
 export { getCollectionProperties } from "./collection-properties.js";
 export { getRegexProperties } from "./regexp-properties.js";
-import { retainedAccessorClosures } from "./accessors.js";
+import { retainedAccessorClosures, restrictedArgumentsAccessors } from "./accessors.js";
 import { retainValues, runResources } from "./resources.js";
 import { errorPrototypes } from "./error-prototypes.js";
 import { isSandboxMap, isSandboxSet, sandboxMapBrand, sandboxSetBrand } from "./collection-brands.js";
@@ -2944,8 +2944,11 @@ function* copyToSandboxNode(
     const budget = state.compilation?.owner?.budget;
     const originalIterator = typeof iterator === "object" && iterator !== null ? iterator : undefined;
     const realmIterator = budget === undefined ? undefined : getArrayValuesIntrinsic(budget);
+    const originalRestricted = retainedAccessorClosures(Object.getOwnPropertyDescriptor(value, "callee") ?? {})[0];
+    const realmRestricted = budget === undefined ? undefined : restrictedArgumentsAccessors.get(budget.realm);
     const copy = createSandboxArguments([], unrestrictedArgumentObjects.has(value) ? {callee: undefined} : undefined,
-      cloneSandboxCollections ? originalIterator ?? realmIterator : realmIterator ?? originalIterator);
+      cloneSandboxCollections ? originalIterator ?? realmIterator : realmIterator ?? originalIterator,
+      cloneSandboxCollections ? originalRestricted ?? realmRestricted : realmRestricted ?? originalRestricted);
     state.seen.set(value, copy);
     (yield copySandboxArgumentPropertiesOperation(value, copy, (entry, key) =>
       copyToSandboxNode(entry, state, joinPath(path, key), cloneSandboxCollections, depth + 1)

@@ -38,7 +38,7 @@ import { createSandboxTemporalPlainDate, temporalPlainDateFields, temporalPlainD
 import { createSandboxTemporalPlainMonthDay, temporalPlainMonthDayFields, type TemporalPlainMonthDayFields } from "../interp/temporal-plain-month-day.js";
 import { createSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields, type TemporalPlainYearMonthFields } from "../interp/temporal-plain-year-month.js";
 
-let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean }> | undefined;
+let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean; restrictedArguments: boolean }> | undefined;
 
 const objectKinds = ["object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
   "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
@@ -51,15 +51,16 @@ const objectKinds = ["object", "array", "map", "set", "float32array", "typedarra
   "array-iterator", "string-iterator", "async-disposable-stack", "disposable-stack", "iterator-wrapper", "iterator-helper",
   "guest-collection-iterator", "guest-regexp-iterator", "guest-finalization-registry"];
 
-function intrinsicCatalogue(): Map<string, { callable: boolean; constructible: boolean }> {
+function intrinsicCatalogue(): Map<string, { callable: boolean; constructible: boolean; restrictedArguments: boolean }> {
   if (intrinsicKinds !== undefined) return intrinsicKinds;
   const budget = new Budget();
   try {
     createBuiltinBindings({ budget });
-    const kinds = new Map<string, { callable: boolean; constructible: boolean }>();
+    const kinds = new Map<string, { callable: boolean; constructible: boolean; restrictedArguments: boolean }>();
+    const restricted = resolveIntrinsicIdentity(budget, '["%ThrowTypeError%"]');
     for (const id of listIntrinsicIdentities(budget)) {
       const value = resolveIntrinsicIdentity(budget, id);
-      if (getIntrinsicIdentity(value) === id) kinds.set(id, { callable: isSandboxClosure(value), constructible: isSandboxClosure(value) && value.construct !== undefined });
+      if (getIntrinsicIdentity(value) === id) kinds.set(id, { callable: isSandboxClosure(value), constructible: isSandboxClosure(value) && value.construct !== undefined, restrictedArguments: value === restricted });
     }
     intrinsicKinds = kinds;
     return kinds;
@@ -154,7 +155,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.restrictedCallee) {
       const callee = record(properties.find(([key]) => key === "callee")?.[1]);
-      if (callee.kind !== "data" || !absent(callee.value) || callee.writable !== false || callee.enumerable !== false || callee.configurable !== false)
+      const native = callee.kind === "data" && absent(callee.value) && callee.writable === false;
+      const getter = callee.kind === "accessor" ? record(callee.get) : undefined;
+      const setter = callee.kind === "accessor" ? record(callee.set) : undefined;
+      const target = getter?.kind === "ref" ? record(heap[String(getter.id)]) : undefined;
+      const guest = target?.kind === "intrinsic" && intrinsicCatalogue().get(String(target.id))?.restrictedArguments === true
+        && setter?.kind === "ref" && getter!.id === setter.id;
+      if ((!native && !guest) || callee.enumerable !== false || callee.configurable !== false)
         throw new TypeError("Invalid restricted arguments callee descriptor.");
     }
     return true;

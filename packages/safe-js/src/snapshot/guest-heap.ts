@@ -332,6 +332,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     parameters: [...mapped.parameters], nativeIterator: Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value === Array.prototype.values,
     state: captureObjectState(value, entry => encode(entry === Array.prototype.values ? undefined : entry))!};
   if (isSandboxArguments(value) && (hasGuestObjectState(value) || hasExplicitSandboxPrototype(value) || privateElements.has(value)
+      || retainedAccessorClosures(Object.getOwnPropertyDescriptor(value, "callee") ?? {}).length > 0
       || ownSerializableSymbolKeys(value).some(key => key !== Symbol.iterator)
       || Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value !== Array.prototype.values)) {
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -340,7 +341,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     // Native arguments intrinsics have explicit wire markers. All guest
     // descriptors, including their order and accessor closures, stay intact.
     if (nativeIterator) descriptors[Symbol.iterator] = {...descriptors[Symbol.iterator], value: undefined};
-    if (restrictedCallee) descriptors.callee = {value: undefined, configurable: false, enumerable: false, writable: false};
+    if (restrictedCallee && retainedAccessorClosures(descriptors.callee).length === 0)
+      descriptors.callee = {value: undefined, configurable: false, enumerable: false, writable: false};
     const properties = Object.defineProperties(Object.create(null), descriptors);
     if (!Object.isExtensible(value)) Object.preventExtensions(properties);
     return {kind: "guest-arguments", nativeIterator, restrictedCallee, state: {

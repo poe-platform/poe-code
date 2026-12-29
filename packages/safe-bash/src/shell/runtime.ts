@@ -66,7 +66,8 @@ import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanu
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
 import { collectBytes, createBufferedOutput, outputFailure } from "../contracts/io.js";
-import { defaultEchoExecutors, formatPrintf, printfCommand } from "../commands/basic.js";
+import { defaultEchoExecutors } from "../commands/basic.js";
+import { formatPrintf, printfCommandLimits, type PrintfLimits } from "../commands/printf/index.js";
 export const customRegisteredCommands = new WeakSet<object>();
 export const customRegisteredRegistries = new WeakSet<CommandRegistry>();
 export const replacedBuiltinCommands = new WeakSet<object>();
@@ -7990,7 +7991,7 @@ export class Runtime {
     const fastCommandPath = typeof name === "string" && (shellBuiltinNames.has(name)
       || (hashed ? !hashed.checkDot && (hashed.path === `/bin/${name}` || hashed.path === `/usr/bin/${name}`) : implicitPath));
     const fastInline = !(typeof name === "string" && state.disabledBuiltins?.has(name)) && !state.externalInvocation && this.middleware.length === 0 && typeof name === "string" && (!externalDef || (!customRegisteredCommands.has(externalDef.execute) && !customRegisteredRegistries.has(this.commands))) && !(!bypassFunctions && state.functions.has(name)) && !state.extensions?.builtins.has(name) && name !== "." && name !== "source" && name !== "eval" && name !== "command" && name !== "builtin" && name !== "type" && name !== "read" && name !== "mapfile" && name !== "readarray";
-    if ( this.dispatchFastCommand && fastInline && fastCommandPath && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && externalDef.execute === printfCommand.execute && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
+    if ( this.dispatchFastCommand && fastInline && fastCommandPath && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && printfCommandLimits.has(externalDef.execute) && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
       try {
         if (!shellBuiltinNames.has(name) && !defaultPath && state.hashall !== false) {
           const entry = hashed ?? { path: `/bin/${name}`, hits: 0, checkDot: false };
@@ -8553,9 +8554,10 @@ export class Runtime {
         const virtualName = externalPath !== undefined ? this.virtualExecutable(pathOf(state, externalPath))
           : context.command.includes("/") ? this.virtualExecutable(pathOf(state, context.command)) : undefined;
         const definition = disabled && virtualName === undefined ? undefined : this.commands.get(virtualName ?? context.command);
-        if (!state.externalInvocation && !state.disabledBuiltins?.has("printf") && context.command === "printf" && definition?.execute === printfCommand.execute && (context.args.length === 0 || context.args[0]?.startsWith("-") || context.args[0]?.includes("n"))) {
+        const printfLimits = context.command === "printf" && definition ? printfCommandLimits.get(definition.execute) : undefined;
+        if (!state.externalInvocation && !state.disabledBuiltins?.has("printf") && printfLimits && (context.args.length === 0 || context.args[0]?.startsWith("-") || context.args[0]?.includes("n"))) {
           ensureRuntimeContext();
-          return { exitCode: await this.printfBuiltin(context, state, assignments) };
+          return { exitCode: await this.printfBuiltin(context, state, assignments, printfLimits) };
         }
         if (!definition) {
           ensureRuntimeContext();
@@ -10752,7 +10754,7 @@ export class Runtime {
       await stdout.write(quoted);
     } finally { allocation.close(); }
   }
-  private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
+  private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>, limits: PrintfLimits): Promise<number> {
     const incoming = getCommandArguments(context);
     let offset = 0;
     let name = "";
@@ -10885,7 +10887,7 @@ export class Runtime {
           await this.discardVariable(previous);
           assignments.delete(target);
         }
-      })).exitCode; }
+      }, limits)).exitCode; }
       catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof UsageError)) throw error;

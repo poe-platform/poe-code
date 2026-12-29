@@ -65,6 +65,11 @@ export class LocalTemplate {
       }
       return {key, value};
     };
+    const afterEndline = (position: number) => {
+      if (this.template![position] === "\r") position++;
+      if (this.template![position] === "\n") position++;
+      return position;
+    };
     const render = async (start: number, end: number, bindings: Record<string, MetadataValue>, depth: number): Promise<string> => {
       c.bound("depth", depth);
       const parts: string[] = []; let length = 0;
@@ -82,6 +87,9 @@ export class LocalTemplate {
         const loop = token.startsWith("for(") && token.endsWith(")"), condition = token.startsWith("if(") && token.endsWith(")");
         if (loop || condition) {
           const {key, value} = expression(token.slice(loop ? 4 : 3, -1), bindings);
+          // A newline immediately after the opener makes this a multiline block.
+          const bodyStart = afterEndline(i), multiline = bodyStart !== i;
+          i = bodyStart;
           let nesting = 1, cursor = i, alternate = -1, separator = -1, finish = -1, finishEnd = -1;
           while (cursor < end) {
             await c.cooperate();
@@ -95,16 +103,17 @@ export class LocalTemplate {
             cursor = b + 1;
           }
           if (finish < 0) c.fail("E_PARSE", "Unclosed template block");
+          if (multiline) finishEnd = afterEndline(finishEnd);
           if (loop) {
             if (alternate >= 0) c.fail("E_PARSE", "Unexpected else in template loop");
             let first = true;
             for (const item of Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]) {
-              if (!first && separator >= 0) append(await render(separator + 5, finish, bindings, depth + 1));
+              if (!first && separator >= 0) append(await render(multiline ? afterEndline(separator + 5) : separator + 5, finish, bindings, depth + 1));
               append(await render(i, separator < 0 ? finish : separator, {...bindings, [key]: item, it: item}, depth + 1));
               first = false;
             }
           } else if (typeof value === "number" || value && (!Array.isArray(value) || value.length)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
-          else if (alternate >= 0) append(await render(alternate + 6, finish, bindings, depth + 1));
+          else if (alternate >= 0) append(await render(multiline ? afterEndline(alternate + 6) : alternate + 6, finish, bindings, depth + 1));
           i = finishEnd;
         } else {
           const value = stringify(expression(token, bindings).value);

@@ -51,6 +51,11 @@ export class RetainedTemplate {
     }
     return -1;
   }
+  private async afterEndline(position: number): Promise<number> {
+    if (await this.char(position) === "\r") position++;
+    if (await this.char(position) === "\n") position++;
+    return position;
+  }
   private async equal(start: number, end: number, value: string): Promise<boolean> {
     if (end - start !== value.length) return false;
     for (let i = 0; i < value.length; i++) if (await this.char(start + i) !== value[i]) return false;
@@ -216,6 +221,9 @@ export class RetainedTemplate {
           variable = await this.field(variables!, variable, from, fieldStart);
         }
         if (loop || condition) {
+          // Keep multiline state local to this block, including nested loops.
+          const bodyStart = await this.afterEndline(cursor), multiline = bodyStart !== cursor;
+          cursor = bodyStart;
           let nesting = 1, scan = cursor, alternate = -1, separator = -1, finish = -1, finishEnd = -1;
           while (scan < end) {
             await context.cooperate();
@@ -234,6 +242,9 @@ export class RetainedTemplate {
             scan = b + 1;
           }
           if (finish < 0) context.fail("E_PARSE", "Unclosed template block");
+          if (multiline) finishEnd = await this.afterEndline(finishEnd);
+          const alternateStart = alternate < 0 ? -1 : multiline ? await this.afterEndline(alternate + 6) : alternate + 6;
+          const separatorStart = separator < 0 ? -1 : multiline ? await this.afterEndline(separator + 5) : separator + 5;
           if (loop && alternate >= 0) context.fail("E_PARSE", "Unexpected else in template loop");
           const truthy = variable ? await this.truthy(variables!, variable) : Boolean(value?.units);
           let item = variable, arrayEnd = 0;
@@ -242,13 +253,13 @@ export class RetainedTemplate {
             if (header.kind === "array") {arrayEnd = header.end; item = header.children ? item + 32 : 0;}
             else if (header.kind === "literal" && await variables!.smallText(item, 4) === "null") item = 0;
           }
-          const selectedStart = loop ? item || value ? cursor : -1 : truthy ? cursor : alternate < 0 ? -1 : alternate + 6;
+          const selectedStart = loop ? item || value ? cursor : -1 : truthy ? cursor : alternateStart;
           const selectedEnd = loop && separator >= 0 ? separator : !loop && truthy && alternate >= 0 ? alternate : finish;
           if (selectedStart >= 0) {
             context.bound("depth", depth + 1);
             // Parent continuation, loop body/binding, separator continuation and inherited pipes.
             const bytes = new Uint8Array(168), view = new DataView(bytes.buffer);
-            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length, separator < 0 ? -1 : separator + 5, finish, 0, keyEnd, expressionEnd, pipeScope, value?.first ?? 0, value?.last ?? 0, value?.units ?? 0, loop && value ? 1 : 0].forEach((n, i) => view.setFloat64(i * 8, n, true));
+            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length, separatorStart, finish, 0, keyEnd, expressionEnd, pipeScope, value?.first ?? 0, value?.last ?? 0, value?.units ?? 0, loop && value ? 1 : 0].forEach((n, i) => view.setFloat64(i * 8, n, true));
             stack = await this.storage.append(bytes); length = 0; depth++; cursor = selectedStart; end = selectedEnd;
           } else cursor = finishEnd;
         } else {

@@ -597,8 +597,11 @@ pub fn execute(
             config.consume_fuel(true);
             config.set_stack_limits(wasmi::StackLimits::new(1024, 1024 * 1024, 8192).unwrap());
             let engine = Engine::new(&config);
-            let module = Module::new(&engine, include_bytes!("../engine/quickjs.wasm").as_slice())
-                .map_err(|e| e.to_string())?;
+            let module = Module::new(
+                &engine,
+                include_bytes!(concat!(env!("OUT_DIR"), "/quickjs.wasm")).as_slice(),
+            )
+            .map_err(|e| e.to_string())?;
             Ok((engine, module))
         })
         .as_ref()

@@ -108,10 +108,13 @@ const nodeDirectory = path.join(repoRoot, "packages/safe-bash-command-node");
 const nodeSource = path.join(sourceDir, "packages/safe-bash-command-node");
 cpSync(path.join(nodeDirectory, "engine"), path.join(nodeSource, "engine"), {recursive: true});
 mkdirSync(path.join(nodeSource, "native"), {recursive: true});
-const nodeAssets = existsSync(path.join(nodeDirectory, "dist/native"))
+const nodeAssets = existsSync(path.join(nodeDirectory, "dist/native/snapshot.bin")) && existsSync(path.join(nodeDirectory, "dist/platform/node.wasm"))
   ? path.join(nodeDirectory, "dist/native")
   : path.join(repoRoot, "node_modules/safe-bash-command-node/dist/native");
 cpSync(nodeAssets, path.join(nodeSource, "native"), {recursive: true});
+// The saved heap contains engine-specific pointers; keep its engine alongside it.
+copyFileSync(path.join(nodeAssets, "../platform/node.wasm"), path.join(nodeSource, "engine/quickjs.wasm"));
+copyFileSync(path.join(nodeAssets, "../platform/engine.mjs"), path.join(nodeSource, "engine/loader.mjs"));
 copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(distDir, "LICENSE.NODE"));
 copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(nodeSource, "LICENSE.NODE"));
 for (const file of [

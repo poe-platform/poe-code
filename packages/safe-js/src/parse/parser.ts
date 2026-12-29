@@ -4245,38 +4245,17 @@ class Parser {
       return undefined;
     }
 
-    let depth = 0;
-    for (let index = startIndex; index < this.tokens.length; index += 1) {
-      const token = this.readToken(index)!;
-      if (token.type !== "punctuator") {
-        continue;
-      }
-
-      if (token.value === "(") {
-        depth += 1;
-        continue;
-      }
-
-      if (token.value === ")") {
-        depth -= 1;
-        if (depth === 0) {
-          const arrowToken = this.readToken(index + 1);
-          if (arrowToken?.value !== "=>") {
-            return undefined;
-          }
-
-          if (hasLineBreakBetween(token, arrowToken)) {
-            throw new Error(
-              `Unexpected line break before '=>' at line ${arrowToken.start.line}, column ${arrowToken.start.column}.`
-            );
-          }
-
-          return index + 1;
-        }
-      }
+    const closingIndex = this.closingParentheses.get(startIndex);
+    if (closingIndex === undefined) return undefined;
+    const arrowToken = this.readToken(closingIndex + 1);
+    if (arrowToken?.value !== "=>") return undefined;
+    const closeToken = this.readToken(closingIndex)!;
+    if (hasLineBreakBetween(closeToken, arrowToken)) {
+      throw new Error(
+        `Unexpected line break before '=>' at line ${arrowToken.start.line}, column ${arrowToken.start.column}.`
+      );
     }
-
-    return undefined;
+    return closingIndex + 1;
   }
 
   private findTopLevelForIterationOperator(startIndex: number): Token | undefined {

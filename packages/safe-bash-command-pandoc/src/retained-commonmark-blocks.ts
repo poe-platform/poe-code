@@ -23,7 +23,7 @@ export class RetainedCommonMarkBlocks {
   private firstDefinition = 0;
   private lastDefinition = 0;
   private buckets = 0;
-  constructor(readonly source: RetainedSourceText, private readonly tape: PagedStorage, private readonly context: AdapterContext, readonly sourceName = "input", private readonly extensions: Readonly<Record<string, boolean>> = {}) {}
+  constructor(readonly source: RetainedSourceText, private readonly tape: PagedStorage, private readonly context: AdapterContext, readonly sourceName = "input", private readonly extensions: Readonly<Record<string, boolean>> = {}, readonly sourceLocation = async (line: number, column: number) => `${line}:${column}`) {}
   private async put(position: number, values: readonly number[]): Promise<void> {
     const bytes = new Uint8Array(values.length * 8), view = new DataView(bytes.buffer);
     values.forEach((value, index) => view.setFloat64(index * 8, value, true)); await this.tape.write(position, bytes);
@@ -180,7 +180,7 @@ export class RetainedCommonMarkBlocks {
       if (this.extensions.pandoc_last_reference && previousDefinition &&
         (!await this.sameDefinitionText(previousDefinition.destination, candidate.destination) || !await this.sameDefinitionText(previousDefinition.title, candidate.title))) {
         this.context.report({code: "W_DUPLICATE_LINK_REFERENCE", operation: "read", format: "markdown",
-          message: `Duplicate link reference '[${candidate.label}]' at line ${firstLine.line} column ${firstLine.column}`, location: `${firstLine.line}:${firstLine.column}`});
+          message: `Duplicate link reference '[${candidate.label}]' at line ${firstLine.line} column ${firstLine.column}`, location: await this.sourceLocation(firstLine.line, firstLine.column)});
       }
       if (this.extensions.pandoc_last_reference || !previousDefinition) {
         const label = await this.source.append([candidate.label]), bucket = this.buckets + this.hash(candidate.label) * 8, previous = (await this.get(bucket, 1))[0]!;

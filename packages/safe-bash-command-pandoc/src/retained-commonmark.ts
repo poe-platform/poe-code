@@ -111,6 +111,10 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
       const input = inputs[source - 1]!;
       return fileScope ? input : {...input, source: input.source ?? `input[${source - 1}]`};
     };
+    const sourceLocation = async (line: number, column: number) => {
+      const index = await sourceAt(line), origin = originFor(index + 1);
+      return origin.source ? `${origin.source}:${fileScope ? line : line - (await get(index)).line + 1}:${column}` : `${line}:${column}`;
+    };
     const originStorage = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
     const releaseOrigins = context.onClose(() => originStorage.close());
     const astOrigins = new RetainedOrigins(originStorage, units => context.cooperate(units)); astOrigins.clear();
@@ -172,7 +176,7 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
           }
         };
         await merge(wire.rootPosition);
-        const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
+        const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions, sourceLocation);
         await parser.parse(range, extensions.yaml_metadata_block === false ? undefined : async start => {
           const envelope = await yamlMetadataEnvelope(source, {start, end: range.end}, context);
           if (!envelope) return;
@@ -181,7 +185,7 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
             let end = value.end;
             while (end > value.start && [" ", "\t"].includes(await source.unit(end - 1))) {end--; await context.cooperate();}
             if (end > value.start && await source.unit(end - 1) === "\n") {
-              const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions);
+              const parser = new RetainedCommonMarkBlocks(source, tape, context, inputs[readerIndex]!.base, extensions, sourceLocation);
               await parser.parse(value);
               const blocks = await assembleRetainedCommonMark(parser, ast, tape, context, extensions);
               await normalize(blocks);

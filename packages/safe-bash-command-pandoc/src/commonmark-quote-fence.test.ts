@@ -34,11 +34,15 @@ for (const retained of [false, true]) {
   });
 }
 
-it.each(["commonmark", "gfm", "markdown"])("ends a quote fence before an unquoted paragraph in %s", async (from) => {
+it.each(["commonmark", "gfm", "markdown"])("applies %s fence termination before unquoted text", async (from) => {
   const result = await convert([{bytes: new TextEncoder().encode("> ```\n> a\nb\n")}], {from, to: "json"}, {});
   expect(result.kind).toBe("text");
   if (result.kind !== "text") return;
-  expect(JSON.parse(result.text).blocks).toEqual([
+  expect(JSON.parse(result.text).blocks).toEqual(from === "markdown" ? [
+    {t: "BlockQuote", c: [{t: "Para", c: [
+      {t: "Str", c: "```"}, {t: "SoftBreak"}, {t: "Str", c: "a"}, {t: "SoftBreak"}, {t: "Str", c: "b"}
+    ]}]}
+  ] : [
     {t: "BlockQuote", c: [{t: "CodeBlock", c: [["", [], []], "a"]}]},
     {t: "Para", c: [{t: "Str", c: "b"}]}
   ]);

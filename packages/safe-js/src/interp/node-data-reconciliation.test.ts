@@ -38,3 +38,12 @@ it.each([
   expect(scans).toHaveBeenCalled();
   expect(scans.mock.calls.length).toBeLessThan(30);
 });
+
+it.each([undefined, Infinity])("keeps unlimited typeof reads free of per-identifier heap scans (%s)", async dataSize => {
+  const budget = new Budget({dataSize});
+  const scans = vi.spyOn(Budget.prototype, "reconcileCompileData");
+  const source = `const retained = new Array(1000).fill(0); let kind; ${"kind = typeof retained;".repeat(100)} return kind;`;
+  expect(await run(source, {budget})).toMatchObject({ok: true, returnValue: "object"});
+  expect(scans).toHaveBeenCalled();
+  expect(scans.mock.calls.length).toBeLessThan(30);
+});

@@ -3722,7 +3722,7 @@ async function evaluateUnaryExpression(
     }
     const {reference, value} = await evaluateBinding(node.argument, context, "get");
     if (reference.kind === "unresolvable") return {kind: "normal", hasValue: true, value: "undefined"};
-    reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent);
+    reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent, true);
     return {
       kind: "normal",
       hasValue: true,

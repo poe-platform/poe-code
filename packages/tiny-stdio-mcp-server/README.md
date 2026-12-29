@@ -18,6 +18,11 @@ npm install tiny-stdio-mcp-server
 
 ## Quick start
 
+Tool concurrency, queued tool calls, active requests, and tool execution time are
+unlimited unless the caller sets `maxConcurrentToolCalls`, `maxQueuedToolCalls`,
+`maxActiveRequests`, or `toolCallTimeoutMs`. Numeric values opt into limits;
+`maxQueuedToolCalls: 0` rejects calls that would need to wait for capacity.
+
 ```ts
 import { createServer, defineSchema } from "tiny-stdio-mcp-server";
 

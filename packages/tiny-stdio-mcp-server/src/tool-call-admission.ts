@@ -10,15 +10,15 @@ export class ToolCallAdmission {
   private active = 0;
   private readonly waiting: WaitingCall[] = [];
 
-  constructor(private readonly maximumActive: number, private readonly maximumQueued: number) {}
+  constructor(private readonly maximumActive: number | undefined, private readonly maximumQueued: number | undefined) {}
 
   acquire(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
-    if (this.active < this.maximumActive) {
+    if (this.maximumActive === undefined || this.active < this.maximumActive) {
       this.active++;
       return Promise.resolve(this.release());
     }
-    if (this.waiting.length >= this.maximumQueued) {
+    if (this.maximumQueued !== undefined && this.waiting.length >= this.maximumQueued) {
       throw new ToolError(-32000, "Too many queued tool calls");
     }
     return new Promise((resolve, reject) => {

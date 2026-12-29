@@ -76,42 +76,47 @@ export function containsParameterExpression(pattern: BindingPattern): boolean {
 export function* hoistedVarDeclarations(
   nodes: readonly ParseResult[]
 ): Iterable<VariableDeclaration> {
-  for (const node of nodes) {
+  const pending = [...nodes].reverse();
+  while (pending.length > 0) {
+    const node = pending.pop()!;
     switch (node.type) {
       case "VariableDeclaration":
         if (node.kind === "var") yield node;
         break;
       case "BlockStatement":
-        yield* hoistedVarDeclarations(node.body);
+        for (let index = node.body.length - 1; index >= 0; index--) pending.push(node.body[index]);
         break;
       case "IfStatement":
-        yield* hoistedVarDeclarations([node.consequent]);
-        if (node.alternate !== undefined) yield* hoistedVarDeclarations([node.alternate]);
+        if (node.alternate !== undefined) pending.push(node.alternate);
+        pending.push(node.consequent);
         break;
       case "ForStatement":
-        if (node.init?.type === "VariableDeclaration") yield* hoistedVarDeclarations([node.init]);
-        yield* hoistedVarDeclarations([node.body]);
+        pending.push(node.body);
+        if (node.init?.type === "VariableDeclaration") pending.push(node.init);
         break;
       case "ForInStatement":
       case "ForOfStatement":
-        if (node.left.type === "VariableDeclaration") yield* hoistedVarDeclarations([node.left]);
-        yield* hoistedVarDeclarations([node.body]);
+        pending.push(node.body);
+        if (node.left.type === "VariableDeclaration") pending.push(node.left);
         break;
       case "WhileStatement":
       case "WithStatement":
       case "DoWhileStatement":
-        yield* hoistedVarDeclarations([node.body]);
+        pending.push(node.body);
         break;
       case "TryStatement":
-        yield* hoistedVarDeclarations([node.block]);
-        if (node.handler !== undefined) yield* hoistedVarDeclarations([node.handler.body]);
-        if (node.finalizer !== undefined) yield* hoistedVarDeclarations([node.finalizer]);
+        if (node.finalizer !== undefined) pending.push(node.finalizer);
+        if (node.handler !== undefined) pending.push(node.handler.body);
+        pending.push(node.block);
         break;
       case "SwitchStatement":
-        for (const switchCase of node.cases) yield* hoistedVarDeclarations(switchCase.consequent);
+        for (let index = node.cases.length - 1; index >= 0; index--) {
+          const consequent = node.cases[index].consequent;
+          for (let child = consequent.length - 1; child >= 0; child--) pending.push(consequent[child]);
+        }
         break;
       case "ExportNamedDeclaration":
-        yield* hoistedVarDeclarations([node.declaration]);
+        pending.push(node.declaration);
         break;
     }
   }

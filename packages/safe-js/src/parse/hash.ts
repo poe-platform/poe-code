@@ -32,54 +32,79 @@ export function hashSource(
 
 export function hashParsedAst(ast: Module | ParseResult | ParsedSourceModule, includeFunctionSource = true): string {
   let hash = FNV_OFFSET_BASIS;
-
-  visit(ast);
-
-  return hash.toString(16).padStart(8, "0");
-
-  function visit(
-    value: unknown,
-    includeTemplateRaw = false,
-    enclosingSource?: FunctionSource,
-    identifierName = false
-  ): void {
+  type Context = { includeTemplateRaw: boolean; enclosingSource?: FunctionSource };
+  type Frame = Context & (
+    | { kind: "value"; value: unknown; identifierName?: boolean }
+    | { kind: "array"; values: unknown[]; index: number }
+    | { kind: "object"; value: Record<string, unknown>; keys: string[]; index: number }
+  );
+  const pending: Frame[] = [{ kind: "value", value: ast, includeTemplateRaw: false }];
+  while (pending.length > 0) {
+    const frame = pending.at(-1)!;
+    if (frame.kind === "array") {
+      if (frame.index > 0) write(",");
+      if (frame.index === frame.values.length) {
+        write("]");
+        pending.pop();
+      } else pending.push({ kind: "value", value: frame.values[frame.index++],
+        includeTemplateRaw: frame.includeTemplateRaw, enclosingSource: frame.enclosingSource });
+      continue;
+    }
+    if (frame.kind === "object") {
+      if (frame.index > 0) write(",");
+      if (frame.index === frame.keys.length) {
+        write("}");
+        pending.pop();
+      } else {
+        const key = frame.keys[frame.index++];
+        const record = frame.value;
+        write(JSON.stringify(key));
+        write(":");
+        pending.push({ kind: "value", value: record[key],
+          includeTemplateRaw: shouldIncludeTemplateRaw(record, key, frame.includeTemplateRaw),
+          enclosingSource: frame.enclosingSource,
+          identifierName: (key === "property" && record.type === "MemberExpression" && !record.computed) ||
+            (key === "key" && !record.computed) ||
+            ((key === "imported" || key === "local") && record.type === "ImportSpecifier") ||
+            (key === "exported" && record.type === "ExportSpecifier") });
+      }
+      continue;
+    }
+    pending.pop();
+    const { value, includeTemplateRaw, enclosingSource, identifierName } = frame;
     if (value === null) {
       write("null");
-      return;
+      continue;
     }
 
     if (value === undefined) {
       write("undefined");
-      return;
+      continue;
     }
 
     if (Array.isArray(value)) {
       write("[");
-      for (const entry of value) {
-        visit(entry, includeTemplateRaw, enclosingSource);
-        write(",");
-      }
-      write("]");
-      return;
+      pending.push({ kind: "array", values: value, index: 0, includeTemplateRaw, enclosingSource });
+      continue;
     }
 
     switch (typeof value) {
       case "boolean":
         write(value ? "true" : "false");
-        return;
+        break;
       case "number":
         write(Object.is(value, -0) ? "-0" : String(value));
-        return;
+        break;
       case "string":
         write(JSON.stringify(value));
-        return;
+        break;
       case "object": {
         const record = value as Record<string, unknown>;
         // Keep persisted hashes stable across the undefined literal-to-identifier
         // parser repair. Property/import names already used Identifier nodes.
         if (record.type === "Identifier" && record.name === "undefined" && !identifierName) {
-          visit({ type: "UndefinedLiteral", value: undefined });
-          return;
+          pending.push({ kind: "value", value: { type: "UndefinedLiteral", value: undefined }, includeTemplateRaw: false });
+          break;
         }
         const source = includeFunctionSource
           ? functionSources.get(value as FunctionNode)
@@ -103,27 +128,16 @@ export function hashParsedAst(ast: Module | ParseResult | ParsedSourceModule, in
           .sort();
 
         write("{");
-        for (const key of keys) {
-          write(JSON.stringify(key));
-          write(":");
-          visit(
-            record[key],
-            shouldIncludeTemplateRaw(record, key, includeTemplateRaw),
-            source ?? enclosingSource,
-            (key === "property" && record.type === "MemberExpression" && !record.computed) ||
-              (key === "key" && !record.computed) ||
-              ((key === "imported" || key === "local") && record.type === "ImportSpecifier") ||
-              (key === "exported" && record.type === "ExportSpecifier")
-          );
-          write(",");
-        }
-        write("}");
-        return;
+        pending.push({ kind: "object", value: record, keys, index: 0,
+          includeTemplateRaw, enclosingSource: source ?? enclosingSource });
+        break;
       }
       default:
         throw new TypeError(`Unsupported AST value type: ${typeof value}`);
     }
   }
+
+  return hash.toString(16).padStart(8, "0");
 
   function write(chunk: string, start = 0, end = chunk.length): void {
     for (let index = start; index < end; index += 1) {

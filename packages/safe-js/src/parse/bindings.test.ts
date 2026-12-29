@@ -1,9 +1,46 @@
 import { describe, expect, it } from "vitest";
 
-import { parseModule } from "./parser.js";
+import { parseEvalScript, parseModule, parseSourceModule } from "./parser.js";
 import { run } from "../run.js";
+import { boundIdentifiers, hoistedVarDeclarations } from "./bindings.js";
 
 const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
+
+it("finds var declarations through deeply nested statements", () => {
+  const module = parseModule("if(true){while(false)".repeat(2048) + "var value;" + "}".repeat(2048));
+  const declarations = [...hoistedVarDeclarations(module.body)];
+  expect(declarations).toHaveLength(1);
+  expect([...boundIdentifiers(declarations[0].declarations[0].id)].map(node => node.name)).toEqual(["value"]);
+});
+
+it("visits hoisted declarations in source order without entering functions or classes", () => {
+  const {node: module} = parseEvalScript(`
+    var a;
+    { var b; let hidden; const alsoHidden = 0; }
+    if (true) var c; else var d;
+    for (var e;;) { var f; break; }
+    for (var g in {}) var h;
+    for (var i of []) var j;
+    while (false) var k;
+    do { var l; } while (false);
+    with ({}) var m;
+    try { var n; } catch (error) { var o; } finally { var p; }
+    switch (0) { case 0: var q; var r; break; default: var s; }
+    function hiddenFunction() { var hidden; }
+    class HiddenClass { method() { var hidden; } static { var hidden; } }
+    var t;
+  `);
+  expect([...hoistedVarDeclarations(module.body)].flatMap(declaration =>
+    declaration.declarations.flatMap(binding => [...boundIdentifiers(binding.id)].map(node => node.name))
+  )).toEqual(Array.from("abcdefghijklmnopqrst"));
+});
+
+it("includes exported var declarations in source order", () => {
+  const {module} = parseSourceModule("export var a; export const hidden = 0; export var b;");
+  expect([...hoistedVarDeclarations(module.body)].flatMap(declaration =>
+    declaration.declarations.flatMap(binding => [...boundIdentifiers(binding.id)].map(node => node.name))
+  )).toEqual(["a", "b"]);
+});
 
 describe("declaration scope validation", () => {
   it.each([

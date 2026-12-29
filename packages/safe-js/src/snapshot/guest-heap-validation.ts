@@ -3514,6 +3514,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (["TypedArray.reduce", "TypedArray.reduceRight", "TypedArray.forEach", "TypedArray.every", "TypedArray.some", "TypedArray.find", "TypedArray.findIndex", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array callback frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length"], ["accumulator", "element", "result"]);
+      const length = integer(progress.length);
+      const backwards = ["TypedArray.reduceRight", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation));
+      if (length > maxArrayLength || !["init", "next", "call", "result"].includes(phase) || typeof progress.index !== "number" || !Number.isSafeInteger(progress.index) || progress.index < -1 || progress.index > length)
+        throw new TypeError("Invalid typed array callback cursor.");
+      const reducing = node.operation === "TypedArray.reduce" || node.operation === "TypedArray.reduceRight";
+      if ((reducing && phase !== "init") !== Object.hasOwn(progress, "accumulator") ||
+          ["call", "result"].includes(phase) !== Object.hasOwn(progress, "element") ||
+          (phase === "result") !== Object.hasOwn(progress, "result")) throw new TypeError("Invalid typed array callback values.");
+      if (phase === "init" && progress.index !== 0 || ["call", "result"].includes(phase) && (progress.index < 0 || progress.index === length) ||
+          phase === "next" && (backwards ? progress.index >= length : progress.index < 0) ||
+          (phase === "call") !== (node.call !== undefined)) throw new TypeError("Invalid typed array callback phase.");
+      if (Object.hasOwn(progress, "element") && typeof progress.element !== "number" && !absent(progress.element) &&
+          !(progress.element !== null && typeof progress.element === "object" &&
+            ["number", "bigint"].includes(String(record(progress.element).kind)))) throw new TypeError("Invalid typed array callback element.");
+    }
     if (node.operation === "JSON.stringify") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON stringify frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

@@ -35,6 +35,7 @@ import { budgetedBigInt, sandboxBigInt } from "./bigint.js";
 import { float16BackingViews } from "../float16-array.js";
 
 const constructors = new WeakMap<SandboxClosure, NumericTypedArrayConstructor>();
+const callbackMethods = new Set(["reduce", "reduceRight", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex"]);
 
 function hasBigIntContent(Native: NumericTypedArrayConstructor): boolean {
   return Native === BigInt64Array || Native === BigUint64Array;
@@ -683,7 +684,7 @@ export function getTypedArrayMember(
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
   const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
   const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
-  return createSandboxClosure({
+  const method = createSandboxClosure({
     guest: true,
     sandbox: true,
     name: key,
@@ -695,7 +696,8 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const storage = typedArrayStorage(receiver, key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString");
+      const resumingCallback = callbackMethods.has(key) && context?.reflectionFrame?.state !== undefined;
+      const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
       const prototypeValue = defaultConstructor === undefined ? undefined : getSandboxDataProperty(defaultConstructor, "prototype", budget);
@@ -827,43 +829,59 @@ export function getTypedArrayMember(
           } finally { release(); }
         })();
       }
-      if (key === "reduce" || key === "reduceRight") {
+      if (callbackMethods.has(key)) {
         const callback = args[0];
         if (!isSandboxClosure(callback)) throw new TypeError(`Float32Array#${key} callback must be callable.`);
-        const hasInitialValue = args.length > 1;
-        if (!hasInitialValue && storage.length === 0) throw new TypeError("Reduce of empty typed array with no initial value.");
-        const backwards = key === "reduceRight";
-        const first = backwards ? storage.length - 1 : 0;
-        let accumulator = hasInitialValue ? args[1] : receiver[first];
+        const reducing = key === "reduce" || key === "reduceRight";
+        const backwards = key === "reduceRight" || key === "findLast" || key === "findLastIndex";
+        const initial = {phase: "init", index: 0, length: storage.length};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; index: number; length: number; accumulator?: SandboxValue; element?: SandboxValue; result?: SandboxValue;
+        };
         return (async () => {
-          const release = retainValues(budget, () => [receiver, accumulator, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            for (let index = hasInitialValue ? first : first + (backwards ? -1 : 1); backwards ? index >= 0 : index < storage.length; index += backwards ? -1 : 1) {
-              budget.visitNode();
-              accumulator = await invokeBuiltinClosure(callback, [accumulator, receiver[index], index, receiver], budget, bridge, undefined);
+            for (;;) {
+              switch (state.phase) {
+                case "init": {
+                  const hasInitialValue = args.length > 1;
+                  if (reducing && !hasInitialValue && state.length === 0) throw new TypeError("Reduce of empty typed array with no initial value.");
+                  state.index = backwards ? state.length - 1 : 0;
+                  if (reducing) {
+                    state.accumulator = hasInitialValue ? args[1] : receiver[state.index];
+                    if (!hasInitialValue) state.index += backwards ? -1 : 1;
+                  }
+                  state.phase = "next";
+                  break;
+                }
+                case "next":
+                  if (backwards ? state.index < 0 : state.index >= state.length)
+                    return reducing ? state.accumulator : key === "findIndex" || key === "findLastIndex" ? -1
+                      : key === "forEach" || key === "find" || key === "findLast" ? undefined : key === "every";
+                  budget.visitNode();
+                  state.element = receiver[state.index];
+                  state.phase = "call";
+                  break;
+                case "call":
+                  state.result = await invokeBuiltinClosure(callback, reducing
+                    ? [state.accumulator, state.element, state.index, receiver] : [state.element, state.index, receiver],
+                    budget, bridge, reducing ? undefined : args[1]);
+                  state.phase = "result";
+                  break;
+                case "result":
+                  if (reducing) state.accumulator = state.result;
+                  else if (key === "every" && !state.result) return false;
+                  else if (key === "some" && state.result) return true;
+                  else if ((key === "find" || key === "findLast") && state.result) return state.element;
+                  else if ((key === "findIndex" || key === "findLastIndex") && state.result) return state.index;
+                  delete state.result; delete state.element;
+                  state.index += backwards ? -1 : 1;
+                  state.phase = "next";
+                  break;
+                default: throw new TypeError("Invalid typed array callback phase.");
+              }
             }
-            return accumulator;
-          } finally { release(); }
-        })();
-      }
-      if (key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex") {
-        const callback = args[0];
-        if (!isSandboxClosure(callback)) throw new TypeError(`Float32Array#${key} callback must be callable.`);
-        return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
-          try {
-            const backwards = key === "findLast" || key === "findLastIndex";
-            for (let index = backwards ? storage.length - 1 : 0; backwards ? index >= 0 : index < storage.length; index += backwards ? -1 : 1) {
-              budget.visitNode();
-              const element = receiver[index];
-              const result = await invokeBuiltinClosure(callback, [element, index, receiver], budget, bridge, args[1]);
-              if (key === "every" && !result) return false;
-              if (key === "some" && result) return true;
-              if ((key === "find" || key === "findLast") && result) return element;
-              if ((key === "findIndex" || key === "findLastIndex") && result) return index;
-            }
-            return key === "findIndex" || key === "findLastIndex" ? -1 : key === "forEach" || key === "find" || key === "findLast" ? undefined : key === "every";
-          } finally { release(); }
+          } finally {release();}
         })();
       }
       if (key === "includes" || key === "indexOf" || key === "lastIndexOf") {
@@ -1110,6 +1128,8 @@ export function getTypedArrayMember(
       })();
     }
   });
+  if (callbackMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  return method;
 }
 
 export function setTypedArrayMember(

@@ -3514,6 +3514,54 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "TypedArray.with" || node.operation === "TypedArray.fill") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array replacement frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index"], ["replacementIndex", "end", "value", "input", "cost", "conversion", "result"]);
+      const length = integer(progress.length), index = integer(progress.index), copy = node.operation === "TypedArray.with";
+      const phases = copy ? ["replacement-index", "value", "bigint", "check", "allocate", "copy"] : ["value", "bigint", "start", "end", "check", "fill"];
+      if (length > maxArrayLength || !phases.includes(phase) || index > length ||
+          (copy ? phase !== "copy" : ["value", "bigint", "start"].includes(phase)) && index !== 0)
+        throw new TypeError("Invalid typed array replacement cursor.");
+      if ((copy && phase !== "replacement-index") !== Object.hasOwn(progress, "replacementIndex") ||
+          (!copy && ["check", "fill"].includes(phase)) !== Object.hasOwn(progress, "end") ||
+          ["start", "end", "check", "allocate", "fill", "copy"].includes(phase) !== Object.hasOwn(progress, "value") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "input") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "cost") ||
+          (phase === "copy") !== Object.hasOwn(progress, "result")) throw new TypeError("Invalid typed array replacement values.");
+      if (progress.replacementIndex !== undefined) {
+        const position = progress.replacementIndex;
+        if (!(typeof position === "number" && Number.isInteger(position)) &&
+            !(position !== null && typeof position === "object" && record(position).kind === "number" && ["Infinity", "-Infinity"].includes(String(record(position).value))))
+          throw new TypeError("Invalid typed array replacement index.");
+        if (["allocate", "copy"].includes(phase) && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0))
+          throw new TypeError("Invalid checked typed array replacement index.");
+      }
+      if (progress.end !== undefined && integer(progress.end) > length) throw new TypeError("Invalid typed array fill bound.");
+      if (progress.value !== undefined && typeof progress.value !== "number" &&
+          !(progress.value !== null && typeof progress.value === "object" && ["number", "bigint"].includes(String(record(progress.value).kind))))
+        throw new TypeError("Invalid typed array replacement value.");
+      if (phase === "copy") {
+        const result = reference(progress.result, ["float32array", "typedarray"]);
+        if (result.length !== length || result.lengthTracking !== undefined) throw new TypeError("Invalid typed array replacement copy.");
+      }
+      if (phase === "bigint") {
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (integer(cost.index) > (typeof progress.input === "string" ? progress.input.length : 256)) throw new TypeError("Invalid typed array BigInt conversion cost.");
+        if (progress.input !== null && typeof progress.input === "object" && record(progress.input).kind === "ref") reference(progress.input, ["symbol"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["replacement-index", "value", "start", "end"].includes(phase)) throw new TypeError("Unexpected typed array replacement conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array replacement conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array replacement conversion entry.");
+      }
+      if (!["replacement-index", "value", "start", "end"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected typed array replacement call.");
+    }
     if (node.operation === "TypedArray.toLocaleString") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

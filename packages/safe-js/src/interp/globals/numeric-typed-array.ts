@@ -686,6 +686,7 @@ export function getTypedArrayMember(
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
   const sorting = key === "sort" || key === "toSorted";
   const reversing = key === "reverse" || key === "toReversed";
+  const replacing = key === "with" || key === "fill";
   const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
   const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
   const method = createSandboxClosure({
@@ -700,7 +701,7 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key) || key === "toLocaleString") && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString") && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
@@ -987,26 +988,82 @@ export function getTypedArrayMember(
           } finally { release(); }
         })();
       }
-      if (key === "with") {
+      if (replacing) {
+        const initial = {phase: key === "with" ? "replacement-index" : "value", length: storage.length, index: 0};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; length: number; index: number; replacementIndex?: number; end?: number;
+          value?: number | bigint; input?: SandboxValue; cost?: {index: number};
+          conversion?: PrimitiveConversionState; result?: NumericTypedArray;
+        };
         return (async () => {
-          let result: NumericTypedArray | undefined;
-          const release = retainValues(budget, () => [receiver, result, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            const number = await sandboxNumber(args[0], budget, bridge);
-            const relative = Number.isNaN(number) ? 0 : Math.trunc(number);
-            const index = relative < 0 ? storage.length + relative : relative;
-            const replacement = await typedArrayElement(args[1], storage.Native, budget, bridge);
-            if (index < 0 || index >= typedArrayStorage(receiver).length)
-              throw new RangeError("Float32Array#with index is out of bounds.");
-            checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            result = createOwnedTypedArray(storage.Native, [storage.length], budget);
-            if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
-            createDataCheckpoint(budget, bridge)(result, 0, true);
-            for (let offset = 0; offset < storage.length; offset++) {
-              budget.visitNode();
-              result[offset] = offset === index ? replacement : receiver[offset]!;
+            for (;;) {
+              switch (state.phase) {
+                case "replacement-index": {
+                  const number = await sandboxNumber(args[0], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  const relative = Number.isNaN(number) ? 0 : Math.trunc(number) + 0;
+                  state.replacementIndex = relative < 0 ? state.length + relative : relative;
+                  delete state.conversion; state.phase = "value";
+                  break;
+                }
+                case "value": {
+                  const value = args[key === "with" ? 1 : 0];
+                  const conversion = state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+                  if (hasBigIntContent(storage.Native)) {
+                    state.input = value !== null && typeof value === "object"
+                      ? await objectToPrimitive(value, budget, bridge, new Set(), "number", false, conversion) : value;
+                    state.cost = {index: 0}; state.phase = "bigint";
+                  } else {
+                    state.value = await sandboxNumber(value, budget, bridge, false, conversion);
+                    state.phase = key === "with" ? "check" : "start";
+                  }
+                  delete state.conversion;
+                  break;
+                }
+                case "bigint":
+                  state.value = budgetedBigInt(state.input, budget, false, state.cost);
+                  delete state.input; delete state.cost;
+                  state.phase = key === "with" ? "check" : "start";
+                  break;
+                case "start":
+                  state.index = relativeIndex(await sandboxNumber(args[1], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.length);
+                  delete state.conversion; state.phase = "end";
+                  break;
+                case "end":
+                  state.end = args[2] === undefined ? state.length : relativeIndex(await sandboxNumber(args[2], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.length);
+                  delete state.conversion; state.phase = "check";
+                  break;
+                case "check":
+                  if (key === "with") {
+                    if (state.replacementIndex! < 0 || state.replacementIndex! >= typedArrayStorage(receiver).length)
+                      throw new RangeError("Float32Array#with index is out of bounds.");
+                    state.phase = "allocate";
+                  } else {
+                    state.end = Math.min(state.end!, typedArrayStorage(receiver, true).length);
+                    state.phase = "fill";
+                  }
+                  break;
+                case "allocate":
+                  checkTypedArrayAllocation(state.length, budget, storage.elementSize);
+                  state.result = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  if (resultPrototype !== undefined) setSandboxPrototype(state.result, resultPrototype, budget);
+                  state.phase = "copy";
+                  createDataCheckpoint(budget, bridge)(state.result, 0, true);
+                  break;
+                case "fill":
+                  if (state.index >= state.end!) return receiver;
+                  budget.visitNode(); receiver[state.index] = state.value!; state.index++;
+                  break;
+                case "copy":
+                  if (state.index === state.length) return state.result;
+                  budget.visitNode();
+                  state.result![state.index] = state.index === state.replacementIndex ? state.value! : receiver[state.index]!;
+                  state.index++;
+                  break;
+                default: throw new TypeError("Invalid typed array replacement phase.");
+              }
             }
-            return result;
           } finally { release(); }
         })();
       }
@@ -1034,23 +1091,6 @@ export function getTypedArrayMember(
                   to += direction;
                 }
               }
-            }
-            return receiver;
-          } finally { release(); }
-        })();
-      }
-      if (key === "fill") {
-        return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
-          try {
-            const value = await typedArrayElement(args[0], storage.Native, budget, bridge);
-            const start = relativeIndex(await sandboxNumber(args[1], budget, bridge), storage.length);
-            const end = args[2] === undefined ? storage.length
-              : relativeIndex(await sandboxNumber(args[2], budget, bridge), storage.length);
-            const current = typedArrayStorage(receiver, true);
-            for (let index = start; index < Math.min(end, current.length); index++) {
-              budget.visitNode();
-              receiver[index] = value;
             }
             return receiver;
           } finally { release(); }
@@ -1244,7 +1284,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || searchMethods.has(key) || key === "toLocaleString") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 
@@ -1286,6 +1326,6 @@ export function setTypedArrayMember(
 }
 
 function relativeIndex(numeric: number, length: number): number {
-  const integer = Number.isNaN(numeric) ? 0 : Math.trunc(numeric);
+  const integer = Number.isNaN(numeric) ? 0 : Math.trunc(numeric) + 0;
   return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
 }

@@ -407,7 +407,7 @@ export class PromiseReplay {
   }
 }
 
-export const promiseReplayContext = new AsyncLocalStorage<PromiseReplay>();
+export const promiseReplayContext = new AsyncLocalStorage<PromiseReplay | undefined>();
 
 function validateReplay(value: unknown): PromiseReplaySnapshot {
   validateSnapshotData(value);

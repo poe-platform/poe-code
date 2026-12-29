@@ -49,11 +49,11 @@ it("resumes successive preparation checkpoints without repeating either getter",
 it("does not journal internal await wrappers", async () => {
   const result=await run("for(let i=0;i<4;i++)await 0;return 7;");
   expect(result).toMatchObject({ok:true,returnValue:7});
-  expect(result.snapshot.promiseReplay?.promises).toBe(0);
+  expect(result.snapshot.promiseReplay).toBeUndefined();
 });
 
-it("still journals promises created by an awaited constructor getter", async () => {
+it("does not keep replay history for promises created by an awaited constructor getter", async () => {
   const result=await run("const value=Promise.resolve(7);Object.defineProperty(value,'constructor',{get(){Promise.resolve(8);return Promise;}});return await value;");
   expect(result).toMatchObject({ok:true,returnValue:7});
-  expect(result.snapshot.promiseReplay?.promises).toBe(2);
+  expect(result.snapshot.promiseReplay).toBeUndefined();
 });

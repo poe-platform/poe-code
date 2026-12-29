@@ -1,14 +1,19 @@
 import { expect, it } from "vitest";
-import { dump, run } from "../index.js";
 import type { RunSnapshot } from "../run.js";
 import { HostCallJournal } from "./host-call.js";
 import { PromiseReplay, promiseReplayContext } from "./promise-replay.js";
+import legacyScheduling from "../../test/fixtures/imported-promise-scheduling-v9.json" with {type: "json"};
 
-it("rejects an unreachable scheduled imported Promise before replay starts", async () => {
-  const source = "return await (await load()).nested";
-  const result = await run(source, { bindings: { load: async () => ({ nested: Promise.resolve(7) }) } });
-  expect(result).toMatchObject({ ok: true, returnValue: 7 });
-  const snapshot = JSON.parse(await dump(result)) as RunSnapshot;
+it("accepts the recorded legacy imported Promise scheduling trace", () => {
+  const snapshot = structuredClone(legacyScheduling) as RunSnapshot;
+  const scheduling = new PromiseReplay(snapshot.promiseReplay);
+  expect(() => promiseReplayContext.run(scheduling, () =>
+    new HostCallJournal(snapshot.sourceHash, [], undefined, snapshot.replay)
+  )).not.toThrow();
+});
+
+it("rejects an unreachable scheduled imported Promise before replay starts", () => {
+  const snapshot = structuredClone(legacyScheduling) as RunSnapshot;
   const outcome = snapshot.replay!.calls.find(call => call.outcome?.data.nodes.some(
     node => node.kind === "settled-imported-promise" && node.scheduleId !== undefined
   ))!.outcome!;
@@ -20,11 +25,8 @@ it("rejects an unreachable scheduled imported Promise before replay starts", asy
 });
 
 it.each(["removed", "outer-id", "out-of-range", "duplicate"] as const)(
-  "rejects %s imported scheduling metadata before replay starts", async mutation => {
-    const source = "return await (await load()).nested";
-    const result = await run(source, { bindings: { load: async () => ({ nested: Promise.resolve(7) }) } });
-    expect(result).toMatchObject({ ok: true, returnValue: 7 });
-    const snapshot = JSON.parse(await dump(result)) as RunSnapshot;
+  "rejects %s imported scheduling metadata before replay starts", mutation => {
+    const snapshot = structuredClone(legacyScheduling) as RunSnapshot;
     const outcome = snapshot.replay!.calls.find(call => call.outcome?.data.nodes.some(
       node => node.kind === "settled-imported-promise" && node.scheduleId !== undefined
     ))!.outcome!;

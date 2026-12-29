@@ -6,7 +6,8 @@ import { run, type RunOptions, type RunResult } from "./run.js";
 import { serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { createSeededRandom } from "./interp/globals/math.js";
 import { declareHostOperation } from "./interp/host-bridge.js";
-import { createSandboxClosure, createSandboxPromise } from "./interp/values.js";
+import { createSandboxPromise } from "./interp/values.js";
+import legacyCallback from "../test/fixtures/public-callback-replay-v9.json" with {type: "json"};
 
 async function captureRun(
   source: string,
@@ -164,9 +165,9 @@ describe("checkpoint interaction stress", () => {
     expect(saved).toMatchObject({
       replay: durable!.replay,
       initialInputs: durable!.initialInputs,
-      promiseReplay: durable!.promiseReplay,
       random: { seed: 123, state: durable!.random!.state }
     });
+    expect(saved?.promiseReplay).toEqual(durable!.promiseReplay);
     const random = createSeededRandom(123);
     const resumed = await finishReplay(
       run(source, { snapshot: saved, bindings: { wait: async () => undefined } })
@@ -771,18 +772,26 @@ describe("checkpoint interaction stress", () => {
     expect(invocations).toBe(1);
   });
 
+  it("resumes the retained legacy callback trace without reissuing completed host work", async () => {
+    const apply = vi.fn(async (callback: (value: number) => Promise<unknown>) => await callback(1));
+    const result = await finishReplay(run(legacyCallback.source, {
+      snapshot: restore(legacyCallback.snapshot, {source: legacyCallback.source}),
+      bindings: {apply, wait: declareHostOperation(async () => undefined, "re-issue")}
+    }));
+    expect(result).toMatchObject({ok: true, returnValue: 1});
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   it.each(["missing trace", "unknown token"])(
     "rejects callback metadata with %s before host effects",
     async (corruption) => {
-      const source = "await apply(value => value); await wait('after'); return 1;";
+      const source = legacyCallback.source;
       let invocations = 0;
       const apply = async (callback: (value: number) => Promise<unknown>) => {
         invocations += 1;
         return await callback(1);
       };
-      const first = await captureRun(source, "after", undefined, { apply });
-      const snapshot = first.saved as any;
-      delete snapshot.execution; // Legacy callback traces belong to source replay.
+      const snapshot = structuredClone(legacyCallback.snapshot) as any;
       if (corruption === "missing trace") delete snapshot.promiseReplay.events;
       else {
         const token = snapshot.promiseReplay.events.find(
@@ -799,7 +808,7 @@ describe("checkpoint interaction stress", () => {
           })
         )
       ).rejects.toThrow(/callback.*(trace|journal|token)/i);
-      expect(invocations).toBe(1);
+      expect(invocations).toBe(0);
     }
   );
 

@@ -1,0 +1,261 @@
+{
+  "sourceRevision": "c183b4e55d2d068418e63cbc3cfa05ecfb4b24cc",
+  "source": "await apply(value => value); await wait('after'); return 1;",
+  "snapshot": {
+    "version": 2,
+    "executionSemantics": "jobs-v9",
+    "sourceHash": "53d60935",
+    "replay": {
+      "version": 1,
+      "calls": [
+        {
+          "id": "2fe9ccec-2601-4980-ad20-12196487fb35:1",
+          "runId": "2fe9ccec-2601-4980-ad20-12196487fb35",
+          "sourceHash": "53d60935",
+          "moduleId": "<bindings>",
+          "operation": "apply",
+          "argumentDigest": "1d8fc6ceb1f94c6326d6d5483d258fcb2e179e9869325b245d105c2219bf69fd",
+          "policy": "re-issue",
+          "lifecycle": "consumed",
+          "functions": [
+            1
+          ],
+          "callbacks": [
+            {
+              "id": 1,
+              "step": 6,
+              "arguments": {
+                "root": {
+                  "tag": "ref",
+                  "id": 0
+                },
+                "nodes": [
+                  {
+                    "kind": "array",
+                    "nullPrototype": false,
+                    "extensible": true,
+                    "properties": {
+                      "0": {
+                        "value": 1,
+                        "configurable": true,
+                        "enumerable": true,
+                        "writable": true
+                      },
+                      "length": {
+                        "value": 1,
+                        "configurable": false,
+                        "enumerable": false,
+                        "writable": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "asynchronous": true,
+          "outcome": {
+            "status": "fulfilled",
+            "data": {
+              "root": 1,
+              "nodes": []
+            }
+          }
+        },
+        {
+          "id": "2fe9ccec-2601-4980-ad20-12196487fb35:2",
+          "runId": "2fe9ccec-2601-4980-ad20-12196487fb35",
+          "sourceHash": "53d60935",
+          "moduleId": "<bindings>",
+          "operation": "wait",
+          "argumentDigest": "0f61baa6ddfa11600aa14a71e3a3b0e5128396b4063d3ca184a939720d8dd965",
+          "policy": "re-issue",
+          "lifecycle": "running",
+          "asynchronous": true
+        }
+      ]
+    },
+    "promiseReplay": {
+      "version": 1,
+      "steps": 12,
+      "promises": 2,
+      "settlements": [
+        {
+          "id": 1,
+          "step": 7
+        }
+      ],
+      "events": [
+        {
+          "kind": "callback-start",
+          "token": "2fe9ccec-2601-4980-ad20-12196487fb35:1/callback/1",
+          "step": 6,
+          "promises": 0
+        },
+        {
+          "kind": "callback-end",
+          "token": "2fe9ccec-2601-4980-ad20-12196487fb35:1/callback/1",
+          "step": 7
+        },
+        {
+          "kind": "promise",
+          "id": 1,
+          "step": 7
+        }
+      ],
+      "executionTrace": {
+        "start": 6,
+        "nodes": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ]
+      }
+    },
+    "initialInputs": {
+      "root": {
+        "tag": "ref",
+        "id": 0
+      },
+      "nodes": [
+        {
+          "kind": "object",
+          "nullPrototype": false,
+          "extensible": true,
+          "properties": {
+            "bindings": {
+              "value": {
+                "tag": "ref",
+                "id": 1
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            },
+            "imports": {
+              "value": {
+                "tag": "ref",
+                "id": 6
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            },
+            "entryPointArgs": {
+              "value": {
+                "tag": "undefined"
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            },
+            "importMeta": {
+              "value": {
+                "tag": "ref",
+                "id": 7
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            }
+          }
+        },
+        {
+          "kind": "object",
+          "nullPrototype": false,
+          "extensible": true,
+          "properties": {
+            "apply": {
+              "value": {
+                "tag": "ref",
+                "id": 2
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            },
+            "wait": {
+              "value": {
+                "tag": "ref",
+                "id": 4
+              },
+              "configurable": true,
+              "enumerable": true,
+              "writable": true
+            }
+          }
+        },
+        {
+          "kind": "capability",
+          "id": "[\"bindings\",\"apply\"]",
+          "properties": {
+            "tag": "ref",
+            "id": 3
+          }
+        },
+        {
+          "kind": "object",
+          "nullPrototype": false,
+          "extensible": true,
+          "properties": {
+            "length": {
+              "value": 1,
+              "configurable": true,
+              "enumerable": false,
+              "writable": false
+            },
+            "name": {
+              "value": "apply",
+              "configurable": true,
+              "enumerable": false,
+              "writable": false
+            }
+          }
+        },
+        {
+          "kind": "capability",
+          "id": "[\"bindings\",\"wait\"]",
+          "properties": {
+            "tag": "ref",
+            "id": 5
+          }
+        },
+        {
+          "kind": "object",
+          "nullPrototype": false,
+          "extensible": true,
+          "properties": {
+            "length": {
+              "value": 0,
+              "configurable": true,
+              "enumerable": false,
+              "writable": false
+            },
+            "name": {
+              "value": "",
+              "configurable": true,
+              "enumerable": false,
+              "writable": false
+            }
+          }
+        },
+        {
+          "kind": "object",
+          "nullPrototype": true,
+          "extensible": true,
+          "properties": {}
+        },
+        {
+          "kind": "object",
+          "nullPrototype": true,
+          "extensible": true,
+          "properties": {}
+        }
+      ]
+    },
+    "bindings": {}
+  }
+}

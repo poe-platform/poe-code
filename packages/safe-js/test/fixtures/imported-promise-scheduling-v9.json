@@ -1,0 +1,71 @@
+{
+  "source": "return await (await load()).nested",
+  "sourceHash": "523084ac",
+  "replay": {
+    "version": 1,
+    "calls": [
+      {
+        "id": "e67ceebc-8540-42cb-b50a-21bb2266cac5:1",
+        "runId": "e67ceebc-8540-42cb-b50a-21bb2266cac5",
+        "sourceHash": "523084ac",
+        "moduleId": "<bindings>",
+        "operation": "load",
+        "argumentDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "policy": "re-issue",
+        "lifecycle": "consumed",
+        "asynchronous": true,
+        "outcome": {
+          "status": "fulfilled",
+          "data": {
+            "root": {
+              "tag": "ref",
+              "id": 0
+            },
+            "nodes": [
+              {
+                "kind": "object",
+                "nullPrototype": false,
+                "extensible": true,
+                "properties": {
+                  "nested": {
+                    "value": {
+                      "tag": "ref",
+                      "id": 1
+                    },
+                    "configurable": true,
+                    "enumerable": true,
+                    "writable": true
+                  }
+                }
+              },
+              {
+                "kind": "settled-imported-promise",
+                "status": "fulfilled",
+                "scheduleId": 2,
+                "outcome": 7
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "promiseReplay": {
+    "version": 1,
+    "steps": 6,
+    "promises": 2,
+    "settlements": [
+      {
+        "id": 1,
+        "step": 6
+      },
+      {
+        "id": 2,
+        "step": 6
+      }
+    ],
+    "importedPromises": [
+      2
+    ]
+  }
+}

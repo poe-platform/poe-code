@@ -246,7 +246,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       if (sourceType === "module" && options.entryPointArgs !== undefined)
         throw new TypeError("Source modules do not support entryPointArgs.");
       const durable = restoredSnapshot?.execution !== undefined || restoredSnapshot?.moduleGraph !== undefined;
-      const promiseReplay = new PromiseReplay(durable ? undefined : restoredSnapshot?.promiseReplay);
+      const promiseReplay = durable || restoredSnapshot === undefined
+        ? undefined : new PromiseReplay(restoredSnapshot.promiseReplay);
       const executionResult = await promiseReplayContext.run(promiseReplay, async () => {
         const deactivateOtelSink = activateOtelSink(options.otelSink);
         let leaveSnapshotRun: (() => void) | undefined;
@@ -283,7 +284,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           if (restoredSnapshot !== undefined) {
             leaveSnapshotRun = enterSnapshotRun(options.snapshot ?? restoredSnapshot);
           }
-          promiseReplay.attachBudget(budget);
+          promiseReplay?.attachBudget(budget);
           const filename = options.filename ?? (sourceType === "module" ? "<realm>" : "<input>");
           let parsedSource: ReturnType<typeof parseSourceModule> | undefined;
           let module: Module;
@@ -293,7 +294,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           try {
             parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true}) : undefined;
             module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers);
-            promiseReplay.validateNodes(module);
+            promiseReplay?.validateNodes(module);
             sourceHash = parsedSource !== undefined ? hashParsedAst(parsedSource, functionSourceText) :
               findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
                 ? hashSource(source, operation.owner, functionSourceText)
@@ -311,7 +312,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           );
           const hostCalls = !durable ? createHostCalls() : promiseReplayContext.exit(createHostCalls);
           leaveHostReplay = hostCalls.dispose.bind(hostCalls);
-          if (!durable) promiseReplay.validateCallbacks(hostCalls.callbackPositions());
+          promiseReplay?.validateCallbacks(hostCalls.callbackPositions());
           const generator =
             options.random ??
             createReplayableRandom({ seed: options.randomSeed, snapshot: restoredSnapshot });
@@ -744,7 +745,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           const error = moduleController?.signal.aborted ? moduleController.signal.reason
             : sourceGraph !== undefined && !isFatalSandboxError(reason) && !isFatalHostError(reason)
               ? surfaceThrownValue(reason, budget) : reason;
-          promiseReplay.fail(error);
+          promiseReplay?.fail(error);
           materializeWrappedErrorCause(error);
           if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
             try {
@@ -772,7 +773,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           options.signal?.removeEventListener("abort", captureCancellationSnapshot);
           leaveInputReplay?.();
           leaveHostReplay?.();
-          promiseReplay.dispose();
+          promiseReplay?.dispose();
           leaveSnapshotRun?.();
           deactivateOtelSink();
           moduleController?.abort();
@@ -883,7 +884,7 @@ function buildRunSnapshot(input: {
   execution?: import("./interp/values.js").SandboxPromise;
   clock: RunClock | undefined;
   hostCalls: HostCallJournal;
-  promiseReplay: PromiseReplay;
+  promiseReplay: PromiseReplay | undefined;
   promiseTracker: SandboxPromiseRejectionTracker;
   initialInputs?: ReplayData;
   loopIterations?: Record<string, LoopIterationSnapshot>;
@@ -942,7 +943,7 @@ function buildRunSnapshot(input: {
     ...(replay === undefined ? {} : { replay }),
     ...(replayError === undefined ? {} : { replayError }),
     ...(input.initialInputs === undefined ? {} : { initialInputs: structuredClone(input.initialInputs) }),
-    promiseReplay: input.promiseReplay.snapshot(),
+    ...(input.promiseReplay === undefined ? {} : {promiseReplay: input.promiseReplay.snapshot()}),
     ...(input.pendingAwaits === undefined || input.pendingAwaits.length === 0
       ? {}
       : { pendingAwaits: input.pendingAwaits }),

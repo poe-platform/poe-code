@@ -21,7 +21,8 @@ describe("failed run recovery checkpoints", () => {
     });
     expect(snapshot).toHaveProperty("replay");
     expect(snapshot).toHaveProperty("initialInputs");
-    expect(snapshot).toHaveProperty("promiseReplay");
+    expect(snapshot).toHaveProperty("execution");
+    expect(snapshot).not.toHaveProperty("promiseReplay");
     const resumed = run(source, { bindings: { effect }, entryPointArgs: [], snapshot });
     await expect(resumed).rejects.toThrow("failed");
     expect(effect).toHaveBeenCalledOnce();

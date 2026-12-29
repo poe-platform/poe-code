@@ -1,18 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { linkFusePath, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import { createPagerCommand, evalSyncLess } from "./index.js";
 
 // less 590 registers named inputs in first-occurrence order; more repeats them.
-for (const files of [["a", "a"], ["a", "b", "a"], ["a", "./a", "dir/../a", "/a"], ["a", "twin", "a"]]) {
+for (const files of [
+  ["a", "a"], ["a", "b", "a"], ["a", "./a", "dir/../a", "/a"], ["a", "twin", "a"],
+  ["a", "latest"], ["latest", "b", "a"], ["other", "chain", "a"], ["logs/a", "real/a"], ["a", "hard"],
+]) {
   for (const name of ["less", "more"] as const) {
     for (const flags of [[], ["-N", "-s"], ["+/[AB]"]]) {
       test(`${name} registers inputs with ${[...flags, ...files].join(" ")}`, async t => {
         const fs = createMemoryFuseFileSystem();
         t.after(() => fs.destroy());
         for (const file of ["a", "b", "twin"]) await writeFuseFile(fs, "/" + file, new TextEncoder().encode(file === "b" ? "B\n\n\n" : "A\n\n\n"));
-        const selected = name === "less" ? [...new Set(files.map(file => ["b", "twin"].includes(file) ? file : "a"))] : files;
+        await mkdirFusePath(fs, "/real");
+        await writeFuseFile(fs, "/real/a", new TextEncoder().encode("A\n\n\n"));
+        for (const [link, target] of Object.entries({ latest: "a", other: "a", chain: "latest", logs: "real" })) {
+          await symlinkFusePath(fs, target, "/" + link);
+        }
+        await linkFusePath(fs, "/a", "/hard");
+        const selected = name === "less" ? [...new Set(files.map(file => ["b", "twin", "hard"].includes(file) ? file : "a"))] : files;
         let stdout = "", stderr = "", liveBytes = 0, releases = 0;
         const charges: number[] = [];
         const result = await createPagerCommand(name, { maxInputBytes: selected.length * 4 }).execute({

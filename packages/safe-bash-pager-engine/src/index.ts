@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget } from "safe-bash-regex-engine/text/budget";
 import { FsError } from "safe-bash-contracts";
@@ -264,13 +264,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             continue;
           }
           // MORE supplies options only; its operands do not select input files.
-          if (name === "less") {
-            const key = arg === "-" ? arg : pathPosix.resolve(context.cwd, arg);
-            if (!registeredFiles.has(key)) {
-              registeredFiles.add(key);
-              files.push(arg);
-            }
-          } else if (args === commandArgs) files.push(arg);
+          if (name === "less" || args === commandArgs) files.push(arg);
         }
       }
 
@@ -312,6 +306,20 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
           checkpoint();
           const file = files[fileIndex]!;
+          if (name === "less") {
+            let key = file === "-" ? file : pathPosix.resolve(context.cwd, file);
+            if (file !== "-") {
+              try { key = await realpathFusePath(context.fs, key, { signal: context.signal }); }
+              catch (error) {
+                context.signal.throwIfAborted();
+                // Keep unreadable files and callback-only inputs for the normal reader.
+                if (!(error instanceof FsError)) throw error;
+              }
+              checkpoint();
+            }
+            if (registeredFiles.has(key)) continue;
+            registeredFiles.add(key);
+          }
           fileError = false;
           let banner = name === "more" && (file !== "-" || files.length > 1);
           const source = file === "-" && !readInput ? stdin : fileChunks(file);

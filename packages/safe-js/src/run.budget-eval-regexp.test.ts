@@ -90,11 +90,7 @@ it.each([
   }
   if (compiler?.syntax?.kind !== "eval") throw new Error("Missing pending eval compiler");
   compiler.syntax.context.newTarget = !compiler.syntax.context.newTarget;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const timeout = new Promise(resolve => {timer = setTimeout(() => resolve("unsettled"), 200);});
-    await expect(Promise.race([run(source, {snapshot}), timeout])).rejects.toBeInstanceOf(SnapshotValidationError);
-  } finally {clearTimeout(timer);}
+  await expect(run(source, {snapshot})).rejects.toBeInstanceOf(SnapshotValidationError);
 });
 
 

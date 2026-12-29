@@ -124,12 +124,21 @@ export class RetainedTemplate {
     return this.pipes(text, value, view.getFloat64(112, true), view.getFloat64(120, true));
   }
   private async truthy(tree: BackedJson, node: number): Promise<boolean> {
-    const header = await tree.describe(node);
-    if (header.kind === "object") return true;
-    if (header.kind === "array") return header.children > 0;
-    if (header.kind === "string") return header.end > node + 32;
-    const value = await tree.smallText(node, 5);
-    return value !== "null" && value !== "false";
+    const finish = (await tree.describe(node)).end;
+    while (node < finish) {
+      await this.context.cooperate();
+      const header = await tree.describe(node);
+      if (header.kind === "object") return true;
+      if (header.kind === "array") {node += 32; continue;}
+      if (header.kind === "string") {
+        if (header.end > node + 32) return true;
+      } else {
+        const value = await tree.smallText(node, 5);
+        if (value !== "null" && value !== "false") return true;
+      }
+      node = header.end;
+    }
+    return false;
   }
   private async *stringify(tree: BackedJson, node: number, transform?: (source: AsyncIterable<string>) => AsyncIterable<string>): AsyncGenerator<string> {
     const finish = (await tree.describe(node)).end;
@@ -246,7 +255,7 @@ export class RetainedTemplate {
           const alternateStart = alternate < 0 ? -1 : multiline ? await this.afterEndline(alternate + 6) : alternate + 6;
           const separatorStart = separator < 0 ? -1 : multiline ? await this.afterEndline(separator + 5) : separator + 5;
           if (loop && alternate >= 0) context.fail("E_PARSE", "Unexpected else in template loop");
-          const truthy = variable ? await this.truthy(variables!, variable) : Boolean(value?.units);
+          const truthy = !loop && (variable ? await this.truthy(variables!, variable) : Boolean(value?.units));
           let item = variable, arrayEnd = 0;
           if (loop && item) {
             const header = await variables!.describe(item);

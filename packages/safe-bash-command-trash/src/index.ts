@@ -207,13 +207,17 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         }
         await output(`What file to restore [0..${items.length - 1}]: `);
         let answer = "";
+        let inputBytes = 0;
+        const decoder = new TextDecoder();
         for await (const chunk of readBytes(context.stdin, context.signal)) {
           const end = chunk.indexOf(10);
           const line = end < 0 ? chunk : chunk.subarray(0, end);
-          if (answer.length + line.length > limits.maxOutputBytes) throw new Error("trash selection exceeds input limit");
-          answer += new TextDecoder().decode(line);
+          inputBytes += line.length;
+          if (inputBytes > limits.maxOutputBytes) throw new Error("trash selection exceeds input limit");
+          answer += decoder.decode(line, { stream: true });
           if (end >= 0) break;
         }
+        answer += decoder.decode();
         if (!answer.trim()) {
           await output("No files were restored\n");
           return { exitCode: 0 };

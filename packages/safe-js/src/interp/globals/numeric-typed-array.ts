@@ -969,7 +969,7 @@ export function getTypedArrayMember(
                 : await sandboxNumber(args[key === "at" ? 0 : 1], budget, bridge, false,
                   state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
               delete state.conversion;
-              const integer = Number.isNaN(numeric) ? 0 : Math.trunc(numeric);
+              const integer = Number.isNaN(numeric) ? 0 : Math.trunc(numeric) + 0;
               const index = integer < 0 ? state.length + integer : integer;
               if (key === "at") return index < 0 || index >= state.length ? undefined : receiver[index];
               state.index = backwards ? Math.max(-1, Math.min(index, state.length - 1)) : Math.max(0, Math.min(index, state.length));

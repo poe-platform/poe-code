@@ -176,7 +176,7 @@ function linearGradient(node: LayoutNode, id: string): string {
   const dy = node.height / 2 * Math.sin(angle);
   return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(node.x - dx)}" y1="${f(node.y + dy)}" x2="${f(node.x + dx)}" y2="${f(node.y - dy)}"><stop offset="0" stop-color="${escape(graphvizColor(first || "black", a.colorscheme))}"/><stop offset="1" stop-color="${escape(graphvizColor(second || "black", a.colorscheme))}"/></linearGradient></defs>`;
 }
-function record(node: LayoutNode): string {
+function record(node: LayoutNode, horizontal: boolean): string {
   const walk = (
     fields: RecordField[],
     x: number,
@@ -208,7 +208,7 @@ function record(node: LayoutNode): string {
     node.y - node.height / 2,
     node.width,
     node.height,
-    true
+    horizontal
   );
 }
 /** Render geometry without platform fonts, DOM or native Graphviz. */
@@ -308,7 +308,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     if (gradient) append(gradient);
     const painted = gradient ? { ...n, attributes: { ...n.attributes, fillcolor: `url(#${id})` } } : n;
     append(
-      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n, layout.attributes.rankdir !== "LR" && layout.attributes.rankdir !== "RL") : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
     );
   }
   if (layout.attributes.label)

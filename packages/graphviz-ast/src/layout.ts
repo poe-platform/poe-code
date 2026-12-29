@@ -152,7 +152,7 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef, clip: string | 
   if (ref.port && !ref.compass) return { x: center.x, y: center.y };
   return { x: finite(center.x + dx * scale), y: finite(center.y + dy * scale) };
 }
-function ports(node: LayoutNode): void {
+function ports(node: LayoutNode, horizontal: boolean): void {
   if (!["record", "Mrecord"].includes(node.attributes.shape ?? "")) return;
   const walk = (
     fields: RecordField[],
@@ -178,7 +178,7 @@ function ports(node: LayoutNode): void {
     node.y - node.height / 2,
     node.width,
     node.height,
-    true
+    horizontal
   );
 }
 
@@ -195,7 +195,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const nodes: LayoutNode[] = model.nodes.map((n) => {
     checkBudget?.();
     const attrs = n.attributes;
-    const [width, height] = nodeSize(n.id, attrs);
+    const [width, height] = nodeSize(n.id, attrs, !horizontal);
     return { id: n.id, attributes: attrs, width, height, x: 0, y: 0, rank: 0, ports: {} };
   });
   const index = new Map(nodes.map((n, i) => [n.id, i]));
@@ -343,7 +343,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     n.rank = vertices[i]!.rank;
   });
   if (positioned) labelVertices.clear();
-  nodes.forEach(ports);
+  nodes.forEach(node => ports(node, !horizontal));
   const clusters: LayoutCluster[] = model.clusters.map((c) => {
     checkBudget?.();
     const members = c.nodes.map((id) => nodes[index.get(id)!]!);

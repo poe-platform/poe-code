@@ -177,19 +177,31 @@ export function nodePeripheries(a: Attributes): number {
   if (count > 256) throw new RangeError("DOT node exceeds 256 peripheries");
   return count;
 }
-export function nodeSize(id: string, attributes: Attributes): [number, number] {
+export function nodeSize(id: string, attributes: Attributes, horizontal: boolean): [number, number] {
   const size = numeric(attributes.fontsize, 14, 1);
   const shape = attributes.shape ?? "ellipse";
-  let lines = labelLines(attributes.label ?? id, id, isHtmlId(attributes, "label", attributes.label));
-  if (shape === "record" || shape === "Mrecord") {
-    const flatten = (fields: RecordField[]): string[] =>
-      fields.flatMap((field) => (field.children ? flatten(field.children) : [field.label]));
-    lines = [flatten(recordFields(attributes.label ?? id)).join("   ")];
-  }
+  const lines = labelLines(attributes.label ?? id, id, isHtmlId(attributes, "label", attributes.label));
   const [mx, my] = pair(attributes.margin, 0.11);
   let width =
     Math.max(...lines.map((line) => textWidth(line, size, attributes.fontname)), 0) + mx * 144;
   let height = lines.length * size * 1.2 + my * 144;
+  if (shape === "record" || shape === "Mrecord") {
+    const measure = (fields: RecordField[], horizontal: boolean): [number, number] => {
+      let width = 0, height = 0;
+      for (const field of fields) {
+        const lines = labelLines(field.label, id);
+        const [w, h] = field.children ? measure(field.children, !horizontal) : [
+          Math.max(...lines.map(line => textWidth(line, size, attributes.fontname)), 0) + mx * 144,
+          lines.length * size * 1.2 + my * 144
+        ];
+        width = Math.max(width, w);
+        height = Math.max(height, h);
+      }
+      // Rendering and ports divide each group into equal-sized cells.
+      return [finite(width * (horizontal ? fields.length : 1)), finite(height * (horizontal ? 1 : fields.length))];
+    };
+    [width, height] = measure(recordFields(attributes.label ?? id), horizontal);
+  }
   const label = attributes.label ?? id;
   if (isHtmlId(attributes, "label", attributes.label) && shape !== "record" && shape !== "Mrecord") {
     const box = htmlLabel(label, attributes);

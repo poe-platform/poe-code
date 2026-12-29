@@ -55,7 +55,8 @@ test.each(["", ":e", ":c", ":_"])("preserves record ports with compass '%s'", (c
   for (const [i, port] of ["right", "left"].entries()) {
     const center = graph.nodes[i]!.ports[port]!;
     const point = i === 0 ? graph.edges[0]!.points[0]! : graph.edges[0]!.points.at(-1)!;
-    expect(point).toEqual({ x: center.x + (compass === ":e" ? center.width / 2 : 0), y: center.y });
+    expect(point.x).toBeCloseTo(center.x + (compass === ":e" ? center.width / 2 : 0));
+    expect(point.y).toBeCloseTo(center.y);
   }
 });
 

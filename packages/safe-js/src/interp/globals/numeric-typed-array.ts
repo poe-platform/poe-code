@@ -683,6 +683,7 @@ export function getTypedArrayMember(
   if (key === "byteOffset") return storage.byteOffset;
   if (key === "BYTES_PER_ELEMENT") return storage.elementSize;
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
+  const sorting = key === "sort" || key === "toSorted";
   const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
   const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
   const method = createSandboxClosure({
@@ -697,7 +698,7 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting) && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
@@ -743,65 +744,94 @@ export function getTypedArrayMember(
         invokeClosure: context?.invokeClosure ?? ((callee, values, thisValue, construct, newTarget) =>
           invokeBuiltinClosure(callee, values, budget, callerContext, thisValue, construct, newTarget))
       };
-      if (key === "sort" || key === "toSorted") {
+      if (sorting) {
         const comparator = args[0] as SandboxClosure | undefined;
-        if (key === "sort" && storage.length < 2) return receiver;
+        const initial = {phase: "allocate", length: storage.length, index: 0, width: 1, start: 0, middle: 0, end: 0, left: 0, right: 0, output: 0};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; length: number; index: number; width: number; start: number; middle: number; end: number;
+          left: number; right: number; output: number; items?: NumericTypedArray; scratch?: NumericTypedArray;
+          comparison?: SandboxValue; takeLeft?: boolean; conversion?: PrimitiveConversionState;
+        };
         return (async () => {
-          let items: NumericTypedArray | undefined;
-          let scratch: NumericTypedArray | undefined;
-          let comparisonResult: SandboxValue;
-          const release = retainValues(budget, () => [receiver, items, scratch, comparisonResult, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           const checkData = createDataCheckpoint(budget, bridge);
           try {
-            checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            items = createOwnedTypedArray(storage.Native, [storage.length], budget);
-            if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(items, resultPrototype, budget);
-            checkData(items, 0, true);
-            for (let index = 0; index < storage.length; index++) {
-              budget.visitNode();
-              items[index] = receiver[index]!;
-            }
-            if (storage.length < 2) return items;
-            checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            scratch = createOwnedTypedArray(storage.Native, [storage.length], budget);
-            if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(scratch, resultPrototype, budget);
-            checkData(scratch, 0, true);
-            for (let width = 1; width < storage.length; width *= 2) {
-              for (let start = 0; start < storage.length; start += width * 2) {
-                const middle = Math.min(start + width, storage.length);
-                const end = Math.min(start + width * 2, storage.length);
-                let left = start;
-                let right = middle;
-                for (let output = start; output < end; output++) {
+            for (;;) {
+              switch (state.phase) {
+                case "allocate":
+                  if (key === "sort" && state.length < 2) return receiver;
+                  checkTypedArrayAllocation(state.length, budget, storage.elementSize);
+                  state.items = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(state.items, resultPrototype, budget);
+                  state.phase = "copy";
+                  checkData(state.items, 0, true);
+                  break;
+                case "copy":
+                  if (state.index === state.length) {state.phase = "scratch";break;}
+                  budget.visitNode(); state.items![state.index] = receiver[state.index]!;
+                  state.index++;
+                  break;
+                case "scratch":
+                  if (state.length < 2) return state.items;
+                  checkTypedArrayAllocation(state.length, budget, storage.elementSize);
+                  state.scratch = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(state.scratch, resultPrototype, budget);
+                  state.phase = "merge";
+                  checkData(state.scratch, 0, true);
+                  break;
+                case "merge":
+                  if (state.start >= state.length) {
+                    const previous = state.items; state.items = state.scratch; state.scratch = previous;
+                    state.width *= 2; state.start = 0;
+                  }
+                  if (state.width >= state.length) {
+                    if (key === "toSorted") return state.items;
+                    state.index = 0; state.phase = "writeback";break;
+                  }
+                  state.middle = Math.min(state.start + state.width, state.length);
+                  state.end = Math.min(state.start + state.width * 2, state.length);
+                  state.left = state.start; state.right = state.middle; state.output = state.start;
+                  state.phase = "step";
+                  break;
+                case "step": {
+                  if (state.output === state.end) {state.start += state.width * 2;state.phase = "merge";break;}
                   budget.visitNode();
-                  let takeLeft = right === end;
-                  if (left < middle && right < end) {
-                    const a = items[left]!;
-                    const b = items[right]!;
+                  if (state.left < state.middle && state.right < state.end) {
+                    if (comparator !== undefined) {state.phase = "compare";break;}
+                    const a = state.items![state.left]!, b = state.items![state.right]!;
                     let order: number;
-                    if (comparator !== undefined) {
-                      comparisonResult = await invokeBuiltinClosure(comparator, [a, b], budget, bridge, undefined);
-                      order = await sandboxNumber(comparisonResult, budget, bridge);
-                      if (Number.isNaN(order)) order = 0;
-                    } else if (Number.isNaN(a)) order = Number.isNaN(b) ? 0 : 1;
+                    if (Number.isNaN(a)) order = Number.isNaN(b) ? 0 : 1;
                     else if (Number.isNaN(b)) order = -1;
                     else if (a === 0 && b === 0) order = Object.is(a, -0) ? Object.is(b, -0) ? 0 : -1 : Object.is(b, -0) ? 1 : 0;
                     else order = a < b ? -1 : a > b ? 1 : 0;
-                    takeLeft = order <= 0;
-                  }
-                  scratch[output] = takeLeft ? items[left++]! : items[right++]!;
+                    state.takeLeft = order <= 0;
+                  } else state.takeLeft = state.right === state.end;
+                  state.phase = "write";
+                  break;
                 }
+                case "compare":
+                  state.comparison = await invokeBuiltinClosure(comparator!, [state.items![state.left], state.items![state.right]], budget, bridge, undefined);
+                  state.phase = "convert";
+                  break;
+                case "convert": {
+                  const order = await sandboxNumber(state.comparison, budget, bridge, false,
+                    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                  state.takeLeft = Number.isNaN(order) || order <= 0;
+                  delete state.comparison; delete state.conversion; state.phase = "write";
+                  break;
+                }
+                case "write":
+                  state.scratch![state.output] = state.takeLeft ? state.items![state.left++]! : state.items![state.right++]!;
+                  delete state.takeLeft; state.output++; state.phase = "step";
+                  break;
+                case "writeback":
+                  if (state.index === state.length) return receiver;
+                  budget.visitNode(); receiver[state.index] = state.items![state.index]!;
+                  state.index++;
+                  break;
+                default: throw new TypeError("Invalid typed array sort phase.");
               }
-              const previous: NumericTypedArray = items;
-              items = scratch;
-              scratch = previous;
             }
-            if (key === "toSorted") return items;
-            for (let index = 0; index < storage.length; index++) {
-              budget.visitNode();
-              receiver[index] = items[index]!;
-            }
-            return receiver;
           } finally { release(); }
         })();
       }
@@ -1178,7 +1208,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

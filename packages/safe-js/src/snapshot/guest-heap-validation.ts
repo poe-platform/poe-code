@@ -3514,6 +3514,55 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "TypedArray.sort" || node.operation === "TypedArray.toSorted") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array sort frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index", "width", "start", "middle", "end", "left", "right", "output"],
+        ["items", "scratch", "comparison", "takeLeft", "conversion"]);
+      const length = integer(progress.length), index = integer(progress.index), width = integer(progress.width), start = integer(progress.start);
+      const middle = integer(progress.middle), end = integer(progress.end), left = integer(progress.left), right = integer(progress.right), output = integer(progress.output);
+      if (length > maxArrayLength || index > length || width < 1 || !Number.isInteger(Math.log2(width)) || width > Math.max(1, length * 2) ||
+          !["allocate", "copy", "scratch", "merge", "step", "compare", "convert", "write", "writeback"].includes(phase))
+        throw new TypeError("Invalid typed array sort cursor.");
+      if (phase !== "allocate") {
+        const items = reference(progress.items, ["float32array", "typedarray"]);
+        if (items.length !== length || items.lengthTracking !== undefined) throw new TypeError("Invalid typed array sort values.");
+        if (!["copy", "scratch"].includes(phase)) {
+          const scratch = reference(progress.scratch, ["float32array", "typedarray"]);
+          if (scratch === items || scratch.length !== length || scratch.lengthTracking !== undefined ||
+              scratch.kind !== items.kind || scratch.arrayType !== items.arrayType) throw new TypeError("Invalid typed array sort scratch storage.");
+        } else if (progress.scratch !== undefined) throw new TypeError("Unexpected typed array sort scratch storage.");
+      } else if (progress.items !== undefined || progress.scratch !== undefined) throw new TypeError("Unexpected typed array sort values.");
+      if (["allocate", "copy", "scratch"].includes(phase) &&
+          (width !== 1 || start !== 0 || middle !== 0 || end !== 0 || left !== 0 || right !== 0 || output !== 0))
+        throw new TypeError("Invalid typed array sort setup.");
+      if (["step", "compare", "convert", "write"].includes(phase) &&
+          (width >= length || start >= length || start % (width * 2) !== 0 ||
+            middle !== Math.min(start + width, length) || end !== Math.min(start + width * 2, length) ||
+            left < start || left > middle || right < middle || right > end || output !== left + right - middle || output > end ||
+            ["compare", "convert"].includes(phase) && (left === middle || right === end)))
+        throw new TypeError("Invalid typed array sort merge progress.");
+      if (phase === "write" && (output >= end || typeof progress.takeLeft !== "boolean" ||
+          (progress.takeLeft ? left >= middle : right >= end)) ||
+          phase === "writeback" && node.operation === "TypedArray.toSorted" ||
+          phase === "merge" && (start % (width * 2) !== 0 || start >= length + width * 2) ||
+          phase === "scratch" && index !== length)
+        throw new TypeError("Invalid typed array sort phase transition.");
+      if ((phase === "convert") !== Object.hasOwn(progress, "comparison") ||
+          (phase === "write") !== Object.hasOwn(progress, "takeLeft") ||
+          progress.takeLeft !== undefined && typeof progress.takeLeft !== "boolean" ||
+          phase === "compare" && node.call === undefined || !["compare", "convert"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Invalid typed array sort comparison.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected typed array sort conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array sort conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+    }
     if (["TypedArray.reduce", "TypedArray.reduceRight", "TypedArray.forEach", "TypedArray.every", "TypedArray.some", "TypedArray.find", "TypedArray.findIndex", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array callback frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

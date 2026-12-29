@@ -8,11 +8,7 @@ export function canHoldWeakTarget(value: SandboxValue, budget: Budget): value is
   if (typeof value !== "symbol") return false;
   if (Object.values(wellKnownSymbols).includes(value)) return true;
   if (Symbol.keyFor(value) !== undefined) return false;
-  for (const registered of symbolRegistries.get(budget.realm)?.map?.entries.values() ?? []) {
-    budget.visitNode();
-    if (registered === value) return false;
-  }
-  return true;
+  return symbolRegistries.get(budget.realm)?.map?.entries.get(value.description) !== value;
 }
 
 // Keep the target outside the ordinary property graph: traversing a WeakRef

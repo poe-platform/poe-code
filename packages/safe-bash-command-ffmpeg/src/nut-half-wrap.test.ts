@@ -36,7 +36,11 @@ for (const [filter, selected] of [
 });
 
 for (const limits of [{ maxInputBytes: input.length - 1 }, { maxCpuMs: 0 }, { maxMemoryBytes: 1 }, {}]) {
-  it(`preserves NUT half-wrap output on ${Object.keys(limits)[0] ?? "cancellation"} admission failure`, async () => {
+  it(`preserves NUT half-wrap output on ${Object.keys(limits)[0] ?? "cancellation"} admission failure`, async (t) => {
+    if ("maxCpuMs" in limits) {
+      let now = 0;
+      t.mock.method(Date, "now", () => now++);
+    }
     const volume = Volume.fromJSON({ "/in.raw": input, "/out.raw": "KEEP" });
     const controller = new AbortController();
     if (!Object.keys(limits).length) controller.abort();
@@ -50,6 +54,7 @@ for (const limits of [{ maxInputBytes: input.length - 1 }, { maxCpuMs: 0 }, { ma
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     }, volume);
     if (controller.signal.aborted) await assert.rejects(execution, { name: "AbortError" });
+    else if ("maxCpuMs" in limits) await assert.rejects(execution, { limitName: "maxCpuMs" });
     else {
       assert.notEqual((await execution).exitCode, 0, stderr);
       assert.match(stderr, /limit|EFBIG/i);

@@ -122,7 +122,7 @@ it("bounded generated spans preserve text exactly once in HTML and lossy GFM", a
 });
 it("preserves embedded Plain cell notes with an explicit label", async () => {
   const note: Cell = [a, "AlignDefault", 1, 1, [{t: "Plain", c: [{t: "Note", c: [{t: "Plain", c: [{t: "Str", c: "note"}]}]}]}]];
-  expect(await output(doc([r(note, c("end"))]), "plain")).toMatchObject({text: "H1\tH2\n[note: note]\tend\n", diagnostics: []});
+  expect(await output(doc([r(note, c("end"))]), "plain")).toMatchObject({text: "  H1                H2\n  -------------- -----\n  [note: note]     end\n", diagnostics: []});
 });
 it("requires explicit loss for GFM text line boundaries", async () => {
   await expect(output(doc([r(c("one\ntwo"), c("end"))]), "gfm")).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE"});

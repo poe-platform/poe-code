@@ -1,5 +1,6 @@
 import type { Block, Caption, Inline } from "./ast-types.js";
 import type { AdapterContext, Document, SerializedDocument } from "./types.js";
+import {plainCharacterWidth, plainCellLeftPadding} from "./plain-table.js";
 import { PandocError } from "./errors.js";
 
 export function plainListPrefix(start: number, index: number, style: string, delimiter: string): string {
@@ -146,22 +147,51 @@ class Plain {
           value = this.join(entries, "\n\n"); break;
         }
         case "Table": {
-          const rows: string[] = [];
+          const rows: string[][] = [], flatRows: string[] = [], widths = node.c[2].map(() => 2);
+          let simple = widths.length > 0;
           const sections = [[node.c[3][1], `${p}.c[3][1]`] as const, ...node.c[4].flatMap((body, j) => [[body[2], `${p}.c[4][${j}][2]`] as const, [body[3], `${p}.c[4][${j}][3]`] as const]), [node.c[5][1], `${p}.c[5][1]`] as const];
           for(const [section, path] of sections) for(const [j, row] of section.entries()) {
             const cells: string[] = [];
             for(const [k, cell] of row[1].entries()) {
               const cp = `${path}[${j}][1][${k}]`;
               if(cell[2] !== 1 || cell[3] !== 1) {
+                simple = false;
                 if(!this.context.lossy) this.fail(cp, "Flattened cell span");
                 this.context.report({code: "W_TABLE_LOSS", operation: this.context.operation ?? "write", format: "plain", location: cp, message: "Flattened cell span"});
               }
-              cells.push(await this.blocks(cell[4], `${cp}[4]`));
+              const text = await this.blocks(cell[4], `${cp}[4]`);
+              cells.push(text);
+              if (/[\n\r\t]/u.test(text)) simple = false;
+              let width = 2;
+              for (const character of text) {this.context.checkpoint(); width += plainCharacterWidth(character);}
+              widths[k] = Math.max(widths[k] ?? 2, width);
             }
-            rows.push(this.join(cells, "\t"));
+            if (cells.length !== node.c[2].length) simple = false;
+            flatRows.push(this.join(cells, "\t"));
+            rows.push(cells);
           }
           const caption = await this.caption(node.c[1], `${p}.c[1]`);
-          value = this.join([...(caption ? [caption] : []), this.join(rows, "\n")], caption ? "\n" : ""); break;
+          const rendered: string[] = [];
+          for (const [j, row] of rows.entries()) {
+            if (!simple) {rendered.push(flatRows[j]!); continue;}
+            const cells: string[] = [];
+            for (const [k, text] of row.entries()) {
+              let width = 0;
+              for (const character of text) {this.context.checkpoint(); width += plainCharacterWidth(character);}
+              const padding = widths[k]! - width, left = plainCellLeftPadding(node.c[2][k]![0], padding);
+              this.context.bound("outputBytes", text.length + padding);
+              this.context.charge("retainedBytes", padding * 2);
+              cells.push(this.join([" ".repeat(left), text, k + 1 < row.length ? " ".repeat(padding - left) : ""]));
+            }
+            rendered.push(this.join(["  ", this.join(cells, " ")]));
+            if (j + 1 === node.c[3][1].length) {
+              const length = widths.reduce((a, b) => a + b + 1, 1);
+              this.context.bound("outputBytes", length);
+              this.context.charge("retainedBytes", length * 2);
+              rendered.push(this.join(["  ", this.join(widths.map(width => "-".repeat(width)), " ")]));
+            }
+          }
+          value = this.join([...(caption ? [caption] : []), this.join(rendered, "\n")], caption ? "\n" : ""); break;
         }
       }
       if(value) {if(parts.length) parts.push(previous === "Plain" ? "\n" : "\n\n"); parts.push(value); previous = node.t;}

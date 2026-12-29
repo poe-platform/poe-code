@@ -1,3 +1,4 @@
+import {layoutRetainedPlainTable} from "./retained-plain-table.js";
 import {plainListPrefix} from "./plain-writer.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
@@ -14,7 +15,7 @@ type Job = {
   cursor?: number; end?: number; index?: number; text?: TextRange; count?: number;
   previous?: string; tag?: string; sep?: string; skip?: boolean; byCount?: boolean;
   style?: string; delimiter?: string; start?: number; first?: string; rest?: string; empty?: string; title?: number;
-  parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
+  table?: number | undefined; parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
 };
 
 /** All pending writer calls, paths and intermediate text live in caller storage.
@@ -105,6 +106,11 @@ class PlainTape {
           const title = await this.text.from(this.tree.scalarChunks(job.title!));
           if (title.units) {await this.text.append(result, await this.text.from([' "'])); await this.text.append(result, title); await this.text.append(result, await this.text.from(['"'])); this.reserveJoin(result, 4);}
         }
+        if (job.mode === "tableCell") {
+          for await (const chunk of this.text.chunks(result)) if (/[\n\r\t]/u.test(chunk)) {
+            await this.storage.write(job.table!, new Uint8Array([1])); break;
+          }
+        }
         if (job.setCount !== undefined) count = job.setCount;
         continue;
       }
@@ -133,7 +139,7 @@ class PlainTape {
           if (job.mode === "block") job.tag = await this.tag(node);
           child = {op: job.mode!, node, path, index: job.index!, ...(job.start === undefined ? {} : {start: job.start, style: job.style, delimiter: job.delimiter})};
         }
-        if (child) {job.stage = 1; await this.push(job); await this.push(child);}
+        if (child) {job.stage = 1; await this.push(job); await this.push({...child, table: job.table});}
         else {
           result = job.text!; count = job.count!;
           if (!job.noJoin) this.reserveJoin(result, job.mode === "block" ? Math.max(0, count * 2 - 1) : count);
@@ -141,7 +147,7 @@ class PlainTape {
         continue;
       }
       if (job.op === "blocks" || job.op === "inlines" || job.op === "rows") {
-        await this.push({...this.list(job.node, job.path, job.op === "blocks" ? "block" : job.op === "inlines" ? "inline" : "row", job.op === "rows" ? "\n" : "", job.op === "blocks"), noJoin: job.op === "rows"});
+        await this.push({...this.list(job.node, job.path, job.op === "blocks" ? "block" : job.op === "inlines" ? "inline" : "row", job.op === "rows" ? "\n" : "", job.op === "blocks"), noJoin: job.op === "rows", table: job.table});
         continue;
       }
       const part = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(job.node, index), path: await this.path(job.path, `[${index}]`)});
@@ -167,13 +173,15 @@ class PlainTape {
       if (job.op === "definitions") {await this.push({...this.list(job.node, job.path, "definitionBody", "\n"), noJoin: true}); continue;}
       if (job.op === "row") {
         await this.push({...this.post(job.node, job.path, "count"), setCount: 1});
-        const cells = await part("cells", 1); await this.push(this.list(cells.node, cells.path, "cell", "\t")); continue;
+        const cells = await part("cells", 1); await this.push({...this.list(cells.node, cells.path, "cell", "\t"), table: job.table}); continue;
       }
       if (job.op === "cell") {
         if (await this.number(await this.at(job.node, 2)) !== 1 || await this.number(await this.at(job.node, 3)) !== 1) {
+          await this.storage.write(job.table!, new Uint8Array([1]));
           if (!this.options.lossy) await this.fail(job.path, "Flattened cell span");
           this.context.report({code: "W_TABLE_LOSS", operation: "convert", format: "plain", location: await this.location(job.path), message: "Flattened cell span"});
         }
+        await this.push({...this.post(job.node, job.path, "tableCell"), table: job.table});
         await this.push(await part("blocks", 4)); continue;
       }
       if (job.op === "body") {
@@ -276,9 +284,10 @@ class PlainTape {
         }
         if (tag === "Table") {
           const caption = await contentPart("caption", 1);
-          const body = {op: "tableRows", node: content!, path: cp};
+          const table = await this.storage.append(new Uint8Array(1));
+          const body = {op: "tableRows", node: content!, path: cp, table};
           // Table always includes its rows after a nonempty caption, even if empty.
-          await this.push({op: "table", node: content!, path: cp, parts: [body, caption], sep: "\n", skip: true}); continue;
+          await this.push({op: "table", node: content!, path: cp, table, parts: [body, caption], sep: "\n", skip: true}); continue;
         }
         await this.push({op: "inlines", node: content!, path: cp}); continue;
       }
@@ -286,6 +295,12 @@ class PlainTape {
         if (!job.stage) {await this.push({...job, stage: 1}); await this.push(job.parts![0]!);}
         else if (job.stage === 1) {await this.push({...job, stage: 2, text: result, count}); await this.push(job.parts![1]!);}
         else {
+          if (!(await this.storage.read(job.table!, 1))[0]) {
+            const specs = await this.at(job.node, 2), head = await this.at(await this.at(job.node, 3), 1);
+            const laidOut = await layoutRetainedPlainTable(job.text!, specs, (await this.tree.describe(head)).children, job.count!, this.tree, this.text, this.storage, this.context);
+            if (laidOut !== job.text!) job.count! += (await this.tree.describe(head)).children ? 1 : 0;
+            job.text = laidOut;
+          }
           this.reserveJoin(job.text!, job.count!);
           const parts = result.units ? 2 : 1;
           if (result.units) await this.text.append(result, await this.text.from(["\n"]));

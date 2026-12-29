@@ -996,10 +996,29 @@ export class ShapeColorFormat {
 }
 function fillPosition(owner: XmlElement, fill: XmlElement | undefined, namespace: string) {
   if (fill) return owner.children.indexOf(fill);
-  const after = owner.children.findIndex(
-    (node) =>
-      node.name.namespace === namespace &&
-      [
+  // Text outlines precede their fill; shape outlines follow it.
+  const textProperties =
+    owner.name.namespace === namespace &&
+    ["rPr", "defRPr", "endParaRPr"].includes(owner.name.localName);
+  const successors = textProperties
+    ? [
+        "effectLst",
+        "effectDag",
+        "highlight",
+        "uLnTx",
+        "uLn",
+        "uFillTx",
+        "uFill",
+        "latin",
+        "ea",
+        "cs",
+        "sym",
+        "hlinkClick",
+        "hlinkMouseOver",
+        "rtl",
+        "extLst"
+      ]
+    : [
         "ln",
         "prstDash",
         "custDash",
@@ -1013,7 +1032,9 @@ function fillPosition(owner: XmlElement, fill: XmlElement | undefined, namespace
         "scene3d",
         "sp3d",
         "extLst"
-      ].includes(node.name.localName)
+      ];
+  const after = owner.children.findIndex(
+    (node) => node.name.namespace === namespace && successors.includes(node.name.localName)
   );
   return after < 0 ? owner.children.length : after;
 }

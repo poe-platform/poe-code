@@ -1483,10 +1483,10 @@
           "portable": true
         },
         "safe-bash-command-soffice": {
-          "version": "0.0.206",
+          "version": "0.0.207",
           "dependencies": {
             "@pdf-lib/fontkit": "1.1.1",
-            "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.1",
+            "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.158",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.41",
             "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.46",
@@ -1507,7 +1507,7 @@
           },
           "devDependencies": {
             "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
-            "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.1",
+            "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.3",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.158",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.437",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
@@ -4960,7 +4960,7 @@
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.37",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.43",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.48",
-    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.206",
+    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.207",
     "memfs": "4.56.10",
     "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.107",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.37",
@@ -5125,7 +5125,7 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.50",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.42",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.55",
-    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.67",
+    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.68",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.48",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",

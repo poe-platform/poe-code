@@ -701,7 +701,7 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString") && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString" || key === "copyWithin") && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
@@ -1068,31 +1068,52 @@ export function getTypedArrayMember(
         })();
       }
       if (key === "copyWithin") {
+        const initial = {phase: "target", length: storage.length};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; length: number; target?: number; start?: number; end?: number;
+          from?: number; to?: number; remaining?: number; direction?: number; conversion?: PrimitiveConversionState;
+        };
         return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            const target = relativeIndex(await sandboxNumber(args[0], budget, bridge), storage.length);
-            const start = relativeIndex(await sandboxNumber(args[1], budget, bridge), storage.length);
-            const end = args[2] === undefined ? storage.length
-              : relativeIndex(await sandboxNumber(args[2], budget, bridge), storage.length);
-            let count = Math.min(end - start, storage.length - target);
-            if (count > 0) {
-              const current = typedArrayStorage(receiver, true);
-              count = Math.min(count, current.length - start, current.length - target);
-              if (count > 0) {
-                const bytes = new Uint8Array(current.buffer, current.byteOffset, current.length * storage.elementSize);
-                const direction = start < target && target < start + count ? -1 : 1;
-                let from = start * storage.elementSize + (direction < 0 ? count * storage.elementSize - 1 : 0);
-                let to = target * storage.elementSize + (direction < 0 ? count * storage.elementSize - 1 : 0);
-                for (let remaining = count * storage.elementSize; remaining > 0; remaining--) {
-                  budget.visitNode();
-                  bytes[to] = bytes[from];
-                  from += direction;
-                  to += direction;
+            for (;;) {
+              switch (state.phase) {
+                case "target":
+                  state.target = relativeIndex(await sandboxNumber(args[0], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.length);
+                  delete state.conversion; state.phase = "start";
+                  break;
+                case "start":
+                  state.start = relativeIndex(await sandboxNumber(args[1], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.length);
+                  delete state.conversion; state.phase = "end";
+                  break;
+                case "end":
+                  state.end = args[2] === undefined ? state.length : relativeIndex(await sandboxNumber(args[2], budget, bridge, false, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.length);
+                  delete state.conversion; state.phase = "check";
+                  break;
+                case "check": {
+                  let count = Math.min(state.end! - state.start!, state.length - state.target!);
+                  if (count <= 0) return receiver;
+                  const current = typedArrayStorage(receiver, true);
+                  count = Math.min(count, current.length - state.start!, current.length - state.target!);
+                  if (count <= 0) return receiver;
+                  state.direction = state.start! < state.target! && state.target! < state.start! + count ? -1 : 1;
+                  state.remaining = count * storage.elementSize;
+                  state.from = current.byteOffset + state.start! * storage.elementSize + (state.direction < 0 ? state.remaining - 1 : 0);
+                  state.to = current.byteOffset + state.target! * storage.elementSize + (state.direction < 0 ? state.remaining - 1 : 0);
+                  state.phase = "copy";
+                  break;
                 }
+                case "copy": {
+                  const bytes = new Uint8Array(storage.buffer);
+                  while (state.remaining! > 0) {
+                    budget.visitNode(); bytes[state.to!] = bytes[state.from!];
+                    state.from! += state.direction!; state.to! += state.direction!; state.remaining!--;
+                  }
+                  return receiver;
+                }
+                default: throw new TypeError("Invalid typed array copyWithin phase.");
               }
             }
-            return receiver;
           } finally { release(); }
         })();
       }
@@ -1284,7 +1305,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || reversing || replacing || searchMethods.has(key) || key === "toLocaleString" || key === "copyWithin") reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

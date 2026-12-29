@@ -3562,6 +3562,42 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (!["replacement-index", "value", "start", "end"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected typed array replacement call.");
     }
+    if (node.operation === "TypedArray.copyWithin") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array copyWithin frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length"], ["target", "start", "end", "from", "to", "remaining", "direction", "conversion"]);
+      const length = integer(progress.length), phases = ["target", "start", "end", "check", "copy"];
+      const position = phases.indexOf(phase);
+      if (length > maxArrayLength || position < 0) throw new TypeError("Invalid typed array copyWithin phase.");
+      for (const [index, field] of ["target", "start", "end"].entries()) {
+        if ((position > index) !== Object.hasOwn(progress, field) ||
+            progress[field] !== undefined && integer(progress[field]) > length) throw new TypeError("Invalid typed array copyWithin bounds.");
+      }
+      for (const field of ["from", "to", "remaining", "direction"]) {
+        if ((phase === "copy") !== Object.hasOwn(progress, field)) throw new TypeError("Invalid typed array copyWithin cursor.");
+      }
+      if (phase === "copy") {
+        const remaining = integer(progress.remaining), direction = progress.direction;
+        const count = Math.min(Number(progress.end) - Number(progress.start), length - Number(progress.target));
+        if (count <= 0 || remaining > count * 8 || direction !== -1 && direction !== 1) throw new TypeError("Invalid typed array copyWithin extent.");
+        for (const field of ["from", "to"]) {
+          const cursor = progress[field];
+          if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < (remaining === 0 ? -1 : 0) ||
+              direction === -1 && cursor < remaining - 1 || direction === 1 && !Number.isSafeInteger(cursor + remaining))
+            throw new TypeError("Invalid typed array copyWithin byte position.");
+        }
+      }
+      if (progress.conversion !== undefined) {
+        if (position > 2) throw new TypeError("Unexpected typed array copyWithin conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array copyWithin conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array copyWithin conversion entry.");
+      }
+      if (position > 2 && node.call !== undefined) throw new TypeError("Unexpected typed array copyWithin call.");
+    }
     if (node.operation === "TypedArray.toLocaleString") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

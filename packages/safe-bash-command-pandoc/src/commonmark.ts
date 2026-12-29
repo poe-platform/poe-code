@@ -28,7 +28,7 @@ import type { FormatSelection } from "./formats.js";
 import type { AdapterContext, ReaderCapability } from "./types.js";
 import { parseCommonMarkBlocks, type PendingBlock } from "./commonmark-blocks.js";
 import { parseCommonMarkInlines, scanMarkdownRawAttribute } from "./commonmark-inlines.js";
-import { decodeSyntax, fencedDivAttributes } from "./commonmark-syntax.js";
+import { decodeSyntax, fencedDivAttributes, readLabel } from "./commonmark-syntax.js";
 
 /** Resident YAML frontmatter semantics; the retained reader uses caller-backed
  * composition and conversion with matching metadata behavior. */
@@ -134,14 +134,22 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
   });
   if (extensions.pandoc_last_reference) {
     const references = new Map<string, typeof pending.definitions[number]>();
+    let sourceOffset = 0, sourceLine = 1;
     for (const definition of pending.definitions) {
       await context.cooperate();
       const previous = references.get(definition.label);
       if (previous && (decodeSyntax(previous.destination, context) !== decodeSyntax(definition.destination, context) ||
         decodeSyntax(previous.title, context) !== decodeSyntax(definition.title, context))) {
         const {line, column} = definition.source.start;
+        while (sourceLine < line) {
+          context.checkpoint();
+          const char = text[sourceOffset++];
+          if (char === "\r") {if (text[sourceOffset] === "\n") sourceOffset++; sourceLine++;}
+          else if (char === "\n") sourceLine++;
+        }
+        const label = readLabel(text, sourceOffset + column - 1, context)!.label;
         context.report({code: "W_DUPLICATE_LINK_REFERENCE", operation: "read", format: "markdown",
-          message: `Duplicate link reference '[${definition.label}]' at line ${line} column ${column}`, location: `${line}:${column}`});
+          message: `Duplicate link reference '[${label}]' at line ${line} column ${column}`, location: `${line}:${column}`});
       }
       if (!previous) context.charge("retainedBytes", 48);
       references.set(definition.label, definition);

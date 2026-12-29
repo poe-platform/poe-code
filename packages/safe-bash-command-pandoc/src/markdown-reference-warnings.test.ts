@@ -23,7 +23,7 @@ it.each(cases.flatMap(sample => ["markdown", "commonmark", "gfm"].map(from => ({
     const options = {from, to: "html5", wrap: "none" as const};
     const allowed = await convert(inputs, options, {});
     expect(allowed.diagnostics).toHaveLength(warning ? 1 : 0);
-    if (warning) expect(allowed.diagnostics[0]).toMatchObject({message: expect.stringContaining("Duplicate link reference"), location: "input.md:4:1"});
+    if (warning) expect(allowed.diagnostics[0]).toMatchObject({message: `Duplicate link reference '${text.split("\n")[3]!.split(":")[0]}' at line 4 column 1`, location: "input.md:4:1"});
     if (conflict && !text.startsWith("body")) expect(allowed).toMatchObject({text: expect.stringContaining(text.includes('"two"') ? `title="${from === "markdown" ? "two" : "one"}"` : `href="/${from === "markdown" ? "b" : "a"}"`)});
     for (const failIfWarnings of [false, true]) {
       const rejected = warning && failIfWarnings;
@@ -49,7 +49,7 @@ it.each(cases.flatMap(sample => ["markdown", "commonmark", "gfm"].map(from => ({
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
       expect(result.exitCode, stderr).toBe(rejected ? 3 : 0);
       expect(stdout).toBe(rejected ? "" : allowed.kind === "text" ? allowed.text : undefined);
-      if (warning) expect(stderr).toContain("Duplicate link reference"); else expect(stderr).toBe("");
+      expect(stderr).toBe(warning ? `[WARNING] ${allowed.diagnostics[0]!.message}\n${rejected ? "Failing because there were warnings.\n" : ""}` : "");
       expect(await readFuseDirectory(fs, "/")).toEqual([]);
     }
   }
@@ -62,6 +62,16 @@ it("preserves an existing output file when duplicate references reject publicati
     stdout: {write: vi.fn()}, stderr: {write: vi.fn()}});
   expect(result.exitCode).toBe(3); expect(await readFuseFile(fs, "/output.html")).toEqual(encode("keep"));
   expect(await readFuseDirectory(fs, "/")).toHaveLength(1);
+});
+
+it("prints every conflicting definition warning before failing the CLI", async () => {
+  let stderr = "";
+  const result = await createPandocCommand().execute({command: "pandoc", args: ["-f", "markdown", "-t", "html5", "--fail-if-warnings"],
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+    stdin: (async function* () {yield encode("[x]: /a\n[x]: /b\n[x]: /c\n");})(),
+    stdout: {write: vi.fn()}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  expect(result.exitCode).toBe(3);
+  expect(stderr).toBe("[WARNING] Duplicate link reference '[x]' at line 2 column 1\n[WARNING] Duplicate link reference '[x]' at line 3 column 1\nFailing because there were warnings.\n");
 });
 
 it.each([false, true])("keeps reference diagnostic origins across operands, file scope=%s", async fileScope => {

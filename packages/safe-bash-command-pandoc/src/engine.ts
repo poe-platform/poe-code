@@ -11,7 +11,7 @@ import type { MetaValue } from "./ast-types.js";
 import { createFormatRegistry } from "./formats.js";
 import { ExecutionContext } from "./execution.js";
 import { ResourceSession } from "./resources.js";
-import { PandocError } from "./errors.js";
+import { PandocError, PandocWarningsError } from "./errors.js";
 import { mergeMetadata, mergeJsonMetadata, parseMetadataFile, renderedDocumentMetadata } from "./metadata.js";
 import {prepareRustDocument} from "./rust-document-writer.js";
 import type { FormatSelection } from "./formats.js";
@@ -443,8 +443,7 @@ class Session extends ExecutionContext {
     if (this.referenceBytes && serialized.kind === "binary") serialized = {kind: "binary", bytes: await applyReferenceDocument(serialized.bytes, this.referenceBytes, this.referenceFormat!, this)};
     const diagnostics = this.snapshotDiagnostics();
     if (this.failIfWarnings && diagnostics.length) {
-      const first = diagnostics[0]!;
-      throw new PandocError("E_WARNINGS", this.operation, `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);
+      throw new PandocWarningsError(this.operation, diagnostics);
     }
     if (serialized.kind === "binary") this.bound("outputBytes", serialized.bytes.byteLength);
     this.charge(

@@ -8,7 +8,7 @@ import type {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 
 import {formatting, languages, mathCommands} from "./latex-profile.js";
 
@@ -571,7 +571,7 @@ export async function writeRetainedLatex(tree: BackedJson, context: ExecutionCon
   try {
     const writer = new LatexTape(tree, storage, context, options, order, sidecars), result = await writer.render();
     const diagnostics = context.snapshotDiagnostics();
-    if (options.failIfWarnings && diagnostics.length) {const first = diagnostics[0]!; throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);}
+    if (options.failIfWarnings && diagnostics.length) {throw new PandocWarningsError("convert", diagnostics);}
     await reserveRetainedOutput(() => writer.text.unicodeChunks(result), context, options.eol);
     const chunks = async function* () {
       const encoder = new TextEncoder();

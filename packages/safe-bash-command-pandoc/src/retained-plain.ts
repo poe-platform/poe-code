@@ -8,7 +8,7 @@ import type {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 
 type Job = {
   op: string; node: number; path: number; stage?: number; mode?: string;
@@ -367,8 +367,7 @@ export async function writeRetainedPlain(tree: BackedJson, context: ExecutionCon
     const writer = new PlainTape(tree, storage, context, options), result = await writer.render();
     const diagnostics = context.snapshotDiagnostics();
     if (options.failIfWarnings && diagnostics.length) {
-      const first = diagnostics[0]!;
-      throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);
+      throw new PandocWarningsError("convert", diagnostics);
     }
     await reserveRetainedOutput(() => writer.text.unicodeChunks(result), context, options.eol);
     const chunks = async function* () {

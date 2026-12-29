@@ -120,7 +120,7 @@ export class RetainedCommonMarkBlocks {
       position = (await this.get(position + 88, 1))[0]!;
     }
   }
-  private async scanDefinition(range: SourceRange): Promise<{label: string; destination: SourceRange; title: SourceRange; count: number} | undefined> {
+  private async scanDefinition(range: SourceRange): Promise<{label: string; rawLabel: string; destination: SourceRange; title: SourceRange; count: number} | undefined> {
     const source = this.source, syntax = new RetainedCommonMarkSyntax(source, range, this.context), scanned = await syntax.label(range.start);
     if (!scanned || await syntax.at(scanned.end) !== ":") return;
     const label = normalizeLabel(scanned.label, this.context); if (!label) return;
@@ -138,15 +138,15 @@ export class RetainedCommonMarkBlocks {
       if (char === "'" || char === '"' || char === "(") {start = next.start; end = next.end; count++;}
     } else if (start < tail.end && !gap) return;
     const empty = {start: destination.end, end: destination.end};
-    if (start === end) return {label, destination: destination.value, title: empty, count};
+    if (start === end) return {label, rawLabel: scanned.label, destination: destination.value, title: empty, count};
     const opening = await source.unit(start); if (opening !== "'" && opening !== '"' && opening !== "(") return;
     const closing = opening === "(" ? ")" : opening, titleStart = start + 1;
-    const failure = () => count > destinationCount ? {label, destination: destination.value, title: empty, count: destinationCount} : undefined;
+    const failure = () => count > destinationCount ? {label, rawLabel: scanned.label, destination: destination.value, title: empty, count: destinationCount} : undefined;
     for (let i = titleStart; i < range.end; i++) {
       await this.context.cooperate(); const char = await source.unit(i);
       if (char === "\n") {count++; continue;}
       if (char === "\\" && asciiPunctuation(await syntax.at(i + 1))) {i++; continue;}
-      if (char === closing) {const rest = await this.trim({start: i + 1, end: await endOfLine(i + 1)}); return rest.start < rest.end ? failure() : {label, destination: destination.value, title: {start: titleStart, end: i}, count};}
+      if (char === closing) {const rest = await this.trim({start: i + 1, end: await endOfLine(i + 1)}); return rest.start < rest.end ? failure() : {label, rawLabel: scanned.label, destination: destination.value, title: {start: titleStart, end: i}, count};}
       if (opening === "(" && char === "(") return failure();
     }
     return failure();
@@ -180,7 +180,7 @@ export class RetainedCommonMarkBlocks {
       if (this.extensions.pandoc_last_reference && previousDefinition &&
         (!await this.sameDefinitionText(previousDefinition.destination, candidate.destination) || !await this.sameDefinitionText(previousDefinition.title, candidate.title))) {
         this.context.report({code: "W_DUPLICATE_LINK_REFERENCE", operation: "read", format: "markdown",
-          message: `Duplicate link reference '[${candidate.label}]' at line ${firstLine.line} column ${firstLine.column}`, location: await this.sourceLocation(firstLine.line, firstLine.column)});
+          message: `Duplicate link reference '[${candidate.rawLabel}]' at line ${firstLine.line} column ${firstLine.column}`, location: await this.sourceLocation(firstLine.line, firstLine.column)});
       }
       if (this.extensions.pandoc_last_reference || !previousDefinition) {
         const label = await this.source.append([candidate.label]), bucket = this.buckets + this.hash(candidate.label) * 8, previous = (await this.get(bucket, 1))[0]!;

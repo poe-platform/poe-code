@@ -24,3 +24,10 @@ export class UnknownReaderError extends PandocError {
     super("E_FORMAT", operation, `Unknown input format '${format}'`, format);
   }
 }
+
+export class PandocWarningsError extends PandocError {
+  constructor(operation: Operation, readonly diagnostics: readonly Diagnostic[]) {
+    const first = diagnostics[0]!;
+    super("E_WARNINGS", operation, `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);
+  }
+}

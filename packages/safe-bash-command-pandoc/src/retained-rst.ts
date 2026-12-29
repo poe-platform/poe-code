@@ -9,7 +9,7 @@ import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
 import {rstColumnWidth} from "./rst-column-width.js";
 import {listMarker} from "./rst-syntax.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 
 type Job = {op: string; node: number; path: number; mode?: string | undefined; stage?: number | undefined; cursor?: number | undefined;
   end?: number | undefined; index?: number | undefined; text?: TextRange | undefined; saved?: TextRange | undefined;
@@ -486,7 +486,7 @@ export async function writeRetainedRst(tree: BackedJson, context: ExecutionConte
   try {
     const writer = new RstTape(tree, storage, context, options), result = await writer.render();
     const diagnostics = context.snapshotDiagnostics();
-    if (options.failIfWarnings && diagnostics.length) {const first = diagnostics[0]!; throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);}
+    if (options.failIfWarnings && diagnostics.length) {throw new PandocWarningsError("convert", diagnostics);}
     await reserveRetainedOutput(() => writer.text.unicodeChunks(result), context, options.eol);
     const chunks = async function* () {
       const encoder = new TextEncoder();

@@ -3514,6 +3514,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (["TypedArray.reduce", "TypedArray.reduceRight", "TypedArray.forEach", "TypedArray.every", "TypedArray.some", "TypedArray.find", "TypedArray.findIndex", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array callback frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length"], ["accumulator", "element", "result"]);
+      const length = integer(progress.length);
+      const backwards = ["TypedArray.reduceRight", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation));
+      if (length > maxArrayLength || !["init", "next", "call", "result"].includes(phase) || typeof progress.index !== "number" || !Number.isSafeInteger(progress.index) || progress.index < -1 || progress.index > length)
+        throw new TypeError("Invalid typed array callback cursor.");
+      const reducing = node.operation === "TypedArray.reduce" || node.operation === "TypedArray.reduceRight";
+      if ((reducing && phase !== "init") !== Object.hasOwn(progress, "accumulator") ||
+          ["call", "result"].includes(phase) !== Object.hasOwn(progress, "element") ||
+          (phase === "result") !== Object.hasOwn(progress, "result")) throw new TypeError("Invalid typed array callback values.");
+      if (phase === "init" && progress.index !== 0 || ["call", "result"].includes(phase) && (progress.index < 0 || progress.index === length) ||
+          phase === "next" && (backwards ? progress.index >= length : progress.index < 0) ||
+          (phase === "call") !== (node.call !== undefined)) throw new TypeError("Invalid typed array callback phase.");
+      if (Object.hasOwn(progress, "element") && typeof progress.element !== "number" && !absent(progress.element) &&
+          !(progress.element !== null && typeof progress.element === "object" &&
+            ["number", "bigint"].includes(String(record(progress.element).kind)))) throw new TypeError("Invalid typed array callback element.");
+    }
     if (node.operation === "JSON.stringify") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON stringify frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
@@ -3909,6 +3928,60 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (phase !== "define" && phase !== "length") throw new TypeError("Unexpected Array.of property operation.");
         reference(progress.property, ["object"]);
       }
+    }
+    if (["TypedArray.map", "TypedArray.filter", "TypedArray.slice", "TypedArray.subarray"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array species frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "size", "start", "length", "index", "offset", "tracking", "kept"],
+        ["candidate", "result", "element", "mapped", "number", "count", "bytes", "property", "conversion", "cost"]);
+      const size = integer(progress.size), start = integer(progress.start), length = integer(progress.length), index = integer(progress.index);
+      integer(progress.offset);
+      const kept = array(reference(progress.kept, ["array"]).items);
+      const selecting = ["select", "select-call", "selected", "selected-data"].includes(phase);
+      const mapping = ["map", "map-call", "map-convert", "map-bigint", "map-store"].includes(phase);
+      const copying = phase === "filter-copy" || phase === "slice" || phase === "slice-copy";
+      if (!["start", "end", "constructor", "species", "construct", "allocate"].includes(phase) && !selecting && !mapping && !copying ||
+          start > size || length > size || kept.length > size || typeof progress.tracking !== "boolean" ||
+          selecting && node.operation !== "TypedArray.filter" || mapping && node.operation !== "TypedArray.map" ||
+          phase === "filter-copy" && node.operation !== "TypedArray.filter" ||
+          ["slice", "slice-copy"].includes(phase) && node.operation !== "TypedArray.slice" ||
+          node.operation !== "TypedArray.filter" && kept.length !== 0)
+        throw new TypeError("Invalid typed array species phase.");
+      if (phase === "slice-copy") {
+        if (typeof progress.bytes !== "boolean" || index > integer(progress.count)) throw new TypeError("Invalid typed array slice cursor.");
+      } else if (progress.count !== undefined || progress.bytes !== undefined || index > (selecting ? size : length))
+        throw new TypeError("Invalid typed array species cursor.");
+      if (mapping || copying) reference(progress.result, ["float32array", "typedarray"]);
+      else if (progress.result !== undefined) {
+        if (phase !== "allocate") throw new TypeError("Unexpected typed array species result.");
+        reference(progress.result, ["float32array", "typedarray"]);
+      }
+      if (["select-call", "selected", "selected-data", "map-call", "map-convert", "map-bigint", "map-store"].includes(phase) !== Object.hasOwn(progress, "element") ||
+          ["selected", "selected-data", "map-convert", "map-bigint", "map-store"].includes(phase) !== Object.hasOwn(progress, "mapped") ||
+          (phase === "map-store") !== Object.hasOwn(progress, "number")) throw new TypeError("Invalid typed array species callback values.");
+      if (phase === "map-bigint") {
+        const result = reference(progress.result, ["typedarray"]), cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (result.arrayType !== "BigInt64Array" && result.arrayType !== "BigUint64Array" ||
+            !(typeof progress.mapped === "string" || typeof progress.mapped === "boolean") ||
+            integer(cost.index) >= (typeof progress.mapped === "string" ? progress.mapped.length : 256))
+          throw new TypeError("Invalid typed array map BigInt cost.");
+      } else if (progress.cost !== undefined) throw new TypeError("Unexpected typed array map cost.");
+      if (progress.property !== undefined) {
+        if (phase !== "constructor" && phase !== "species") throw new TypeError("Unexpected typed array species lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["start", "end", "map-convert"].includes(phase)) throw new TypeError("Unexpected typed array species conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array species conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (!["start", "end", "select-call", "constructor", "species", "construct", "map-call", "map-convert"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected typed array species child call.");
     }
     if (node.operation === "TypedArray.from") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array from frame.");

@@ -35,6 +35,8 @@ import { budgetedBigInt, sandboxBigInt } from "./bigint.js";
 import { float16BackingViews } from "../float16-array.js";
 
 const constructors = new WeakMap<SandboxClosure, NumericTypedArrayConstructor>();
+const callbackMethods = new Set(["reduce", "reduceRight", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex"]);
+const speciesMethods = new Set(["map", "filter", "slice", "subarray"]);
 
 function hasBigIntContent(Native: NumericTypedArrayConstructor): boolean {
   return Native === BigInt64Array || Native === BigUint64Array;
@@ -683,7 +685,7 @@ export function getTypedArrayMember(
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
   const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
   const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
-  return createSandboxClosure({
+  const method = createSandboxClosure({
     guest: true,
     sandbox: true,
     name: key,
@@ -695,7 +697,8 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const storage = typedArrayStorage(receiver, key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString");
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
+      const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
       const prototypeValue = defaultConstructor === undefined ? undefined : getSandboxDataProperty(defaultConstructor, "prototype", budget);
@@ -827,43 +830,59 @@ export function getTypedArrayMember(
           } finally { release(); }
         })();
       }
-      if (key === "reduce" || key === "reduceRight") {
+      if (callbackMethods.has(key)) {
         const callback = args[0];
         if (!isSandboxClosure(callback)) throw new TypeError(`Float32Array#${key} callback must be callable.`);
-        const hasInitialValue = args.length > 1;
-        if (!hasInitialValue && storage.length === 0) throw new TypeError("Reduce of empty typed array with no initial value.");
-        const backwards = key === "reduceRight";
-        const first = backwards ? storage.length - 1 : 0;
-        let accumulator = hasInitialValue ? args[1] : receiver[first];
+        const reducing = key === "reduce" || key === "reduceRight";
+        const backwards = key === "reduceRight" || key === "findLast" || key === "findLastIndex";
+        const initial = {phase: "init", index: 0, length: storage.length};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; index: number; length: number; accumulator?: SandboxValue; element?: SandboxValue; result?: SandboxValue;
+        };
         return (async () => {
-          const release = retainValues(budget, () => [receiver, accumulator, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
-            for (let index = hasInitialValue ? first : first + (backwards ? -1 : 1); backwards ? index >= 0 : index < storage.length; index += backwards ? -1 : 1) {
-              budget.visitNode();
-              accumulator = await invokeBuiltinClosure(callback, [accumulator, receiver[index], index, receiver], budget, bridge, undefined);
+            for (;;) {
+              switch (state.phase) {
+                case "init": {
+                  const hasInitialValue = args.length > 1;
+                  if (reducing && !hasInitialValue && state.length === 0) throw new TypeError("Reduce of empty typed array with no initial value.");
+                  state.index = backwards ? state.length - 1 : 0;
+                  if (reducing) {
+                    state.accumulator = hasInitialValue ? args[1] : receiver[state.index];
+                    if (!hasInitialValue) state.index += backwards ? -1 : 1;
+                  }
+                  state.phase = "next";
+                  break;
+                }
+                case "next":
+                  if (backwards ? state.index < 0 : state.index >= state.length)
+                    return reducing ? state.accumulator : key === "findIndex" || key === "findLastIndex" ? -1
+                      : key === "forEach" || key === "find" || key === "findLast" ? undefined : key === "every";
+                  budget.visitNode();
+                  state.element = receiver[state.index];
+                  state.phase = "call";
+                  break;
+                case "call":
+                  state.result = await invokeBuiltinClosure(callback, reducing
+                    ? [state.accumulator, state.element, state.index, receiver] : [state.element, state.index, receiver],
+                    budget, bridge, reducing ? undefined : args[1]);
+                  state.phase = "result";
+                  break;
+                case "result":
+                  if (reducing) state.accumulator = state.result;
+                  else if (key === "every" && !state.result) return false;
+                  else if (key === "some" && state.result) return true;
+                  else if ((key === "find" || key === "findLast") && state.result) return state.element;
+                  else if ((key === "findIndex" || key === "findLastIndex") && state.result) return state.index;
+                  delete state.result; delete state.element;
+                  state.index += backwards ? -1 : 1;
+                  state.phase = "next";
+                  break;
+                default: throw new TypeError("Invalid typed array callback phase.");
+              }
             }
-            return accumulator;
-          } finally { release(); }
-        })();
-      }
-      if (key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex") {
-        const callback = args[0];
-        if (!isSandboxClosure(callback)) throw new TypeError(`Float32Array#${key} callback must be callable.`);
-        return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
-          try {
-            const backwards = key === "findLast" || key === "findLastIndex";
-            for (let index = backwards ? storage.length - 1 : 0; backwards ? index >= 0 : index < storage.length; index += backwards ? -1 : 1) {
-              budget.visitNode();
-              const element = receiver[index];
-              const result = await invokeBuiltinClosure(callback, [element, index, receiver], budget, bridge, args[1]);
-              if (key === "every" && !result) return false;
-              if (key === "some" && result) return true;
-              if ((key === "find" || key === "findLast") && result) return element;
-              if ((key === "findIndex" || key === "findLastIndex") && result) return index;
-            }
-            return key === "findIndex" || key === "findLastIndex" ? -1 : key === "forEach" || key === "find" || key === "findLast" ? undefined : key === "every";
-          } finally { release(); }
+          } finally {release();}
         })();
       }
       if (key === "includes" || key === "indexOf" || key === "lastIndexOf") {
@@ -1004,112 +1023,163 @@ export function getTypedArrayMember(
       }
       const callback = key === "map" || key === "filter" ? args[0] : undefined;
       if ((key === "map" || key === "filter") && !isSandboxClosure(callback)) throw new TypeError(`Float32Array#${key} callback must be callable.`);
+      const initial = {phase: "start", size: storage.length, start: 0, length: storage.length, index: 0, offset: storage.byteOffset, tracking: false, kept: []};
+      const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+        phase: string; size: number; start: number; length: number; index: number; offset: number; tracking: boolean;
+        kept: Array<number | bigint | undefined>; candidate?: SandboxValue; result?: NumericTypedArray;
+        element?: number | bigint; mapped?: SandboxValue; number?: number | bigint;
+        count?: number; bytes?: boolean; cost?: {index: number}; property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+      };
       return (async () => {
-        let candidate: SandboxValue;
-        let result: SandboxValue;
-        let mapped: SandboxValue;
-        const kept: Array<number | bigint | undefined> = [];
-        const release = retainValues(budget, () => [receiver, candidate, result, mapped, kept, ...args]);
+        const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
+        const checkData = createDataCheckpoint(budget, bridge);
         try {
-          const start = key === "map" || key === "filter" ? 0 : relativeIndex(await sandboxNumber(args[0], budget, bridge), storage.length);
-          const end = key === "map" || key === "filter" || args[1] === undefined ? storage.length
-            : relativeIndex(await sandboxNumber(args[1], budget, bridge), storage.length);
-          let length = Math.max(end - start, 0);
-          if (key === "filter") {
-            const checkData = createDataCheckpoint(budget, bridge);
-            for (let index = 0; index < length; index++) {
-              budget.visitNode();
-              const element = receiver[index];
-              const selected = await invokeBuiltinClosure(callback as SandboxClosure, [element, index, receiver], budget, bridge, args[1]);
-              if (selected) {
-                budget.allocateArrayLength(kept.length + 1);
-                kept.push(element);
-                checkData(kept, 1 + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([element])));
+          for (;;) {
+            switch (state.phase) {
+              case "start":
+                if (key === "slice" || key === "subarray") state.start = relativeIndex(await sandboxNumber(args[0], budget, bridge, false,
+                  state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.size);
+                delete state.conversion;
+                state.phase = "end";
+                break;
+              case "end": {
+                const end = key === "map" || key === "filter" || args[1] === undefined ? state.size
+                  : relativeIndex(await sandboxNumber(args[1], budget, bridge, false,
+                    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}), state.size);
+                delete state.conversion;
+                state.length = Math.max(end - state.start, 0);
+                const layout = typedArrayViewLayouts.get(receiver);
+                state.offset = (layout?.byteOffset ?? state.offset) + state.start * storage.elementSize;
+                state.tracking = layout !== undefined && layout.length === undefined && args[1] === undefined;
+                state.phase = key === "filter" ? "select" : "constructor";
+                break;
               }
-            }
-            length = kept.length;
-          }
-          const layout = typedArrayViewLayouts.get(receiver);
-          const offset = (layout?.byteOffset ?? storage.byteOffset) + start * storage.elementSize;
-          const tracking = layout !== undefined && layout.length === undefined && args[1] === undefined;
-          if (defaultConstructor !== undefined) {
-            candidate = await bridge.getProperty!(receiver, "constructor");
-            if (candidate !== undefined) {
-              if (candidate === null || typeof candidate !== "object")
-                throw new TypeError("TypedArray constructor must be an object.");
-              candidate = await bridge.getProperty!(candidate, Symbol.species);
-              if (candidate !== undefined && candidate !== null &&
-                  (!isSandboxClosure(candidate) || candidate.construct === undefined))
-                throw new TypeError("TypedArray species must be a constructor.");
-            }
-          }
-          if (candidate !== undefined && candidate !== null && candidate !== defaultConstructor) {
-            const values: SandboxValue[] = key !== "subarray" ? [length]
-              : tracking ? [storage.buffer, offset] : [storage.buffer, offset, length];
-            result = await invokeBuiltinClosure(candidate as SandboxClosure, values, budget, bridge, undefined, true);
-            if (!isNumericTypedArray(result)) throw new TypeError("TypedArray species must return typed storage.");
-            const target = typedArrayStorage(result, key !== "subarray");
-            if (hasBigIntContent(target.Native) !== hasBigIntContent(storage.Native))
-              throw new TypeError("TypedArray species must preserve content type.");
-            if (key !== "subarray" && target.length < length)
-              throw new TypeError("TypedArray species returned insufficient storage.");
-          }
-          if (key === "subarray") {
-            if (result === undefined) {
-              result = createOwnedTypedArray(storage.Native, [storage.buffer, offset, tracking ? undefined : length], budget);
-              if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
-              if (arrayBufferOptions(storage.buffer) !== undefined)
-                typedArrayViewLayouts.set(result, { byteOffset: offset, ...(tracking ? {} : { length }) });
-            }
-            return result;
-          }
-          if (result === undefined) {
-            checkTypedArrayAllocation(length, budget, storage.elementSize);
-            result = createOwnedTypedArray(storage.Native, [length], budget);
-            if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
-          }
-          if (!isNumericTypedArray(result)) throw new TypeError("TypedArray species must return typed storage.");
-          if (key === "filter") {
-            for (let index = 0; index < length; index++) {
-              budget.visitNode();
-              result[index] = kept[index] ?? NaN;
-            }
-            return result;
-          }
-          if (key === "map") {
-            for (let index = 0; index < length; index++) {
-              budget.visitNode();
-              mapped = await invokeBuiltinClosure(callback as SandboxClosure, [receiver[index], index, receiver], budget, bridge, args[1]);
-              result[index] = await typedArrayElement(mapped, typedArrayStorage(result).Native, budget, bridge);
-            }
-            return result;
-          }
-          if (length > 0) {
-            const current = typedArrayStorage(receiver, true);
-            const target = typedArrayStorage(result, true);
-            const count = Math.min(length, Math.max(current.length - start, 0));
-            if (count > 0 && current.Native !== target.Native) {
-              for (let index = 0; index < count; index++) {
-                budget.visitNode();
-                result[index] = receiver[start + index]!;
-              }
-            } else if (count > 0) {
-              const sourceBytes = new Uint8Array(current.buffer, current.byteOffset + start * storage.elementSize, count * storage.elementSize);
-              const targetBytes = new Uint8Array(target.buffer, target.byteOffset, count * storage.elementSize);
-              if (current.buffer === target.buffer && targetBytes.byteOffset > sourceBytes.byteOffset &&
-                  targetBytes.byteOffset < sourceBytes.byteOffset + sourceBytes.length) {
-                for (let index = 0; index < sourceBytes.length; index++) {
-                  budget.visitNode();
-                  targetBytes[index] = sourceBytes[index]!;
+              case "select":
+                if (state.index === state.size) {
+                  state.length = state.kept.length; state.index = 0; state.phase = "constructor"; break;
                 }
-              } else targetBytes.set(sourceBytes);
+                budget.visitNode();
+                state.element = receiver[state.index]; state.phase = "select-call";
+                break;
+              case "select-call":
+                state.mapped = await invokeBuiltinClosure(callback as SandboxClosure, [state.element, state.index, receiver], budget, bridge, args[1]);
+                state.phase = "selected";
+                break;
+              case "selected":
+                if (state.mapped) {
+                  budget.allocateArrayLength(state.kept.length + 1);
+                  state.kept.push(state.element);
+                  state.phase = "selected-data";
+                  checkData(state.kept, 1 + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([state.element])));
+                } else state.phase = "selected-data";
+                break;
+              case "selected-data":
+                delete state.element; delete state.mapped;
+                state.index++; state.phase = "select";
+                break;
+              case "constructor":
+                if (defaultConstructor !== undefined) state.candidate = await bridge.getProperty!(receiver, "constructor", context?.sourceReference, state.property ??= {phase: "init"});
+                delete state.property; state.phase = "species";
+                break;
+              case "species":
+                if (state.candidate !== undefined) {
+                  if (state.candidate === null || typeof state.candidate !== "object") throw new TypeError("TypedArray constructor must be an object.");
+                  state.candidate = await bridge.getProperty!(state.candidate, Symbol.species, context?.sourceReference, state.property ??= {phase: "init"});
+                }
+                delete state.property; state.phase = "construct";
+                break;
+              case "construct":
+                if (state.candidate !== undefined && state.candidate !== null && state.candidate !== defaultConstructor) {
+                  if (!isSandboxClosure(state.candidate) || state.candidate.construct === undefined) throw new TypeError("TypedArray species must be a constructor.");
+                  const values: SandboxValue[] = key !== "subarray" ? [state.length]
+                    : state.tracking ? [storage.buffer, state.offset] : [storage.buffer, state.offset, state.length];
+                  const result = await invokeBuiltinClosure(state.candidate, values, budget, bridge, undefined, true);
+                  if (!isNumericTypedArray(result)) throw new TypeError("TypedArray species must return typed storage.");
+                  const target = typedArrayStorage(result, key !== "subarray");
+                  if (hasBigIntContent(target.Native) !== hasBigIntContent(storage.Native)) throw new TypeError("TypedArray species must preserve content type.");
+                  if (key !== "subarray" && target.length < state.length) throw new TypeError("TypedArray species returned insufficient storage.");
+                  state.result = result;
+                }
+                state.phase = "allocate";
+                break;
+              case "allocate":
+                if (state.result === undefined) {
+                  if (key === "subarray") {
+                    state.result = createOwnedTypedArray(storage.Native, [storage.buffer, state.offset, state.tracking ? undefined : state.length], budget);
+                    if (arrayBufferOptions(storage.buffer) !== undefined) typedArrayViewLayouts.set(state.result, {byteOffset: state.offset, ...(state.tracking ? {} : {length: state.length})});
+                  } else {
+                    checkTypedArrayAllocation(state.length, budget, storage.elementSize);
+                    state.result = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  }
+                  if (resultPrototype !== undefined) setSandboxPrototype(state.result, resultPrototype, budget);
+                }
+                if (key === "subarray") return state.result;
+                state.phase = key === "map" ? "map" : key === "filter" ? "filter-copy" : "slice";
+                break;
+              case "map":
+                if (state.index === state.length) return state.result;
+                budget.visitNode(); state.element = receiver[state.index]; state.phase = "map-call";
+                break;
+              case "map-call":
+                state.mapped = await invokeBuiltinClosure(callback as SandboxClosure, [state.element, state.index, receiver], budget, bridge, args[1]);
+                state.phase = "map-convert";
+                break;
+              case "map-convert": {
+                const conversion = state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined};
+                if (hasBigIntContent(typedArrayStorage(state.result!).Native)) {
+                  state.mapped = state.mapped !== null && typeof state.mapped === "object"
+                    ? await objectToPrimitive(state.mapped, budget, bridge, new Set(), "number", false, conversion) : state.mapped;
+                  state.cost = {index: 0}; state.phase = "map-bigint";
+                } else {
+                  state.number = await sandboxNumber(state.mapped, budget, bridge, false, conversion);
+                  state.phase = "map-store";
+                }
+                delete state.conversion;
+                break;
+              }
+              case "map-bigint":
+                state.number = budgetedBigInt(state.mapped, budget, false, state.cost);
+                delete state.cost; state.phase = "map-store";
+                break;
+              case "map-store":
+                state.result![state.index] = state.number!;
+                delete state.element; delete state.mapped; delete state.number;
+                state.index++; state.phase = "map";
+                break;
+              case "filter-copy":
+                if (state.index === state.length) return state.result;
+                budget.visitNode(); state.result![state.index] = state.kept[state.index] ?? NaN;
+                state.index++;
+                break;
+              case "slice": {
+                if (state.length === 0) return state.result;
+                const current = typedArrayStorage(receiver, true), target = typedArrayStorage(state.result!, true);
+                state.count = Math.min(state.length, Math.max(current.length - state.start, 0));
+                state.bytes = current.Native === target.Native;
+                if (state.bytes) state.count *= storage.elementSize;
+                state.phase = "slice-copy";
+                break;
+              }
+              case "slice-copy": {
+                if (state.index === state.count) return state.result;
+                budget.visitNode();
+                if (state.bytes) {
+                  const current = typedArrayStorage(receiver), target = typedArrayStorage(state.result!);
+                  const sourceBytes = new Uint8Array(current.buffer), targetBytes = new Uint8Array(target.buffer);
+                  targetBytes[target.byteOffset + state.index] = sourceBytes[state.offset + state.index]!;
+                } else state.result![state.index] = receiver[state.start + state.index]!;
+                state.index++;
+                break;
+              }
+              default: throw new TypeError("Invalid typed array species phase.");
             }
           }
-          return result;
         } finally { release(); }
       })();
     }
   });
+  if (callbackMethods.has(key) || speciesMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  return method;
 }
 
 export function setTypedArrayMember(

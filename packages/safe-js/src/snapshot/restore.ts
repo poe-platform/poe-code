@@ -2578,9 +2578,10 @@ function restoreGuestGenerator(
           ...(Object.hasOwn(expression, "current") ? { current: deserializeValue(expression.current!, state) as SandboxValue } : {}),
           ...(Object.hasOwn(expression, "key") ? { key: deserializeValue(expression.key!, state) as SandboxValue } : {}) }
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index, ...(expression.phase === undefined ? {} : {phase: expression.phase, current: deserializeValue(expression.current!, state) as SandboxValue}) }
-        : expression.kind === "array-call" ? { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}), kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
+        : expression.kind === "array-call" ? { ...(expression.phase === undefined ? {} : {phase: expression.phase, current: deserializeValue(expression.current!, state) as SandboxValue}), ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}), kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
-        : { ...(expression.fieldYield === undefined ? {} : {fieldYield: expression.fieldYield}), ...(expression.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.sourceReference, state) as SandboxValue}),
+        : { ...(expression.phase === undefined ? {} : {phase: expression.phase, current: deserializeValue(expression.current!, state) as SandboxValue}),
+            ...(expression.fieldYield === undefined ? {} : {fieldYield: expression.fieldYield}), ...(expression.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.sourceReference, state) as SandboxValue}),
             ...(expression.tail ? {tail: true as const} : {}),
             ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),
             ...(expression.construction === undefined ? {} : {construction: restoreConstructionEnvironment(expression.construction, state) as unknown as SandboxValue}),

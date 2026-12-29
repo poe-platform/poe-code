@@ -815,7 +815,7 @@ export async function evaluateNode(
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
-    resumedExpression.kind === "array" && resumedExpression.phase === "admit" ||
+    "phase" in resumedExpression && resumedExpression.phase === "admit" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
@@ -1300,7 +1300,7 @@ async function evaluateTaggedTemplateExpression(
     context = call.context;
     const release = retainValues(context.budget, () => [tag, receiver]);
     try {
-      const values = await evaluateCallArguments(node.quasi.expressions, context, call.state);
+      const values = await evaluateCallArguments(node, context, call.state);
       if (!values.ok) return values.result;
       if (!isSandboxClosure(tag)) throw new TypeError("Tagged template tag must be a function.");
       if (context.tailCalls?.has(node) && call.state.frame === undefined)
@@ -4300,20 +4300,24 @@ async function evaluateCallExpression(
       const values = original.value;
       args = {ok: true, value: restored?.kind === "call" ? restored.args as SandboxValue[]
         : Array.from({length: values.length as number}, (_value, index) => values[index])};
-    } else args = await evaluateCallArguments(node.arguments, call.context, call.state);
+    } else args = await evaluateCallArguments(node, call.context, call.state);
     if (!args.ok) return args.result;
     const callee = restored?.kind === "call" && restored.frame !== undefined ? restored.callee : construction.superConstructor();
     if (!isSandboxClosure(callee) || (callee.construct === undefined && call.state.tail !== true)) throw new TypeError("Super constructor is not a constructor.");
-    const resolved = createCallContinuation(node, callee, context, call.state.thisValue);
-    resolved.state.args = args.value;
-    const stack = [...context.callStack, formatStackFrame(node, callee.name ?? "super")];
-    const receiver = await invokeSandboxClosure(callee, args.value, resolved.context, stack, node.span,
-      resolved.state.thisValue, true, context.functionEnvironment?.newTarget, false, resolved.executeSyncFrame, resolved.state.frame, node, resolved.state);
     call.state.callee = callee;
     call.state.args = args.value;
+    const stack = [...context.callStack, formatStackFrame(node, callee.name ?? "super")];
+    const receiver = await invokeSandboxClosure(callee, args.value, call.context, stack, node.span,
+      call.state.thisValue, true, context.functionEnvironment?.newTarget, false,
+      createCallFrameExecutor(node, callee, call.context, call.state), call.state.frame, node, call.state);
     call.state.index = node.arguments.length;
     call.state.thisValue = receiver;
     delete call.state.frame;
+    delete call.state.consumer;
+    delete call.state.tail;
+    delete call.state.constructThis;
+    delete call.state.construction;
+    delete call.state.sourceReference;
     return { kind: "normal", hasValue: true, value: await initialize(false) };
   }
   if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
@@ -4446,7 +4450,7 @@ async function evaluateNewExpression(
   const name = getConstructorName(node.callee);
   const call = createCallContinuation(node, callee.value, context, restored?.kind === "new" ? restored.thisValue : undefined);
   context = call.context;
-  const args = await evaluateCallArguments(node.arguments, context, call.state);
+  const args = await evaluateCallArguments(node, context, call.state);
   if (!args.ok) {
     return args.result;
   }
@@ -4850,7 +4854,7 @@ async function evaluateStringMethodCall(
 ): Promise<EvaluationResult> {
   validateStringMethodArguments(methodName, node.arguments as Expression[]);
 
-  const args = await evaluateCallArguments(node.arguments, context);
+  const args = await evaluateCallArguments(node, context);
   if (!args.ok) {
     return args.result;
   }
@@ -4894,13 +4898,13 @@ async function evaluateArrayMethodCall(
   if (restored !== undefined && (restored.kind !== "array-call" || !Array.isArray(restored.args)))
     throw new TypeError("Invalid array call continuation.");
   const state: Extract<GeneratorExpressionState, {kind: "array-call"}> & {args: SandboxValue[]} = { kind: "array-call", target, method: methodName,
-    frame: restored?.frame,
+    frame: restored?.frame, phase: restored?.phase, current: restored?.current,
     args: restored?.kind === "array-call" ? restored.args as SandboxValue[] : [],
     index: restored?.kind === "array-call" ? restored.index : 0 };
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
-  const args = await evaluateCallArguments(node.arguments, context, state);
+  const args = await evaluateCallArguments(node, context, state);
   if (!args.ok) {
     return args.result;
   }
@@ -4953,7 +4957,7 @@ async function evaluateMapMethodCall(
   methodName: MapMethodName,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const args = await evaluateCallArguments(node.arguments, context);
+  const args = await evaluateCallArguments(node, context);
   if (!args.ok) {
     return args.result;
   }
@@ -4987,7 +4991,7 @@ async function evaluateSetMethodCall(
   methodName: SetMethodName,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const args = await evaluateCallArguments(node.arguments, context);
+  const args = await evaluateCallArguments(node, context);
   if (!args.ok) {
     return args.result;
   }
@@ -5661,7 +5665,7 @@ async function evaluateResolvedCallExpression(
 
   const call = createCallContinuation(node, callee, context, thisValue);
   context = call.context;
-  const args = await evaluateCallArguments(node.arguments, context, call.state);
+  const args = await evaluateCallArguments(node, context, call.state);
   if (!args.ok) {
     return args.result;
   }
@@ -5703,7 +5707,7 @@ async function evaluateNumberMethodCall(
   methodName: Parameters<typeof callNumberMethod>[1],
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const args = await evaluateCallArguments(node.arguments, context);
+  const args = await evaluateCallArguments(node, context);
   if (!args.ok) {
     return args.result;
   }
@@ -6142,43 +6146,51 @@ function createCallFrameExecutor(
 }
 
 async function evaluateCallArguments(
-  args: CallExpression["arguments"],
+  node: CallExpression | NewExpression | TaggedTemplateExpression,
   context: EvaluationContext,
-  continuation?: { args: SandboxValue[]; index: number }
+  continuation?: { args: SandboxValue[]; index: number; phase?: "admit"; current?: SandboxValue }
 ): Promise<HelperResult<SandboxValue[]>> {
-  const values: SandboxValue[] = continuation?.args ?? [];
-  const release = retainValues(context.budget, () => values);
+  const args = node.type === "TaggedTemplateExpression" ? node.quasi.expressions : node.arguments;
+  const state = continuation ?? {args: [], index: 0};
+  const values = state.args;
+  const release = retainValues(context.budget, () => [...values, state.current]);
   try {
-    for (let index = continuation?.index ?? 0; index < args.length; index++) {
-      if (continuation !== undefined) continuation.index = index;
-      const arg = args[index];
-      if (arg.type === "SpreadElement") {
-        const spreadValues = await evaluateSpreadElement(arg, context);
-        if (!spreadValues.ok) {
-          return spreadValues;
-        }
-
-        appendArrayValues(values, spreadValues.value);
-        context.budget.allocateArrayLength(values.length);
-        continue;
-      }
-
-      const result = await evaluateNode(arg, context);
-      if (result.kind !== "normal") {
-        return {
-          ok: false,
-          result
-        };
-      }
-
-      values.push(result.value);
-      context.budget.allocateArrayLength(values.length);
+    if (state.phase === "admit" && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
     }
-
-    return {
-      ok: true,
-      value: values
-    };
+    for (let index = state.index; index < args.length; index++) {
+      state.index = index;
+      const arg = args[index];
+      if (state.phase !== "admit") {
+        if (arg.type === "SpreadElement") {
+          const spreadValues = await evaluateSpreadElement(arg, context);
+          if (!spreadValues.ok) return spreadValues;
+          state.current = spreadValues.value;
+        } else {
+          const result = await evaluateNode(arg, context);
+          if (result.kind !== "normal") return {ok: false, result};
+          state.current = result.value;
+        }
+        state.phase = "admit";
+      }
+      const count = arg.type === "SpreadElement" ? (state.current as SandboxArray).length : 1;
+      try { context.budget.allocateArrayLength(values.length + count); }
+      catch (error) {
+        if (continuation === undefined) throw error;
+        if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, context);
+      }
+      if (arg.type === "SpreadElement") appendArrayValues(values, state.current as SandboxArray);
+      else values.push(state.current);
+      delete state.current;
+      delete state.phase;
+    }
+    return {ok: true, value: values};
   } finally {
     release();
   }

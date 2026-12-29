@@ -4658,7 +4658,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "sourceReference", "tail", "constructThis", "construction", "fieldYield"]);
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "consumer", "sourceReference", "tail", "constructThis", "construction", "fieldYield", "phase", "current"]);
           if (expression.fieldYield !== undefined && (integer(expression.fieldYield) < 0 || expression.kind !== "call" || expression.frame !== undefined || expression.consumer !== undefined || expression.tail !== undefined)) throw new TypeError("Invalid field initialization continuation.");
           sourceReference(expression.sourceReference);
           if (expression.consumer !== undefined) {
@@ -4681,7 +4681,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.args, ["array", "guest-array"]);
         } else if (expression.kind === "array-call") {
-          fields(expression, ["kind", "target", "method", "args", "index"], ["frame"]);
+          fields(expression, ["kind", "target", "method", "args", "index"], ["frame", "phase", "current"]);
           if (expression.frame !== undefined && reference(expression.frame, ["reflection-frame"]).operation !== `Array.${String(expression.method)}`)
             throw new TypeError("Invalid array callback frame.");
           if (typeof expression.method !== "string") throw new TypeError("Invalid array method.");
@@ -4689,6 +4689,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(expression.args, ["array", "guest-array"]);
           reference(expression.target, ["array", "guest-array"]);
         } else throw new TypeError("Invalid expression continuation.");
+        if (["call", "new", "tagged", "array-call"].includes(String(expression.kind))) {
+          if (expression.phase !== undefined && expression.phase !== "admit" ||
+              (expression.phase === "admit") !== Object.hasOwn(expression, "current") ||
+              expression.phase === "admit" && (expression.frame !== undefined || expression.consumer !== undefined || expression.tail !== undefined || expression.fieldYield !== undefined ||
+                node.yieldNodeId !== Number(id) || node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true))
+            throw new TypeError("Invalid argument admission continuation.");
+        }
       }
     }
     if (Object.hasOwn(node, "finallyCompletions")) {

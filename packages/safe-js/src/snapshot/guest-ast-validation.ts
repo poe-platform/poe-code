@@ -178,7 +178,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (record.expressionStates as Record<string,{frame?:unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       ((record.expressionStates as Record<string, {frame?: unknown; consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined ||
-       (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined);
+       (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined ||
+       (record.expressionStates as Record<string, {phase?: string}> | undefined)?.[String(node.nodeId)]?.phase === "admit");
     const fieldBoundary = node.type === "PropertyDefinition" && (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "field";
     const classBoundary = (node.type === "ClassDeclaration" || node.type === "ClassExpression") &&
       (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "class";
@@ -293,6 +294,20 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", member: (node.callee as Record<string, unknown>).type === "MemberExpression", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
               directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
+      if (callBoundary) {
+        const saved = (record.expressionStates as Record<string, {phase?: string; index: number; current?: unknown}>)[String(node.nodeId)];
+        if (saved.phase === "admit") {
+          const args = (node.type === "TaggedTemplateExpression" ? (node.quasi as Record<string, unknown>).expressions : node.arguments) as Record<string, unknown>[];
+          if (saved.index >= args.length) throw new TypeError("Invalid argument admission index.");
+          const current = saved.current as {kind?: unknown; id?: unknown} | null;
+          if (args[saved.index].type === "SpreadElement" && (current === null || typeof current !== "object" || Array.isArray(current) ||
+              current.kind !== "ref" || Object.keys(current).length !== 2 || !Number.isSafeInteger(current.id) ||
+              !["array", "guest-array"].includes(String((heap[String(current.id)] as {kind?: string} | undefined)?.kind))))
+            throw new TypeError("Invalid saved argument spread.");
+          const expected = yieldExpressions!.get(node.nodeId as number)!;
+          yieldExpressions = new Map([...yieldExpressions!, [node.nodeId as number, {...expected, index: saved.index, phase: "admit"} as ExpressionPosition]]);
+        }
+      }
       if (fieldBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "field"}]]);
       if (classBoundary) {
         const progress = (record.expressionStates as Record<string, {phase: "prototype" | "key" | "keys"; index: number}>)[String(node.nodeId)]!;
@@ -761,7 +776,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
-        (expected.kind === "array" && expression.phase !== expected.phase) ||
+        ((expected.kind === "array" || expected.kind === "call" || expected.kind === "new" || expected.kind === "tagged") && expression.phase !== expected.phase) ||
         (expected.kind === "bigint-literal" && (expression.index as number) >= expected.length) ||
         (expected.kind === "await" && expected.phase !== (expression.phase ?? "await")) ||
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||

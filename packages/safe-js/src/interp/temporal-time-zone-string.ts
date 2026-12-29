@@ -1,14 +1,9 @@
 import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
-import { validateTemporalOffset } from "./temporal-offset-validation.js";
+import { parseTemporalAnnotations, isTemporalTimeZoneName, validateTemporalOffset } from "./temporal-offset-validation.js";
 
 const digits = (text: string) => text.length > 0 && [...text].every(char => char >= "0" && char <= "9");
 const alpha = (char: string) => char >= "A" && char <= "Z" || char >= "a" && char <= "z";
-
-function namedZone(text: string): boolean {
-  return text.split("/").every(part => part.length > 0 && (alpha(part[0]) || part[0] === "." || part[0] === "_")
-    && [...part].every(char => alpha(char) || digits(char) || "._+-".includes(char)));
-}
 
 function validDay(year: number, month: number, day: number): boolean {
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -65,7 +60,7 @@ function clockBody(text: string, allowZ: boolean): { offset?: string; z?: boolea
 // syntactic identifier; callers must still resolve names against IANA data.
 // It does not impose Temporal value range limits on the date used as syntax.
 export function parseTemporalTimeZoneString(input: string): string {
-  if (namedZone(input)) { rejectNonIanaTimeZone(input); return input; }
+  if (isTemporalTimeZoneName(input)) { rejectNonIanaTimeZone(input); return input; }
   try {
     const offset = canonicalizeIntlOffsetZone(input);
     if (offset !== undefined) return offset;
@@ -88,38 +83,7 @@ export function parseTemporalCalendarString(input: string): string {
 function parseTemporalIsoString(input: string): { zone?: string; calendar?: string; offset?: string; z?: boolean } {
   const firstBracket = input.indexOf("[");
   const body = firstBracket < 0 ? input : input.slice(0, firstBracket);
-  let zone: string | undefined;
-  let calendar: string | undefined;
-  let calendarCritical = false;
-  let position = firstBracket < 0 ? input.length : firstBracket;
-  while (position < input.length) {
-    if (input[position] !== "[") throw new RangeError("Invalid Temporal annotation.");
-    const end = input.indexOf("]", position + 1);
-    if (end < 0) throw new RangeError("Unclosed Temporal annotation.");
-    const critical = input[position + 1] === "!";
-    const annotation = input.slice(position + (critical ? 2 : 1), end);
-    const equals = annotation.indexOf("=");
-    if (equals < 0) {
-      if (position !== firstBracket) throw new RangeError("Time zone annotation must come first.");
-      zone = canonicalizeIntlOffsetZone(annotation);
-      if (zone === undefined) {
-        if (!namedZone(annotation)) throw new RangeError("Invalid time zone annotation.");
-        zone = annotation;
-      }
-    } else {
-      const key = annotation.slice(0, equals);
-      const value = annotation.slice(equals + 1);
-      if (!key || !(key[0] >= "a" && key[0] <= "z" || key[0] === "_")
-        || [...key].some(char => !(char >= "a" && char <= "z" || digits(char) || char === "_" || char === "-"))
-        || !value.split("-").every(part => part.length > 0 && [...part].every(char => alpha(char) || digits(char))))
-        throw new RangeError("Invalid Temporal annotation.");
-      if (key === "u-ca") {
-        if (calendar !== undefined && (critical || calendarCritical)) throw new RangeError("Duplicate critical calendar.");
-        if (calendar === undefined) { calendar = value; calendarCritical = critical; }
-      } else if (critical) throw new RangeError("Unknown critical annotation.");
-    }
-    position = end + 1;
-  }
+  const { zone, calendar } = parseTemporalAnnotations(input, firstBracket);
 
   let parsed: { offset?: string; z?: boolean } | undefined;
   let partialDate = false;

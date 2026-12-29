@@ -449,6 +449,7 @@ const ext4HtreeEof64 = (1n << 63n) - 1n;
 const memoryCaches = new WeakMap<MemoryLedger, MemoryCache>();
 
 export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
+    this.views++;
     type Inode = { node: MemoryNode; lookups: number; handles: number; operations: number };
     const root = Object.freeze({}) as FuseInode;
     const inodes = new Map<FuseInode, Inode>([[root, { node: this.root, lookups: 0, handles: 0, operations: 0 }]]);
@@ -664,6 +665,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             try { this.releaseNode(retained.node); }
             catch (reason) { failure ??= { reason }; }
           }
+          if (--this.views === 0) this.releaseContents();
           if (failure) throw failure.reason;
         });
         return destruction;
@@ -1743,7 +1745,27 @@ constructor(options: MemoryFileSystemOptions = {}, borrowedFiles?: Readonly<Reco
 }
 private readonly locks: MemoryFileLocks;
 private readonly root: DirectoryNode;
+private views = 0;
 private _metadataRevision: object | undefined;
+private releaseContents(): void {
+    // Views share a namespace. Only the last view owns its final teardown;
+    // closing a mount or one sibling must leave the other owners' files intact.
+    this._cache.clearWrites();
+    const directories = [this.root];
+    const nodes: MemoryNode[] = [];
+    for (const directory of directories) {
+      for (const [name, node] of directory.entries) {
+        this.ledger.release(name.length * 2, 1);
+        nodes.push(node);
+        if (node.type === "directory") directories.push(node);
+      }
+      directory.entries.clear();
+    }
+    for (const node of nodes) {
+      node.nlink--;
+      this.releaseNode(node);
+    }
+  }
 private releaseNode(node: MemoryNode): void {
     if (node.nlink !== 0 || node.references !== 0) return;
     const cache = memoryCaches.get(this.ledger)!;
@@ -1760,6 +1782,7 @@ private releaseNode(node: MemoryNode): void {
       node.sourceRef = undefined;
       node.allocation = DUMMY_POOL_ALLOCATION;
       alloc.release();
+      if (this.views === 0) return;
       if (sharedFileNodePoolLen < SHARED_POOL_CAPACITY) {
         sharedFileNodePool[sharedFileNodePoolLen++] = node;
       } else if (cache.files.length < 128) {
@@ -1775,6 +1798,7 @@ private releaseNode(node: MemoryNode): void {
       if (node.entries.size === 0) {
         node.entries.clear();
         node.entries.cache = undefined;
+        if (this.views === 0) return;
         if (sharedDirectoryNodePoolLen < SHARED_DIR_POOL_CAPACITY) {
           sharedDirectoryNodePool[sharedDirectoryNodePoolLen++] = node;
         } else if (cache.directories.length < 32) {

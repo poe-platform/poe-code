@@ -3817,26 +3817,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Missing dynamic import specifier.");
           } else if (Object.keys(expression).length !== 2) throw new TypeError("Invalid dynamic import options state.");
         } else if (expression.kind === "declaration") {
-          fields(expression, ["kind", "index"], ["phase", "value", "call"]);
+          fields(expression, ["kind", "index"], ["phase", "value", "call", "property"]);
           integer(expression.index);
           if (expression.phase !== undefined) {
             if (!["sync", "async"].includes(String(expression.phase)) || node.yieldNodeId !== Number(id))
               throw new TypeError("Invalid resource acquisition phase.");
             reference(expression.value, objectKinds);
-            const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
-            sourceReference(call.sourceReference);
-            callable(call.callee); reference(call.args, ["array", "guest-array"]);
-            if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid resource acquisition child frame.");
-            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
-            for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid resource acquisition call flag.");
-            if (call.getter !== true && call.tail !== true) throw new TypeError("Invalid resource acquisition getter.");
-            if (call.property !== undefined) reference(call.property, ["object", "guest-object"]);
-            if (call.newTarget !== undefined) callable(call.newTarget);
-            if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
-            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
-          } else if (expression.call !== undefined || Object.hasOwn(expression, "value")) throw new TypeError("Unexpected resource acquisition state.");
+            if (expression.property !== undefined) reference(expression.property, ["object"]);
+            if (expression.call === undefined) {
+              if (expression.property === undefined || node.checkpoint !== true && node.syncFrame === undefined && record(node.executionRoot ?? {}).checkpoint !== true)
+                throw new TypeError("Missing resource acquisition progress.");
+            } else {
+              const call = record(expression.call);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget", "construct", "newTarget", "constructThis", "construction"]);
+              sourceReference(call.sourceReference);
+              callable(call.callee); reference(call.args, ["array", "guest-array"]);
+              if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid resource acquisition child frame.");
+              if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+              if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+              for (const key of ["tail", "getter", "construct"]) if (call[key] !== undefined && call[key] !== true) throw new TypeError("Invalid resource acquisition call flag.");
+              if (call.getter !== true && call.tail !== true) throw new TypeError("Invalid resource acquisition getter.");
+              if (call.property !== undefined) reference(call.property, ["object", "guest-object"]);
+              if (call.newTarget !== undefined) callable(call.newTarget);
+              if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
+              if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+            }
+          } else if (expression.property !== undefined || expression.call !== undefined || Object.hasOwn(expression, "value")) throw new TypeError("Unexpected resource acquisition state.");
         } else if (expression.kind === "pattern-source") {
           fields(expression, ["kind", "value"]);
         } else if (expression.kind === "object-pattern") {

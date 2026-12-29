@@ -805,6 +805,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "dynamic-import" ? mapImportExpression(expression,encode)
             : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
               ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),
+              ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
             : expression.kind === "iterator-acquire" ? {kind: expression.kind, value: encode(expression.value), async: expression.async,

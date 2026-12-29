@@ -15,6 +15,7 @@ import { createCoercionContext, createNativeCallContext, suspendBudgetFailure } 
 import { executionCheckpoint } from "./generator.js";
 import { createReflectionFrame, reflectionFrames, type ReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
+import type { PropertyOperationState } from "./property-operation-state.js";
 import type { Scope } from "./scope.js";
 import { wellKnownSymbols } from "./symbols.js";
 import { isSandboxClosure, type SandboxCallContext, type SandboxValue } from "./values.js";
@@ -110,7 +111,7 @@ function dataRecord(value: unknown, required: string[], optional: string[] = [])
   return Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, descriptor.value]));
 }
 
-export async function registerScopeResource(scope: Scope, value: SandboxValue, hint: "sync" | "async", budget: Budget, context?: SandboxCallContext, progress: {phase?: "sync" | "async"} = {}): Promise<void> {
+export async function registerScopeResource(scope: Scope, value: SandboxValue, hint: "sync" | "async", budget: Budget, context?: SandboxCallContext, progress: {phase?: "sync" | "async"; property?: SandboxValue} = {}): Promise<void> {
   if (hint === "sync" && (value === null || value === undefined)) return;
   const state = scope.resourceState ??= {resources: []};
   if (value === null || value === undefined) {
@@ -120,7 +121,12 @@ export async function registerScopeResource(scope: Scope, value: SandboxValue, h
   }
   if (typeof value !== "object") throw new TypeError("Disposable resource must be an object.");
   const read = async (key: symbol): Promise<SandboxValue> => {
-    if (context?.getProperty !== undefined) return context.getProperty(value, key);
+    if (context?.getProperty !== undefined) {
+      const result = await context.getProperty(value, key, context.sourceReference,
+        (progress.property ??= {phase: "init"}) as PropertyOperationState);
+      delete progress.property;
+      return result;
+    }
     const descriptor = getSandboxPropertyDescriptor(value, key, budget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   };

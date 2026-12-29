@@ -281,6 +281,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "DisposableStack.dispose", "AsyncDisposableStack.disposeAsync", "AsyncCleanup", "Scope.dispose",
+  "DisposableStack.use", "AsyncDisposableStack.use",
   "Math.abs", "Math.acos", "Math.acosh", "Math.asin", "Math.asinh", "Math.atan", "Math.atan2", "Math.atanh", "Math.ceil", "Math.cbrt", "Math.clz32", "Math.cos", "Math.cosh", "Math.exp", "Math.expm1", "Math.floor", "Math.f16round", "Math.fround", "Math.hypot", "Math.imul", "Math.log", "Math.log1p", "Math.log10", "Math.log2", "Math.max", "Math.min", "Math.pow", "Math.round", "Math.sign", "Math.sin", "Math.sinh", "Math.sqrt", "Math.tan", "Math.tanh", "Math.trunc",
   "Math.sumPrecise",
   "Map.getOrInsertComputed", "WeakMap.getOrInsertComputed",

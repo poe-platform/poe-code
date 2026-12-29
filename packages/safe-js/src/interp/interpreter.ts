@@ -811,6 +811,7 @@ export async function evaluateNode(
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
+    resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
@@ -2076,9 +2077,22 @@ async function evaluateVariableDeclaration(
     try {
       if (node.disposal !== undefined) {
         progress.value = value.value;
-        await registerScopeResource(context.scope, value.value, node.disposal, context.budget, {
-          ...createCoercionContext(context), ...createNativeCallContext(node, progress, context, context.callStack)
-        }, progress);
+        try {
+          if (progress.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+              context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+            context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+              context.generatorExpressionStates, context.statementCompletions);
+            const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+            context.generatorResume.completed = true;
+            if (completion.type === "throw") throw completion.value;
+          }
+          await registerScopeResource(context.scope, value.value, node.disposal, context.budget, {
+            ...createCoercionContext(context), ...createNativeCallContext(node, progress, context, context.callStack)
+          }, progress);
+        } catch (error) {
+          await suspendBudgetFailure(error, node, context);
+          throw error;
+        }
         delete progress.value; delete progress.phase;
       }
       const binding = await bindPattern(
@@ -3264,9 +3278,22 @@ async function bindIterationVariable(
   if (left.kind !== "var") predeclareDeclarationBindings(left, scope);
   if (left.disposal !== undefined) {
     progress.value = value;
-    await registerScopeResource(scope, value, left.disposal, context.budget, {
-      ...createCoercionContext({...context, scope}), ...createNativeCallContext(left, progress, {...context, scope}, context.callStack)
-    }, progress);
+    try {
+      if (progress.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === left.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, left.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+      await registerScopeResource(scope, value, left.disposal, context.budget, {
+        ...createCoercionContext({...context, scope}), ...createNativeCallContext(left, progress, {...context, scope}, context.callStack)
+      }, progress);
+    } catch (error) {
+      await suspendBudgetFailure(error, left, {...context, scope});
+      throw error;
+    }
     delete progress.value; delete progress.phase;
   }
   return bindPattern(declarator.id, value, { kind: left.kind }, scope, createPatternContext(context, scope));

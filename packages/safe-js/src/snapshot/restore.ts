@@ -2451,6 +2451,7 @@ function restoreGuestGenerator(
         : expression.kind === "dynamic-import" ? mapImportExpression(expression,value=>deserializeValue(value,state) as SandboxValue)
         : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
           ...(expression.phase === undefined ? {} : {phase: expression.phase, value: deserializeValue(expression.value!, state) as SandboxValue}),
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }

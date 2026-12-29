@@ -3,37 +3,34 @@ import { run } from "./run.js";
 import { dump } from "./dump.js";
 import { numericTypedArrayConstructors } from "./interp/typed-array-constructors.js";
 
-it.each(Object.keys(numericTypedArrayConstructors))(
-  "rejects live %s snapshots and cancels pending host work",
-  async kind => {
-    let started!: () => void;
-    const ready = new Promise<void>(resolve => { started = resolve; });
+it.each(Object.entries(numericTypedArrayConstructors))(
+  "restores live %s views across an ordinary host wait",
+  async (kind, constructor) => {
+    const ready = Promise.withResolvers<void>();
     const controller = new AbortController();
-    const execution = run(`
-      import {wait} from 'cap';
+    let marks = 0;
+    const mark = () => {marks++;};
+    const source = `
+      import {mark,wait} from 'cap';
       const buffer = new ArrayBuffer(32, {maxByteLength:64});
       const view = new ${kind}(buffer);
-      await wait(); return view.length;
-    `, {
+      new Uint8Array(buffer).fill(165);
+      mark(); await wait();
+      return [view.length, Array.from(new Uint8Array(buffer))];
+    `;
+    const execution = run(source, {
       extensions: [], signal: controller.signal,
-      modules: { cap: { wait: () => { started(); return new Promise(() => {}); } } }
+      modules: { cap: { mark, wait: () => { ready.resolve(); return new Promise(() => {}); } } }
     });
     const completion = execution.catch(error => error);
     try {
-      await ready;
-      // Undeclared host operations cannot reconnect after a portable snapshot.
-      // Check settlement at a turn boundary, without a timer or relaxed deadline.
-      const capture = dump(execution).then(
-        () => ({ status: "fulfilled" }),
-        (error: unknown) => ({ status: "rejected", error })
-      );
-      expect(await Promise.race([
-        capture,
-        new Promise(resolve => setImmediate(() => resolve({ status: "pending" })))
-      ])).toMatchObject({
-        status: "rejected",
-        error: { name: "TypeError", message: "Cannot serialize host reference without a durable capability or promise continuation." }
-      });
+      await ready.promise;
+      const snapshot = JSON.parse(await dump(execution));
+      for (let cycle = 0; cycle < 2; cycle++) {
+        const restored = await run(source, {extensions: [], snapshot, modules: {cap: {mark, wait: async () => {}}}});
+        expect(restored).toMatchObject({ok: true, returnValue: [32 / constructor.BYTES_PER_ELEMENT, Array(32).fill(165)]});
+      }
+      expect(marks).toBe(1);
     } finally {
       controller.abort(new Error("cancel binary qualification host wait"));
       expect(await completion).toMatchObject({ message: "cancel binary qualification host wait" });

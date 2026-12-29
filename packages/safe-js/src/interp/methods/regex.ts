@@ -12,7 +12,7 @@ import {
   type SandboxValue
 } from "../values.js";
 import { createRegexMatchProgress, matchRegex, type RegexMatchProgress, type RegexMatch } from "../regex/engine.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
@@ -177,7 +177,7 @@ export function setRegexMember(
 }
 
 type RegexExecutionState = {
-  phase: "input" | "exec" | "cursor" | "match";
+  phase: "input" | "exec" | "cursor" | "match" | "result";
   lastIndex?: number; matcher?: RegexMatchProgress;
   input?: string; cursor?: SandboxValue; conversion?: PrimitiveConversionState; exec?: RegexExecState;
 };
@@ -222,8 +222,15 @@ export async function callRegexMethod(
       delete state.cursor; delete state.conversion;
       state.matcher = createRegexMatchProgress(); state.phase = "match";
     }
-    const match = executeRegex(target, input, state.lastIndex!, budget, state.matcher);
-    return toMatchArray(match, input, budget);
+    if (state.phase === "match") {
+      executeRegex(target, input, state.lastIndex!, budget, state.matcher);
+      state.phase = "result";
+    }
+    return toMatchArray(state.matcher!.match!, input, budget);
+  } catch (error) {
+    if (state.phase === "result" && isFatalSandboxError(error) && error.budget === "arrayLength")
+      resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 
@@ -309,6 +316,10 @@ export function toMatchArray(match: RegexMatch | null, input: string, budget?: B
     return null;
   }
   budget?.allocateArrayLength(match.captures.length + 1);
+  if (match.indices !== undefined) {
+    budget?.allocateArrayLength(match.indices.length);
+    budget?.allocateArrayLength(2);
+  }
   const result = [match.text, ...match.captures] as SandboxValue[];
   const prototype = getSandboxPrototype(result, budget);
   if (prototype !== null) setSandboxPrototype(result, prototype, budget);
@@ -316,8 +327,6 @@ export function toMatchArray(match: RegexMatch | null, input: string, budget?: B
   if (match.indicesGroups !== undefined) setSandboxPrototype(match.indicesGroups, null, budget);
   Object.assign(result, { index: match.index, input, groups: match.groups });
   if (match.indices !== undefined) {
-    budget?.allocateArrayLength(match.indices.length);
-    budget?.allocateArrayLength(2);
     if (prototype !== null) {
       setSandboxPrototype(match.indices, prototype, budget);
       for (const indices of match.indices) {

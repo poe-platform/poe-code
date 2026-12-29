@@ -4,7 +4,7 @@ import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
 import type { Expression } from "../../parse.js";
 import { types } from "#safe-js-platform";
-import { Budget } from "../budget.js";
+import { Budget, isFatalSandboxError, resumableBudgetErrors } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { CompileScope } from "../regex/compile-guard.js";
 import { advanceStringIndex, normalizeLastIndex, createRegexMatchProgress, type RegexMatch, type RegexMatchProgress } from "../regex/engine.js";
@@ -1229,9 +1229,14 @@ type RegexCollectionState = {matches: RegexMatch[]; lastIndex: number; matcher?:
 function collectRegexMatches(regex: SandboxRegex, value: string, all: boolean, budget?: Budget,
   state: RegexCollectionState = {matches: [], lastIndex: 0}) {
   do {
-    const match = executeRegex(regex, value, state.lastIndex, budget, state.matcher ??= createRegexMatchProgress());
+    const match = state.matcher?.phase === "done" ? state.matcher.match!
+      : executeRegex(regex, value, state.lastIndex, budget, state.matcher ??= createRegexMatchProgress());
     if (match === null) break;
-    budget?.allocateArrayLength(state.matches.length + 1);
+    try { budget?.allocateArrayLength(state.matches.length + 1); }
+    catch (error) {
+      if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
     state.matches.push(match);
     state.lastIndex = match.index + match.text.length;
     if (all && match.text.length === 0) regex.lastIndex = state.lastIndex = advanceStringIndex(value, state.lastIndex, regex.flags.includes("u") || regex.flags.includes("v"));

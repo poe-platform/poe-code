@@ -1769,7 +1769,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             const match = record(reference(value, ["object"]).entries);
             fields(match, ["index", "text", "captures"], ["indices", "groups", "indicesGroups"]);
             integer(match.index);
-            if (typeof match.text !== "string" || array(reference(match.captures, ["array"]).items).some(value => typeof value !== "string" && !absent(value)))
+            const captures = reference(match.captures, ["array"]);
+            if (typeof match.text !== "string" || (captures.items === undefined ? Object.values(record(captures.entries)) : array(captures.items)).some(value => typeof value !== "string" && !absent(value)))
               throw new TypeError("Invalid collected RegExp match.");
           }
           if (typeof collection.lastIndex !== "number") {
@@ -1785,7 +1786,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (executionStates.has(progress)) throw new TypeError("Cyclic RegExp execution progress.");
         executionStates.add(progress);
         fields(progress, ["phase"], ["input", "cursor", "conversion", "exec", "lastIndex", "matcher"]);
-        if (!["input", "exec", "cursor", "match"].includes(String(progress.phase)) || progress.input !== undefined && typeof progress.input !== "string")
+        if (!["input", "exec", "cursor", "match", "result"].includes(String(progress.phase)) || progress.input !== undefined && typeof progress.input !== "string")
           throw new TypeError("Invalid RegExp execution phase.");
         if (progress.conversion !== undefined) {
           if (progress.phase !== "input" && progress.phase !== "cursor") throw new TypeError("Unexpected RegExp execution conversion.");
@@ -1799,7 +1800,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.phase !== "exec") throw new TypeError("Unexpected RegExp exec lookup.");
           execLookup(progress.exec);
         }
-        if (progress.phase !== "match") {
+        if (progress.phase !== "match" && progress.phase !== "result") {
           if (progress.matcher !== undefined || progress.lastIndex !== undefined) throw new TypeError("Unexpected RegExp matcher.");
           continue;
         }
@@ -1809,12 +1810,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(number, ["kind", "value"]);
           if (number.kind !== "number" || !["Infinity", "-Infinity", "NaN", "-0"].includes(String(number.value))) throw new TypeError("Invalid RegExp starting index.");
         }
+        if ((reference(progress.matcher, ["object"]).entries as Record<string, unknown>).phase === "done" !== (progress.phase === "result"))
+          throw new TypeError("Invalid RegExp result phase.");
         matchers.push(progress.matcher);
       }
       for (const value of matchers) {
         const matcher = record(reference(value, ["object"]).entries);
         fields(matcher, ["phase", "attempt", "active", "pattern"], ["outcome", "match"]);
-        if (matcher.phase !== "start" && matcher.phase !== "match" || matcher.match !== undefined) throw new TypeError("Invalid pending RegExp matcher.");
+        if (!["start", "match", "done"].includes(String(matcher.phase)) || (matcher.phase === "done") !== (matcher.match !== undefined)) throw new TypeError("Invalid pending RegExp matcher.");
         const pattern = record(reference(matcher.pattern, ["object"]).entries);
         const owner = Object.values(heap).map(record).find(candidate =>
           (candidate.kind === "guest-regex" || candidate.kind === "regex-object") && candidate.pattern !== undefined &&
@@ -1824,6 +1827,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const astNodes = validateRegexPattern(matcher.pattern, owner.source, owner.flags, heap);
         integer(matcher.attempt);
         const active = array(reference(matcher.active, ["array"]).items), frames = [...active], visited = new Set<unknown>();
+        if (matcher.phase === "done") {
+          if (active.length !== 0 || matcher.match === null) throw new TypeError("Invalid retained RegExp result.");
+          const match = record(reference(matcher.match, ["object"]).entries);
+          fields(match, ["index", "text", "captures"], ["indices", "groups", "indicesGroups"]);
+          integer(match.index);
+          const captures = reference(match.captures, ["array"]);
+          const count = captures.items === undefined ? integer(captures.length) : array(captures.items).length;
+          if (count !== integer(pattern.captureCount) || typeof match.text !== "string" ||
+              (captures.items === undefined ? Object.values(record(captures.entries)) : array(captures.items)).some(value => typeof value !== "string" && !absent(value)))
+            throw new TypeError("Invalid retained RegExp captures.");
+          const hasIndices = record(reference(pattern.flags, ["object"]).entries).hasIndices === true;
+          const names = pattern.groups === undefined ? [] : Object.keys(record(reference(pattern.groups, ["object"]).entries));
+          if ((match.indices !== undefined) !== hasIndices || (match.groups !== undefined) !== (names.length > 0) ||
+              (match.indicesGroups !== undefined) !== (hasIndices && names.length > 0))
+            throw new TypeError("RegExp result fields do not match the pattern.");
+          const interval = (value: unknown) => {
+            if (absent(value)) return;
+            const pair = array(reference(value, ["array"]).items);
+            if (pair.length !== 2 || integer(pair[0]) > integer(pair[1])) throw new TypeError("Invalid RegExp result interval.");
+          };
+          if (match.indices !== undefined) {
+            const indices = array(reference(match.indices, ["array"]).items);
+            if (indices.length !== count + 1 || absent(indices[0])) throw new TypeError("Invalid RegExp result indices.");
+            for (const value of indices) interval(value);
+          }
+          for (const key of ["groups", "indicesGroups"]) if (match[key] !== undefined) {
+            const groups = record(reference(match[key], ["object"]).entries);
+            if (Object.keys(groups).length !== names.length || names.some(name => !Object.hasOwn(groups, name)))
+              throw new TypeError("RegExp result groups do not match the pattern.");
+            for (const value of Object.values(groups)) {
+              if (key === "indicesGroups") interval(value);
+              else if (typeof value !== "string" && !absent(value)) throw new TypeError("Invalid RegExp result group.");
+            }
+          }
+        }
         const frameLinks = new Map<object, object[]>();
         const matchState = (value: unknown) => {
           const state = record(reference(value, ["object"]).entries);

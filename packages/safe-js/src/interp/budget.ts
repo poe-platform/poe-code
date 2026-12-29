@@ -42,6 +42,9 @@ type BudgetLimits = {
   dataSize?: number;
 };
 
+// Native operations mark a failure only after retaining every completed step.
+export const resumableBudgetErrors = new WeakSet<SandboxError>();
+
 export function isFatalSandboxError(error: unknown): error is SandboxError {
   return (
     error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry")

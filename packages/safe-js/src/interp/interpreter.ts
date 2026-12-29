@@ -1,3 +1,4 @@
+import {resumableBudgetErrors} from "./budget.js";
 import {boundFunctionStates} from "./bound-function-state.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import {budgetCheckpointOperations, createReflectionFrame, reflectionKey, reflectionMethods, reflectionPaths, reflectionFrames, type ReflectionOperation, type ReflectionFrame} from "./reflection-frame.js";
@@ -786,7 +787,8 @@ export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResul
   if (isFatalSandboxError(error) && failedNativeCalls.has(error)) throw error;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined &&
       (context.generatorResume === undefined || context.generatorResume.completed) &&
-      isFatalSandboxError(error) && error.budget === "steps") {
+      isFatalSandboxError(error) && (error.budget === "steps" || resumableBudgetErrors.has(error))) {
+    resumableBudgetErrors.delete(error);
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions);
     SandboxJobQueue.requestFailureCheckpoint();

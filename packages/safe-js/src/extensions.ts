@@ -32,6 +32,7 @@ export type HostConstructorOptions = {
 };
 export type ExtensionContext = {
   readonly signal: AbortSignal;
+  /** Runs after guest calls are revoked; owned callbacks and references can still be released. */
   onCleanup(cleanup: () => void | Promise<void>): void;
   chargeWork(units?: number): void;
   createHostObject(definition: HostObjectDefinition): HostObject;

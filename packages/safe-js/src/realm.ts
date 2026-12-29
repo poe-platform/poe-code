@@ -520,10 +520,10 @@ class RealmState {
   }
 
   releaseGuestReference = (reference: unknown): void => {
-    readGuestReference(reference, this);
+    if (!this.guestReferences.has(reference as GuestReference)) readGuestReference(reference, this);
     revokeGuestReference(reference as GuestReference, this);
     this.guestReferences.delete(reference as GuestReference);
-    if (this.active === undefined)
+    if (!this.closed && this.active === undefined)
       reconcileCompiledValues(
         this.budget,
         [...(this.scope?.retainedDataRoots() ?? []), ...this.retainedRoots()],
@@ -806,10 +806,10 @@ class RealmState {
   };
 
   releaseCallback = (callback: unknown): void => {
-    readGuestCallback(callback, this);
+    if (!this.callbacks.has(callback as Callback)) readGuestCallback(callback, this);
     revokeGuestCallback(callback as object, this);
     this.callbacks.delete(callback as Callback);
-    if (this.active === undefined)
+    if (!this.closed && this.active === undefined)
       reconcileCompiledValues(
         this.budget,
         [...(this.scope?.retainedDataRoots() ?? []), ...this.retainedRoots()],
@@ -837,7 +837,7 @@ class RealmState {
     options: CallbackOptions = {},
     completeSynchronous?: () => void
   ): Promise<unknown> {
-    if ((this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
+    if (this.disposal === undefined && (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
       await this.dispose();
     this.assertOpen();
     const closure = readGuestCallback(callback, this);
@@ -1604,7 +1604,7 @@ class RealmState {
   }
 
   async perform<Result>(task: () => Promise<Result>, failed?: (result: Result) => boolean): Promise<Result> {
-    if ((this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
+    if (this.disposal === undefined && (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
       await this.dispose();
     this.assertOpen();
     if (this.active !== undefined) throw new SandboxError("reentry");
@@ -1710,12 +1710,11 @@ class RealmState {
     await this.pendingCheckpoint;
     try {await scheduler?.finish();}
     catch (error) {console.warn("Failed to finish scheduled snapshots.", error);}
+    // Revoke immediately; retain ownership until extension cleanup can release its handles.
     for (const callback of this.callbacks.keys()) revokeGuestCallback(callback, this);
-    this.callbacks.clear();
     for (const object of this.hostObjects) revokeHostObject(object, this);
     this.hostObjects.clear();
     for (const reference of this.guestReferences.keys()) revokeGuestReference(reference, this);
-    this.guestReferences.clear();
     for (const release of this.referenceReleases) release();
     this.referenceReleases.clear();
     this.budget.setRetainedValues(this, undefined);
@@ -1729,6 +1728,8 @@ class RealmState {
         errors.push(error);
       }
     }
+    this.callbacks.clear();
+    this.guestReferences.clear();
     this.hostCalls?.dispose();
     this.scope = undefined;
     this.inputBindingNames = undefined;

@@ -5,19 +5,13 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { UsageError } from "safe-bash-io-engine/internal";
 
 /** Bash strftime using the shared glibc locale data. */
-export async function printfTime(format: string, seconds: bigint, env: Readonly<Record<string, string>>, signal: AbortSignal): Promise<string> {
+export async function printfTime(format: string, seconds: bigint, env: Readonly<Record<string, string>>, signal: AbortSignal, maxWidth = Infinity): Promise<string> {
   const locale = env.LC_ALL || env.LC_TIME || env.LANG || "C";
   const parts: string[] = [];
-  let size = 0;
-  const append = (part: string): void => {
-    size += part.length;
-    if (size > 1_000_000) throw new UsageError("time format is too large");
-    parts.push(part);
-  };
   for (let offset = 0; offset < format.length;) {
     if (offset % 1024 === 0) await yieldTurn(signal);
     const character = format[offset++]!;
-    if (character !== "%") { append(character); continue; }
+    if (character !== "%") { parts.push(character); continue; }
     const flagsStart = offset;
     while (offset < format.length && "-_0^#".includes(format[offset]!)) {
       offset++;
@@ -33,16 +27,16 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
       : format.slice(flagsStart, offset);
     const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++]! : "";
     const code = format[offset++];
-    if (code === "%") append("%%");
-    else if (code === "+") append("%a %b %e %H:%M:%S %Z %Y");
-    else if (code === "v") append("%e-%b-%Y");
-    else if (code !== undefined && "aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${modifier}${code}`);
+    if (code === "%") parts.push("%%");
+    else if (code === "+") parts.push("%a %b %e %H:%M:%S %Z %Y");
+    else if (code === "v") parts.push("%e-%b-%Y");
+    else if (code !== undefined && "aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) parts.push(`%${flags}${modifier}${code}`);
     // Escape the percent so the date formatter preserves the entire unknown token.
-    else append(`%%${format.slice(flagsStart, offset)}`);
+    else parts.push(`%%${format.slice(flagsStart, offset)}`);
   }
   try {
     const value = formatDate(parts.join(""), seconds * 1_000_000_000n, new TimeZone(env.TZ ?? "UTC"),
-      settings({ limits: { maxOutputBytes: 1_000_000, maxFormatWidth: 1_000_000 } }).limits, locale, undefined, undefined, undefined, "strftime");
+      { ...settings({}).limits, maxFormatWidth: maxWidth }, locale, undefined, undefined, undefined, "strftime");
     return value.slice(0, -1);
   } catch (error) {
     if (error instanceof CommandFailure) throw new UsageError(error.message);

@@ -97,9 +97,6 @@ pub fn run(
             if operands.is_empty() {
                 return Err(Error::Usage("missing operand".into()));
             }
-            if operands.len() > 10_000 {
-                return Err(Error::Operation("too many operands".into()));
-            }
             if operands
                 .iter()
                 .any(|arg| arg.is_empty() || arg.contains('\0'))
@@ -107,20 +104,10 @@ pub fn run(
                 return Err(Error::Operation("invalid path".into()));
             }
             let mut output = Output::default();
-            let mut output_bytes = 0;
             for arg in operands {
                 if mode == PutMode::Interactive {
                     let prompt = format!("trash-put: trash '{arg}'? ");
-                    output_bytes += prompt.len();
-                    if output_bytes > 16 * 1024 * 1024 {
-                        return Err(Error::Operation("trash output exceeds output limit".into()));
-                    }
                     let answer = read_selection(&prompt).map_err(Error::Operation)?;
-                    if answer.len() > 16 * 1024 * 1024 {
-                        return Err(Error::Operation(
-                            "trash confirmation exceeds input limit".into(),
-                        ));
-                    }
                     let answer = answer.lines().next().unwrap_or("").trim();
                     if !answer.eq_ignore_ascii_case("y") && !answer.eq_ignore_ascii_case("yes") {
                         continue;
@@ -147,10 +134,6 @@ pub fn run(
                         format!("{command}: {error}\n")
                     }
                 };
-                output_bytes += line.len();
-                if output_bytes > 16 * 1024 * 1024 {
-                    return Err(Error::Operation("trash output exceeds output limit".into()));
-                }
                 output.stderr.push_str(&line);
             }
             Ok(output)
@@ -163,11 +146,6 @@ pub fn run(
                     item.deletion_date.replacen('T', " ", 1),
                     item.path
                 ));
-                if output.len() > 16 * 1024 * 1024 {
-                    return Err(Error::Operation(
-                        "trash listing exceeds output limit".into(),
-                    ));
-                }
             }
             Ok(Output {
                 stdout: output,
@@ -250,9 +228,6 @@ fn restore_candidates(
     }
     let path = format!("/{}", parts.join("/"));
     let mut items = list(cwd)?;
-    if items.len() > 10_000 {
-        return Err("trash listing exceeds item limit".into());
-    }
     items.retain(|item| {
         path == "/" || item.path == path || item.path.starts_with(&format!("{path}/"))
     });
@@ -267,16 +242,10 @@ fn restore_candidates(
     let mut output = String::new();
     for (index, item) in items.iter().enumerate() {
         output.push_str(&format!("{index:4} {} {}\n", item.deletion_date, item.path));
-        if output.len() > 16 * 1024 * 1024 - 100 {
-            return Err("trash listing exceeds output limit".into());
-        }
     }
     output.push_str(&format!("What file to restore [0..{}]: ", items.len() - 1));
     let answer = read_selection(&output)?;
     output.clear();
-    if answer.len() > 16 * 1024 * 1024 {
-        return Err("trash selection exceeds input limit".into());
-    }
     let answer = answer.lines().next().unwrap_or("").trim();
     if answer.is_empty() {
         output.push_str("No files were restored\n");
@@ -302,9 +271,6 @@ fn restore_candidates(
             return Err("Invalid entry: expected index or range".into());
         }
         for index in range[0]..=*range.last().unwrap() {
-            if selected.len() >= 10_000 {
-                return Err("trash selection exceeds item limit".into());
-            }
             selected.push(index);
         }
     }

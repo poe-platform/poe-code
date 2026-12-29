@@ -205,12 +205,6 @@ pub fn format_float(
     width: usize,
     locale: &NumericLocale,
 ) -> Result<Formatted, &'static str> {
-    if width > 1_000_000 {
-        return Err("format width or precision is too large");
-    }
-    if precision.is_some_and(|p| p > 100) {
-        return Err("floating-point precision is too large");
-    }
     let (value, error) = parse_float(operand, &locale.decimal);
     Ok(Formatted {
         text: format_float_value(&value, conversion, precision, flags, width, locale),

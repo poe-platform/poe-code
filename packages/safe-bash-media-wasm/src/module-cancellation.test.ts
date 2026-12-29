@@ -12,6 +12,30 @@ const source = `async function createMedia() {
   await new Promise(() => {});
 }`;
 
+test('unlimited execution creates no deadline and still respects owner cancellation', async t => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const reason = new Error('owner cancelled');
+  let reserved = 0;
+  const timeout = t.mock.method(globalThis, 'setTimeout');
+  try {
+    const execution = runMediaWasm({ command: 'media', args: [], cwd: '/', env: {}, fs,
+      stdin: toByteSource(''), signal: controller.signal,
+      stdout: { async write() {} }, stderr: { async write() { assert.fail('unexpected diagnostic'); } },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    }, { source, module: new Promise<WebAssembly.Module>(() => {}), threaded: false },
+    mediaWasmLimits({ memoryBytes: Infinity, timeoutMs: Infinity, maxOperations: Infinity }));
+    const rejected = assert.rejects(execution, error => error === reason);
+    assert.equal(reserved, 256 * 1024 * 1024 + 2 * 65536);
+    assert.equal(timeout.mock.callCount(), 0);
+    controller.abort(reason);
+    await rejected;
+    assert.equal(reserved, 0);
+  } finally {
+    controller.abort(reason);
+    await fs.destroy();
+  }
+});
+
 for (const mode of ['abort', 'deadline', 'budget', 'undefined budget'] as const) {
   test(`${mode} retires a pending module without cancelling shared compilation`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });

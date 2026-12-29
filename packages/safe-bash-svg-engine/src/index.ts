@@ -113,14 +113,14 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   // XML nodes, prepared copies, styles, path tokens, PDF operators and their
   // serialized forms overlap. Charge a conservative representation allowance
   // before parsing, including user CSS potentially applied to every element.
-  const nodes = Math.min(options.maxNodes ?? 10_000, Math.floor(source.length / 3));
+  const nodes = Math.min(options.maxNodes ?? Infinity, Math.floor(source.length / 3));
   options.onAllocation?.(4096 + source.length * 256 + (options.stylesheet?.length ?? 0) * (nodes + 1) * 16);
-  const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
+  const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? Infinity, retainContent: true });
   let parsed = parser.next();
   while (!parsed.done) { await yieldTurn(signal); parsed = parser.next(); }
-  await checkSvgElements(parsed.value, options.maxElementBytes ?? 65_536, signal);
+  await checkSvgElements(parsed.value, options.maxElementBytes ?? Infinity, signal);
   const root = await prepareSvg(parsed.value, options, signal);
-  await checkSvgElements(root, options.maxElementBytes ?? 65_536, signal);
+  await checkSvgElements(root, options.maxElementBytes ?? Infinity, signal);
   if (root.localName !== "svg") throw new SyntaxError("Expected SVG document");
   const style = svgStyles(root);
   const rootAttrs = attributes(root);
@@ -128,7 +128,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
-  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf", options.onAllocation);
+  const artwork = await needsArtwork(root, signal, options.maxPixels ?? Infinity, style, format === "pdf", options.onAllocation);
   const rootFontSize = svgLength(rootAttrs["font-size"], 16, dpiY);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX, undefined, rootFontSize);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY, undefined, rootFontSize);
@@ -146,7 +146,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
 
   if (artwork) {
-    const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds, options.onAllocation);
+    const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? Infinity, signal, bounds, options.onAllocation);
     if (format === "png") return png;
     page.drawImage(doc.embedPng(png), { x: 0, y: 0, width: page.width, height: page.height });
     signal.throwIfAborted();
@@ -333,9 +333,9 @@ export async function renderSvgDocument(source: string | readonly string[], form
   if (!sources.length) throw new SyntaxError("Expected SVG input");
   if (sources.length > 1 && (format === "png" || format === "svg")) throw new SyntaxError(`Multiple inputs are not supported for ${format}`);
   const signal = options.signal ?? new AbortController().signal;
-  let remaining = options.maxInputBytes ?? 4 * 1024 * 1024;
-  for (const limit of [remaining, options.maxElementBytes ?? 65_536]) {
-    if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("Invalid SVG byte limit");
+  let remaining = options.maxInputBytes ?? Infinity;
+  for (const limit of [remaining, options.maxElementBytes ?? Infinity]) {
+    if ((limit !== Infinity && !Number.isSafeInteger(limit)) || limit < 0) throw new RangeError("Invalid SVG byte limit");
   }
   for (const input of sources) {
     await yieldTurn(signal);

@@ -25,7 +25,7 @@ test("pixel admission follows requested output dimensions", async () => {
   expect(await charges("64") - await charges("32")).toBeGreaterThanOrEqual((64 * 64 - 32 * 32) * 4);
 });
 
-test("admits the bounded WASM instance before advanced artwork or measurement", async () => {
+test("admits the WASM instance before advanced artwork or measurement", async () => {
   const reason = new Error("no WASM memory");
   for (const source of [svg.replace('<rect ', '<rect opacity="0.5" '), '<svg><rect width="32" height="32"/></svg>']) {
     let wasm = false;
@@ -36,7 +36,7 @@ test("admits the bounded WASM instance before advanced artwork or measurement", 
   }
 });
 
-// This uses the generated instrumented renderer, so memory.grow cannot silently
+// This uses the generated allocation-instrumented renderer, so memory.grow cannot silently
 // lose admission when the upstream WASM or build transformation changes.
 test("WASM initial memory and growth preserve admission failure identity", async () => {
   const { createRenderer } = await import("../dist/renderer.js");
@@ -49,7 +49,6 @@ test("WASM initial memory and growth preserve admission failure identity", async
     expect(bytes % 65536).toBe(0);
     if (++calls > 1) throw reason;
   });
-  renderer.budget(100_000_000);
   expect(() => new renderer.Resvg(svg, { dpi: 96, font: {
     fontBuffers: fonts, defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans"
   } })).toThrow(reason);

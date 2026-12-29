@@ -8,9 +8,6 @@ pub fn format_integer(
     width: usize,
     locale: &NumericLocale,
 ) -> Result<String, &'static str> {
-    if width > 1_000_000 || precision.is_some_and(|p| p > 1000) {
-        return Err("format width or precision is too large");
-    }
     let signed = matches!(conversion, 'd' | 'i');
     let magnitude = if signed {
         (value as i64).unsigned_abs()

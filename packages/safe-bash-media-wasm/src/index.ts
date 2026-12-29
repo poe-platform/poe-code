@@ -79,7 +79,7 @@ export async function runMediaWasm(context: CommandContext, runtimeOrLoader: Med
     const budgetTimer = context.checkBudget ? setInterval(() => {
       try { checkBudget(); } catch { /* The abort listener retires the worker. */ }
     }, 10) : undefined;
-    const timeout = setTimeout(() => controller.abort(new Error('Media execution deadline exceeded')), limits.timeoutMs);
+    const timeout = limits.timeoutMs === Infinity ? undefined : setTimeout(() => controller.abort(new Error('Media execution deadline exceeded')), limits.timeoutMs);
     signal.addEventListener('abort', abort, { once: true });
     const charge = (value: number, maximum: number, kind: string) => {
       if (value <= maximum) return;
@@ -116,7 +116,7 @@ export async function runMediaWasm(context: CommandContext, runtimeOrLoader: Med
         return typeof value === 'function' ? value.bind(fs) : value;
       } });
       service = new PythonFileSystem(filesystem, { cwd: context.cwd, signal,
-        maxTransferBytes: 65536, maxOpenFiles: limits.maxOpenFiles, maxDirectoryEntries: 10000,
+        maxTransferBytes: 65536, maxOpenFiles: limits.maxOpenFiles, maxDirectoryEntries: limits.maxDirectoryEntries ?? Infinity,
         write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
       const dispatch = async ({ op, args: requestArgs }: { op: string; args: unknown[] }): Promise<unknown> => {
         signal.throwIfAborted();
@@ -209,6 +209,7 @@ export async function runMediaWasm(context: CommandContext, runtimeOrLoader: Med
             let value: unknown, failure: { message: string; code?: string } | undefined;
             try { value = await dispatch(message); }
             catch (error) {
+              checkBudget();
               if (budgetFailed || signal.aborted) return;
               const code = (error as { code?: string }).code;
               failure = { message: String(error), ...(code === undefined ? {} : { code }) };

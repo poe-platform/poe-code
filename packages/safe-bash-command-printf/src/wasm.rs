@@ -62,15 +62,6 @@ pub unsafe extern "C" fn printf_format(
     width: usize,
 ) -> u32 {
     let request = unsafe { &mut *request };
-    if width > 1_000_000 || precision > 100 {
-        request.output = if precision > 100 {
-            "floating-point precision is too large"
-        } else {
-            "format width or precision is too large"
-        }
-        .into();
-        return 3;
-    }
     let flags = std::str::from_utf8(&request.input[..flags]).unwrap();
     let parser = std::mem::replace(
         &mut request.float,

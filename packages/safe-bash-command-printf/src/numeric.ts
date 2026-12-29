@@ -126,9 +126,10 @@ export async function quotePrintf(bytes: Uint8Array, utf8: boolean, signal: Abor
   } finally { quoter.close(); }
 }
 
+// Wasm uses an unsigned i32 width and a signed i32 precision (-1 means omitted).
 export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number, locale?: ReturnType<typeof numericLocale>): string {
-  if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000 ||
-    (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 1000))) {
+  if (!Number.isSafeInteger(width) || width < 0 || width > 0xffff_ffff ||
+    (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 0x7fff_ffff))) {
     throw new UsageError("format width or precision is too large");
   }
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
@@ -146,8 +147,8 @@ export function formatInteger(value: bigint, conversion: string, precision: numb
 
 export function formatFloat(operand: string, conversion: string, precision: number | undefined, flags: string, width: number, locale?: ReturnType<typeof numericLocale>): { text: string; error?: string } {
   // Reject before Wasm's i32 coercion can wrap a large JavaScript number.
-  if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000) throw new UsageError("format width or precision is too large");
-  if (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 100)) throw new UsageError("floating-point precision is too large");
+  if (!Number.isSafeInteger(width) || width < 0 || width > 0xffff_ffff) throw new UsageError("format width or precision is too large");
+  if (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 0x7fff_ffff)) throw new UsageError("floating-point precision is too large");
   const flagBytes = encoder.encode(flags);
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
   const request = wasm.printf_new();

@@ -79,9 +79,7 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
   const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
   const renderer = await createRenderer(await loadWasm(), onAllocation);
   await yieldTurn(signal);
-  // The WASM build meters every function and loop and caps memory at 256 MiB.
   // Each invocation owns its instance, so a trap cannot poison the next document.
-  renderer.budget(100_000_000);
   try {
     const background = layout.backgroundColor && layout.backgroundColor !== "none" ? `<rect width="100%" height="100%" fill="${escape(normalizeColor(layout.backgroundColor))}"/>` : "";
     const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(layout.pageWidth)}" height="${Math.ceil(layout.pageHeight)}">${background}<g transform="translate(${layout.left} ${layout.top}) scale(${layout.scaleX} ${layout.scaleY})">${serialize(root, width, height, layout.dpiX, layout.dpiY, bounds)}</g></svg>`;
@@ -110,7 +108,6 @@ export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: numbe
   await yieldTurn(signal);
   const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
   const renderer = await createRenderer(await loadWasm(), onAllocation);
-  renderer.budget(100_000_000);
   try {
     const svg = new renderer.Resvg(serialize(root, undefined, undefined, dpiX, dpiY), {
       dpi: 96, font: { fontBuffers: fonts, defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }

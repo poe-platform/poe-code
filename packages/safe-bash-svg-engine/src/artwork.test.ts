@@ -71,15 +71,6 @@ test("bounds advanced artwork before rendering and preserves cancellation identi
   await expect(renderSvgDocument(source, "png", { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
 });
 
-test("meters WASM execution and recovers with an independent instance", async () => {
-  const { createRenderer } = await import("../dist/renderer.js");
-  const { loadWasm } = await import("#svg-wasm");
-  const renderer = await createRenderer(await loadWasm());
-  renderer.budget(1);
-  expect(() => new renderer.Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>')).toThrow(WebAssembly.RuntimeError);
-  const png = decodePng(await renderSvgDocument('<svg width="2" height="2"><rect width="2" height="2" fill="red" opacity="0.5"/></svg>', "png"));
-  expect([...png.data.slice(0, 4)]).toEqual([255, 0, 0, 128]);
-});
 
 test("applies fill opacity to text spans and paint servers selected by CSS", async () => {
   const text = decodePng(await renderSvgDocument('<svg width="32" height="16"><text x="1" y="12"><tspan fill-opacity="0.5">Text</tspan></text></svg>', "png"));

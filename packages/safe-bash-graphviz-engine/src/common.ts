@@ -33,7 +33,7 @@ export function settings(options: GraphvizCommandsOptions): GraphvizLimits {
     ...options.limits
   };
   for (const [key, value] of Object.entries(limits))
-    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${key}`);
+    if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`Invalid ${key}`);
   return Object.freeze(limits);
 }
 function resolve(cwd: string, name: string): string {

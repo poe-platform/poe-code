@@ -49,8 +49,8 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
   if (!["trash", "trash-put", "trash-list", "trash-restore"].includes(name)) throw new TypeError("Unknown trash command");
   const isPut = name === "trash" || name === "trash-put";
   const backend = options.backend ?? filesystemBackend;
-  const limits = {maxItems: 10000, maxOutputBytes: 16 * 1024 * 1024, ...options.limits};
-  for (const value of Object.values(limits)) if (!Number.isSafeInteger(value) || value < 1) throw new RangeError("Invalid trash limit");
+  const limits = {maxItems: Infinity, maxOutputBytes: Infinity, ...options.limits};
+  for (const value of Object.values(limits)) if (value !== Infinity && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError("Invalid trash limit");
   return {name, async execute(context) {
     try {
       context.signal.throwIfAborted();

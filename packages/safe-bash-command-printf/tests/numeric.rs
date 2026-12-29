@@ -72,14 +72,14 @@ fn preserves_numeric_prefix_and_range_diagnostics() {
 }
 
 #[test]
-fn rejects_excessive_width_and_precision_before_allocation() {
+fn formats_width_and_precision_beyond_former_quotas() {
     assert_eq!(
-        format_float("1", 'f', Some(101), "", 0, &NumericLocale::default()).unwrap_err(),
-        "floating-point precision is too large"
+        format_float("1", 'f', Some(101), "", 0, &NumericLocale::default()).unwrap().text,
+        format!("1.{}", "0".repeat(101))
     );
     assert_eq!(
-        format_float("1", 'f', None, "", 1_000_001, &NumericLocale::default()).unwrap_err(),
-        "format width or precision is too large"
+        format_float("1", 'f', None, "", 1_000_001, &NumericLocale::default()).unwrap().text.len(),
+        1_000_001
     );
 }
 

@@ -73,9 +73,9 @@ for (const [format, expected, seconds = "0", locale = "C.UTF-8"] of [
   }
 }
 
-test("timestamp minus widths preserve GNU date semantics and allocation limits", async () => {
+test("timestamp minus widths preserve GNU date semantics and caller limits", async () => {
   assert.equal(formatDate("%-5Y|%-5d|%-10B", 0n, new TimeZone("UTC0"), settings({}).limits, "C.UTF-8"),
     "1970|1|January\n");
-  await assert.rejects(printfTime("%-1000001Y", 0n, { TZ: "UTC0" }, new AbortController().signal),
+  await assert.rejects(printfTime("%-1000001Y", 0n, { TZ: "UTC0" }, new AbortController().signal, 1_000_000),
     /format width/);
 });

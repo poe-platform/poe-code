@@ -78,17 +78,13 @@ fn groups_integer_digits_before_precision_zeroes_prefixes_and_width() {
 }
 
 #[test]
-fn rejects_integer_field_limits_before_allocating() {
+fn formats_integer_fields_beyond_former_quotas() {
     assert_eq!(
-        format_integer(1, 'd', None, "", 1_000_001, &NumericLocale::default()),
-        Err("format width or precision is too large")
+        format_integer(1, 'd', None, "", 1_000_001, &NumericLocale::default()).unwrap().len(),
+        1_000_001
     );
     assert_eq!(
-        format_integer(1, 'd', Some(1001), "", 0, &NumericLocale::default()),
-        Err("format width or precision is too large")
-    );
-    assert_eq!(
-        format_integer(1, 'd', None, "", usize::MAX, &NumericLocale::default()),
-        Err("format width or precision is too large")
+        format_integer(1, 'd', Some(1001), "", 0, &NumericLocale::default()).unwrap(),
+        format!("{}1", "0".repeat(1000))
     );
 }

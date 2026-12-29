@@ -23,7 +23,7 @@ export interface PrintfCommandsOptions {
   readonly limits?: Partial<PrintfLimits>;
 }
 
-const defaultLimits: PrintfLimits = {maxWidth: 1_000_000, maxPrecision: 1000};
+const defaultLimits: PrintfLimits = {maxWidth: Infinity, maxPrecision: Infinity};
 export const printfCommandLimits = new WeakMap<CommandDefinition['execute'], PrintfLimits>();
 
 export interface PrintfState {
@@ -120,7 +120,6 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
     if (width > limits.maxWidth || (precision ?? 0) > limits.maxPrecision) throw new UsageError("format width or precision is too large");
     const specifier = codec !== "ascii" && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
       ? directive.specifier.toUpperCase() : directive.specifier;
-    if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
     const suppliedIndex = formatIndex + argument++;
     const supplied = args[suppliedIndex] ?? "";
     if ("fFeEgGaA".includes(specifier)) {
@@ -158,7 +157,7 @@ export async function advancePrintf(context: CommandContext, state: PrintfState,
       }
       const seconds = parsed.value === -1n ? BigInt(Math.floor(Date.now() / 1000))
         : parsed.value === -2n ? BigInt(Math.floor(shellStartedAt / 1000)) : parsed.value;
-      const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal);
+      const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal, limits.maxWidth);
       const timeCodec = characterEncoding(context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C");
       const bytes = (await encodeLocale(formatted, timeCodec, context.signal)).subarray(0, precision);
       const padding = " ".repeat(Math.max(0, width - bytes.length));
@@ -307,8 +306,8 @@ export function createPrintfCommand(options: PrintfCommandsOptions = {}): Comman
   const limits = Object.freeze({...defaultLimits, ...options.limits});
   for (const name of ["maxWidth", "maxPrecision"] as const) {
     const value = limits[name];
-    if (!Number.isSafeInteger(value) || value < 0 || value > defaultLimits[name]) {
-      throw new RangeError(`${name} must be an integer between 0 and ${defaultLimits[name]}`);
+    if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new RangeError(`${name} must be a nonnegative safe integer or Infinity`);
     }
   }
   const command = define("printf", context => formatPrintf(context, undefined, undefined, limits), 1, 1);

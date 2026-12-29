@@ -3,15 +3,18 @@
 Run compiled media tools over the shell's SafeFS filesystem in Node, Bun,
 browsers and browser Web Workers, using the same commands and limits.
 Commands run in a disposable worker with binary streams, retained file handles,
-cancellation, and bounded I/O. No host filesystem is mounted into the guest.
+cancellation, and optional caller-supplied I/O limits. No host filesystem is mounted into the guest.
 Input limits count each source file's initial size once per invocation, plus
 stdin and device-stream bytes. Seeking and rereading regular files do not spend the allowance again; files
 created by the invocation are covered by output limits instead.
 
-The FFmpeg and ImageMagick Wasm command packages use this runtime. Each invocation
-reserves its configured linear-memory ceiling (256 MiB by default), plus 128 KiB
-for transfers, against the shell memory budget. Callers can select up to 512 MiB
-when their compiled engine supports it. Worker JavaScript heaps, compiled
+The FFmpeg and ImageMagick Wasm command packages use this runtime. Command wrappers
+select their compiled engine's linear-memory capacity: 512 MiB for FFmpeg and
+ImageMagick, 128 MiB for Fontconfig, and the common 256 MiB profile for jq.
+`mediaWasmLimits(values, memoryCapacityBytes)` keeps this engine capacity separate
+from caller policy; a caller can supply a smaller `memoryBytes` ceiling.
+If the shell supplies a memory budget, admission
+reserves that ceiling plus 128 KiB for transfers against it. Worker JavaScript heaps, compiled
 code, and process overhead require a separate host process memory limit.
 
 ```ts
@@ -20,6 +23,21 @@ import { mediaWasmLimits, runMediaWasm } from "safe-bash-media-wasm";
 const limits = mediaWasmLimits({ memoryBytes: 128 * 1024 * 1024 });
 await runMediaWasm(context, preloadedRuntime, limits);
 ```
+
+Omitted policy limits and explicit `Infinity` impose no quotas or deadline;
+caller cancellation and shell budgets still apply. For example:
+
+```ts
+const limits = mediaWasmLimits();
+```
+
+`memoryBytes: Infinity` selects the wrapper's compiled engine capacity.
+It does not provide infinite memory or allocate the entire capacity immediately:
+the worker starts with 32 MiB and grows within that capacity. Memory admission
+still reserves the finite capacity against any supplied shell memory budget.
+Finite policy limits remain available as caller opt-ins, including
+`maxDirectoryEntries`. The 64 KiB transfer size is a streaming buffer size, not a
+total byte quota.
 
 Runtime assets must be trusted and preloaded before a host seals filesystem
 access. A runtime may compile its module on first use; unused engines need no

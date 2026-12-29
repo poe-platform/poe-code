@@ -16,7 +16,7 @@ test("Wasm integer formatting preserves all bits and applies prefixes before pad
 });
 
 test("Wasm integer fields are rejected before wrapping through i32", () => {
-  for (const [precision, width] of [[1001, 0], [0, 1000001], [2 ** 32, 0], [0, 2 ** 32], [0, -1]] as const) {
+  for (const [precision, width] of [[2 ** 31, 0], [2 ** 32, 0], [0, 2 ** 32], [0, -1]] as const) {
     assert.throws(() => formatInteger(1n, "d", precision, "", width), /format width or precision is too large/);
   }
   assert.equal(formatInteger(1n, "d", 0, "", 0), "1");
@@ -43,8 +43,7 @@ test("operand transfer preserves numeric prefixes and range diagnostics", () => 
 });
 
 test("formatting failure releases the request and permits the next conversion", () => {
-  assert.throws(() => formatFloat("1", "f", 101, "", 0), /floating-point precision is too large/);
-  assert.throws(() => formatFloat("1", "f", 0, "", 1000001), /format width or precision is too large/);
+  assert.throws(() => formatFloat("1", "f", 2 ** 31, "", 0), /floating-point precision is too large/);
   assert.throws(() => formatFloat("1", "f", 2 ** 32, "", 0), /floating-point precision is too large/);
   assert.throws(() => formatFloat("1", "f", 0, "", 2 ** 32), /format width or precision is too large/);
   assert.deepEqual(formatFloat("-0", "f", 2, "+", 0), {text: "-0.00"});

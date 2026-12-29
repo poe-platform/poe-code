@@ -41,9 +41,6 @@ fn interactive_validates_before_prompting_or_mutation() {
         vec!["-i"],
         vec!["-i", "a", ""],
         vec!["-i", "a", "b\0c"],
-        std::iter::once("-i")
-            .chain(std::iter::repeat_n("a", 10_001))
-            .collect(),
     ] {
         assert!(
             run(
@@ -91,19 +88,22 @@ fn interactive_reads_one_answer_per_operand_and_preserves_cancellation() {
 }
 
 #[test]
-fn interactive_bounds_prompt_and_answer_before_put() {
+fn interactive_allows_large_prompts_and_answers() {
     let oversized = "y".repeat(16 * 1024 * 1024 + 1);
     assert!(
         run(
             "trash-put",
             &["-i".into(), oversized.clone()],
             "/work",
-            |_| panic!("unexpected prompt"),
+            |prompt| {
+                assert!(prompt.len() > 16 * 1024 * 1024);
+                Ok("n".into())
+            },
             |_| panic!("unexpected put"),
             |_| unreachable!(),
             |_, _| unreachable!()
         )
-        .is_err()
+        .is_ok()
     );
     assert!(
         run(
@@ -115,6 +115,6 @@ fn interactive_bounds_prompt_and_answer_before_put() {
             |_| unreachable!(),
             |_, _| unreachable!()
         )
-        .is_err()
+        .is_ok()
     );
 }

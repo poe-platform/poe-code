@@ -7,20 +7,14 @@ import binaryen from "binaryen";
 const root = new URL("../", import.meta.url);
 const require = createRequire(import.meta.url);
 const module = binaryen.readBinary(await readFile(require.resolve("@resvg/resvg-wasm/index_bg.wasm")));
-// Bound every instance, including decoded images, filters and expanded <use> trees.
+// The wasm32 address space is a runtime capacity, not a configurable quota.
 const memory = module.getMemoryInfo();
 const segments = Array.from({ length: module.getNumMemorySegments() }, (_, index) => {
   const segment = module.getMemorySegmentInfo(String(index));
   return { offset: module.i32.const(segment.offset ?? 0), data: new Uint8Array(segment.data), passive: segment.passive };
 });
-module.setMemory(memory.initial, 4096, null, segments, false, false);
+module.setMemory(memory.initial, 65536, null, segments, false, false);
 module.addFunctionImport("svgReserve", "svg", "reserve", binaryen.i32, binaryen.i32);
-module.addGlobal("svgFuel", binaryen.i32, true, module.i32.const(0));
-module.addGlobalExport("svgFuel", "svgFuel");
-const charge = () => module.block(null, [
-  module.global.set("svgFuel", module.i32.sub(module.global.get("svgFuel", binaryen.i32), module.i32.const(1))),
-  module.if(module.i32.lt_s(module.global.get("svgFuel", binaryen.i32), module.i32.const(0)), module.unreachable())
-]);
 const fields = {
   Block: ["children"], If: ["condition", "ifTrue", "ifFalse"], Loop: ["body"], Break: ["condition", "value"],
   Switch: ["condition", "value"], Call: ["operands"], CallIndirect: ["target", "operands"], LocalGet: [], LocalSet: ["value"],
@@ -96,7 +90,6 @@ function visit(ref, integerCompositing = false) {
     }
   }
   if (info.id === binaryen.MemoryGrowId) binaryen._BinaryenMemoryGrowSetDelta(ref, module.call("svgReserve", [info.delta], binaryen.i32));
-  if (info.id === binaryen.LoopId) binaryen._BinaryenLoopSetBody(ref, module.block(null, [charge(), info.body], binaryen.getExpressionType(info.body)));
 }
 for (let index = 0; index < module.getNumFunctions(); index++) {
   const fn = module.getFunctionByIndex(index), info = binaryen.getFunctionInfo(fn);
@@ -115,11 +108,11 @@ for (let index = 0; index < module.getNumFunctions(); index++) {
     }
   }
   visit(info.body, integerCompositing);
-  binaryen.Function.setBody(fn, module.block(null, [charge(), ...quantize, info.body], binaryen.getExpressionType(info.body)));
+  binaryen.Function.setBody(fn, module.block(null, [...quantize, info.body], binaryen.getExpressionType(info.body)));
 }
 if (compositingStages.size || roundedDivisions !== 192) throw new Error("Expected six SVG compositing stages and 192 rounded divisions");
 if (luminanceConversions !== 1) throw new Error("Expected one SVG luminance conversion");
-if (!module.validate()) throw new Error("Invalid bounded SVG WASM");
+if (!module.validate()) throw new Error("Invalid SVG WASM");
 const wasm = Buffer.from(module.emitBinary());
 module.dispose();
 await mkdir(new URL("dist/", root), { recursive: true });
@@ -139,8 +132,8 @@ const parsed = ts.createSourceFile("resvg.mjs", glue, ts.ScriptTarget.Latest, tr
 const exports = parsed.statements.filter(ts.isExportDeclaration);
 if (exports.length !== 1) throw new Error("Unexpected resvg exports");
 const body = glue.slice(0, exports[0].getStart()) + glue.slice(exports[0].end);
-// Each render owns its glue heap and WASM instance, including after a budget trap.
-await writeFile(new URL("dist/renderer.js", root), `// resvg-wasm 2.6.2, MPL-2.0. See LICENSE.resvg and NOTICE.resvg.\nexport function createRenderer(module, onAllocation) {\n${body}\nconst imports = __wbg_get_imports();\nimports.svg = { reserve(pages) { const count = pages >>> 0; if (count && count <= 4096) onAllocation?.(count * 65536); return pages; } };\nonAllocation?.(${memory.initial * 65536});\n__wbg_finalize_init(new WebAssembly.Instance(module, imports), module);\ninitialized = true;\nreturn { Resvg: Resvg2, budget(value) { wasm.svgFuel.value = value; } };\n}\n`);
+// Each render owns its glue heap and WASM instance, including after a trap.
+await writeFile(new URL("dist/renderer.js", root), `// resvg-wasm 2.6.2, MPL-2.0. See LICENSE.resvg and NOTICE.resvg.\nexport function createRenderer(module, onAllocation) {\n${body}\nconst imports = __wbg_get_imports();\nimports.svg = { reserve(pages) { const count = pages >>> 0; if (count && count <= 65536) onAllocation?.(count * 65536); return pages; } };\nonAllocation?.(${memory.initial * 65536});\n__wbg_finalize_init(new WebAssembly.Instance(module, imports), module);\ninitialized = true;\nreturn { Resvg: Resvg2 };\n}\n`);
 await writeFile(new URL("dist/renderer.d.ts", root), `export declare function createRenderer(module: WebAssembly.Module, onAllocation?: (bytes: number) => void): {
   Resvg: new (source: string, options?: { dpi: number; fitTo?: { mode: "zoom"; value: number }; font: { fontBuffers: Uint8Array[]; defaultFontSize: number; defaultFontFamily: string; sansSerifFamily: string } }) => {
     width: number; height: number; imagesToResolve(): unknown[];
@@ -148,7 +141,6 @@ await writeFile(new URL("dist/renderer.d.ts", root), `export declare function cr
     getBBox(): { x: number; y: number; width: number; height: number; free(): void } | undefined;
     render(): { width: number; height: number; pixels: Uint8Array; free(): void; asPng(): Uint8Array };
   };
-  budget(value: number): void;
 };\n`);
 await writeFile(new URL("dist/module.d.ts", root), "export declare function loadWasm(): Promise<WebAssembly.Module>;\nexport declare function loadWasmSync(): WebAssembly.Module;\n");
 await writeFile(new URL("dist/font.js", root), `import liberation from "@poe-code/document-fonts/latin/LiberationSans-Regular";

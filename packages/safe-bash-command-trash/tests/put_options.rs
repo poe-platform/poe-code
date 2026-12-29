@@ -131,10 +131,6 @@ fn put_options_are_parsed_before_provider_calls() {
         ),
         (vec![], Err(Error::Usage("missing operand".into()))),
         (vec!["--"], Err(Error::Usage("missing operand".into()))),
-        (
-            vec!["file"; 10_001],
-            Err(Error::Operation("too many operands".into())),
-        ),
     ] {
         let calls = RefCell::new(Vec::new());
         let result = run(
@@ -216,7 +212,7 @@ fn put_delimiter_does_not_count_toward_operand_limit() {
 }
 
 #[test]
-fn verbose_output_is_bounded() {
+fn verbose_output_can_exceed_former_quota() {
     let path = "a".repeat(1024 * 1024);
     let mut args = vec![path; 20];
     args.insert(0, "-v".into());
@@ -233,11 +229,8 @@ fn verbose_output_is_bounded() {
         |_| unreachable!(),
         |_, _| unreachable!(),
     );
-    assert_eq!(
-        result,
-        Err(Error::Operation("trash output exceeds output limit".into()))
-    );
-    assert_eq!(*calls.borrow(), 16);
+    assert!(result.unwrap().stderr.len() > 16 * 1024 * 1024);
+    assert_eq!(*calls.borrow(), 20);
 }
 
 #[test]

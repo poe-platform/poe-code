@@ -10,5 +10,6 @@ test("common exposes bounded I/O and command helpers without graph implementatio
     "UsageError", "diagnostic", "inputReader", "output", "plugin", "settings"
   ]);
   expect(common.settings({ limits: { maxInputBytes: 7 } }).maxInputBytes).toBe(7);
+  expect(common.settings({ limits: { maxInputBytes: Infinity } }).maxInputBytes).toBe(Infinity);
   expect(() => common.settings({ limits: { maxInputBytes: -1 } })).toThrow(RangeError);
 });

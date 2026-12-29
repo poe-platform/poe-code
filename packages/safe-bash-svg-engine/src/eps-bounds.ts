@@ -33,7 +33,7 @@ export async function epsCompositingBounds(root: XmlElement, layout: ReturnType<
   options.onAllocation?.(Math.ceil(layout.width) * Math.ceil(layout.height) * 64 + 512 * 1024);
   const png = await renderArtwork(selected, layout.width / layout.scaleX, layout.height / layout.scaleY,
     { ...layout, pageWidth: layout.width, pageHeight: layout.height, left: 0, top: 0, backgroundColor: undefined },
-    options.maxPixels ?? 16_000_000, signal, bounds, options.onAllocation);
+    options.maxPixels ?? Infinity, signal, bounds, options.onAllocation);
   const bitmap = decodePng(png);
   let painted = false;
   for (let at = 3; at < bitmap.data.length; at += 4) {
@@ -76,7 +76,7 @@ export async function epsBounds(display: PdfDisplayList, native: boolean, option
     // Raster fallback has already flattened SVG effects. Measure its alpha
     // before compositing on white, on the PostScript integer point grid.
     const width = Math.ceil(display.width), height = Math.ceil(display.height);
-    if (width * height > (options.maxPixels ?? 16_000_000)) throw new RangeError("SVG pixel limit exceeded");
+    if (width * height > (options.maxPixels ?? Infinity)) throw new RangeError("SVG pixel limit exceeded");
     options.onAllocation?.(width * height * 64 + 512 * 1024);
     const bitmap = await drainCooperativeSteps(renderDisplayListToBitmapSteps({ ...display, width, height }, { scale: 1, transparent: true }), signal);
     let left = width, top = height, right = 0, bottom = 0;

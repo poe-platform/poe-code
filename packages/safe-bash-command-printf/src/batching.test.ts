@@ -86,7 +86,7 @@ test("hosts without remaining quota information retain fragment writes", async (
 for (const format of ["prefix%Z", "prefix%1000001s", "prefix%.*s"]) {
   test(`publishes the prefix before format failure: ${format}`, async () => {
     const run = fixture([format, "1001", "x"]);
-    const result = await createPrintfCommand().execute(run.context);
+    const result = await createPrintfCommand({ limits: { maxWidth: 1_000_000, maxPrecision: 1000 } }).execute(run.context);
     assert.equal(result.exitCode, 1);
     assert.equal(run.text(), "prefix");
     assert.equal(run.diagnostics.length, 1);

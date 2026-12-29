@@ -6,13 +6,13 @@ import * as printf from './index.js';
 
 test('shell hosts recognize factory and plugin formatters after registry registration', () => {
   const commands = new CommandRegistry([printf.createPrintfCommand()]);
-  assert.deepEqual(printf.printfCommandLimits.get(commands.get('printf')!.execute), { maxWidth: 1_000_000, maxPrecision: 1000 });
+  assert.deepEqual(printf.printfCommandLimits.get(commands.get('printf')!.execute), { maxWidth: Infinity, maxPrecision: Infinity });
   const custom = { name: 'printf', execute: () => ({ exitCode: 0 }) };
   commands.register(custom, { replace: true });
   assert.equal(printf.printfCommandLimits.get(commands.get('printf')!.execute), undefined);
   printf.printfCommands({ replace: true, limits: { maxWidth: 8 } }).setup({ commands, use() {}, registerFileSystem() {} });
-  assert.deepEqual(printf.printfCommandLimits.get(commands.get('printf')!.execute), { maxWidth: 8, maxPrecision: 1000 });
-  assert.deepEqual(printf.printfCommandLimits.get(printf.printfCommand.execute), { maxWidth: 1_000_000, maxPrecision: 1000 });
+  assert.deepEqual(printf.printfCommandLimits.get(commands.get('printf')!.execute), { maxWidth: 8, maxPrecision: Infinity });
+  assert.deepEqual(printf.printfCommandLimits.get(printf.printfCommand.execute), { maxWidth: Infinity, maxPrecision: Infinity });
 });
 
 test('formatter ownership exposes immutable limits matching the executing command', async () => {

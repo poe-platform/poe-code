@@ -8,11 +8,13 @@ export interface SvgRenderOptions {
   readonly acceptLanguage?: string;
   readonly sourceDateEpoch?: string;
   readonly keepImageData?: boolean;
-  /** Total UTF-8 source and user stylesheet bytes; defaults to 4 MiB. */
+  /** Total UTF-8 source and user stylesheet bytes; unlimited when omitted or Infinity. */
   readonly maxInputBytes?: number;
-  /** Decoded attribute values and direct text per element; defaults to 64 KiB. */
+  /** Decoded attribute values and direct text per element; unlimited when omitted or Infinity. */
   readonly maxElementBytes?: number;
+  /** XML nodes; unlimited when omitted or Infinity. */
   readonly maxNodes?: number;
+  /** Drawing, page and embedded-image pixels; unlimited when omitted or Infinity. */
   readonly maxPixels?: number;
   readonly dpi?: number;
   readonly dpiX?: number;
@@ -85,7 +87,7 @@ export function svgLayout(naturalWidth: number, naturalHeight: number, options: 
   }
   const pageWidth = svgLength(options.pageWidth, width, dpiX), pageHeight = svgLength(options.pageHeight, height, dpiY);
   const left = svgLength(options.left, 0, dpiX), top = svgLength(options.top, 0, dpiY);
-  const maxPixels = options.maxPixels ?? 16_000_000;
+  const maxPixels = options.maxPixels ?? Infinity;
   for (const [w, h] of [[width, height], [pageWidth, pageHeight]]) {
     const pixels = Math.ceil(w!) * Math.ceil(h!);
     if (!(w! > 0 && h! > 0) || !Number.isFinite(pixels) || pixels > maxPixels) throw new RangeError("SVG pixel limit exceeded");

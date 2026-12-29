@@ -27,7 +27,7 @@ it.each([
 });
 
 it.each(['scope', 'stack'] as const)('independently restores %s fallback lookup', async kind => {
- const source=`let log='';const r=Object.create({get [Symbol.asyncDispose](){log+='a';return null},get [Symbol.dispose](){log+='s';return ()=>{log+='d'}}}),stack=new AsyncDisposableStack();await 0;${kind==='scope'?'{await using x=r;log+="b"}':'stack.use(r);log+="b";await stack.disposeAsync()'}return log`;
+ const source=`let log='';const r=Object.create({get [Symbol.asyncDispose](){log+='a';return null},get [Symbol.dispose](){log+='s';return ()=>{log+='d'}}}),stack=new AsyncDisposableStack();await 0;${kind==='scope'?'{await using x=r;log+="b"}':'stack.use(r);log+="b";await stack.disposeAsync()'};return log`;
  const initial=run(source),expected={ok:true,returnValue:'asbd'};
  let snapshot:RunSnapshot=JSON.parse(await dump(initial));expect(await initial).toMatchObject(expected);
  for(let slice=0;slice<100;slice++){

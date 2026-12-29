@@ -186,14 +186,23 @@ export async function parseRetainedCommonMarkInlines(
     }
     if (unit === "`") {
       let end = i; while (await char(end) === "`") {await context.cooperate(); end++;}
-      const count = end - i, entry = await tickEntry(count, false); let run = entry ? (await get(entry, 2))[1]! : 0;
-      while (run && (await get(run, 1))[0]! <= i) run = (await get(run, 2))[1]!;
-      if (entry) await put(entry + 8, [run]);
-      if (!run) {await appendRange(i, end); i = end; continue;}
-      const close = (await get(run, 1))[0]!;
+      let count = end - i, close: number | undefined;
+      do {
+        const entry = await tickEntry(count, false); let run = entry ? (await get(entry, 2))[1]! : 0;
+        while (run && (await get(run, 1))[0]! <= i) run = (await get(run, 2))[1]!;
+        if (entry) await put(entry + 8, [run]);
+        if (run) {close = (await get(run, 1))[0]!; break;}
+        if (!extensions.pandoc_markdown) break;
+        await context.cooperate(); count--;
+      } while (count);
+      if (close === undefined) {await appendRange(i, end); i = end; continue;}
+      if (count < end - i) await appendRange(i, end - count);
       context.charge("retainedBytes", (close - end) * 4);
       let start = end, stop = close;
-      if ([" ", "\n"].includes(await char(start) ?? "") && [" ", "\n"].includes(await char(stop - 1) ?? "")) {
+      if (extensions.pandoc_markdown) {
+        while (start < stop && unicodeWhitespace(await char(start))) {await context.cooperate(); start++;}
+        while (stop > start && unicodeWhitespace(await char(stop - 1))) {await context.cooperate(); stop--;}
+      } else if ([" ", "\n"].includes(await char(start) ?? "") && [" ", "\n"].includes(await char(stop - 1) ?? "")) {
         let nonspace = false; for (let at = start; at < stop; at++) if (![" ", "\n"].includes(await char(at) ?? "")) {nonspace = true; break;}
         if (nonspace) {start++; stop--;}
       }
@@ -256,6 +265,11 @@ export async function parseRetainedCommonMarkInlines(
           scriptEnd++;
         }
         if (scriptEnd === end || await char(scriptEnd) !== unit) scriptEnd = -1;
+      }
+      if (unit === "~" && extensions.pandoc_markdown && extensions.subscript && end - i >= 3) {
+        await append(await ast.tag("Subscript", await ast.array()));
+        if ((end - i) % 2) await appendRange(end - 1, end);
+        i = end; continue;
       }
       if (unit === "^" && !script || unit === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(extensions.single_tilde && end - i === 1))) {await appendRange(i, end); i = end; continue;}
       const before = await char(i - 1), code = before?.charCodeAt(0) ?? 0;

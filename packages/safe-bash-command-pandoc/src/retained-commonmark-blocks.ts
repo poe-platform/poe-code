@@ -1,8 +1,8 @@
 import {simpleTableColumns, multilineTable} from "safe-bash-markdown-engine/gfm-syntax";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
-import type {AdapterContext} from "safe-bash-markdown-engine/types";
+import type {AdapterContext} from "./types.js";
 import {taskSymbol} from "./gfm-syntax.js";
-import {asciiPunctuation, fencedDivAttributes, normalizeLabel} from "./commonmark-syntax.js";
+import {asciiPunctuation, fencedDivAttributes, hasClosingFence, normalizeLabel} from "./commonmark-syntax.js";
 import {RetainedCommonMarkLine} from "./retained-commonmark-line.js";
 import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";
 import type {RetainedSourceText, SourceRange} from "./retained-source-text.js";
@@ -151,6 +151,23 @@ export class RetainedCommonMarkBlocks {
     }
     return failure();
   }
+  private async sameDefinitionText(left: SourceRange, right: SourceRange): Promise<boolean> {
+    const syntax = new RetainedCommonMarkSyntax(this.source, left, this.context), chunks = syntax.decoded(right);
+    let current = "", offset = 0;
+    try {
+      for await (const chunk of syntax.decoded(left)) {
+        for (let i = 0; i < chunk.length; i++) {
+          if (offset === current.length) {
+            const next = await chunks.next();
+            if (next.done) return false;
+            current = next.value; offset = 0;
+          }
+          if (chunk[i] !== current[offset++]) return false;
+        }
+      }
+      return offset === current.length && Boolean((await chunks.next()).done);
+    } finally {await chunks.return(undefined);}
+  }
   private async extractDefinitions(position: number): Promise<void> {
     const node = await this.node(position); if (!node.firstLine || await this.source.unit((await this.line(node.firstLine)).range.start) !== "[") return;
     const range = await this.joined(position); let offset = range.start, first = node.firstLine, consumed = 0;
@@ -159,7 +176,13 @@ export class RetainedCommonMarkBlocks {
       this.context.charge("references", 1); this.context.charge("retainedBytes", (candidate.label.length + candidate.destination.end - candidate.destination.start + candidate.title.end - candidate.title.start) * 2 + 128);
       const firstLine = await this.line(first); let last = firstLine;
       for (let i = 0; i < candidate.count; i++) {last = await this.line(first); offset += last.range.end - last.range.start + 1; first = last.next; consumed++;}
-      if (this.extensions.pandoc_last_reference || !await this.lookup(candidate.label)) {
+      const previousDefinition = await this.lookup(candidate.label);
+      if (this.extensions.pandoc_last_reference && previousDefinition &&
+        (!await this.sameDefinitionText(previousDefinition.destination, candidate.destination) || !await this.sameDefinitionText(previousDefinition.title, candidate.title))) {
+        this.context.report({code: "W_DUPLICATE_LINK_REFERENCE", operation: "read", format: "markdown",
+          message: `Duplicate link reference '[${candidate.label}]' at line ${firstLine.line} column ${firstLine.column}`, location: `${firstLine.line}:${firstLine.column}`});
+      }
+      if (this.extensions.pandoc_last_reference || !previousDefinition) {
         const label = await this.source.append([candidate.label]), bucket = this.buckets + this.hash(candidate.label) * 8, previous = (await this.get(bucket, 1))[0]!;
         const record = await this.record([label.start, label.end, candidate.destination.start, candidate.destination.end, candidate.title.start, candidate.title.end, firstLine.line, firstLine.column, last.line, last.column + last.range.end - last.range.start - 1, 0, previous]);
         if (this.lastDefinition) await this.put(this.lastDefinition + 80, [record]); else this.firstDefinition = record;
@@ -210,6 +233,25 @@ export class RetainedCommonMarkBlocks {
     let firstStack = 0, lastStack = 0, depth = 0, leaf: Leaf | undefined, cursor = range.start, number = 0;
     let previousBlank = true;
     const containers = async function* (parser: RetainedCommonMarkBlocks) {for (let position = firstStack; position;) {const fields = await parser.get(position, 8); yield {position, fields}; position = fields[1]!;}};
+    const openingFence = async (line: RetainedCommonMarkLine, offset: number, count = depth) => {
+      const indent = await line.spaces(offset), opening = indent <= 3 ? await line.fence(offset + indent) : undefined;
+      if (!opening || !extensions.pandoc_markdown) return opening;
+      context.charge("retainedBytes", count * 8);
+      const prefixes: (number | ">")[] = [];
+      let index = 0;
+      for await (const {fields} of containers(this)) {
+        if (index++ === count) break;
+        const kind = kinds[fields[3]!]!;
+        if (kind === "quote") prefixes.push(">");
+        else if (["item", "footnote", "definition"].includes(kind)) {
+          const child = kind === "definition" && fields[1] ? await this.get(fields[1], 4) : undefined;
+          prefixes.push(fields[4]! - (child && kinds[child[3]!] === "list" ? 2 : 0));
+        }
+      }
+      return await hasClosingFence(offset => source.unit(offset), cursor, range.end, opening, prefixes, context) ? opening : undefined;
+    };
+    const interruptsLine = async (line: RetainedCommonMarkLine, offset: number, count = depth) =>
+      await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists) || Boolean(await openingFence(line, offset, count));
     const parent = async () => {
       if (!lastStack) return this.root;
       const top = await this.get(lastStack, 8); return ["nativeDiv", "div", "quote", "item", "footnote", "definition"].includes(kinds[top[3]!]!) ? top[2]! : this.root;
@@ -295,7 +337,7 @@ export class RetainedCommonMarkBlocks {
         const at = line.text.start + offset + siblingIndent;
         const siblingFootnote = failed && kinds[failed[3]!] === "footnote" && await source.starts({start: at, end: line.text.end}, "[^") && await source.find({start: at + 2, end: line.text.end}, "]:") >= 0;
         const siblingDefinition = extensions.definition_lists && siblingIndent <= 3 && [":", "~"].includes(await line.at(offset + siblingIndent) ?? "") && await line.at(offset + siblingIndent + 1) === " ";
-        if (leaf?.kind === "paragraph" && !blank && !siblingItem && !siblingFootnote && !siblingDefinition && !await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists)) {
+        if (leaf?.kind === "paragraph" && !blank && !siblingItem && !siblingFootnote && !siblingDefinition && !await interruptsLine(line, offset, matched)) {
           await inline(leaf.node, line, offset + await line.spaces(offset)); await end(leaf.node, line);
           for await (const container of containers(this)) await end(container.fields[2]!, line); continue;
         }
@@ -408,7 +450,7 @@ export class RetainedCommonMarkBlocks {
         }
       }
       if (leaf?.kind === "table") {
-        const row = !await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists) ? await this.pipeRow(await line.rawFrom(offset), !extensions.pandoc_pipe_tables) : undefined;
+        const row = !await interruptsLine(line, offset) ? await this.pipeRow(await line.rawFrom(offset), !extensions.pandoc_pipe_tables) : undefined;
         if (row) {
           const columns = (await this.node((await this.node(leaf.node)).first)).lineCount, count = (await this.node(row)).lineCount;
           context.charge("tableCells", extensions.preserve_table_columns ? count : columns);
@@ -483,7 +525,7 @@ export class RetainedCommonMarkBlocks {
         if ((await this.node(position)).lineCount) {await this.put(position, [kinds.indexOf("heading")]); await this.set(position, "number", underline); await end(position, line); leaf = undefined; continue;}
         leaf = undefined;
       }
-      if (leaf?.kind === "paragraph" && !await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists)) {await inline(leaf.node, line, offset + initialIndent); await end(leaf.node, line); continue;}
+      if (leaf?.kind === "paragraph" && !await interruptsLine(line, offset)) {await inline(leaf.node, line, offset + initialIndent); await end(leaf.node, line); continue;}
       const wasParagraph = leaf?.kind === "paragraph"; await finish();
       for (;;) {
         context.checkpoint(); const indent = await line.spaces(offset), at = offset + indent;
@@ -573,7 +615,7 @@ export class RetainedCommonMarkBlocks {
           }
         }
         if (indent <= 3 && await line.rule(at)) {await add("thematicBreak", line, at); break;}
-        const opening = indent <= 3 ? await line.fence(at) : undefined;
+        const opening = await openingFence(line, offset);
         if (opening) {const info = await this.trim(await line.rawFrom(at + opening.length)), node = await add("code", line, at, {infoStart: info.start, infoEnd: info.end}); leaf = {kind: "fence", node, ...opening, indent}; break;}
         if (extensions.native_divs && indent <= 3 && await line.at(at) === "<") {
           const info = await this.trim(await line.rawFrom(at));

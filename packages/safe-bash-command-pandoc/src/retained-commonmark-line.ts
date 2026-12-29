@@ -132,7 +132,7 @@ export class RetainedCommonMarkLine {
   async interrupts(offset: number, rawHtml: boolean, fancy = false): Promise<boolean> {
     const indent = await this.spaces(offset); if (indent > 3) return false;
     const at = offset + indent, item = await this.marker(at, fancy);
-    return Boolean(await this.heading(at) || await this.rule(at) || await this.fence(at) || await this.at(at) === ">" || rawHtml && await this.html(at, true) || item && !item.empty && (Number.isNaN(item.start) || item.start === 1));
+    return Boolean(await this.heading(at) || await this.rule(at) || await this.at(at) === ">" || rawHtml && await this.html(at, true) || item && !item.empty && (Number.isNaN(item.start) || item.start === 1));
   }
   async closes(ends: readonly string[]): Promise<boolean> {
     for (const end of ends) for (let i = 0; i <= this.length - end.length; i++) {

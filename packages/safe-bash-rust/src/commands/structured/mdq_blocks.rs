@@ -821,6 +821,14 @@ fn parse_inner(
             }
         }
     }
+    // EOF terminates enclosing quotes just like a following unquoted line.
+    if stack
+        .iter()
+        .any(|frame| matches!(frame.kind, Container::Quote))
+        && let Some(Leaf::Fence { closed, .. }) = &mut leaf
+    {
+        *closed = true;
+    }
     finish(
         &mut leaf,
         stack.last_mut().unwrap(),

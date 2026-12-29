@@ -1957,7 +1957,7 @@ async function evaluateBinding(node: Identifier, context: EvaluationContext, ope
 function bindingOperations(context: EvaluationContext) {
   return {
     has: (object: SandboxObject, key: string) => sandboxHasProperty(object, key, context.budget, createCoercionContext(context)),
-    get: (object: SandboxObject, key: PropertyKey) => getPropertyValue(object, key, context)
+    get: (object: SandboxObject, key: PropertyKey) => getPropertyValue(object, key, context, object)
   };
 }
 
@@ -3705,7 +3705,7 @@ async function evaluateTryStatement(
     ...context,
     instantiateBlock: (block: BlockStatement, scope: Scope) => predeclareStatementListBindings(block.body, {...context, scope}),
     toPropertyKey: (value: SandboxValue) => toPropertyKey(value, context.budget, createCoercionContext(context)),
-    getProperty: (value: SandboxValue, key: PropertyKey) => getPropertyValue(value, key, context)
+    getProperty: (value: SandboxValue, key: PropertyKey) => getPropertyValue(value, key, context, value)
   }, evaluateNode, (pattern, value, catchContext) =>
     bindPattern(pattern, value, { kind: "let" }, catchContext.scope, createPatternContext(catchContext)));
   const result = await evaluation;
@@ -4043,7 +4043,7 @@ function createMemberOperationContinuation(
     await resume();
     try {return await reflectionKey(value, context.budget, callContext);}
     catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
-  }, get: async (property: PropertyKey, receiver: SandboxValue = member.object): Promise<SandboxValue> => {
+  }, get: async (property: PropertyKey, receiver: SandboxValue): Promise<SandboxValue> => {
     await resume();
     try {return await getPropertyValue(member.object, property, context, receiver, callContext, frame.property as PropertyOperationState);}
     catch(error) {await suspendBudgetFailure(error, node, context);throw error;}
@@ -4070,7 +4070,7 @@ function getPropertyValue(
   target: InterpreterValue,
   property: PropertyKey,
   context: EvaluationContext,
-  receiver: SandboxValue = target,
+  receiver: SandboxValue,
   callContext?: SandboxCallContext,
   progress?: PropertyOperationState
 ): SandboxValue | Promise<SandboxValue> {
@@ -4271,7 +4271,7 @@ export function createPatternContext(
     evaluate: (node, inferredName) => evaluate(node, { ...evaluationContext, inferredName }),
     toPropertyKey: (value) =>
       toPropertyKey(value, context.budget, createCoercionContext(evaluationContext)),
-    getProperty: (value, key) => getPropertyValue(value, key, evaluationContext),
+    getProperty: (value, key) => getPropertyValue(value, key, evaluationContext, value),
     setProperty: (target, key, value) =>
       setSandboxProperty(
         target,
@@ -5162,7 +5162,7 @@ export function createCoercionContext(context: EvaluationContext): SandboxCallCo
     thisValue: undefined,
     compilation: context.compilation,
     getProperty(value, property, sourceReference) {
-      return getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference});
+      return getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}, value);
     },
     reconcileData(value) { return reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent); },
     invokeClosure(closure, args, thisValue, construct, newTarget) {
@@ -5906,7 +5906,7 @@ async function invokeSandboxClosure(
               compileGuestDynamicFunction(sourceReference === undefined ? context : {...context, sourceReference}, kind, parameters, body, realm, progress),
             compilation: context.compilation,
             getProperty: (value: SandboxValue, property: PropertyKey, sourceReference?: AsyncEvaluationContext["sourceReference"]) =>
-              getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}),
+              getPropertyValue(value, property, sourceReference === undefined ? context : {...context, sourceReference}, value),
             reconcileData: (value: SandboxValue) =>
               reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
             invokeClosure: (
@@ -6409,7 +6409,7 @@ async function evaluateObjectSpread(
         ? (await sandboxGetOwnPropertyDescriptor(value.value, key, context.budget, callContext))?.enumerable
         : hasOwnSandboxProperty(value.value, key, true);
       if (!enumerable) continue;
-      entries.push([key, await getPropertyValue(value.value, key, context)]);
+      entries.push([key, await getPropertyValue(value.value, key, context, value.value)]);
     }
     return { ok: true, value: entries };
   } finally {

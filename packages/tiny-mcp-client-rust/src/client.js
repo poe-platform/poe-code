@@ -52,7 +52,9 @@ export class McpClient {
         transport.writable,
         this.#options.requestTimeoutMs,
         closedReason,
-        this.#options.maxConcurrentRequests
+        this.#options.maxConcurrentRequests,
+        this.#options.maxMessageBytes,
+        this.#options.onProtocolError
       );
       this.#layer = layer;
       this.#transport = transport;

@@ -92,6 +92,10 @@ impl NativeMessageLayer {
         self.state.borrow_mut().register_request(method.to_vec());
     }
     #[napi]
+    pub fn set_strict_protocol(&self, strict: bool) {
+        self.state.borrow_mut().set_strict_protocol(strict);
+    }
+    #[napi]
     pub fn set_modern(&self, modern: bool) {
         self.state.borrow_mut().set_modern(modern);
     }
@@ -170,6 +174,7 @@ impl NativeMessageLayer {
     pub fn next_event(&self) -> Option<convert::NativeJson> {
         self.state.borrow_mut().next_event().map(|event| {
             convert::NativeJson(match event {
+                Event::ProtocolError => object(vec![("type", text("protocol-error"))]),
                 Event::Write(message) => object(vec![
                     ("type", text("write")),
                     ("line", text(&(json::stringify(&message) + "\n"))),

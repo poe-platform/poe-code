@@ -14,6 +14,7 @@ import {
   ERROR_METHOD_NOT_FOUND,
   ERROR_PARSE,
   McpError,
+  JsonRpcMessageLayer,
   SdkTransportAdapter,
   createSdkTestPair,
   createInMemoryTransportPair,
@@ -372,4 +373,33 @@ describe("SdkTransportAdapter", () => {
       reason: expect.any(Error),
     });
   });
+});
+
+it("serializes large and deep JSON without imposing data validation limits", () => {
+  let deep: unknown = "leaf";
+  for (let i = 0; i < 48; i++) deep = { nested: [deep] };
+  for (const params of [Array.from({ length: 10001 }, (_, i) => i),
+    Object.fromEntries(Array.from({ length: 10001 }, (_, i) => [String(i), i])), deep]) {
+    expect(JSON.parse(serializeJsonRpcMessage({ jsonrpc: "2.0", id: 1, method: "echo", params })).params).toEqual(params);
+    expect(JSON.parse(serializeJsonRpcMessage({ jsonrpc: "2.0", id: 1, result: params })).result).toEqual(params);
+  }
+  const cycle: Record<string, unknown> = {}; cycle.self = cycle;
+  for (const params of [cycle, { bigint: 1n }, { values: [...Array(10001).fill(null), () => 1] }]) {
+    expect(() => serializeJsonRpcMessage({ jsonrpc: "2.0", id: 1, result: params })).toThrow("JSON values");
+  }
+});
+
+it("releases request capacity after native JSON serialization fails", async () => {
+  const { clientTransport, serverTransport } = createInMemoryTransportPair();
+  const client = new JsonRpcMessageLayer(clientTransport.readable, clientTransport.writable, 1000, undefined, 1);
+  const server = new JsonRpcMessageLayer(serverTransport.readable, serverTransport.writable);
+  server.onRequest("echo", value => value);
+  const error = new RangeError("fixture serialization failure");
+  const stringify = vi.spyOn(JSON, "stringify").mockImplementationOnce(() => { throw error; });
+  try {
+    const failed = client.sendRequest("echo", { first: true });
+    stringify.mockRestore();
+    await expect(failed).rejects.toBe(error);
+    await expect(client.sendRequest("echo", { ok: true })).resolves.toEqual({ ok: true });
+  } finally { stringify.mockRestore(); client.dispose(); server.dispose(); clientTransport.dispose(); }
 });

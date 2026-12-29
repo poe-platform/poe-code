@@ -37,7 +37,10 @@ pub fn parse_payload(value: Value) -> ParsedMessage {
         return invalid(id);
     }
     if let Some(method) = value.get("method") {
-        if !matches!(method, Value::String(_)) {
+        if !matches!(method, Value::String(_))
+            || value.get("result").is_some()
+            || value.get("error").is_some()
+        {
             return invalid(id);
         }
         let has_id = value.get("id").is_some();

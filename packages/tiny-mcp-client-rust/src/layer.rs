@@ -14,6 +14,7 @@ pub struct LayerError {
 }
 #[derive(Debug, PartialEq)]
 pub enum Event {
+    ProtocolError,
     Write(Value),
     Settle {
         id: u64,
@@ -63,6 +64,7 @@ struct Incoming {
 pub struct MessageLayer {
     limit: usize,
     modern: bool,
+    strict_protocol: bool,
     disposed: bool,
     next_exchange: u64,
     next_request: u64,
@@ -86,6 +88,7 @@ impl MessageLayer {
         Ok(Self {
             limit,
             modern: false,
+            strict_protocol: false,
             disposed: false,
             next_exchange: 0,
             next_request: 0,
@@ -98,6 +101,9 @@ impl MessageLayer {
             queued: VecDeque::new(),
             events: VecDeque::new(),
         })
+    }
+    pub fn set_strict_protocol(&mut self, strict: bool) {
+        self.strict_protocol = strict;
     }
     pub fn set_modern(&mut self, modern: bool) {
         self.modern = modern;
@@ -226,6 +232,9 @@ impl MessageLayer {
             return Ok(());
         }
         match json::parse_utf16(line, Limits::default()) {
+            Ok(Value::Array(batch)) if batch.is_empty() && self.strict_protocol => {
+                self.events.push_back(Event::ProtocolError);
+            }
             Ok(Value::Array(batch)) => self.queued.extend(batch.into_iter().map(parse_payload)),
             Ok(value) => self.queued.push_back(parse_payload(value)),
             Err(_) => self.queued.push_back(ParsedMessage::Invalid {
@@ -246,10 +255,16 @@ impl MessageLayer {
         while let Some(parsed) = self.queued.pop_front() {
             match parsed {
                 ParsedMessage::Invalid { id, code, message } => {
+                    if self.strict_protocol {
+                        return Some(Event::ProtocolError);
+                    }
                     return Some(Event::Write(error_reply(id, code as f64, units(message))));
                 }
                 ParsedMessage::Response(message) => {
                     let Some(Value::Number(id)) = message.get("id") else {
+                        if self.strict_protocol {
+                            return Some(Event::ProtocolError);
+                        }
                         continue;
                     };
                     if !id.is_finite()
@@ -257,6 +272,9 @@ impl MessageLayer {
                         || id.fract() != 0.0
                         || !self.pending.contains_key(&(*id as u64))
                     {
+                        if self.strict_protocol {
+                            return Some(Event::ProtocolError);
+                        }
                         continue;
                     }
                     let id = *id as u64;

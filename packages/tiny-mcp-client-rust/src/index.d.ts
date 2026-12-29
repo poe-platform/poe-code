@@ -73,7 +73,9 @@ export declare class JsonRpcMessageLayer {
     output: NodeJS.WritableStream,
     requestTimeoutMs?: number,
     inputClosedReason?: Promise<Error>,
-    maxConcurrentRequests?: number
+    maxConcurrentRequests?: number,
+    maxMessageBytes?: number | ((pendingMethods: readonly string[]) => number),
+    onProtocolError?: (error: Error) => void
   );
   sendRequest(method: string, params?: unknown, options?: JsonRpcRequestOptions): Promise<unknown>;
   sendNotification(method: string, params?: unknown): void;
@@ -175,6 +177,8 @@ export interface McpClientOptions {
     clientInfo: Implementation;
     requestTimeoutMs?: number;
     maxConcurrentRequests?: number;
+    maxMessageBytes?: number | ((pendingMethods: readonly string[]) => number);
+    onProtocolError?: (error: Error) => void;
     protocolVersion?: McpProtocolVersion;
     capabilities?: ClientCapabilities;
     onToolsChanged?: () => void | Promise<void>;

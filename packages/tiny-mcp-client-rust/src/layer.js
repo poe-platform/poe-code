@@ -12,21 +12,33 @@ function unwrap(value) {
   return value;
 }
 
-export async function* readLines(input) {
+class StdioFramingError extends Error {}
+
+export async function* readLines(input, maxLineBytes = 16 * 1024 * 1024) {
+  const initialLimit = typeof maxLineBytes === "function" ? maxLineBytes() : maxLineBytes;
+  if (!Number.isSafeInteger(initialLimit) || initialLimit < 1)
+    throw new Error("Stdio line byte limit must be a positive safe integer");
   const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decode = (chunk, streaming = false) => {
+    try { return decoder.decode(chunk, { stream: streaming }); }
+    catch { throw new StdioFramingError("Invalid UTF-8 stdio input"); }
+  };
   let parts = [];
   let bytes = 0;
   function append(text) {
+    const limit = typeof maxLineBytes === "function" ? maxLineBytes() : maxLineBytes;
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new StdioFramingError("Stdio line byte limit must be a positive safe integer");
     bytes += Buffer.byteLength(text, "utf8");
-    if (bytes > 16 * 1024 * 1024)
-      throw new Error("Stdio input line byte limit exceeded (16777216 bytes)");
+    if (bytes > limit)
+      throw new StdioFramingError(`Stdio input line byte limit exceeded (${limit} bytes)`);
     if (text.length) parts.push(text);
   }
   for await (const chunk of input) {
     const decoded =
       chunk instanceof Uint8Array
-        ? decoder.decode(chunk, { stream: true })
-        : decoder.decode() + String(chunk);
+        ? decode(chunk, true)
+        : decode() + String(chunk);
     let start = 0;
     for (let end = decoded.indexOf("\n"); end !== -1; end = decoded.indexOf("\n", start)) {
       append(decoded.slice(start, end));
@@ -38,7 +50,7 @@ export async function* readLines(input) {
     }
     append(decoded.slice(start));
   }
-  append(decoder.decode());
+  append(decode());
   if (parts.length) {
     const line = parts.join("");
     yield line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -51,6 +63,8 @@ export class JsonRpcMessageLayer {
   #input;
   #output;
   #closedReason;
+  #maxMessageBytes;
+  #onProtocolError;
   #disposed;
   #pending = new Map();
   #exchanges = new Map();
@@ -63,10 +77,18 @@ export class JsonRpcMessageLayer {
     output,
     requestTimeoutMs = 30000,
     inputClosedReason,
-    maxConcurrentRequests = 128
+    maxConcurrentRequests = 128,
+    maxMessageBytes = 16 * 1024 * 1024,
+    onProtocolError
   ) {
     validateRequestTimeout(requestTimeoutMs, "requestTimeoutMs");
+    const initialLimit = typeof maxMessageBytes === "function" ? maxMessageBytes([]) : maxMessageBytes;
+    if (!Number.isSafeInteger(initialLimit) || initialLimit < 1)
+      throw new Error("maxMessageBytes must be a positive safe integer");
+    this.#maxMessageBytes = maxMessageBytes;
+    this.#onProtocolError = onProtocolError;
     this.#native = new NativeMessageLayer(maxConcurrentRequests);
+    this.#native.setStrictProtocol(onProtocolError !== undefined);
     this.#input = input;
     this.#output = output;
     this.#closedReason = inputClosedReason;
@@ -133,7 +155,7 @@ export class JsonRpcMessageLayer {
           options.onRequestId?.(id);
           if (options.signal?.aborted) forward();
           controller.signal.throwIfAborted();
-          this.#pending.set(id, { resolve, reject });
+          this.#pending.set(id, { resolve, reject, method });
           try {
             this.#output.write(prepared.line);
           } catch (error) {
@@ -228,16 +250,26 @@ export class JsonRpcMessageLayer {
       clearTimeout(timeout);
     }
   }
+  #protocolError() {
+    if (this.#disposed !== undefined) return;
+    const error = new Error("JSON-RPC peer protocol error");
+    this.dispose(error);
+    this.#onProtocolError?.(error);
+  }
   async #consume() {
     try {
-      for await (const line of readLines(this.#input)) {
+      const limit = () => typeof this.#maxMessageBytes === "function"
+        ? this.#maxMessageBytes([...this.#pending.values()].map(request => request.method))
+        : this.#maxMessageBytes;
+      for await (const line of readLines(this.#input, limit)) {
         if (this.#disposed !== undefined) break;
         this.#native.feed(line);
         while (this.#disposed === undefined) {
           this.#native.setModern(this.requestMetadata !== undefined);
           const event = this.#native.nextEvent();
           if (event === null || event === undefined) break;
-          if (event.type === "write") this.#output.write(event.line);
+          if (event.type === "protocol-error") this.#protocolError();
+          else if (event.type === "write") this.#output.write(event.line);
           else if (event.type === "settle") {
             const pending = this.#pending.get(event.id);
             this.#pending.delete(event.id);
@@ -259,6 +291,10 @@ export class JsonRpcMessageLayer {
       }
       if (this.#disposed === undefined) this.dispose(await this.#streamReason());
     } catch (error) {
+      if (error instanceof StdioFramingError && this.#onProtocolError !== undefined) {
+        try { this.#protocolError(); } catch { /* Disposal precedes the observer. */ }
+        return;
+      }
       this.dispose(
         error instanceof Error ? error : new Error(`JSON-RPC input stream failed: ${String(error)}`)
       );

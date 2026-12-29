@@ -1,3 +1,4 @@
+import type {SandboxError} from "../interp/budget.js";
 import { createWeakSnapshotGraph } from "./weak-graph.js";
 import { types } from "#safe-js-platform";
 import { hashSource } from "../parse/hash.js";
@@ -158,6 +159,7 @@ export type RuntimePromiseValue = {
 };
 
 export type RuntimeSnapshotValue =
+  | SandboxError
   | bigint
   | symbol
   | SandboxBox

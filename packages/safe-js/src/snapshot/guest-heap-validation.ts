@@ -236,6 +236,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     return true;
   }
+  if (node.kind === "sandbox-error") {
+    fields(node, node.code === "budgetExceeded" ? ["kind", "code", "budget", "current", "limit"] : ["kind", "code"], ["stack"]);
+    if (!["aborted", "reentry", "budgetExceeded"].includes(String(node.code)) ||
+        node.stack !== undefined && typeof node.stack !== "string") throw new TypeError("Invalid runtime error.");
+    if (node.code === "budgetExceeded") {
+      if (!["steps", "deadline", "callDepth", "stringLength", "arrayLength", "dataSize", "dataDepth"].includes(String(node.budget)))
+        throw new TypeError("Invalid runtime error budget.");
+      for (const value of [node.current, node.limit]) {
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) continue;
+        const numeric = record(value);
+        fields(numeric, ["kind", "value"]);
+        if (numeric.kind !== "number" || numeric.value !== "Infinity") throw new TypeError("Invalid runtime error size.");
+      }
+    }
+    return true;
+  }
   if (node.kind === "raw-json") {
     fields(node, ["kind", "text"]);
     if (typeof node.text !== "string") throw new TypeError("Invalid raw JSON source.");

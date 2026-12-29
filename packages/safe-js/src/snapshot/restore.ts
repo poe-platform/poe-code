@@ -1132,6 +1132,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized === undefined) {
     throw new Error(`Snapshot references unknown heap value ${id}.`);
   }
+  if (serialized.kind === "sandbox-error") {
+    const error = serialized.code === "budgetExceeded"
+      ? new SandboxError({budget: serialized.budget, current: deserializeValue(serialized.current, state) as number,
+        limit: deserializeValue(serialized.limit, state) as number})
+      : serialized.code === "aborted" ? new SandboxError("aborted") : new SandboxError("reentry");
+    if (serialized.stack !== undefined) error.stack = serialized.stack;
+    state.heapValueById.set(id, error);
+    return error;
+  }
   if (serialized.kind === "symbol-registry") throw new TypeError("Internal symbol registries cannot be guest data.");
 
   if (serialized.kind === "bound-function" && isSerializedReferenceValue(serialized.target) &&

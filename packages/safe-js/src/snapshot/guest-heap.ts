@@ -1,3 +1,4 @@
+import {SandboxError, type BudgetName} from "../interp/budget.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
@@ -99,6 +100,8 @@ export type PrivateElementData<T> = { name: T } & (
 type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}};
 
 export type GuestHeapNode<T> =
+  | {kind: "sandbox-error"; code: "aborted" | "reentry"; stack?: string}
+  | {kind: "sandbox-error"; code: "budgetExceeded"; budget: BudgetName; current: T; limit: T; stack?: string}
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
   | ({kind: "dynamic-compilation"} & Omit<DynamicCompilationProgress, "parser"> & {parser?: T})
   | ({kind: "reflection-frame"} & ReflectionFrame<T>)
@@ -270,6 +273,10 @@ export function captureGuestHeapRealm(node: GuestHeapNode<unknown>, value: objec
 // function, so self-referential properties and captured environments can cycle.
 export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) => T, weakEntries: ReadonlyArray<readonly [unknown, unknown]> = [], weakTarget?: object | symbol,
   finalizationTargets: ReadonlyArray<{target?:object | symbol;token?:object | symbol}> = []): GuestHeapNode<T> | undefined {
+  if (value instanceof SandboxError) return value.code === "budgetExceeded"
+    ? {kind: "sandbox-error", code: value.code, budget: value.budget!, current: encode(value.current), limit: encode(value.limit),
+      ...(value.stack === undefined ? {} : {stack: value.stack})}
+    : {kind: "sandbox-error", code: value.code, ...(value.stack === undefined ? {} : {stack: value.stack})};
   const registry = symbolRegistryMaps.get(value);
   if (registry !== undefined) return {kind: "symbol-registry", entries: [...registry].map(([key, symbol]) => [key, encode(symbol)])};
   if (sourceModuleGraphSnapshots.has(value)) {

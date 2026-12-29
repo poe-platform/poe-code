@@ -2,7 +2,7 @@ use tiny_stdio_mcp_server_rust::admission::{Admission, ToolAdmission};
 
 #[test]
 fn bounded_fifo_capacity_retains_running_work_until_release() {
-    let mut admission = ToolAdmission::new(2, 2).unwrap();
+    let mut admission = ToolAdmission::new(Some(2), Some(2)).unwrap();
     assert_eq!(admission.acquire(1).unwrap(), Admission::Running);
     assert_eq!(admission.acquire(2).unwrap(), Admission::Running);
     assert_eq!(admission.acquire(3).unwrap(), Admission::Queued);
@@ -24,7 +24,7 @@ fn bounded_fifo_capacity_retains_running_work_until_release() {
 
 #[test]
 fn canceled_waiters_are_removed_without_releasing_active_capacity() {
-    let mut admission = ToolAdmission::new(1, 1).unwrap();
+    let mut admission = ToolAdmission::new(Some(1), Some(1)).unwrap();
     admission.acquire(1).unwrap();
     admission.acquire(2).unwrap();
     assert!(admission.cancel_queued(2));
@@ -34,8 +34,8 @@ fn canceled_waiters_are_removed_without_releasing_active_capacity() {
     assert!(admission.acquire(3).is_err());
     assert_eq!(admission.release(1), Some(3));
     assert_eq!(admission.release(999), None);
-    assert!(ToolAdmission::new(0, 1).is_err());
-    let mut no_queue = ToolAdmission::new(1, 0).unwrap();
+    assert!(ToolAdmission::new(Some(0), Some(1)).is_err());
+    let mut no_queue = ToolAdmission::new(Some(1), Some(0)).unwrap();
     no_queue.acquire(1).unwrap();
     assert!(no_queue.acquire(2).is_err());
 }

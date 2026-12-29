@@ -56,8 +56,8 @@ test("tool capacity and FIFO waiting are shared across sessions and queue overfl
   }
 });
 
-test("default capacity starts four handlers and queued cancellation never runs a handler", async () => {
-  const server = createServer({ name: "test", version: "1" });
+test("explicit capacity starts four handlers and queued cancellation never runs a handler", async () => {
+  const server = createServer({ name: "test", version: "1", maxConcurrentToolCalls: 4 });
   const gate = deferred();
   const started = [];
   server.tool("held", "Held", { type: "object" }, async ({ id }) => {
@@ -250,3 +250,30 @@ test("official SDK requests share tool admission with direct sessions", async ()
     await connected;
   }
 });
+
+for (const options of [{}, { maxConcurrentToolCalls: 1 }, { maxQueuedToolCalls: 0 }]) {
+  test(`omitted admission caps allow 129 calls with ${JSON.stringify(options)}`, async () => {
+    const server = createServer({ name: "unbounded", version: "1", ...options });
+    const gate = deferred();
+    let started = 0;
+    server.tool("held", "Held", { type: "object" }, async () => {
+      started++;
+      await gate.promise;
+      return "done";
+    });
+    const calls = Array.from({ length: 129 }, (_, id) =>
+      server.handleMessage("tools/call", params(id), { requestId: id })
+    );
+    try {
+      await setImmediate();
+      assert.equal(started, options.maxConcurrentToolCalls ?? 129);
+      gate.resolve();
+      const results = await Promise.all(calls);
+      assert.equal(results.every(result => result.error === undefined), true);
+      assert.equal(started, 129);
+    } finally {
+      gate.resolve();
+      await Promise.all(calls);
+    }
+  });
+}

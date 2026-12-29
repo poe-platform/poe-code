@@ -7,7 +7,7 @@ fn id(value: &str) -> Id {
 
 #[test]
 fn request_ids_are_exclusive_within_a_session_until_the_operation_settles() {
-    let mut tracker = RequestTracker::new(4).unwrap();
+    let mut tracker = RequestTracker::new(Some(4)).unwrap();
     let token = tracker.begin(1, Some(id("one")), false).unwrap();
     assert_eq!(tracker.token(1, &id("one")), Some(token));
     assert_eq!(
@@ -29,7 +29,7 @@ fn request_ids_are_exclusive_within_a_session_until_the_operation_settles() {
 
 #[test]
 fn request_limit_applies_globally_and_anonymous_calls_have_unique_tokens() {
-    let mut tracker = RequestTracker::new(2).unwrap();
+    let mut tracker = RequestTracker::new(Some(2)).unwrap();
     let a = tracker.begin(1, None, false).unwrap();
     let b = tracker.begin(2, None, false).unwrap();
     assert_ne!(a, b);
@@ -42,7 +42,7 @@ fn request_limit_applies_globally_and_anonymous_calls_have_unique_tokens() {
 
 #[test]
 fn modern_ids_require_strings_or_safe_integers_but_legacy_numbers_remain_compatible() {
-    let mut tracker = RequestTracker::new(8).unwrap();
+    let mut tracker = RequestTracker::new(Some(8)).unwrap();
     for value in [
         Id::Null,
         Id::Number(0.5),
@@ -66,7 +66,7 @@ fn modern_ids_require_strings_or_safe_integers_but_legacy_numbers_remain_compati
 
 #[test]
 fn numeric_keys_match_javascript_map_semantics_and_do_not_alias_strings() {
-    let mut tracker = RequestTracker::new(8).unwrap();
+    let mut tracker = RequestTracker::new(Some(8)).unwrap();
     tracker.begin(1, Some(Id::Number(-0.0)), false).unwrap();
     assert!(tracker.begin(1, Some(Id::Number(0.0)), false).is_err());
     assert!(tracker.begin(1, Some(id("0")), false).is_ok());
@@ -84,5 +84,5 @@ fn numeric_keys_match_javascript_map_semantics_and_do_not_alias_strings() {
 
 #[test]
 fn capacity_must_be_positive() {
-    assert!(RequestTracker::new(0).is_err());
+    assert!(RequestTracker::new(Some(0)).is_err());
 }

@@ -11,6 +11,7 @@ fn server() -> Server {
     Server::new(ServerOptions {
         name: "test".encode_utf16().collect(),
         version: "1.0".encode_utf16().collect(),
+        instructions: None,
         support_notifications: true,
         support_resource_subscriptions: true,
         validate_tool_arguments: true,
@@ -180,6 +181,7 @@ fn capabilities_are_derived_from_server_options() {
     let server = Server::new(ServerOptions {
         name: "silent".encode_utf16().collect(),
         version: "0".encode_utf16().collect(),
+        instructions: None,
         support_notifications: false,
         support_resource_subscriptions: false,
         validate_tool_arguments: true,

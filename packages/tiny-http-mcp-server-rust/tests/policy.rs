@@ -105,3 +105,54 @@ fn session_and_tool_admission_preserve_legacy_exceptions() {
         Some(&Value::Number(-32601.0))
     );
 }
+
+#[test]
+fn write_limits_are_optional_and_enforce_exact_byte_boundaries_when_set() {
+    let unbounded = Policy::new(&v("{}")).unwrap();
+    assert_eq!(unbounded.settings().get("maxResponseBytes"), None);
+    assert_eq!(unbounded.settings().get("maxStreamBufferBytes"), None);
+    assert_eq!(
+        unbounded.call("write", &v(r#"{"bytes":16777217,"buffered":1048577}"#)),
+        v("\"write\"")
+    );
+    for (options, input, action) in [
+        (
+            r#"{"maxResponseBytes":4}"#,
+            r#"{"bytes":4,"buffered":1048577}"#,
+            "write",
+        ),
+        (
+            r#"{"maxResponseBytes":4}"#,
+            r#"{"bytes":5,"buffered":0}"#,
+            "destroy",
+        ),
+        (
+            r#"{"maxStreamBufferBytes":4}"#,
+            r#"{"bytes":16777217,"buffered":4}"#,
+            "write",
+        ),
+        (
+            r#"{"maxStreamBufferBytes":4}"#,
+            r#"{"bytes":1,"buffered":5}"#,
+            "end",
+        ),
+        (
+            r#"{"maxStreamBufferBytes":0}"#,
+            r#"{"bytes":1,"buffered":0}"#,
+            "write",
+        ),
+        (
+            r#"{"maxStreamBufferBytes":0}"#,
+            r#"{"bytes":1,"buffered":1}"#,
+            "end",
+        ),
+        (
+            r#"{"maxResponseBytes":4,"maxStreamBufferBytes":4}"#,
+            r#"{"bytes":5,"buffered":5}"#,
+            "destroy",
+        ),
+    ] {
+        let policy = Policy::new(&v(options)).unwrap();
+        assert_eq!(policy.call("write", &v(input)), v(&format!("\"{action}\"")));
+    }
+}

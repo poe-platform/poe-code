@@ -11,6 +11,7 @@ fn server() -> Server {
     Server::new(ServerOptions {
         name: "test".encode_utf16().collect(),
         version: "1.0".encode_utf16().collect(),
+        instructions: None,
         support_notifications: false,
         support_resource_subscriptions: false,
         validate_tool_arguments: true,

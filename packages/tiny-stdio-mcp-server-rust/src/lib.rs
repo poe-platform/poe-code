@@ -36,6 +36,7 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 4] = [
 pub struct ServerOptions {
     pub name: Vec<u16>,
     pub version: Vec<u16>,
+    pub instructions: Option<Vec<u16>>,
     pub support_notifications: bool,
     pub support_resource_subscriptions: bool,
     pub validate_tool_arguments: bool,
@@ -349,11 +350,22 @@ impl Server {
                 .copied()
                 .unwrap_or(DEFAULT_LEGACY_PROTOCOL_VERSION)
                 .into();
-            return Action::Reply(object([
-                ("protocolVersion", string(&session.protocol_version)),
-                ("capabilities", self.capabilities()),
-                ("serverInfo", self.server_info()),
-            ]));
+            let mut properties = Vec::new();
+            if let Some(instructions) = &self.options.instructions {
+                put(
+                    &mut properties,
+                    "instructions",
+                    Value::String(instructions.clone()),
+                );
+            }
+            put(
+                &mut properties,
+                "protocolVersion",
+                string(&session.protocol_version),
+            );
+            put(&mut properties, "capabilities", self.capabilities());
+            put(&mut properties, "serverInfo", self.server_info());
+            return Action::Reply(Value::Object(properties));
         }
         if method == "notifications/initialized" {
             if !session.initialized {

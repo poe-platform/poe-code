@@ -11,6 +11,7 @@ fn server() -> Server {
     let mut server = Server::new(ServerOptions {
         name: "test".encode_utf16().collect(),
         version: "0".encode_utf16().collect(),
+        instructions: None,
         support_notifications: true,
         support_resource_subscriptions: true,
         validate_tool_arguments: true,

@@ -1,12 +1,12 @@
 import {installIteratorHelpers, stepIteratorHelper} from "./iterator-helper-operations.js";
 import {createIteratorHelperFrame, iteratorHelperMethods} from "../iterator-helper-frame.js";
-import { type Budget } from "../budget.js";
+import { isFatalSandboxError, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { iteratorHelperStates } from "../iterator-helper.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { createIntrinsicObject, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { installJointIteratorHelpers } from "./iterator-zip.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "../values.js";
@@ -33,10 +33,11 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     context=callContext(context);
     const frame=context.iteratorHelperFrame??createIteratorHelperFrame("concat",context.thisValue);
+    delete frame.checkpoint;
     if(frame.phase==="init"){
       const helper:SandboxObject=Object.create(null);
       iteratorHelperStates.set(helper,{method:"concat",status:"start",iterables:[],creator:concat,callback:undefined,remaining:0,index:0});
-      setSandboxPrototype(helper,prototype,budget);
+      storePrototype(helper,prototype);
       frame.result=helper;frame.phase="concat-method";
     }
     const helper=frame.result as SandboxObject;
@@ -45,15 +46,21 @@ export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Bu
     try {
       for (let index=iterables.length;index<items.length;index++) {
         const iterable=items[index];
-        budget.visitNode();
+        if(!frame.visited){budget.visitNode();frame.visited=true;}
         if (iterable === null || typeof iterable !== "object") throw new TypeError("Iterator.concat inputs must be objects.");
-        const open=await context.getProperty!(iterable,Symbol.iterator);
+        const open=await context.getProperty!(iterable,Symbol.iterator,context.sourceReference,
+          (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
+        delete frame.property;
         if (!isSandboxClosure(open)) throw new TypeError("Iterator.concat inputs must be iterable.");
         iterables.push({iterable,open});
         createDataCheckpoint(budget,context)(helper,0,true);
+        delete frame.visited;
       }
       createDataCheckpoint(budget,context)(helper,0,true);
       return helper;
+    } catch(error){
+      if(isFatalSandboxError(error) && error.budget==="steps" && context.iteratorHelperFrame!==undefined)frame.checkpoint=true;
+      throw error;
     } finally {release()}
   }});
   iteratorHelperMethods.set(concat,"concat");

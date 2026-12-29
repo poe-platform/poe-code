@@ -1697,7 +1697,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   } else if (node.kind === "iterator-helper-frame") {
     fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property","visited","checkpoint"]);
     if (node.visited !== undefined && node.visited !== true || node.checkpoint !== undefined && node.checkpoint !== true) throw new TypeError("Invalid helper checkpoint flag.");
-    if (node.checkpoint !== undefined && (!["next", "return"].includes(String(node.operation)) || node.call !== undefined)) throw new TypeError("Invalid helper checkpoint invocation.");
+    if (node.checkpoint !== undefined && (!["next", "return", "concat", "zip", "zipKeyed"].includes(String(node.operation)) || node.call !== undefined)) throw new TypeError("Invalid helper checkpoint invocation.");
     if(node.position!==undefined && !(node.position===-1 && (node.operation==="zip" || node.operation==="zipKeyed")))integer(node.position);
     if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
@@ -1723,7 +1723,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid iterator helper invocation.");
     }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
     if (node.property !== undefined) {
-      if (!["next-method", "close-method", "done", "value", "concat-next", "inner-method", "inner-next"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
+      if (!["next-method", "close-method", "done", "value", "concat-method", "concat-next", "inner-method", "inner-next"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
       reference(node.property, ["object"]);
     }
     if (node.conversion !== undefined && node.phase !== "limit") throw new TypeError("Unexpected helper conversion.");

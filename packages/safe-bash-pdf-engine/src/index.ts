@@ -333,7 +333,7 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       if (!Number.isSafeInteger(headerCount) || headerCount < 0 || headerCount > preparedRows.length) unsupported("Invalid table header count");
       const headers = preparedRows.slice(0, headerCount);
       const headerHeight = headers.reduce((s, r) => s + r.height, 0);
-      if (headerHeight >= usableHeight) unsupported("Table headers leave no body space");
+      if (headerCount < preparedRows.length && headerHeight >= usableHeight) unsupported("Table headers leave no body space");
       const drawRow = (cells: Line[][], height: number, alignments: readonly Paragraph["align"][]) => {
         let x = box.margin;
         for (let i = 0; i < cells.length; i++) {

@@ -27,6 +27,7 @@ async function fixture(args = ["in.svg", "--multipass", "-o", "out.svg"], source
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     memoryBudget: { reserve(bytes: number) {
       expect(bytes).toBeGreaterThan(0);
+      expect(Number.isFinite(bytes)).toBe(true);
       sizes.push(bytes);
       if (sizes.length === denied) throw reason;
       live += bytes; peak = Math.max(peak, live);
@@ -54,7 +55,7 @@ test("balances overlapping storage and preserves output on every refused reserva
   const control = await fixture();
   expect(await createSvgoCommand().execute(control.context)).toEqual({ exitCode: 0 });
   expect(control.sizes.length).toBeGreaterThan(2);
-  expect(control.peak).toBeGreaterThan(64 * 1024 * 1024);
+  expect(control.peak).toBeGreaterThan(svg.length);
   expect(control.live).toBe(0);
   expect(await readFuseFile(control.context.fs, "/out.svg")).not.toEqual(original);
   for (let at = 1; at <= control.sizes.length; at++) {
@@ -99,11 +100,12 @@ test.each(["invalid", "cancel", "sink", "input-limit", "output-limit"])("retires
 
 
 test("reuses the working allowance between batch files", async () => {
-  const single = await fixture();
-  expect(await createSvgoCommand().execute(single.context)).toEqual({ exitCode: 0 });
-  const batch = await fixture(["in.svg", "in.svg", "--multipass", "-o", "out.svg", "out.svg"]);
+  // Both runs publish intermediate files while guest memory is still retained.
+  const pair = await fixture(["in.svg", "in.svg", "--multipass", "-o", "out.svg", "out.svg"]);
+  expect(await createSvgoCommand().execute(pair.context)).toEqual({ exitCode: 0 });
+  const batch = await fixture(["in.svg", "in.svg", "in.svg", "in.svg", "--multipass", "-o", "out.svg", "out.svg", "out.svg", "out.svg"]);
   expect(await createSvgoCommand().execute(batch.context)).toEqual({ exitCode: 0 });
-  expect(batch.peak).toBeLessThanOrEqual(single.peak + 128);
+  expect(batch.peak).toBeLessThanOrEqual(pair.peak + 128);
   expect(batch.live).toBe(0);
 });
 
@@ -121,10 +123,31 @@ test("decodes fragmented UTF-8 without retaining caller-owned chunks", async () 
 test("retires guest and transport storage when a pending sink is cancelled", async () => {
   const f = await fixture([]);
   f.context.stdout.write = async () => {
-    expect(f.live).toBeGreaterThan(64 * 1024 * 1024);
+    expect(f.live).toBeGreaterThan(svg.length);
     f.controller.abort(f.reason);
     throw f.reason;
   };
   await expect(createSvgoCommand().execute(f.context)).rejects.toBe(f.reason);
   expect(f.live).toBe(0);
 });
+
+test.each([new RangeError("guest memory refused"), undefined])(
+  "an explicit owner memory budget refuses guest growth before destination publication: %s", async reason => {
+    const f = await fixture();
+    await writeFuseFile(f.context.fs, "/svgo.config.mjs", new TextEncoder().encode(
+      'export default { plugins: [{name: "heap", fn() { globalThis.retained = new Uint8Array(72 * 1024 * 1024); }}] };'
+    ));
+    const reserve = f.context.memoryBudget.reserve;
+    let refused = false;
+    f.context.memoryBudget.reserve = bytes => {
+      if (f.live + bytes > 64 * 1024 * 1024) { refused = true; throw reason; }
+      return reserve(bytes);
+    };
+    await expect(createSvgoCommand().execute(f.context)).rejects.toBe(reason);
+    expect(refused).toBe(true);
+    expect(f.stdout).toBe("");
+    expect(f.stderr).toBe("");
+    expect(f.live).toBe(0);
+    expect(await readFuseFile(f.context.fs, "/out.svg")).toEqual(original);
+  }
+);

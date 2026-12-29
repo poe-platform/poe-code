@@ -29,8 +29,6 @@ export async function optimize(
   const transportBytes = limits.maxOutputBytes * 6 + 4096;
   // Plugin discovery runs no config or SVG input; its encoding is output-bound.
   const fileBytes = options.showPlugins ? transportBytes : Math.max(1, limits.maxInputBytes);
-  // QuickJS owns the AST and all multipass intermediates within this heap cap.
-  retain(64 * 1024 * 1024);
   // JSON escaping, script concatenation and the guest-source bridge can coexist.
   // The static runtime is borrowed, but its encoded bridge copies are owned.
   const optionCharacters = Object.values(options).reduce<number>(
@@ -44,9 +42,6 @@ export async function optimize(
       resetLimits = reset;
     },
     limits: {
-      memoryBytes: 64 * 1024 * 1024,
-      cpuTimeMs: 1000,
-      timeoutMs: 5000,
       fileBytes,
       inputBytes: limits.maxInputBytes * 6 + 65536,
       outputBytes: transportBytes
@@ -77,7 +72,6 @@ export async function optimize(
           if (node.type === "doctype" && node.data.doctype.includes("[")) throw new Error("DTD entities are not supported");
           if (node.type !== "element") continue;
           if (depth === 1 && node.name !== "svg") throw new Error("Expected SVG root");
-          if (depth > 256) throw new Error("XML nesting exceeds 256");
           for (const child of node.children) pending.push([child, depth + 1]);
         }
       }};

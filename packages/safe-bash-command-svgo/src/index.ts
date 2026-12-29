@@ -29,10 +29,19 @@ export interface SvgoLimits extends GraphvizLimits {
   readonly maxEntries: number;
 }
 export interface SvgoCommandsOptions extends GraphvizCommandsOptions {
+  /** Omitted quotas and Infinity impose no policy cap. */
   readonly limits?: Partial<SvgoLimits>;
 }
 export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDefinition {
-  const limits = { ...settings(options), maxEntries: options.limits?.maxEntries ?? 10000 };
+  const limits = { ...settings({ limits: {
+    maxInputBytes: Infinity,
+    maxOutputBytes: Infinity,
+    maxNodes: Infinity,
+    maxEdges: Infinity,
+    maxPixels: Infinity,
+    maxLayoutCost: Infinity,
+    ...options.limits
+  } }), maxEntries: options.limits?.maxEntries ?? Infinity };
   return {
     name: "svgo",
     description: "Optimize SVG documents",
@@ -56,6 +65,10 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
       };
       context = {
         ...context,
+        ...(owner.memoryBudget && { memoryBudget: { reserve(bytes: number) {
+          try { return owner.memoryBudget!.reserve(bytes); }
+          catch (reason) { budgetFailure = { reason }; throw reason; }
+        } } }),
         signal: operation.signal,
         checkBudget() {
           if (budgetFailure) throw budgetFailure.reason;

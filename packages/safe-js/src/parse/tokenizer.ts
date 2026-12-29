@@ -238,6 +238,10 @@ export class Lexer {
     return this.readStoredToken(index)!;
   }
 
+  tokenPosition(index: number): Position {
+    return this.readStoredToken(index)?.start ?? this.position();
+  }
+
   readRegexToken(index: number): Token {
     const start = this.rewindToken(index);
     if (!this.options.allowRegexLiterals) this.syntaxError("Regular expression literals are not supported", start);

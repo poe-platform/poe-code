@@ -998,7 +998,7 @@ class Parser {
     this.astStorage?.finish();
   }
 
-  get position(): Position { return this.readToken(this.index).start; }
+  get position(): Position { return this.lexer.tokenPosition(this.index); }
 
   private withFunctionSource<T extends FunctionNode | ClassNode>(node: T): T {
     if ((node.type === "FunctionDeclaration" || node.type === "FunctionExpression") &&

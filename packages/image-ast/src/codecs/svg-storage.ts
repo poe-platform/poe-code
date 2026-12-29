@@ -25,7 +25,7 @@ export async function decodeSvgSourceToStorage(source:ImageByteSource,storage:Im
  for await(const chunk of svgText(source,[0,source.size],signal)) {
   if(!probe.write(chunk))continue;
   let text="";for await(const part of svgText(source,[0,source.size],signal))text+=part;
-  return storeSvgPixels(metadata,svgArtworkPixels(text,metadata),storage,signal,options);
+  return storeSvgPixels(metadata,svgArtworkPixels(text,metadata,options),storage,signal,options);
  }
  return storeSvgPixels(metadata,svgSourcePixels(source,storage,signal,metadata),storage,signal,options);
 }

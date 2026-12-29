@@ -210,7 +210,7 @@ export function* svgRasterSteps(
   options?.checkBudget?.();
   const { width, height, density } = meta;
   const text = new TextDecoder().decode(bytes);
-  if (new SvgArtworkProbe().write(text)) { yield* svgArtworkPixels(text, meta); return; }
+  if (new SvgArtworkProbe().write(text)) { yield* svgArtworkPixels(text, meta, options); return; }
   const svgTagMatch = /<(?:[\w.-]+:)?svg\b[^>]*>/i.exec(text);
   const svgTag = svgTagMatch?.[0] ?? "";
   const viewBoxRaw = getAttr(svgTag, "viewBox");

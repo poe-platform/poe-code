@@ -17608,8 +17608,8 @@ impl PrFormatter {
                 opts.separator = " ".to_string();
             }
             opts.truncate = true;
-            // Joined columns preserve input tabs unless expansion was requested.
-            if !opts.join {
+            // Only tab-separated joined columns preserve input tabs by default.
+            if !opts.join || opts.separator != "\t" {
                 opts.expand = true;
             }
             opts.tabify = true;

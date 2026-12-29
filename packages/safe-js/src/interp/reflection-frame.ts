@@ -6,6 +6,15 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Error.create": ["Error"],
+  "TypeError.create": ["TypeError"],
+  "RangeError.create": ["RangeError"],
+  "ReferenceError.create": ["ReferenceError"],
+  "SyntaxError.create": ["SyntaxError"],
+  "URIError.create": ["URIError"],
+  "EvalError.create": ["EvalError"],
+  "AggregateError.create": ["AggregateError"],
+  "SuppressedError.create": ["SuppressedError"],
   "Math.abs": ["Math", "abs"],
   "Math.acos": ["Math", "acos"],
   "Math.acosh": ["Math", "acosh"],
@@ -333,6 +342,8 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Error.create", "TypeError.create", "RangeError.create", "ReferenceError.create", "SyntaxError.create",
+  "URIError.create", "EvalError.create", "AggregateError.create", "SuppressedError.create",
   "RegExp.create", "RegExp.source", "RegExp.flags", "RegExp.escape", "RegExp.compile",
   "RegExp.exec", "RegExp.test",
   "String.match", "String.matchAll", "String.search", "String.split", "String.replace", "String.replaceAll",

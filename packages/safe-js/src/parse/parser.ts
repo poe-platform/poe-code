@@ -1605,12 +1605,9 @@ class Parser {
     if (token.value === "return" && !this.lexicalContext.return)
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
-    if (token.type === "punctuator" && token.value === "{") {
-      return this.parseBlockStatement();
-    }
-
-    if (token.type === "keyword" && token.value === "if") {
-      return this.parseIfStatement();
+    if ((token.type === "punctuator" && token.value === "{") ||
+        (token.type === "keyword" && token.value === "if")) {
+      return this.parseIfOrBlockStatement();
     }
 
     if (token.type === "identifier" && token.value === "switch") {
@@ -1802,7 +1799,7 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseIfStatement(): IfStatement {
+  private parseIfOrBlockStatement(): IfStatement | BlockStatement {
     type Frame =
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
       | { kind: "block"; token: Token; body: Statement[] };
@@ -1836,7 +1833,7 @@ class Parser {
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement;
+        if (frame === undefined) return result as IfStatement | BlockStatement;
         if (frame.kind === "block") {
           if (result !== undefined) {
             frame.body.push(result);

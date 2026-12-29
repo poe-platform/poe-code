@@ -4276,25 +4276,32 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             }
           }
           if (expression.kind === "spread") {
-            fields(expression, ["kind", "value", "values", "iterator", "call"], ["iteration", "read"]);
+            fields(expression, ["kind", "value", "values", "iterator"], ["call", "iteration", "read", "phase", "current"]);
             reference(expression.values, ["array"]);
-            const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
-            sourceReference(call.sourceReference);
-              if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
-            if (expression.iteration !== undefined) {
-              reference(expression.iteration, objectKinds);
-              if (!["done", "value"].includes(String(expression.read)) || call.getter !== true) throw new TypeError("Invalid spread result read.");
-            } else if (expression.read !== undefined || call.getter !== undefined) throw new TypeError("Missing spread result.");
-            callable(call.callee);
-            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid spread iterator arguments.");
-            if (call.consumer !== undefined) {
-              reference(call.consumer, ["iterator-consumer"]);
-              if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+            if (expression.phase === "admit") {
+              if (!Object.hasOwn(expression, "current") || expression.call !== undefined || expression.iteration !== undefined || expression.read !== undefined ||
+                  node.yieldNodeId !== Number(id) || (node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true))
+                throw new TypeError("Invalid spread admission continuation.");
             } else {
-              const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
-                throw new TypeError("Invalid spread iterator frame.");
+              if (expression.phase !== undefined || Object.hasOwn(expression, "current")) throw new TypeError("Invalid spread admission phase.");
+              const call = record(expression.call);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              sourceReference(call.sourceReference);
+                if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
+              if (expression.iteration !== undefined) {
+                reference(expression.iteration, objectKinds);
+                if (!["done", "value"].includes(String(expression.read)) || call.getter !== true) throw new TypeError("Invalid spread result read.");
+              } else if (expression.read !== undefined || call.getter !== undefined) throw new TypeError("Missing spread result.");
+              callable(call.callee);
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid spread iterator arguments.");
+              if (call.consumer !== undefined) {
+                reference(call.consumer, ["iterator-consumer"]);
+                if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
+              } else {
+                const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                  throw new TypeError("Invalid spread iterator frame.");
+              }
             }
           } else if (expression.kind === "yield-delegate") {
             fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);

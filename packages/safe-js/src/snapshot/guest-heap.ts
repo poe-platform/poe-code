@@ -821,6 +821,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}})}
             : expression.kind === "spread" ? {kind: expression.kind, value: encode(expression.value), values: encode(expression.values),
+              ...(expression.phase === undefined ? {} : {phase: expression.phase, current: encode(expression.current)}),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),

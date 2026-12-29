@@ -31,7 +31,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
       phase?: "await" | "close" | "return" | "resume-return" | "read"; iteration?: T; read?: "done" | "value"; done?: boolean; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
   | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true} } & IteratorAcquisition<T>)
-  | { kind: "spread"; value: T; values: T; iterator: I; iteration?: T; read?: "done" | "value"; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T} }
+  | { kind: "spread"; value: T; values: T; iterator: I; phase?: "admit"; current?: T; iteration?: T; read?: "done" | "value"; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T} }
   | { kind: "declaration"; index: number; value?: T; phase?: "sync" | "async"; property?: T; call?: SavedCall<T> }
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }

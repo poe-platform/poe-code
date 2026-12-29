@@ -6249,7 +6249,7 @@ async function evaluateSpreadElement(
       : saved.iterator;
   if (iterator === undefined) throw new TypeError("Spread arguments must evaluate to an iterable.");
   const spreadValues: SandboxValue[] = saved === undefined ? [] : [...saved.values as SandboxValue[]];
-  const state: Extract<GeneratorExpressionState, {kind: "spread"}> = {kind: "spread", value: value.value, values: spreadValues, iterator, iteration: saved?.iteration, read: saved?.read};
+  const state: Extract<GeneratorExpressionState, {kind: "spread"}> = {kind: "spread", value: value.value, values: spreadValues, iterator, iteration: saved?.iteration, read: saved?.read, phase: saved?.phase, current: saved?.current};
   if (node.nodeId !== undefined) context = {...context,
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
   let restoredCall = saved?.call;
@@ -6265,9 +6265,27 @@ async function evaluateSpreadElement(
           false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
       } finally {delete state.call;}
     };
-  const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, state.iteration, ...spreadValues]);
+  const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, state.iteration, state.current, ...spreadValues]);
   try {
+    if (state.phase === "admit" && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     while (true) {
+      if (state.phase === "admit") {
+        try { context.budget.allocateArrayLength(spreadValues.length + 1); }
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+          await suspendBudgetFailure(error, node, context);
+        }
+        spreadValues.push(state.current);
+        delete state.current;
+        delete state.phase;
+      }
       const next = state.iteration === undefined ? await iterator.next() : state.iteration as unknown as IteratorResult<SandboxValue>;
       if (typeof next !== "object" || next === null) {
         throw new TypeError("Iterator result must be an object.");
@@ -6287,11 +6305,10 @@ async function evaluateSpreadElement(
           iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]));
       };
       if (state.read !== "value" && (await read("done")).value) break;
-      const item = (await read("value")).value;
+      state.current = (await read("value")).value;
       delete state.iteration;
       delete state.read;
-      spreadValues.push(item);
-      context.budget.allocateArrayLength(spreadValues.length);
+      state.phase = "admit";
     }
 
     return {

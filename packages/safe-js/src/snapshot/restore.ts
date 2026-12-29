@@ -2479,6 +2479,7 @@ function restoreGuestGenerator(
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
         : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.phase === undefined ? {} : {current: deserializeValue(expression.current!, state) as SandboxValue}),
           values: deserializeValue(expression.values, state) as SandboxValue,
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {

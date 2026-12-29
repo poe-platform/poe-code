@@ -36,13 +36,15 @@ it.each(["slice", "subarray"])("uses the default %s constructor for absent speci
   expect(await run(source)).toMatchObject({ ok: true, returnValue: runInNewContext(`(function(){${source}})()`) });
 });
 
+// TypedArrayCreateFromConstructor validates every result, including subarray views.
+// V8 currently accepts an out-of-bounds species result for subarray.
 it.each([
-  "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(length){value[1]=7;return new Float32Array(length)}};return Array.from(value.slice(1))",
-  "const buffer=new ArrayBuffer(8,{maxByteLength:16});const value=new Float32Array(buffer,4,1);value.constructor={get [Symbol.species](){buffer.resize(0);return Float32Array}};try{value.slice();return 'accepted'}catch(error){return error.name}",
-  "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(){const buffer=new ArrayBuffer(8,{maxByteLength:16});const result=new Float32Array(buffer,4,1);buffer.resize(0);return result}};try{value.subarray();return 'accepted'}catch(error){return error.name}",
-  "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(){return new Float32Array(0)}};return value.subarray().length"
-])("matches species callback and resizable layout behavior: %s", async source => {
-  expect(await run(source)).toMatchObject({ ok: true, returnValue: runInNewContext(`(function(){${source}})()`) });
+  {source: "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(length){value[1]=7;return new Float32Array(length)}};return Array.from(value.slice(1))", expected: [7,3]},
+  {source: "const buffer=new ArrayBuffer(8,{maxByteLength:16});const value=new Float32Array(buffer,4,1);value.constructor={get [Symbol.species](){buffer.resize(0);return Float32Array}};try{value.slice();return 'accepted'}catch(error){return error.name}", expected: "TypeError"},
+  {source: "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(){const buffer=new ArrayBuffer(8,{maxByteLength:16});const result=new Float32Array(buffer,4,1);buffer.resize(0);return result}};try{value.subarray();return 'accepted'}catch(error){return error.name}", expected: "TypeError"},
+  {source: "const value=new Float32Array([1,2,3]);value.constructor={[Symbol.species]:function(){return new Float32Array(0)}};return value.subarray().length", expected: 0},
+])("preserves species callback and resizable layout behavior: $source", async ({source,expected}) => {
+  expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
 it.each(["slice", "subarray"])("preserves %s species through snapshots", async method => {

@@ -1095,7 +1095,7 @@ export function getTypedArrayMember(
                     : state.tracking ? [storage.buffer, state.offset] : [storage.buffer, state.offset, state.length];
                   const result = await invokeBuiltinClosure(state.candidate, values, budget, bridge, undefined, true);
                   if (!isNumericTypedArray(result)) throw new TypeError("TypedArray species must return typed storage.");
-                  const target = typedArrayStorage(result, key !== "subarray");
+                  const target = typedArrayStorage(result, true);
                   if (hasBigIntContent(target.Native) !== hasBigIntContent(storage.Native)) throw new TypeError("TypedArray species must preserve content type.");
                   if (key !== "subarray" && target.length < state.length) throw new TypeError("TypedArray species returned insufficient storage.");
                   state.result = result;

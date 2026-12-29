@@ -32,6 +32,7 @@ export async function runMediaWasm(context: CommandContext, runtimeOrLoader: Med
     let budgetFailed = false;
     let budgetFailure: unknown;
     const checkBudget = (inputBytes?: number) => {
+      if (budgetFailed) throw budgetFailure;
       try {
         context.checkBudget?.();
         if (inputBytes !== undefined) context.inputBudget?.check(inputBytes);

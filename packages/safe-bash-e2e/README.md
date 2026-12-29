@@ -75,4 +75,6 @@ This is an optional on-demand suite; it is not part of the default unit or relea
 
 Stored-run comparisons require unique scenario names within each run and the same names in both runs, in any order. Duplicate names fail with the name and affected input (baseline or candidate) before producing a comparison report. A mismatch reports the names missing from each run and fails without producing a comparison report; added or removed workloads cannot count as a speedup.
 
+Total-duration speedup compares the sums of per-scenario mean durations, representing one execution of each scenario regardless of sample counts. Raw run durations still include all measured iterations and describe measurement cost.
+
 See [the harness](src/harness.ts) and [benchmark CLI](src/bench-cli.ts) for available controls.

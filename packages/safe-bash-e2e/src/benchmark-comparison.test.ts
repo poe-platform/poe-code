@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   compareBenchmarkRuns,
   formatComparisonMarkdown,
   type BenchmarkRunRecord,
 } from "./benchmark.js";
 
-function run(runId: string, timings: [string, number][]): BenchmarkRunRecord {
+function run(runId: string, timings: readonly (readonly [string, number, number?])[]): BenchmarkRunRecord {
   return {
     runId,
     label: runId,
@@ -20,10 +23,10 @@ function run(runId: string, timings: [string, number][]): BenchmarkRunRecord {
       cpuModel: "recorded",
       cpuCores: 1,
     },
-    scenarios: timings.map(([name, ms]) => ({
+    scenarios: timings.map(([name, ms, iterations = 1]) => ({
       name,
       category: "general",
-      iterations: 1,
+      iterations,
       warmupIterations: 0,
       minMs: ms,
       maxMs: ms,
@@ -32,7 +35,7 @@ function run(runId: string, timings: [string, number][]): BenchmarkRunRecord {
       p50Ms: ms,
       p95Ms: ms,
       p99Ms: ms,
-      totalMs: ms,
+      totalMs: ms * iterations,
       opsPerSec: 1000 / ms,
       meanCpuUserUs: 0,
       meanCpuSystemUs: 0,
@@ -42,7 +45,7 @@ function run(runId: string, timings: [string, number][]): BenchmarkRunRecord {
     })),
     summary: {
       totalScenarios: timings.length,
-      totalDurationMs: timings.reduce((total, [, ms]) => total + ms, 0),
+      totalDurationMs: timings.reduce((total, [, ms, iterations = 1]) => total + ms * iterations, 0),
       geometricMeanMs: timings.length
         ? Math.exp(timings.reduce((total, [, ms]) => total + Math.log(ms), 0) / timings.length)
         : 0,
@@ -115,6 +118,84 @@ test("identical and empty scenario sets retain neutral speedups", () => {
     const report = compareBenchmarkRuns(baseline, baseline);
     assert.equal(report.overallGeometricMeanSpeedup, 1);
     assert.equal(report.overallTotalDurationSpeedup, 1);
+  }
+});
+
+const samplingCases = [
+  { name: "fewer samples", baseline: [["copy", 10, 5]], candidate: [["copy", 10, 1]], speedup: 1 },
+  { name: "more samples", baseline: [["copy", 10, 1]], candidate: [["copy", 10, 5]], speedup: 1 },
+  { name: "different counts per scenario", baseline: [["copy", 10, 5], ["scan", 20, 3]], candidate: [["scan", 20, 7], ["copy", 10, 2]], speedup: 1 },
+  { name: "faster work with fewer samples", baseline: [["copy", 10, 5]], candidate: [["copy", 5, 1]], speedup: 2 },
+  { name: "faster work with different counts per scenario", baseline: [["copy", 10, 5], ["scan", 20, 3]], candidate: [["scan", 10, 7], ["copy", 5, 2]], speedup: 2 },
+  { name: "matching counts", baseline: [["copy", 10, 5]], candidate: [["copy", 10, 5]], speedup: 1 },
+  { name: "matching counts with faster work", baseline: [["copy", 10, 5]], candidate: [["copy", 5, 5]], speedup: 2 },
+] as const;
+
+for (const { name, baseline, candidate, speedup } of samplingCases) {
+  test(`suite speedup measures one execution per scenario: ${name}`, () => {
+    const baseRun = run("baseline", baseline);
+    const candRun = run("candidate", candidate);
+    const before = structuredClone([baseRun, candRun]);
+    const report = compareBenchmarkRuns(baseRun, candRun);
+
+    assert.equal(report.overallTotalDurationSpeedup, speedup);
+    assert.equal(report.overallGeometricMeanSpeedup, speedup);
+    assert.deepEqual(report.scenarios.map((s) => [s.name, s.speedupMean, s.speedupP50]),
+      candidate.map(([name]) => [name, speedup, speedup]));
+    assert.ok(formatComparisonMarkdown(report).includes(`- **Total Duration Speedup**: **${speedup.toFixed(2)}x**`));
+    assert.deepEqual([baseRun, candRun], before);
+  });
+}
+
+// Keep the real CLI comparison path; optional engines must never execute.
+const compareScript = String.raw`
+import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith('/bench-cli.ts') &&
+        !specifier.startsWith('node:') && specifier !== './benchmark.js') {
+      const names = ['gitCommands', 'RustWasmBash', 'SafeBashE2EHarness',
+        'gpgDistributionKey', 'codecInput', 'createLinuxCommandDirectory',
+        'linuxCodecs', 'linuxCommands', 'nativePandoc', 'pandocWordSample',
+        'linuxEnv', 'linuxMutations', 'observeMutation', 'readZipMembers',
+        'resetEffects', 'runLinuxCommand', 'supportsHostPlugins',
+        'runStandardBenchmarkSuite'];
+      const source = names.map(name => 'export function ' + name +
+        '() { throw new Error("unexpected benchmark workload"); }').join('\n');
+      return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true };
+    }
+    return next(specifier, context);
+  }
+});
+process.argv.splice(1, 0, 'bench-cli.ts');
+await import('./bench-cli.ts');
+`;
+
+test("CLI compares recorded runs independently of sampling counts", (t) => {
+  const directory = fs.mkdtempSync(fileURLToPath(new URL(".comparison-test-", import.meta.url)));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const baselinePath = `${directory}/baseline.json`;
+  const candidatePath = `${directory}/candidate.json`;
+
+  for (const { name, baseline, candidate, speedup } of samplingCases) {
+    const baselineJson = JSON.stringify(run("baseline", baseline));
+    const candidateJson = JSON.stringify(run("candidate", candidate));
+    fs.writeFileSync(baselinePath, baselineJson);
+    fs.writeFileSync(candidatePath, candidateJson);
+    const result = spawnSync(process.execPath, [
+      "--import", "tsx", "--input-type=module", "-e", compareScript,
+      "--", "--compare", baselinePath, candidatePath,
+    ], {
+      cwd: new URL(".", import.meta.url),
+      env: { ...process.env, TSX_TSCONFIG_PATH: fileURLToPath(new URL("../tsconfig.json", import.meta.url)) },
+      encoding: "utf8",
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes(`- **Total Duration Speedup**: **${speedup.toFixed(2)}x**`), `${name}: ${result.stdout}`);
+    assert.equal(fs.readFileSync(baselinePath, "utf8"), baselineJson);
+    assert.equal(fs.readFileSync(candidatePath, "utf8"), candidateJson);
   }
 });
 

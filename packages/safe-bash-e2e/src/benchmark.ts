@@ -348,11 +348,12 @@ export function compareBenchmarkRuns(
     scenarios.length > 0
       ? roundMetric(Math.exp(logSpeedupSum / scenarios.length))
       : 1;
+  // Compare one execution of each scenario, independent of sample counts.
+  const baselineDurationMs = scenarios.reduce((total, s) => total + s.baselineMeanMs, 0);
+  const candidateDurationMs = scenarios.reduce((total, s) => total + s.candidateMeanMs, 0);
   const overallTotalDurationSpeedup =
-    candidate.summary.totalDurationMs > 0
-      ? roundMetric(
-          baseline.summary.totalDurationMs / candidate.summary.totalDurationMs,
-        )
+    candidateDurationMs > 0
+      ? roundMetric(baselineDurationMs / candidateDurationMs)
       : 1;
 
   return {

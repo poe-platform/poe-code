@@ -2027,7 +2027,8 @@ function* caseReplacement(replacement: string, match: Match, encoding?: "utf8" |
       const character = encoding === "utf8" ? decodeByteText(raw).text : raw;
       const conversion = once || mode;
       once = "";
-      let converted = encoding === "byte" && character.charCodeAt(0) >= 128 ? character
+      // GNU sed's C-locale btowc/wctob conversion stores EOF as byte 0xff.
+      let converted = encoding === "byte" && character.charCodeAt(0) >= 128 ? conversion ? "\xff" : character
         : conversion === "U" ? character.toUpperCase() : conversion === "L" ? character.toLowerCase() : character;
       if (converted.length > (converted.codePointAt(0)! > 0xffff ? 2 : 1)) {
         // GNU sed uses simple towupper/towlower mappings, never expansions.

@@ -281,7 +281,7 @@
           "portable": true
         },
         "safe-bash-command-date": {
-          "version": "0.0.65",
+          "version": "0.0.66",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.84",
@@ -4981,7 +4981,7 @@
     "safe-bash-command-id": "npm:@poe-platform/safe-bash-command-id@0.0.54",
     "safe-bash-command-whoami": "npm:@poe-platform/safe-bash-command-whoami@0.0.44",
     "@noble/hashes": "2.4.0",
-    "safe-bash-command-date": "npm:@poe-platform/safe-bash-command-date@0.0.65",
+    "safe-bash-command-date": "npm:@poe-platform/safe-bash-command-date@0.0.66",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.58",
     "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.87",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",

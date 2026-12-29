@@ -138,8 +138,9 @@ for (const [limits, source, message] of [
   assert.ok(f.stderr().includes(message), f.stderr());
 });
 
-test('explicit active time must be a positive finite safe integer', () => {
-  for (const cpuTimeMs of [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+test('explicit active time must be a positive safe integer or Infinity', () => {
+  assert.doesNotThrow(() => createNodeCommand({ limits: { cpuTimeMs: Infinity } }));
+  for (const cpuTimeMs of [0, -1, NaN, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => createNodeCommand({ limits: { cpuTimeMs } }), /Invalid node limit: cpuTimeMs/);
   }
 });

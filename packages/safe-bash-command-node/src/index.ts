@@ -34,13 +34,14 @@ export interface NodeLimits {
 }
 export type NodeLibrary = Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>;
 export interface NodeCommandsOptions {
+  /** Omitted quotas and Infinity impose no policy cap. */
   readonly limits?: Partial<NodeLimits>;
   readonly replace?: boolean;
   readonly libraries?: readonly NodeLibrary[];
   /** Host-only batch boundary. Renews time, operation and stream allowances; retains heap and module limits. */
   readonly onExecution?: (resetLimits: () => void) => void;
 }
-const defaults: NodeLimits = { memoryBytes: 64 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000 };
+const defaults: NodeLimits = { memoryBytes: Infinity, sourceBytes: Infinity, outputBytes: Infinity, fileBytes: Infinity, operations: Infinity };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -60,14 +61,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   }
   const limits = { ...defaults, ...options.limits };
   for (const [key, value] of Object.entries(limits)) {
-    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs' && key !== 'inputBytes') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
+    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs' && key !== 'inputBytes') || value !== Infinity && (!Number.isSafeInteger(value) || value <= 0)) throw new TypeError(`Invalid node limit: ${key}`);
   }
   return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
     const timeOrigin = performance.now();
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
-    let timeout = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
-    let deadline = limits.timeoutMs === undefined ? undefined : Date.now() + limits.timeoutMs;
+    let timeout = limits.timeoutMs === undefined || limits.timeoutMs === Infinity ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
+    let deadline = limits.timeoutMs === undefined || limits.timeoutMs === Infinity ? undefined : Date.now() + limits.timeoutMs;
     let closeRequested = false;
     let finished = false;
     let completed!: () => void;
@@ -112,6 +113,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let cpuTime = 0;
     let cpuStarted: number | undefined;
     let budgetFailure: { reason: unknown } | undefined;
+    const memoryReleases: (() => void)[] = [];
     const checkBudget = () => {
       if (budgetFailure) throw budgetFailure.reason;
       try { if ('checkBudget' in context && typeof context.checkBudget === 'function') context.checkBudget(); }
@@ -194,7 +196,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         formatError?.dispose();
         if (vm?.alive) vm.dispose();
       } catch (error) { if (!failed) { failed = true; throw error; } }
-      finally { try { await closeResources(); } finally { if (timeout !== undefined) clearTimeout(timeout); completed(); } }
+      finally { try { await closeResources(); } finally {
+        for (const release of memoryReleases) release();
+        if (timeout !== undefined) clearTimeout(timeout);
+        completed();
+      } }
     };
     const readInputChunk = async (size: number, source = false): Promise<Uint8Array> => {
       check();
@@ -256,7 +262,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         inputBytes = 0;
         outputBytes = 0;
         childOutputBytes = 0;
-        if (limits.timeoutMs !== undefined) {
+        if (limits.timeoutMs !== undefined && limits.timeoutMs !== Infinity) {
           clearTimeout(timeout);
           deadline = Date.now() + limits.timeoutMs;
           timeout = setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
@@ -296,6 +302,29 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const [{ QuickJSAsyncFFI }, { default: loader }, { default: wasmModule }] = await Promise.all([
         import('@jitl/quickjs-ng-wasmfile-release-asyncify/ffi'), import('#node-engine'), import('#node-wasm'),
       ]);
+      let wasmMemory: WebAssembly.Memory | undefined;
+      if (context.memoryBudget) {
+        const reserve = (bytes: number) => {
+          if (budgetFailure) throw budgetFailure.reason;
+          try { return context.memoryBudget!.reserve(bytes); }
+          catch (reason) { budgetFailure = { reason }; throw reason; }
+        };
+        // Match the pinned engine loader's actual initial memory and Wasm maximum.
+        const release = reserve(16777216);
+        try { wasmMemory = new WebAssembly.Memory({ initial: 256, maximum: 32768 }); }
+        catch (error) { release(); throw error; }
+        memoryReleases.push(release);
+        const grow = wasmMemory.grow.bind(wasmMemory);
+        wasmMemory.grow = pages => {
+          if (!pages) return grow(pages);
+          const release = reserve(pages * 65536);
+          try {
+            const previous = grow(pages);
+            memoryReleases.push(release);
+            return previous;
+          } catch (error) { release(); throw error; }
+        };
+      }
       let nextYield = performance.now() + 20, copyingWriteChunk = false;
       const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
         type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => module => loader({
@@ -316,11 +345,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }, 0);
           },
         }),
-      }, { wasmModule }));
+      }, { wasmModule, ...(wasmMemory && { wasmMemory }) }));
       const contextVm = engine.newContext();
       vm = contextVm;
-      vm.runtime.setMemoryLimit(limits.memoryBytes);
-      vm.runtime.setMaxStackSize(512 * 1024);
+      vm.runtime.setMemoryLimit(limits.memoryBytes === Infinity ? -1 : limits.memoryBytes);
+      vm.runtime.setMaxStackSize(0);
       vm.runtime.setInterruptHandler(() => {
         // QuickJS must receive a boolean; rethrow the owning budget failure after it returns.
         try { check(); return requestedExit !== undefined; } catch { return true; }

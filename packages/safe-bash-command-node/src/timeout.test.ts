@@ -120,8 +120,9 @@ for (const timeoutMs of [undefined, 50]) {
   }
 }
 
-test('explicit timeout must be a positive finite safe integer', () => {
-  for (const timeoutMs of [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+test('explicit timeout must be a positive safe integer or Infinity', () => {
+  assert.doesNotThrow(() => createNodeCommand({ limits: { timeoutMs: Infinity } }));
+  for (const timeoutMs of [0, -1, NaN, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => createNodeCommand({ limits: { timeoutMs } }), /Invalid node limit: timeoutMs/);
   }
 });

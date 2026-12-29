@@ -644,7 +644,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 });
               };
 
-              publishCheckpoint(createSnapshot, yieldPoint.snapshot().execution);
+              publishCheckpoint(createSnapshot, executionFrame);
             },
             scope: executionScope,
             signal: options.signal,
@@ -693,7 +693,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                       });
                     };
 
-                    publishCheckpoint(createSnapshot, yieldPoint.snapshot().execution);
+                    publishCheckpoint(createSnapshot, executionFrame);
                   },
                   scope: executionScope,
                   signal: options.signal,

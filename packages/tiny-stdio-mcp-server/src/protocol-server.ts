@@ -607,12 +607,14 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
 
     const customMethod = methods.get(method);
     if (customMethod !== undefined) {
+      // Legacy custom methods can start subscriptions that outlive the request.
+      const notificationSignal = modern ? requestSignal : lifecycle.abortController.signal;
       try {
         const result = await customMethod(params, {
-          signal: requestSignal,
+          signal: notificationSignal,
           async notify(notificationMethod, notificationParams) {
             if (
-              requestSignal.aborted ||
+              notificationSignal.aborted ||
               (!modern && !lifecycle.notificationReady) ||
               lifecycle.listener === undefined
             ) {

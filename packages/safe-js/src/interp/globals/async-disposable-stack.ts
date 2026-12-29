@@ -7,7 +7,7 @@ import type { PropertyOperationState } from "../property-operation-state.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createThrowCompletion } from "../exceptions.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { createPendingPromiseCapability } from "../promise.js";
 import { wellKnownSymbols } from "../symbols.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
@@ -90,7 +90,7 @@ export function createAsyncDisposableStackGlobal(realmBudget: Budget): SandboxCl
         if (name === "move") {
           const moved: SandboxObject = Object.create(null);
           asyncDisposableStackStates.set(moved, {disposed: false, resources: state.resources});
-          setSandboxPrototype(moved, prototype, budget);
+          storePrototype(moved, prototype);
           state.resources = [];
           state.disposed = true;
           createDataCheckpoint(budget, context)(moved, 0, true);

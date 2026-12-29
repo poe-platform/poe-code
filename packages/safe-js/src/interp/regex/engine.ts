@@ -256,6 +256,12 @@ function matchesCharacterClassItem(
 ): boolean {
   if (item.type === "strings" || item.type === "set") return false;
   if (unicode) {
+    if (unicodeSets && ignoreCase && item.type === "property") {
+      // Fold the positive property before taking its complement. Some hosts'
+      // v-mode property classifiers do not yet fold the input into the set.
+      const matched = new RegExp(`^\\p{${item.value}}$`, "iu").test(character);
+      return item.negated ? !matched : matched;
+    }
     // Generated atoms only: the host classifies one code point, never executes a guest pattern.
     const hex = (value: string) => `\\u{${value.codePointAt(0)!.toString(16)}}`;
     let atom: string;

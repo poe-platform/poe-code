@@ -1,9 +1,48 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createGhCommand, type GhCommandOptions } from "./index.js";
 
 const encoder = new TextEncoder();
+
+for (const input of ["payload.json", "missing.json", "-"]) {
+  for (const method of [undefined, "GET", "POST"]) {
+    test(`API rejects pagination with input ${input} and method ${method ?? "default"} before reading or dispatch`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/payload.json", encoder.encode('{"body":1}'));
+      let fileReads = 0;
+      const read = fs.read.bind(fs);
+      fs.read = async (...args) => { fileReads++; return read(...args); };
+      let stdinReads = 0;
+      let requests = 0;
+      let stdout = "";
+      let stderr = "";
+      const command = createGhCommand({ http: async () => {
+        requests++;
+        return { status: 200, body: encoder.encode(`[${requests}]`), headers: requests === 1
+          ? { link: '<https://api.github.com/probe?page=2>; rel="next"' } : {} };
+      } });
+      try {
+        const result = await command.execute({ command: "gh",
+          args: ["api", "probe", "--input", input, "--paginate", ...(method ? ["--method", method] : [])],
+          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          stdin: (async function* () { stdinReads++; yield encoder.encode('{"body":1}'); })(),
+          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        });
+        assert.equal(result.exitCode, 1);
+        assert.equal(stdout, "");
+        assert.match(stderr, /cannot use --paginate with --input/u);
+        assert.equal(requests, 0);
+        assert.equal(fileReads, 0);
+        assert.equal(stdinReads, 0);
+      } finally {
+        await fs.destroy();
+      }
+    });
+  }
+}
 
 function harness(pages: string[], options: GhCommandOptions = {}, write?: (text: string) => Promise<void>) {
   let requests = 0;

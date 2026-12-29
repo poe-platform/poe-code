@@ -248,11 +248,12 @@ test("HTTP API keeps constructor fields, nested objects and arrays as request da
 test("HTTP GraphQL API pagination carries endCursor and reports GraphQL errors", async () => {
   const h = harness(request => {
     const body = JSON.parse(new TextDecoder().decode(request.body));
-    assert.equal(body.query, "query($endCursor:String){viewer{repositories(first:1,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}");
+    assert.equal(body.variables.count, 1);
+    assert.equal(body.query, "query($endCursor:String,$count:Int!){viewer{repositories(first:$count,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}");
     const second = body.variables.endCursor === "cursor1";
     return json({ data: { viewer: { repositories: { nodes: [{ name: second ? "second" : "first" }], pageInfo: { hasNextPage: !second, endCursor: second ? "cursor2" : "cursor1" } } } } });
   });
-  const result = await h.run(["api", "graphql", "-f", "query=query($endCursor:String){viewer{repositories(first:1,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}", "--paginate", "--slurp"]);
+  const result = await h.run(["api", "graphql", "-f", "query=query($endCursor:String,$count:Int!){viewer{repositories(first:$count,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}", "-F", "count=1", "--paginate", "--slurp"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(h.requests.length, 2);
   assert.equal(JSON.parse(result.stdout).length, 2);

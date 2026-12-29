@@ -1,5 +1,5 @@
 import type { Budget } from "../budget.js";
-import { validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -240,7 +240,6 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
     if (typeof primitive!=="string") throw new TypeError("Instant input must be a string or Temporal value.");
     budget.allocateString(primitive);
     budget.visitNode(primitive.length);
-    validateTemporalStringOffsets(primitive);
-    return TemporalBackend.Instant.from(primitive).epochNanoseconds;
+    return TemporalBackend.Instant.from(budget.allocateString(prepareTemporalString(primitive))).epochNanoseconds;
   }
 }

@@ -3,7 +3,7 @@ import type { Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
-import { validateTemporalOffset, validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { validateTemporalOffset, prepareTemporalString } from "../temporal-offset-validation.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields, type TemporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
@@ -33,7 +33,7 @@ export async function readTemporalZonedDateTime(input: SandboxValue, options: Sa
     if (isSandboxTemporalZonedDateTime(input)) fields = temporalZonedDateTimeFields(input);
     else if (typeof input === "string") {
       budget.visitNode(input.length);
-      validateTemporalStringOffsets(input);
+      input = budget.allocateString(prepareTemporalString(input));
       let source = input;
       const signed = input[0] === "+" || input[0] === "-";
       const width = signed ? 7 : 4;

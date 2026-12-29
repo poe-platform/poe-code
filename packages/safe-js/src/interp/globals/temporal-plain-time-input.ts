@@ -1,6 +1,6 @@
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
-import { validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
@@ -39,7 +39,7 @@ export async function readTemporalPlainTime(input: SandboxValue, options: Sandbo
     else if (typeof input === "string") {
       budget.allocateString(input);
       budget.visitNode(input.length);
-      validateTemporalStringOffsets(input, true);
+      input = budget.allocateString(prepareTemporalString(input, true));
       parsed = Backend.PlainTime.from(input);
     } else {
       if (input === null || typeof input !== "object") throw new TypeError("PlainTime input must be a string or object.");

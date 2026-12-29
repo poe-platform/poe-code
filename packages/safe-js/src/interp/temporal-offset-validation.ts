@@ -68,18 +68,21 @@ export function validateTemporalOffset(input: string): void {
     throw new RangeError("Invalid Temporal offset.");
 }
 
-// Validate offset tokens and annotations before the backend parses the
-// complete date/time and applies calendar semantics.
+// Validate every annotation before removing ignored ones: the backend has
+// an annotation-count limit that the Temporal grammar does not impose.
 // Callers charge the input length before this linear scan.
-export function validateTemporalStringOffsets(input: string, allowTimeOnly = false): void {
+export function prepareTemporalString(input: string, allowTimeOnly = false): string {
   const bracket = input.indexOf("[");
   const body = bracket < 0 ? input : input.slice(0, bracket);
-  parseTemporalAnnotations(input, bracket);
+  const { zone, calendar } = parseTemporalAnnotations(input, bracket);
+  const source = bracket < 0 ? input : body
+    + (zone === undefined ? "" : input.slice(bracket, input.indexOf("]", bracket) + 1))
+    + (calendar === undefined ? "" : `[u-ca=${calendar}]`);
   // Standalone minute-precision zone identifiers, not signed expanded years
   // or the -- prefix of a yearless month-day (including basic --MMDD).
   if (body.length <= 6 && !body.startsWith("--") && (body[0] === "+" || body[0] === "-" || body[0] === "−")) {
     canonicalizeIntlOffsetZone(body);
-    return;
+    return source;
   }
   let timeStart = allowTimeOnly ? 0 : -1;
   for (let i = 0; i < body.length; i++) {
@@ -88,11 +91,12 @@ export function validateTemporalStringOffsets(input: string, allowTimeOnly = fal
       break;
     }
   }
-  if (timeStart < 0) return;
+  if (timeStart < 0) return source;
   for (let i = timeStart; i < body.length; i++) {
     if (body[i] === "+" || body[i] === "-" || body[i] === "−") {
       validateTemporalOffset(body.slice(i));
-      return;
+      return source;
     }
   }
+  return source;
 }

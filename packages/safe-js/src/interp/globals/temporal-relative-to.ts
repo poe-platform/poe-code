@@ -1,6 +1,6 @@
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
-import { validateTemporalOffset, validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { validateTemporalOffset, prepareTemporalString } from "../temporal-offset-validation.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import { isSandboxTemporalPlainDate, temporalPlainDateFields } from "../temporal-plain-date.js";
@@ -29,7 +29,7 @@ export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget
     let input: string | Backend.ZonedDateTimeLikeObject;
     if (typeof current === "string") {
       budget.visitNode(current.length);
-      validateTemporalStringOffsets(current);
+      current = budget.allocateString(prepareTemporalString(current));
       input = current;
     } else {
       if (current === null || typeof current !== "object") throw new TypeError("Invalid relativeTo value.");

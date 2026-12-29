@@ -3,7 +3,7 @@ import type { Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
-import { validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { createSandboxTemporalPlainMonthDay, hostTemporalPlainMonthDayFields, isSandboxTemporalPlainMonthDay, temporalPlainMonthDayFields, type TemporalPlainMonthDayFields } from "../temporal-plain-month-day.js";
 import { isSandboxTemporalPlainYearMonth } from "../temporal-plain-year-month.js";
 import { isSandboxTemporalPlainDate } from "../temporal-plain-date.js";
@@ -31,7 +31,7 @@ export async function readTemporalPlainMonthDay(input: SandboxValue, options: Sa
     if (isSandboxTemporalPlainMonthDay(input)) fields = temporalPlainMonthDayFields(input);
     else if (typeof input === "string") {
       budget.visitNode(input.length);
-      validateTemporalStringOffsets(input);
+      input = budget.allocateString(prepareTemporalString(input));
       parsedSource = input;
       const digits = input.slice(1, 7);
       if ((input[0] === "+" || input[0] === "-") && digits.length === 6 &&

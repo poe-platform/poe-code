@@ -3,7 +3,7 @@ import type { Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
-import { validateTemporalStringOffsets } from "../temporal-offset-validation.js";
+import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields, isSandboxTemporalPlainDate, temporalPlainDateFields, type SandboxTemporalPlainDate, type TemporalPlainDateFields } from "../temporal-plain-date.js";
 import { isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import { isSandboxTemporalPlainTime } from "../temporal-plain-time.js";
@@ -36,7 +36,7 @@ export async function readTemporalPlainDate(input: SandboxValue, options: Sandbo
     }
     else if (typeof input === "string") {
       budget.visitNode(input.length);
-      validateTemporalStringOffsets(input);
+      input = budget.allocateString(prepareTemporalString(input));
       let source = input;
       let originalYear: number | undefined;
       const digits = input.slice(1, 7);

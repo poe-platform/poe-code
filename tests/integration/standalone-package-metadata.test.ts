@@ -182,6 +182,7 @@ describe("standalone package publish metadata", () => {
     expect(Object.keys(root.exports ?? {}).sort()).toEqual([
       ".", "./memory", "./agent", "./credentials", "./config", "./config/testing", "./skills",
       "./remote-execution", "./remote-execution/server", "./remote-execution/providers/*",
+      "./safe-bash/falstad", "./safe-bash/falstad/browser",
       "./safe-fs", "./safe-fs/core", "./safe-fs/node", "./safe-fs/node/filesystem",
       "./safe-playwright", "./safe-playwright/adapter"
     ].sort());

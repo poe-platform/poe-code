@@ -462,6 +462,7 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
     "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/copy-templates.mjs",
     "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/copy-assets.mjs",
     "node ../../scripts/guard-package-dist.mjs && tsc && cp LICENSE dist/",
+    "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/browser.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/browser.js",
     "node ../../scripts/guard-package-dist.mjs && tsc && cp LICENSE COPYING COPYING.LESSER dist/ && cp src/width-data.ts dist/width-data.ts",
     "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=neutral --format=esm --target=es2022 --outfile=dist/index.js --metafile=dist/metafile.json",
     "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=neutral --format=esm --target=es2022 --outfile=dist/index.js --metafile=dist/metafile.json --external:safe-bash-checksum-engine/*",

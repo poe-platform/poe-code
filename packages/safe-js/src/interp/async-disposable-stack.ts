@@ -28,6 +28,7 @@ export type AsyncCleanupState = {
   current?: AsyncDisposableResource;
   preparation?: {method: SandboxClosure; value: SandboxValue};
   frame?: ReflectionFrame;
+  checkpoint?: true;
 };
 export const asyncDisposableStackStates = new WeakMap<object, AsyncDisposableStackState>();
 export const asyncCleanupStates = new WeakMap<object, AsyncCleanupState>();
@@ -49,7 +50,7 @@ export function createAsyncCleanupHandler(cleanup: AsyncCleanupState, action: "f
       }
       if (frame !== undefined) {frame.state = cleanup; cleanup.frame = frame;}
       try {await advanceAsyncCleanup(cleanup, executionBudget, callContext);}
-      finally {if (cleanup.frame === frame) delete cleanup.frame;}
+      finally {if (cleanup.frame === frame && !cleanup.checkpoint) delete cleanup.frame;}
       return undefined;
     }
   });
@@ -61,11 +62,12 @@ export function createAsyncCleanupHandler(cleanup: AsyncCleanupState, action: "f
 
 export async function advanceAsyncCleanup(cleanup: AsyncCleanupState, budget: Budget, context?: SandboxCallContext): Promise<void> {
   const release = retainValues(budget, () => [cleanup]);
+  delete cleanup.checkpoint;
   try {
     if (cleanup.preparation !== undefined) {await wait(cleanup.preparation.value, false); return;}
     while ((cleanup.current ??= cleanup.resources.pop()) !== undefined) {
       const current = cleanup.current;
-      budget.visitNode();
+      if (context?.reflectionFrame?.call === undefined) budget.visitNode();
       if (current.synchronous && cleanup.needsAwait && !cleanup.hasAwaited) {
         cleanup.resources.push(current);
         delete cleanup.current;
@@ -79,8 +81,8 @@ export async function advanceAsyncCleanup(cleanup: AsyncCleanupState, budget: Bu
         result = await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
         delete cleanup.current;
       } catch (error) {
-        delete cleanup.current;
         if (isFatalSandboxError(error)) throw error;
+        delete cleanup.current;
         const value = createThrowCompletion(error, budget, context?.stack ?? []).value;
         if (current.syncFallback && !current.synchronous) {await wait(value, true); return;}
         recordCleanupFailure(cleanup, value, budget, context);
@@ -95,8 +97,11 @@ export async function advanceAsyncCleanup(cleanup: AsyncCleanupState, budget: Bu
     cleanup.phase = "done";
     await (cleanup.failed ? cleanup.capability.reject : cleanup.capability.resolve).call([cleanup.failure], context);
   } catch (error) {
+    if (isFatalSandboxError(error)) {
+      if (error.budget === "steps" && cleanup.frame !== undefined) cleanup.checkpoint = true;
+      throw error;
+    }
     cleanup.phase = "done";
-    if (isFatalSandboxError(error)) throw error;
     await cleanup.capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
   } finally {release();}
 

@@ -68,10 +68,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const checkpoint = record.checkpoint === true || (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   const suspendedScope = heap?.[String((record.suspendedScope as {id?: number} | undefined)?.id)] as {resourceState?: {id: number}} | undefined;
-  const resources = heap?.[String(suspendedScope?.resourceState?.id)] as {entries?: {cleanup?: {id: number}}} | undefined;
+  const resources = heap?.[String(suspendedScope?.resourceState?.id)] as {entries?: {cleanup?: {id: number}; awaitFrame?: {id: number}}} | undefined;
   const cleanup = heap?.[String(resources?.entries?.cleanup?.id)] as {frame?: {id: number}} | undefined;
   const cleanupFrame = heap?.[String(cleanup?.frame?.id)] as {operation?: string} | undefined;
-  const disposing = (checkpoint || record.syncFrame !== undefined) && cleanupFrame?.operation === "Scope.dispose";
+  const disposing = (checkpoint || record.syncFrame !== undefined) && (cleanupFrame?.operation === "Scope.dispose" || resources?.entries?.awaitFrame !== undefined);
 
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
       ? (functionNode.generator === true

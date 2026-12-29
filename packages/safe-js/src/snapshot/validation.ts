@@ -352,6 +352,7 @@ function validateDumpReferences(
       (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
         : (role === "continuation-call" || role === "expression" && (record.kind === "field" || record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
+        : role === "resource-state" && key === "awaitFrame" ? "reflection-frame"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" && record.kind === "reflection-frame" && String(record.operation).startsWith("AsyncGenerator.") && key === "state" ? "async-generator-driver"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);

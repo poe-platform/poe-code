@@ -1581,6 +1581,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       Object.assign(cleanup, {resources: restoreAsyncResources(serialized.resources, state), capability: {promise, resolve, reject},
         phase: serialized.phase, failed: serialized.failed, failure: deserializeValue(serialized.failure, state),
         needsAwait: serialized.needsAwait, hasAwaited: serialized.hasAwaited, generation: serialized.generation,
+        ...(serialized.checkpoint ? {checkpoint: true} : {}),
         ...(serialized.current === undefined ? {} : {current: deserializeValue(serialized.current, state)}),
         ...(serialized.preparation === undefined ? {} : {preparation: deserializeValue(serialized.preparation, state)}),
         ...(serialized.frame === undefined ? {} : {frame: deserializeValue(serialized.frame, state)})});
@@ -2450,6 +2451,7 @@ function restoreGuestGenerator(
         : expression.kind === "dynamic-import" ? mapImportExpression(expression,value=>deserializeValue(value,state) as SandboxValue)
         : expression.kind === "declaration" ? {kind: expression.kind, index: expression.index,
           ...(expression.phase === undefined ? {} : {phase: expression.phase, value: deserializeValue(expression.value!, state) as SandboxValue}),
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }

@@ -6,7 +6,7 @@ import { createDataCheckpoint } from "../data-checkpoint.js";
 import { disposableStackStates, type DisposableStackState, type DisposableResource } from "../disposable-stack.js";
 import { createSubsetErrorValue, createThrowCompletion } from "../exceptions.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
@@ -57,10 +57,11 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
           const progress = restored ?? {failed: false, failure: undefined, current: undefined};
           if (frame !== undefined) {frame.state = progress; state.activeFrame = frame;}
           const release = retainValues(budget, () => [receiver, progress]);
+          let interrupted = false;
           try {
             while ((progress.current ??= state.resources.pop()) !== undefined) {
               const current = progress.current;
-              budget.visitNode();
+              if (frame?.call === undefined) budget.visitNode();
               try {
                 await invokeBuiltinClosure(current.method, current.args, budget, context, current.receiver);
               } catch (error) {
@@ -79,7 +80,10 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
             }
             if (progress.failed) throw progress.failure;
             return undefined;
-          } finally { state.active = false; delete state.activeFrame; release(); }
+          } catch (error) {
+            interrupted = isFatalSandboxError(error) && error.budget === "steps";
+            throw error;
+          } finally { state.active = false; if (!interrupted) delete state.activeFrame; release(); }
         }
         const frame = name === "use" ? context?.reflectionFrame : undefined;
         const restored = frame?.state as {resources: DisposableResource[]} | undefined;
@@ -87,7 +91,7 @@ export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure
         if (name === "move") {
           const moved: SandboxObject = Object.create(null);
           disposableStackStates.set(moved, { disposed: false, active: false, resources: state.resources });
-          setSandboxPrototype(moved, prototype, budget);
+          storePrototype(moved, prototype);
           state.resources = [];
           state.disposed = true;
           createDataCheckpoint(budget, context)(moved, 0, true);

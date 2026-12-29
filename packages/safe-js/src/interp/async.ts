@@ -714,6 +714,8 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   if (context.generatorYield === undefined) throw new TypeError("Missing async function suspension identity.");
   const prepared = prepareAwaitedPromise(value, context.budget, callContext);
   const awaited = prepared instanceof Promise ? await prepared : prepared;
+  if (context.scope.resourceState?.awaitFrame !== undefined && context.scope.resourceState.awaitFrame === callContext?.reflectionFrame)
+    delete context.scope.resourceState.awaitFrame;
   if (node.nodeId !== undefined && context.generatorExpressionStates?.get(node.nodeId)?.kind === "await") {
     const expressions = new Map(context.generatorExpressionStates);
     expressions.delete(node.nodeId);

@@ -84,26 +84,38 @@ export function getRegexMember(
   budget: Budget,
   context?: SandboxCallContext
 ): SandboxValue | Promise<SandboxValue> {
-  if (property === "source") return escapeRegexSource(target.source, budget);
+  if (property === "source") {
+    const frame = context?.reflectionFrame;
+    const state = (frame === undefined ? {index: 0, text: "", escaped: false, inClass: false}
+      : frame.state ??= {index: 0, text: "", escaped: false, inClass: false}) as {
+      index: number; text: string; escaped: boolean; inClass: boolean;
+    };
+    const release = retainValues(budget, () => [target, state]);
+    try { return escapeRegexSource(target.source, budget, state); } finally { release(); }
+  }
   if (property === "flags") {
-    const state = context?.nativeStringFrame ?? createNativeStringFrame("regexp-flags", target);
-    state.phase = "flags";
+    const frame = context?.reflectionFrame;
+    const state = (frame === undefined ? context?.nativeStringFrame ?? createNativeStringFrame("regexp-flags", target)
+      : frame.state ??= {phase: "flags", index: 0, text: ""}) as unknown as {
+      phase: string; index: number; text: string; property?: PropertyOperationState;
+    };
+    if (state.phase === "init") state.phase = "flags";
     const entries = Object.entries(regexFlagProperties);
     const release = retainValues(budget, () => [target, state as unknown as SandboxValue]);
     const read = (): string | Promise<string> => {
       if (state.index === entries.length) return budget.allocateString(state.text);
-      budget.visitNode();
+      if (state.phase !== "read") { budget.visitNode(); state.phase = "read"; }
       const [key, flag] = entries[state.index];
       const descriptor = context?.getProperty === undefined
         ? getSandboxPropertyDescriptor(target, key, budget) : undefined;
       const value = context?.getProperty !== undefined
-        ? context.getProperty(target, key)
+        ? context.getProperty(target, key, context.sourceReference, state.property ??= {phase: "init"})
         : descriptor !== undefined
           ? readPropertyDescriptor(descriptor, target, context)
           : target.flags.includes(flag);
       const append = (value: SandboxValue): string | Promise<string> => {
         if (value) state.text += flag;
-        state.index++;
+        state.index++; state.phase = "flags"; delete state.property;
         return read();
       };
       return value instanceof Promise ? value.then(append) : append(value);
@@ -130,38 +142,24 @@ export function getRegexMember(
   });
 }
 
-function escapeRegexSource(source: string, budget?: Budget): string {
-  let text = "";
-  let escaped = false;
-  let inClass = false;
-  for (const character of source) {
-    budget?.visitNode();
-    if (
-      character === "\n" ||
-      character === "\r" ||
-      character === "\u2028" ||
-      character === "\u2029"
-    ) {
-      if (escaped) text = text.slice(0, -1);
-      text +=
-        character === "\n"
-          ? "\\n"
-          : character === "\r"
-            ? "\\r"
-            : character === "\u2028"
-              ? "\\u2028"
-              : "\\u2029";
-      escaped = false;
+function escapeRegexSource(source: string, budget: Budget, state: {index: number; text: string; escaped: boolean; inClass: boolean}): string {
+  while (state.index < source.length) {
+    budget.visitNode();
+    const character = String.fromCodePoint(source.codePointAt(state.index)!);
+    if (character === "\n" || character === "\r" || character === "\u2028" || character === "\u2029") {
+      if (state.escaped) state.text = state.text.slice(0, -1);
+      state.text += character === "\n" ? "\\n" : character === "\r" ? "\\r" : character === "\u2028" ? "\\u2028" : "\\u2029";
+      state.escaped = false;
     } else {
-      if (!escaped && character === "[") inClass = true;
-      if (!escaped && character === "]") inClass = false;
-      text += character === "/" && !escaped && !inClass ? "\\/" : character;
-      escaped = character === "\\" && !escaped;
+      if (!state.escaped && character === "[") state.inClass = true;
+      if (!state.escaped && character === "]") state.inClass = false;
+      state.text += character === "/" && !state.escaped && !state.inClass ? "\\/" : character;
+      state.escaped = character === "\\" && !state.escaped;
     }
-    budget?.allocateString(text);
+    budget.allocateString(state.text);
+    state.index += character.length;
   }
-  text = text === "" ? "(?:)" : text;
-  return budget === undefined ? text : budget.allocateString(text);
+  return budget.allocateString(state.text === "" ? "(?:)" : state.text);
 }
 
 export function setRegexMember(

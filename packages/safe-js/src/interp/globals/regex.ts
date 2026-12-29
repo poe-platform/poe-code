@@ -1,3 +1,4 @@
+import {createRegexParseState, type RegexParseState} from "../regex/parse.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
 import {reflectionMethods} from "../reflection-frame.js";
@@ -19,7 +20,7 @@ import {
 import { CompileScope } from "../regex/compile-guard.js";
 import { SandboxError, type Budget, type CompileOwner } from "../budget.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, installRegexPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, installRegexPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { callRegexMethod, getRegexMember, regexFlagProperties, regexSearch, type RegexMethodName } from "../methods/regex.js";
 import { regexMatch, regexReplace } from "../methods/string.js";
@@ -33,9 +34,9 @@ import { setSandboxProperty } from "../interpreter.js";
 import { regexSplit } from "../methods/regex-split.js";
 
 type RegexConstructionState = {
-  phase: "match" | "constructor" | "source" | "flags" | "prototype" | "source-string" | "flags-string";
+  phase: "match" | "constructor" | "source" | "flags" | "prototype" | "source-string" | "flags-string" | "compile";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; regexLike: boolean;
-  sourceValue?: SandboxValue; flagsValue?: SandboxValue; prototype?: SandboxValue; source: string;
+  sourceValue?: SandboxValue; flagsValue?: SandboxValue; prototype?: SandboxValue; source: string; flags?: string; parser?: RegexParseState;
 };
 
 type RegexCompileState = {
@@ -76,7 +77,8 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       ?? {phase: "match", property: {phase: "init"}, regexLike: false, source: ""};
     if (frame !== undefined) frame.state = state as unknown as SandboxValue;
     const retained = {};
-    budget.setRetainedValues(retained, () => [...args, state.source, state.prototype, state.conversion?.hook,
+    budget.setRetainedValues(retained, () => [...args, state.source, state.flags, state.prototype,
+      state.conversion?.hook, state.parser,
       ...(state.regexLike && !isSandboxRegex(args[0]) ? [state.sourceValue, state.flagsValue] : [])]);
     const read = async (target: SandboxValue, key: PropertyKey) => {
       const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(target, key, budget) : undefined;
@@ -124,18 +126,22 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         state.source = state.sourceValue === undefined ? "" : await string(state.sourceValue);
         delete state.sourceValue; delete state.conversion; state.phase = "flags-string";
       }
-      const flagText = state.flagsValue === undefined ? "" : await string(state.flagsValue);
-      delete state.flagsValue; delete state.conversion;
+      if (state.phase === "flags-string") {
+        state.flags = state.flagsValue === undefined ? "" : await string(state.flagsValue);
+        delete state.flagsValue; delete state.conversion;
+        state.parser = createRegexParseState(); state.phase = "compile";
+      }
       const regex = createSandboxRegex(
         state.source,
-        flagText,
+        state.flags!,
         0,
-        compilation
+        compilation,
+        state.parser
       );
-      setSandboxPrototype(regex,
-        typeof state.prototype === "object" && state.prototype !== null ? state.prototype
-          : getFunctionRealmPrototype(construct ? context?.newTarget : undefined, "RegExp", prototype),
-        budget);
+      const parent = typeof state.prototype === "object" && state.prototype !== null ? state.prototype
+        : getFunctionRealmPrototype(construct ? context?.newTarget : undefined, "RegExp", prototype);
+      if (getSandboxPrototype(regex, budget) === parent) setSandboxPrototype(regex, parent, budget);
+      else storePrototype(regex, parent);
       if (compilation !== context?.compilation) {
         reconcileCompiledValues(budget, [regex], compilation);
       }
@@ -360,7 +366,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         return getRegexMember(receiver, name, budget, context);
       }
     });
-    if (name === "flags") nativeStringMethods.set(getter, "regexp-flags");
+    if (name === "flags" || name === "source") reflectionMethods.set(getter, name === "flags" ? "RegExp.flags" : "RegExp.source");
     Object.defineProperty(prototype, name, { get: accessorAdapter(getter, "get"), configurable: true });
   }
   installRegexPrototype(options.budget, prototype, constructor);

@@ -95,7 +95,7 @@ import {
   readPromiseCancellation,
   registerPromiseCancellation
 } from "./cancel.js";
-import { parseRegex, type RegexPattern } from "./regex/parse.js";
+import { parseRegex, type RegexParseState, type RegexPattern } from "./regex/parse.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
@@ -774,14 +774,15 @@ export function createSandboxRegex(
   source: string,
   flags = "",
   lastIndex: SandboxValue = 0,
-  compilation?: CompileScope
+  compilation?: CompileScope,
+  parseState?: RegexParseState
 ): SandboxRegex {
   if (typeof source !== "string" || typeof flags !== "string") {
     throw new TypeError(
       "Invalid sandbox RegExp source or flags: expected own string data properties."
     );
   }
-  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length);
+  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length, parseState);
   const regex = { kind: "regex", source, flags, lastIndex } as SandboxRegex;
   const storage = Object.create(null) as SandboxObject;
   Object.defineProperty(storage, "lastIndex", { value: lastIndex, writable: true });

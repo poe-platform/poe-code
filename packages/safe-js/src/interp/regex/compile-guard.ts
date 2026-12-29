@@ -44,16 +44,21 @@ export class CompileScope {
   }
 }
 
+export type RegexCompileProgress = { allocations: number; depth: number; work: number };
+
 export class RegexCompileGuard {
   private allocations = 0;
   private depth = 0;
   private readonly ticket?: CompileTicket;
   private retained = false;
 
-  constructor(private readonly scope?: CompileScope) {
+  constructor(private readonly scope?: CompileScope, private readonly progress?: RegexCompileProgress) {
+    this.allocations = progress?.allocations ?? 0;
+    this.depth = progress?.depth ?? 0;
     if (scope?.owner !== undefined) {
       this.ticket = scope.owner.budget.createCompileTicket(scope.owner);
       scope.tickets.add(this.ticket);
+
     }
   }
 
@@ -65,9 +70,18 @@ export class RegexCompileGuard {
   }
 
   work(units: number): void {
+    if (this.progress !== undefined) { this.progress.work += units; return; }
     const budget = this.scope?.owner?.budget;
     if (budget === undefined) return;
     for (let index = 0; index < units; index += 1) budget.visitNode();
+  }
+
+  drain(): void {
+    if (this.progress === undefined) return;
+    while (this.progress.work > 0) {
+      this.scope?.owner?.budget.visitNode();
+      this.progress.work--;
+    }
   }
 
   allocate(units: number): void {
@@ -85,6 +99,7 @@ export class RegexCompileGuard {
       this.ticket.owner.budget.resizeCompileTicket(this.ticket, next);
     }
     this.allocations = next;
+    if (this.progress !== undefined) this.progress.allocations = next;
   }
 
   array(length: number): void {
@@ -102,10 +117,12 @@ export class RegexCompileGuard {
       });
     }
     this.depth = next;
+    if (this.progress !== undefined) this.progress.depth = next;
   }
 
   leaveGroup(): void {
     this.depth -= 1;
+    if (this.progress !== undefined) this.progress.depth = this.depth;
   }
 
   preflight(source: string, flags: string): void {

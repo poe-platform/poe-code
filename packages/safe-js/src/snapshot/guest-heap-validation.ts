@@ -1664,6 +1664,144 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if (["RegExp.create", "RegExp.source", "RegExp.flags"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid RegExp frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      if (node.operation === "RegExp.source") {
+        fields(progress, ["index", "text", "escaped", "inClass"]);
+        integer(progress.index);
+        if (typeof progress.text !== "string" || typeof progress.escaped !== "boolean" || typeof progress.inClass !== "boolean" || node.call !== undefined)
+          throw new TypeError("Invalid RegExp source escaping progress.");
+      } else if (node.operation === "RegExp.flags") {
+        fields(progress, ["phase", "index", "text"], ["property"]);
+        if (!["flags", "read"].includes(String(progress.phase)) || integer(progress.index) > 8 || typeof progress.text !== "string")
+          throw new TypeError("Invalid RegExp flags progress.");
+        if (progress.property !== undefined) {
+          if (progress.phase !== "read") throw new TypeError("Unexpected RegExp flag lookup.");
+          reference(progress.property, ["object"]);
+        }
+      } else {
+        fields(progress, ["phase", "property", "regexLike", "source"], ["conversion", "sourceValue", "flagsValue", "prototype", "flags", "parser"]);
+        const phase = String(progress.phase);
+        if (!["match", "constructor", "source", "flags", "prototype", "source-string", "flags-string", "compile"].includes(phase) ||
+            typeof progress.regexLike !== "boolean" || typeof progress.source !== "string") throw new TypeError("Invalid RegExp construction progress.");
+        reference(progress.property, ["object"]);
+        if (progress.conversion !== undefined) {
+          if (phase !== "source-string" && phase !== "flags-string") throw new TypeError("Unexpected RegExp conversion.");
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1)
+            throw new TypeError("Invalid RegExp conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+        if (phase === "compile") {
+          if (typeof progress.flags !== "string" || progress.conversion !== undefined || progress.sourceValue !== undefined ||
+              progress.flagsValue !== undefined || node.call !== undefined) throw new TypeError("Invalid RegExp compilation phase.");
+          const parser = record(reference(progress.parser, ["object"]).entries);
+          fields(parser, ["position", "captureCount", "hasNamedCaptures", "namedGroups", "flags", "frames", "progress"], ["totalCaptureCount", "value"]);
+          if (integer(parser.position) > progress.source.length || typeof parser.hasNamedCaptures !== "boolean") throw new TypeError("Invalid RegExp parser position.");
+          const captureCount = integer(parser.captureCount);
+          if (parser.totalCaptureCount !== undefined) integer(parser.totalCaptureCount);
+          const accounting = record(reference(parser.progress, ["object"]).entries);
+          fields(accounting, ["allocations", "depth", "work"]);
+          for (const value of Object.values(accounting)) integer(value);
+          const flags = record(reference(parser.flags, ["object"]).entries);
+          fields(flags, ["hasIndices", "global", "sticky", "unicode", "unicodeSets", "ignoreCase", "multiline", "dotAll"]);
+          if (Object.values(flags).some(value => typeof value !== "boolean")) throw new TypeError("Invalid RegExp parser flags.");
+          const groups = record(reference(parser.namedGroups, ["object"]).entries);
+          for (const indices of Object.values(groups)) {
+            for (const index of array(reference(indices, ["array"]).items)) {
+              if (integer(index) === 0 || integer(index) > captureCount) throw new TypeError("Invalid RegExp capture index.");
+            }
+          }
+          const frames = array(reference(parser.frames, ["array"]).items);
+          if (frames.length === 0 || accounting.work === 0) throw new TypeError("Missing RegExp compiler continuation.");
+          const values: unknown[] = parser.value === undefined ? [] : [parser.value];
+          const frameFields: Record<string, [number, string[], string[]]> = {
+            pattern: [4, ["flagIndex"], ["body"]], alternation: [1, ["alternatives"], []], sequence: [2, ["elements"], []],
+            quantified: [4, ["start"], ["body", "quantifier"]], atom: [1, [], []],
+            group: [4, ["start", "capturing", "lookbehind"], ["negated", "name", "modifiers", "index"]],
+            modifiers: [1, ["start", "enabled", "modifiers"], []],
+            class: [5, ["start", "negated", "items"], ["left", "rangePosition"]], classItem: [1, ["start"], ["escapeStart"]],
+            set: [5, ["start", "negated", "items", "index", "stringIndex", "itemStrings", "strings"], ["item", "operation"]],
+            setItem: [5, ["start", "values", "value"], []], setCharacter: [1, ["start"], []],
+            escape: [12, ["start", "inClass", "escaped", "end", "index", "begin", "value"], []],
+            hex: [1, ["length", "name", "start"], ["identity"]], captures: [0, ["index", "count", "escaped", "characterClass"], []],
+            name: [5, ["start", "value", "character", "begin", "index"], []],
+            validate: [3, ["node", "children", "index", "names", "seen", "childNames", "nameIndex"], []],
+            quantifier: [2, ["start"], ["min", "max"]], decimal: [1, ["start"], []]
+          };
+          for (let index = 0; index < frames.length; index++) {
+            const frame = record(reference(frames[index], ["object"]).entries), kind = String(frame.kind);
+            if (!Object.hasOwn(frameFields, kind)) throw new TypeError("Invalid RegExp grammar frame.");
+            const [lastStep, required, optional] = frameFields[kind];
+            fields(frame, ["kind", "step", ...required], optional);
+            if (integer(frame.step) > lastStep || (index === 0) !== (kind === "pattern")) throw new TypeError("Invalid RegExp grammar position.");
+            for (const key of ["start", "end", "begin", "rangePosition", "escapeStart"]) {
+              if (frame[key] !== undefined && integer(frame[key]) > progress.source.length) throw new TypeError("Invalid RegExp input position.");
+            }
+            for (const key of ["flagIndex", "count", "length", "stringIndex", "nameIndex"]) if (frame[key] !== undefined) integer(frame[key]);
+            if (kind === "pattern" && integer(frame.flagIndex) > progress.flags.length) throw new TypeError("Invalid RegExp flag position.");
+            if (kind !== "escape" && frame.index !== undefined && !absent(frame.index)) integer(frame.index);
+            for (const key of ["capturing", "lookbehind", "negated", "enabled", "inClass", "characterClass", "strings", "itemStrings"]) {
+              if (frame[key] !== undefined && typeof frame[key] !== "boolean") throw new TypeError("Invalid RegExp grammar flag.");
+            }
+            if (frame.escaped !== undefined && typeof frame.escaped !== (kind === "escape" ? "string" : "boolean")) throw new TypeError("Invalid RegExp escape progress.");
+            for (const key of ["name", "character", "identity"]) if (frame[key] !== undefined && typeof frame[key] !== "string") throw new TypeError("Invalid RegExp grammar text.");
+            if (frame.operation !== undefined && frame.operation !== "intersection" && frame.operation !== "subtraction") throw new TypeError("Invalid RegExp set operation.");
+            if (frame.seen !== undefined) {
+              const seen = record(reference(frame.seen, ["object"]).entries);
+              if (Object.values(seen).some(value => value !== true)) throw new TypeError("Invalid RegExp capture names.");
+            }
+            for (const key of ["alternatives", "elements", "items", "values", "children", "names", "childNames"]) {
+              if (frame[key] !== undefined) values.push(...array(reference(frame[key], ["array"]).items));
+            }
+            for (const key of ["body", "left", "item", "node", "value", "modifiers", "quantifier", "min", "max"]) if (frame[key] !== undefined) values.push(frame[key]);
+          }
+          const visited = new Set<unknown>();
+          while (values.length > 0) {
+            const value = values.pop();
+            if (value === undefined || absent(value) || typeof value === "string" || typeof value === "number") continue;
+            const ref = record(value);
+            if (ref.kind === "number" && ["Infinity", "-Infinity", "NaN", "-0"].includes(String(ref.value))) continue;
+            const data = reference(value, ["object", "array"]);
+            if (visited.has(data)) continue;
+            visited.add(data);
+            if (data.kind === "array") { values.push(...array(data.items)); continue; }
+            const item = record(data.entries), type = item.type;
+            if (type === undefined) {
+              if (item.items !== undefined) {
+                fields(item, ["negated", "items"], ["operation", "strings"]);
+                if (typeof item.negated !== "boolean") throw new TypeError("Invalid RegExp character set.");
+                values.push(item.items);
+              } else if (item.min !== undefined) {
+                fields(item, ["min"], ["max"]); values.push(item.min); if (item.max !== undefined) values.push(item.max);
+              } else {
+                fields(item, [], ["ignoreCase", "multiline", "dotAll"]);
+                if (Object.values(item).some(value => typeof value !== "boolean")) throw new TypeError("Invalid RegExp modifiers.");
+              }
+              continue;
+            }
+            const nodeFields: Record<string, [string[], string[]]> = {
+              empty: [[], []], dot: [[], []], literal: [["value"], []], character: [["value"], []],
+              namedBackreference: [["name"], []], backreference: [["index"], []], anchor: [["kind"], []],
+              wordBoundary: [["negated"], []], kind: [["kind", "negated"], []], range: [["from", "to"], []],
+              property: [["value", "negated"], ["strings"]], strings: [["values"], []], set: [["value"], []],
+              characterClass: [["negated", "items"], ["operation", "strings"]], sequence: [["elements"], []],
+              alternation: [["alternatives"], []], group: [["capturing", "body"], ["index", "name", "modifiers"]],
+              lookahead: [["negated", "body"], []], lookbehind: [["negated", "body"], []],
+              quantifier: [["body", "min", "greedy"], ["max"]]
+            };
+            if (!Object.hasOwn(nodeFields, String(type))) throw new TypeError("Invalid compiled RegExp node.");
+            fields(item, ["type", ...nodeFields[String(type)][0]], nodeFields[String(type)][1]);
+            for (const key of ["negated", "capturing", "greedy", "strings"]) if (item[key] !== undefined && typeof item[key] !== "boolean") throw new TypeError("Invalid compiled RegExp flag.");
+            for (const key of ["name", "from", "to"]) if (item[key] !== undefined && typeof item[key] !== "string") throw new TypeError("Invalid compiled RegExp text.");
+            if (item.index !== undefined && !absent(item.index)) integer(item.index);
+            for (const key of ["value", "values", "items", "elements", "alternatives", "body", "modifiers", "min", "max"]) if (item[key] !== undefined) values.push(item[key]);
+          }
+        } else if (progress.flags !== undefined || progress.parser !== undefined) throw new TypeError("Unexpected RegExp parser.");
+      }
+    }
     if (node.operation === "Class.key" || node.operation === "Class.heritage") {
       if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
           (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined

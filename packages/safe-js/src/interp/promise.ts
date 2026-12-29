@@ -85,12 +85,16 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
   const prototype = getSandboxPrototype(promise, budget);
   if (prototype !== null) setSandboxPrototype(promise, prototype, budget);
   const resolverState = {promise, settled: false};
+  const fulfillNative: typeof fulfill = value => {
+    resolverState.settled = true;
+    fulfill(value);
+  };
   const rejectNative = (reason: unknown) => {
     resolverState.settled = true;
     reject(reason);
   };
   pendingPromiseRejectors.set(promise, rejectNative);
-  pendingPromiseFulfillers.set(promise, fulfill);
+  pendingPromiseFulfillers.set(promise, fulfillNative);
   const continuation: Extract<PromiseContinuation, {kind: "capability"}> = {kind: "capability", state: resolverState};
   trackPromiseContinuation(promise, continuation);
   const resolvers = (["fulfilled", "rejected"] as const).map(status => {
@@ -139,7 +143,7 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
     if (status === "fulfilled") reflectionMethods.set(resolver, "Promise.fulfill");
     return resolver;
   });
-  return {promise, resolve: resolvers[0], reject: resolvers[1], fulfill, rejectNative};
+  return {promise, resolve: resolvers[0], reject: resolvers[1], fulfill: fulfillNative, rejectNative};
 }
 
 export function attachPendingPromiseReaction(

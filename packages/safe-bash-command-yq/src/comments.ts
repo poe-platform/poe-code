@@ -235,7 +235,18 @@ export async function formatCommentEdits(doc: import("yaml").Document<Node>, yam
       if (value && !block && edits.head_comment) tail += (tail ? "\n" : "") + comment(edits.head_comment);
       if (remainingLine) tail = `\n${remainingLine}` + (tail ? `\n${tail}` : "");
       if (tail) {
-        if (next && !block) {
+        if (node === doc.contents && yaml.isCollection(node) && node.flow) {
+          // A flow node's comment is inline. Render its footer separately so
+          // neither a one-line footer nor an existing line comment changes kind.
+          const stringify = node.toString.bind(node);
+          node.toString = (context, onComment, onChompKeep) => {
+            const text = stringify(context, onComment, onChompKeep);
+            if (!context) return text;
+            onComment?.();
+            const inline = node.comment ? ` ${context.options.commentString(node.comment)}` : "";
+            return `${text}${inline}\n${context.options.commentString(tail)}`;
+          };
+        } else if (next && !block) {
           next.commentBefore = tail + (next.commentBefore ? `\n${next.commentBefore}` : "");
           if (keyLineTarget !== undefined && remainingLine) next.spaceBefore = true;
         } else {

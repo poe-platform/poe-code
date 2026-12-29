@@ -4,7 +4,7 @@ import { readPropertyDescriptor } from "../accessors.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { containingSegment, createSandboxSegmenter, createSandboxSegments, segmenterState, segmentState, segmenterOptions } from "../intl-segmenter.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
-import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
@@ -92,28 +92,50 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         segmenterState(receiver);
-        const release = retainValues(budget, () => [receiver, input]);
+        const frame = context?.reflectionFrame;
+        const progress = (frame?.state ?? {phase: "input", index: 0}) as {phase: "input" | "cost"; index: number; text?: string};
+        if (frame !== undefined) frame.state = progress;
+        const release = retainValues(budget, () => [receiver, input, progress]);
         try {
-          const text = await sandboxString(input, budget, context);
-          budget.visitNode(text.length);
-          const value = createSandboxSegments({ segmenter: receiver as ReturnType<typeof createIntrinsicObject>, input: text });
-          setSandboxPrototype(value, segmentsPrototype, budget);
+          if (progress.phase === "input") {
+            progress.text = await sandboxString(input, budget, context, new Set(),
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            if (frame !== undefined) delete frame.conversion;
+            progress.phase = "cost";
+          }
+          while (progress.index < progress.text!.length) {
+            const cost = Math.min(progress.text!.length - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+            budget.visitNode(cost); progress.index += cost;
+          }
+          const value = createSandboxSegments({ segmenter: receiver as ReturnType<typeof createIntrinsicObject>, input: progress.text! });
+          storePrototype(value, segmentsPrototype);
           return allocateProducedSandboxValue(value, budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true }
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "segment")!.value, "Intl.Segmenter.segment");
   const containing = createSandboxClosure({
     guest: true, sandbox: true, name: "containing", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       segmentState(receiver, false);
-      const release = retainValues(budget, () => [receiver, input]);
+      const frame = context?.reflectionFrame;
+      const progress = (frame?.state ?? {phase: "input", index: 0, source: receiver}) as {
+        phase: "input" | "cost"; index: number; source: SandboxValue; offset?: number;
+      };
+      if (frame !== undefined) frame.state = progress;
+      const release = retainValues(budget, () => [receiver, input, progress]);
       try {
-        const number = await sandboxNumber(input, budget, context);
-        const index = Number.isNaN(number) ? 0 : Math.trunc(number);
-        return allocateIntrinsicData(containingSegment(receiver, index, false, budget), budget);
+        if (progress.phase === "input") {
+          const number = await sandboxNumber(input, budget, context, false,
+            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          if (frame !== undefined) delete frame.conversion;
+          progress.offset = Number.isNaN(number) ? 0 : Math.trunc(number);
+          progress.phase = "cost";
+        }
+        return allocateIntrinsicData(containingSegment(receiver, progress.offset!, false, budget, progress), budget);
       } finally { release(); }
     }
   });
@@ -122,9 +144,15 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
     call: (_args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const state = segmentState(context?.thisValue, false);
-      budget.visitNode(state.input.length);
+      const frame = context?.reflectionFrame;
+      const progress = (frame?.state ?? {index: 0, source: context?.thisValue}) as {index: number; source: SandboxValue};
+      if (frame !== undefined) frame.state = progress;
+      while (progress.index < state.input.length) {
+        const cost = Math.min(state.input.length - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+        budget.visitNode(cost); progress.index += cost;
+      }
       const value = createSandboxSegments({ segmenter: state.segmenter, input: state.input, index: 0 });
-      setSandboxPrototype(value, iteratorPrototype, budget);
+      storePrototype(value, iteratorPrototype);
       return allocateProducedSandboxValue(value, budget);
     }
   });
@@ -134,10 +162,16 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       const state = segmentState(receiver, true);
-      const value = containingSegment(receiver, state.index!, true, budget);
+      const frame = context?.reflectionFrame;
+      const progress = (frame?.state ?? {index: 0, source: receiver}) as {index: number; source: SandboxValue};
+      if (frame !== undefined) frame.state = progress;
+      const value = containingSegment(receiver, state.index!, true, budget, progress);
       return allocateIntrinsicData({ value, done: value === undefined }, budget);
     }
   });
+  reflectionMethods.set(containing, "Segments.containing");
+  reflectionMethods.set(iterate, "Segments.iterator");
+  reflectionMethods.set(next, "SegmentIterator.next");
   Object.defineProperties(segmentsPrototype, {
     containing: { value: containing, writable: true, configurable: true },
     [Symbol.iterator]: { value: iterate, writable: true, configurable: true }

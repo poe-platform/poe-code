@@ -58,4 +58,4 @@ See the [engine's supported components and model limits](../safe-bash-circuit-en
 The engine is an independent implementation of the supported plain-text format;
 unsupported components are errors, not skipped circuit branches. These are
 private workspaces bundled into poe-code. The browser preview has no runtime
-dependencies; the shell plugin uses the optional `@poe-platform/safe-bash` peer.
+dependencies; the shell plugin uses the published `@poe-platform/safe-bash` peer.

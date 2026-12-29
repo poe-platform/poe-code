@@ -141,7 +141,10 @@ function implicitDate(text: string, source: Parts, step: () => void): Parts | un
     if (!m[3] && (month < source.month || month === source.month && Number(m[2]) < source.day)) year++;
     return base(year, month, Number(m[2]));
   }
-  const lower = text.toLowerCase(); const start = ordinal(source.year, source.month, source.day);
+  const lower = text.toLowerCase();
+  const month = months.findIndex(name => name === lower || name.slice(0, 3) === lower);
+  if (month >= 0) return base(source.year, month + 1);
+  const start = ordinal(source.year, source.month, source.day);
   if (["today", "tomorrow", "yesterday"].includes(lower)) return fromOrdinal(start + (lower === "tomorrow" ? 1 : lower === "yesterday" ? -1 : 0));
   const weekday = weekdays.indexOf(lower);
   if (weekday >= 0) return fromOrdinal(start + ((weekday - (start - 1) % 7 + 7) % 7 || 7));

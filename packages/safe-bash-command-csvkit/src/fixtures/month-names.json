@@ -1,0 +1,79 @@
+[
+  {
+    "label": "abbreviations",
+    "stdin": "month\nDec\nJan\nFeb\nMar\nNov\n",
+    "flags": [],
+    "csvsort": "month\n0001-01-01\n0001-02-01\n0001-03-01\n0001-11-01\n0001-12-01\n",
+    "csvjson": "[{\"month\": \"0001-12-01\"}, {\"month\": \"0001-01-01\"}, {\"month\": \"0001-02-01\"}, {\"month\": \"0001-03-01\"}, {\"month\": \"0001-11-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n0001-01-01\n0001-02-01\n0001-03-01\n0001-11-01\n0001-12-01\n"
+  },
+  {
+    "label": "full-names",
+    "stdin": "month\nDecember\nJanuary\nFebruary\nMarch\n",
+    "flags": [],
+    "csvsort": "month\n0001-01-01\n0001-02-01\n0001-03-01\n0001-12-01\n",
+    "csvjson": "[{\"month\": \"0001-12-01\"}, {\"month\": \"0001-01-01\"}, {\"month\": \"0001-02-01\"}, {\"month\": \"0001-03-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n0001-01-01\n0001-02-01\n0001-03-01\n0001-12-01\n"
+  },
+  {
+    "label": "lowercase",
+    "stdin": "month\ndec\njan\nfeb\n",
+    "flags": [],
+    "csvsort": "month\n0001-01-01\n0001-02-01\n0001-12-01\n",
+    "csvjson": "[{\"month\": \"0001-12-01\"}, {\"month\": \"0001-01-01\"}, {\"month\": \"0001-02-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n0001-01-01\n0001-02-01\n0001-12-01\n"
+  },
+  {
+    "label": "mixed-case",
+    "stdin": "month\ndEc\njAn\nfEb\n",
+    "flags": [],
+    "csvsort": "month\n0001-01-01\n0001-02-01\n0001-12-01\n",
+    "csvjson": "[{\"month\": \"0001-12-01\"}, {\"month\": \"0001-01-01\"}, {\"month\": \"0001-02-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n0001-01-01\n0001-02-01\n0001-12-01\n"
+  },
+  {
+    "label": "no-inference",
+    "stdin": "month\nDec\nJan\nFeb\n",
+    "flags": [
+      "-I"
+    ],
+    "csvsort": "month\nDec\nFeb\nJan\n",
+    "csvjson": "[{\"month\": \"Dec\"}, {\"month\": \"Jan\"}, {\"month\": \"Feb\"}]",
+    "csvstat": "Text\n",
+    "csvsql": "month\nDec\nFeb\nJan\n"
+  },
+  {
+    "label": "explicit-format",
+    "stdin": "month\nDec\nJan\nFeb\n",
+    "flags": [
+      "--date-format",
+      "%b"
+    ],
+    "csvsort": "month\n1900-01-01\n1900-02-01\n1900-12-01\n",
+    "csvjson": "[{\"month\": \"1900-12-01\"}, {\"month\": \"1900-01-01\"}, {\"month\": \"1900-02-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n1900-01-01\n1900-02-01\n1900-12-01\n"
+  },
+  {
+    "label": "iso-control",
+    "stdin": "month\n2024-12-01\n2024-01-01\n2024-02-01\n",
+    "flags": [],
+    "csvsort": "month\n2024-01-01\n2024-02-01\n2024-12-01\n",
+    "csvjson": "[{\"month\": \"2024-12-01\"}, {\"month\": \"2024-01-01\"}, {\"month\": \"2024-02-01\"}]",
+    "csvstat": "Date\n",
+    "csvsql": "month\n2024-01-01\n2024-02-01\n2024-12-01\n"
+  },
+  {
+    "label": "mixed-text",
+    "stdin": "month\nJan\nwarehouse\nFeb\n",
+    "flags": [],
+    "csvsort": "month\nFeb\nJan\nwarehouse\n",
+    "csvjson": "[{\"month\": \"Jan\"}, {\"month\": \"warehouse\"}, {\"month\": \"Feb\"}]",
+    "csvstat": "Text\n",
+    "csvsql": "month\nFeb\nJan\nwarehouse\n"
+  }
+]

@@ -1695,7 +1695,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property"]);
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property","visited","checkpoint"]);
+    if (node.visited !== undefined && node.visited !== true || node.checkpoint !== undefined && node.checkpoint !== true) throw new TypeError("Invalid helper checkpoint flag.");
+    if (node.checkpoint !== undefined && (!["next", "return"].includes(String(node.operation)) || node.call !== undefined)) throw new TypeError("Invalid helper checkpoint invocation.");
     if(node.position!==undefined && !(node.position===-1 && (node.operation==="zip" || node.operation==="zipKeyed")))integer(node.position);
     if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
@@ -1708,7 +1710,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid helper conversion.");
     }
     if(!Object.hasOwn(iteratorHelperPaths,String(node.operation)) ||
-        !["zip-mode","zip-padding","zip-keys","zip-descriptor","zip-input","zip-padding-prepare","zip-padding-value","zip-finish","acquire-method","acquire-call","acquire-next","limit","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
+        !["zip-mode","zip-padding","zip-keys","zip-descriptor","zip-input","zip-padding-prepare","zip-padding-value","zip-finish","acquire-method","acquire-call","acquire-next","limit","prepare","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
     const receiver=["concat","zip","zipKeyed"].includes(String(node.operation))?undefined:reference(node.receiver,objectKinds);
     if(node.operation==="zip" || node.operation==="zipKeyed"){
       reference(node.creation,["object","guest-object"]);
@@ -1717,11 +1719,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(node.phase!=="concat-method" || helper.method!=="concat" || helper.status!=="start")throw new TypeError("Invalid concat creation.");
     }else if(node.operation==="next" || node.operation==="return"){
       if(receiver===undefined || receiver.kind!=="iterator-helper" || (receiver.status!=="executing" && !(node.operation==="return" && receiver.status==="done")) || (!Object.hasOwn(iteratorHelperPaths,String(receiver.method))) ||
-          (node.operation==="next"?!["concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
+          (node.operation==="next"?!["prepare","concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
         throw new TypeError("Invalid iterator helper invocation.");
     }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
     if (node.property !== undefined) {
-      if (!["next-method", "close-method"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
+      if (!["next-method", "close-method", "done", "value", "concat-next", "inner-method", "inner-next"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
       reference(node.property, ["object"]);
     }
     if (node.conversion !== undefined && node.phase !== "limit") throw new TypeError("Unexpected helper conversion.");
@@ -1729,14 +1731,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         !(typeof node.value === "number" && Number.isSafeInteger(node.value) && node.value >= 0) &&
         !(record(node.value).kind === "number" && record(node.value).value === "Infinity"))
       throw new TypeError("Invalid completed helper limit.");
-    if (node.call === undefined) {
+    if (node.call === undefined && node.checkpoint !== true) {
       if (["next", "return", "concat", "zip", "zipKeyed"].includes(String(node.operation))) throw new TypeError("Missing helper execution call.");
       if (node.phase === "limit" ? !["take", "drop"].includes(String(node.operation)) || node.conversion === undefined ||
           !["exotic-get", "ordinary-get"].includes(String(record(node.conversion).phase))
         : !["next-method", "close-method"].includes(String(node.phase)) || node.property === undefined ||
           record(reference(node.property, ["object"]).entries).phase === "accessor")
         throw new TypeError("Invalid iterator helper preparation checkpoint.");
-    } else {
+    } else if (node.call !== undefined) {
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
     sourceReference(call.sourceReference);
@@ -5271,7 +5273,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");
           } else {
             fields(expression, ["kind", "phase", "current", "index", "scope",
-            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read", "frame", "awaited"]);
+            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read", "frame", "awaited", "closeProperty", "readProperty"]);
             if (expression.frame !== undefined) {
               if (expression.kind !== "for-of-iterator" || expression.async !== true || expression.call !== undefined ||
                   !["next", "close"].includes(String(expression.phase)) || !Object.hasOwn(expression, "awaited") ||
@@ -5281,19 +5283,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (!["left", "body", "next", "close", "read"].includes(String(expression.phase))) throw new TypeError("Invalid for-of phase.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
-              if (expression.kind !== "for-of-iterator" || !["done", "value"].includes(String(expression.read)) || record(expression.call).getter !== true)
+              if (expression.kind !== "for-of-iterator" || !["done", "value"].includes(String(expression.read)) || (expression.readProperty === undefined && record(expression.call).getter !== true))
                 throw new TypeError("Invalid for-of result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined) throw new TypeError("Unexpected for-of result.");
             if (expression.call !== undefined) {
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget", "property"]);
+              if (call.property !== undefined && (call.getter !== true || (expression.closeProperty ?? expression.readProperty ?? (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup) === undefined ||
+                  reference(call.property, ["object"]) !== reference(expression.closeProperty ?? expression.readProperty ?? (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup, ["object"])))
+                throw new TypeError("Invalid iterator property lookup owner.");
               sourceReference(call.sourceReference);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid iterator call arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined &&
+                  (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor"))
+                throw new TypeError("Invalid iterator call arguments.");
               if (call.consumer !== undefined) {
                 reference(call.consumer, ["iterator-consumer"]);
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
@@ -5302,7 +5309,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid iterator call frame.");
               }
-            } else if (expression.phase === "next" || expression.phase === "close") {
+            } else if ((expression.phase === "next" || expression.phase === "close" && expression.closeProperty === undefined) &&
+                (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup === undefined) {
               if (expression.kind !== "for-of-iterator" || expression.async !== true) throw new TypeError("Invalid async iterator suspension.");
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
@@ -5321,6 +5329,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (completion.label !== undefined && typeof completion.label !== "string") throw new TypeError("Invalid iterator close label.");
               if (completion.stackFrames !== undefined && array(completion.stackFrames).some(frame => typeof frame !== "string")) throw new TypeError("Invalid iterator close stack.");
             } else if (Object.hasOwn(expression, "closeCompletion")) throw new TypeError("Unexpected iterator close completion.");
+            if (expression.closeProperty !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.phase !== "close" || expression.awaitState !== undefined || expression.frame !== undefined)
+                throw new TypeError("Invalid iterator close lookup.");
+              const lookup = record(reference(expression.closeProperty, ["object"]).entries);
+              if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator property lookup phase.");
+              if (lookup.phase === "accessor") {
+                callable(lookup.result);
+                if (expression.call === undefined || record(expression.call).getter !== true) throw new TypeError("Missing iterator property getter.");
+              }
+            }
+            if (expression.readProperty !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.phase !== "read" || expression.closeProperty !== undefined)
+                throw new TypeError("Invalid iterator result lookup.");
+              const lookup = record(reference(expression.readProperty, ["object"]).entries);
+              if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator result lookup phase.");
+              if (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                throw new TypeError("Missing iterator result getter.");
+            }
             reference(expression.scope, ["scope-frame"]);
           }
           if (expression.kind !== "yield-delegate" && expression.kind !== "spread") integer(expression.index);
@@ -5359,13 +5385,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               }
               if (iterator.read !== undefined) {
                 const read = record(iterator.read);
-                fields(read, ["iteration", "property", "getter"], ["done", "proxyTarget"]);
+                fields(read, ["iteration", "property"], ["getter", "lookup", "done", "proxyTarget"]);
                 if (read.proxyTarget !== undefined && reference(read.proxyTarget, objectKinds) !== reference(record(expression.call).proxyTarget, objectKinds))
                   throw new TypeError("Invalid async-from-sync Proxy target.");
                 reference(read.iteration, objectKinds);
-                callable(read.getter);
+                if (read.lookup !== undefined) {
+                  if (expression.kind !== "for-of-iterator") throw new TypeError("Invalid iterator read lookup owner.");
+                  const lookup = record(reference(read.lookup, ["object"]).entries);
+                  if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator read lookup phase.");
+                  if (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                    throw new TypeError("Missing iterator result getter.");
+                }
+                if (read.getter !== undefined) callable(read.getter);
+                else if (read.lookup === undefined) throw new TypeError("Missing iterator read state.");
                 if ((expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") || expression.iteration !== undefined ||
-                    !["next", "await", "close"].includes(String(expression.phase)) || record(expression.call).getter !== true ||
+                    !["next", "await", "close"].includes(String(expression.phase)) || (read.lookup === undefined && record(expression.call).getter !== true) ||
                     !["done", "value"].includes(String(read.property)) || (read.property === "value" ? typeof read.done !== "boolean" : read.done !== undefined))
                   throw new TypeError("Invalid async-from-sync result read.");
               }

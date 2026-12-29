@@ -649,9 +649,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   const helper = iteratorHelperStates.get(value);
   if (helper !== undefined) {
-    const active=iteratorHelperExecutions.get(value)?.call;
+    const activeFrame=iteratorHelperExecutions.get(value);
+    const active=activeFrame?.call;
     if ((helper.status === "executing" || helper.status === "done" && (helper.batch !== undefined || helper.creator !== undefined)) &&
-        (active?.frame === undefined && active?.consumer === undefined)) throw new TypeError("Cannot snapshot an executing iterator helper.");
+        (active?.frame === undefined && active?.consumer === undefined && activeFrame?.checkpoint !== true)) throw new TypeError("Cannot snapshot an executing iterator helper.");
     return { kind: "iterator-helper", method: helper.method, status: helper.status,
       ...(helper.creator===undefined?{}:{creator:encode(helper.creator)}),
       ...(helper.batch===undefined?{}:{batch:{...helper.batch,buffer:helper.batch.buffer.map(encode),creator:encode(helper.batch.creator)}}),
@@ -892,12 +893,15 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "for-of-array" ? { ...expression, values: encode(expression.values), current: encode(expression.current), scope: encode(expression.scope) }
             : expression.kind === "for-of-iterator" ? { kind: expression.kind, phase: expression.phase, async: expression.async, index: expression.index,
+              ...(expression.closeProperty === undefined ? {} : {closeProperty: encode(expression.closeProperty)}),
+              ...(expression.readProperty === undefined ? {} : {readProperty: encode(expression.readProperty)}),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), awaited: encode(expression.awaited)}),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),

@@ -194,7 +194,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const template = node.type === "TemplateLiteral" ? (record.expressionStates as Record<string, {phase?: string; index: number}> | undefined)?.[String(node.nodeId)] : undefined;
     const templateBoundary = template?.phase === "string" || template?.phase === "append";
     const enumerationBoundary = enumeration?.kind === "for-in" && (enumeration.phase === "keys" || enumeration.phase === "check");
-    const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true) &&
+    const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true ||
+      checkpointBoundary && ((record.expressionStates as Record<string, {closeProperty?: unknown}> | undefined)?.[String(node.nodeId)]?.closeProperty !== undefined ||
+        (record.expressionStates as Record<string, {readProperty?: unknown}> | undefined)?.[String(node.nodeId)]?.readProperty !== undefined ||
+        (record.expressionStates as Record<string, {iterator?: {read?: {lookup?: unknown}}}> | undefined)?.[String(node.nodeId)]?.iterator?.read?.lookup !== undefined)) &&
       (record.expressionStates as Record<string, {kind:string}> | undefined)?.[String(node.nodeId)]?.kind === "for-of-iterator" &&
       ["next", "close", "read"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
@@ -743,7 +746,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern")) {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
         const adapted = iterator.kind === "async-from-sync" ? iterator as unknown as {
-          read?: {iteration: {id: number}; getter: {id: number}}; cleanup?: {callee: {id: number}}
+          read?: {iteration: {id: number}; getter: {id: number}; lookup?: {id: number}}; cleanup?: {callee: {id: number}}
         } : undefined;
         const adaptedRead = adapted?.read;
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
@@ -751,8 +754,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
         const resultGetter = expression.iteration !== undefined || adaptedRead !== undefined;
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
-        const property = (expression.closeProperty ?? expression.readProperty) as {id: number} | undefined;
-        const proxyRead = expected.kind === "array-pattern" && property !== undefined &&
+        const property = (expression.closeProperty ?? expression.readProperty ?? adaptedRead?.lookup) as {id: number} | undefined;
+        const proxyRead = (expected.kind === "array-pattern" || expected.kind === "for-of") && property !== undefined &&
           (invocation.property as {id?: number} | undefined)?.id === property.id &&
           (heap[String(property.id)] as {entries: {phase: string}}).entries.phase !== "accessor";
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read" : expression.phase !== "await" && expression.phase !== "close" && expression.phase !== "read") || iterator.kind !== "guest" ||

@@ -78,6 +78,7 @@ export function installIteratorHelpers(common:SandboxObject, prototype:SandboxOb
 export async function stepIteratorHelper(state:IteratorHelperState, operation:"next"|"return", realmBudget:Budget, context:SandboxCallContext):Promise<SandboxValue>{
   const budget=realmBudget.forExecution(context.execution?.budget??realmBudget);
   const frame=context.iteratorHelperFrame??createIteratorHelperFrame(operation,context.thisValue);
+  delete frame.checkpoint;
   const joint=state.joint;
   if(frame.phase==="init"){
     if(state.status==="executing")throw new TypeError("Iterator helper is already executing.");
@@ -116,7 +117,7 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
         if(frame.throwing)throw frame.error;
         finish();return createIteratorResult(undefined,true,budget);
       }
-      budget.visitNode();
+      if (!frame.visited) {budget.visitNode(); frame.visited = true;}
       const cursor=joint!==undefined?joint.cursors[frame.position!]:(frame.inner?state.inner:state.outer);
       try{
         switch(frame.phase){
@@ -156,7 +157,8 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           }
           case "concat-next":
-            state.outer!.next=await context.getProperty!(state.outer!.iterator,"next");
+            state.outer!.next=await context.getProperty!(state.outer!.iterator,"next",context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
             state.iterables!.shift();frame.phase="prepare";
             break;
           case "next":
@@ -166,7 +168,8 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             frame.phase="done";
             break;
           case "done":
-            if(await context.getProperty!(frame.result,"done")){
+            if(await context.getProperty!(frame.result,"done",context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState)){
               if(joint!==undefined){
                 joint.cursors[frame.position!]=null;frame.result=undefined;
                 if(joint.mode==="shortest"){frame.position=joint.cursors.length-1;frame.phase="close-method";}
@@ -195,10 +198,12 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           case "value":{
             if(joint!==undefined){
-              (frame.value as SandboxValue[]).push(await context.getProperty!(frame.result,"value"));
+              (frame.value as SandboxValue[]).push(await context.getProperty!(frame.result,"value",context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState));
               frame.result=undefined;frame.position!++;frame.phase="prepare";break;
             }
-            frame.value=await context.getProperty!(frame.result,"value");
+            frame.value=await context.getProperty!(frame.result,"value",context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
             if(frame.inner || state.method==="take" || state.method==="drop" || state.method==="concat")return yieldValue(frame.value);
             if(batch!==undefined){
               if(batch.buffer.length===batch.size)batch.buffer.shift();
@@ -223,7 +228,8 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           }
           case "inner-method":
-            frame.result=await context.getProperty!(state.inner!.iterator,Symbol.iterator);
+            frame.result=await context.getProperty!(state.inner!.iterator,Symbol.iterator,context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
             frame.phase=frame.result===undefined || frame.result===null?"inner-next":"inner-call";
             break;
           case "inner-call":{
@@ -234,7 +240,8 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
             break;
           }
           case "inner-next":
-            state.inner!.next=await context.getProperty!(state.inner!.iterator,"next");
+            state.inner!.next=await context.getProperty!(state.inner!.iterator,"next",context.sourceReference,
+              (frame.property??={phase:"init"}) as import("../property-operation-state.js").PropertyOperationState);
             frame.result=undefined;frame.phase="prepare";
             break;
           case "close-method":case "close":
@@ -254,17 +261,20 @@ export async function stepIteratorHelper(state:IteratorHelperState, operation:"n
           if(!frame.throwing)close(error);
           frame.position=closing?frame.position!-1:joint.cursors.length-1;
           frame.closeMethod=undefined;frame.phase="close-method";
+          delete frame.visited;delete frame.property;
           continue;
         }
-        if(frame.inner || ["callback","inner-method","inner-call","inner-next"].includes(frame.phase)){close(error);continue;}
+        if(frame.inner || ["callback","inner-method","inner-call","inner-next"].includes(frame.phase)){close(error);delete frame.visited;delete frame.property;continue;}
         throw error;
       }
+      delete frame.visited;delete frame.property;
     }
   }catch(error){
-    finish();
+    if (isFatalSandboxError(error) && error.budget === "steps" && context.iteratorHelperFrame !== undefined) frame.checkpoint = true;
+    else finish();
     if(isFatalSandboxError(error) || isFatalHostError(error))throw error;
     throw createThrowCompletion(error,bodyBudget,context.stack).value;
-  }finally{iteratorHelperExecutions.delete(frame.receiver as object);release();}
+  }finally{if (!frame.checkpoint) iteratorHelperExecutions.delete(frame.receiver as object);release();}
 }
 
 async function closeHelperIterator(frame:IteratorHelperFrame,receiver:SandboxValue,budget:Budget,context:SandboxCallContext):Promise<undefined>{

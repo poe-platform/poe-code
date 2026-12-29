@@ -61,15 +61,16 @@ it("validates saved helper limits and preparation phases",async()=>{
 });
 
 it.each([
-  "const it=Object.create(Object.create({next(){return {value:1,done:false}},return(){return {done:true}}}));const h=Iterator.prototype.map.call(it,x=>x);return h.return().done;",
-  "let calls=0;const it=Object.create(Object.create({next(){return {value:1,done:false}},get return(){calls++;return ()=>({done:true})}}));const h=Iterator.prototype.take.call(it,0);h.next();return calls;"
-])("does not publish an incomplete helper execution checkpoint: %s",async source=>{
-  let snapshot:RunSnapshot|undefined;
+  {source:"const it=Object.create(Object.create({next(){return {value:1,done:false}},return(){return {done:true}}}));const h=Iterator.prototype.map.call(it,x=>x);return h.return().done;", expected:true},
+  {source:"let calls=0;const it=Object.create(Object.create({next(){return {value:1,done:false}},get return(){calls++;return ()=>({done:true})}}));const h=Iterator.prototype.take.call(it,0);h.next();return calls;", expected:1}
+])("retains inherited helper closing across one-step checkpoints: $source",async({source,expected})=>{
+  let snapshot:RunSnapshot|undefined,result;
   for(let slice=0;slice<80;slice++){
     const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
-    await expect(task).rejects.toMatchObject({code:'budgetExceeded',budget:'steps'});
+    try{result=await task;break;}
+    catch(error){expect(error).toMatchObject({code:'budgetExceeded',budget:'steps'});}
     snapshot=JSON.parse(await dump(task,{onFailure:'checkpoint'}));
-    if(snapshot?.execution===undefined)return;
+    expect(snapshot?.execution).toBeDefined();
   }
-  throw new Error('No unsupported helper execution reached.');
+  expect(result).toMatchObject({ok:true,returnValue:expected});
 });

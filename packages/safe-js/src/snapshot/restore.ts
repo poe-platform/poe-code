@@ -2593,6 +2593,8 @@ function restoreGuestGenerator(
         : expression.kind === "for-of-array" ? { ...expression, values: deserializeValue(expression.values, state) as SandboxValue,
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "for-of-iterator" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.closeProperty === undefined ? {} : {closeProperty: deserializeValue(expression.closeProperty, state) as SandboxValue}),
+          ...(expression.readProperty === undefined ? {} : {readProperty: deserializeValue(expression.readProperty, state) as SandboxValue}),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, awaited: deserializeValue(expression.awaited!, state) as SandboxValue}),
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
@@ -2601,6 +2603,7 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+            ...(expression.call.property === undefined ? {} : {property: deserializeValue(expression.call.property, state) as SandboxValue}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),

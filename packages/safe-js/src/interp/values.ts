@@ -1945,6 +1945,7 @@ function measureSandboxDataWithSeen(
                     visit(iterator.read?.iteration, depth + 1);
                     visit(iterator.prepare?.value, depth + 1);
                     visit(iterator.read?.getter, depth + 1);
+                    visit(iterator.read?.lookup, depth + 1);
                     visit(iterator.read?.proxyTarget, depth + 1);
                     visit(iterator.cleanup?.reason, depth + 1);
                     visit(iterator.cleanup?.callee, depth + 1);

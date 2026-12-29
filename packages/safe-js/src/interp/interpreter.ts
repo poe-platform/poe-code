@@ -817,6 +817,8 @@ export async function evaluateNode(
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "template" && resumedExpression.phase !== undefined ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
+    resumedExpression.kind === "for-of-iterator" && (resumedExpression.closeProperty !== undefined || resumedExpression.readProperty !== undefined ||
+      "kind" in resumedExpression.iterator && resumedExpression.iterator.kind === "async-from-sync" && resumedExpression.iterator.read?.lookup !== undefined) ||
     "phase" in resumedExpression && resumedExpression.phase === "admit" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
@@ -2671,7 +2673,9 @@ async function evaluateForOfIterator(
     const step: IteratorState = {
       kind: "for-of-iterator", phase, async: node.await === true, value,
       current: undefined, index, scope: context.scope, iterator,
-      ...(closeCompletion === undefined ? {} : {closeCompletion})
+      ...(closeCompletion === undefined ? {} : {closeCompletion}),
+      ...(phase === "close" && saved?.closeProperty !== undefined ? {closeProperty: saved.closeProperty} : {}),
+      ...(phase === "read" && resumeRead && saved?.readProperty !== undefined ? {readProperty: saved.readProperty} : {})
     };
     const callContext = {...context, generatorExpressionStates: new Map([
       ...(context.generatorExpressionStates ?? []), [node.nodeId!, step]
@@ -2679,8 +2683,10 @@ async function evaluateForOfIterator(
     let restoredCall = (phase === "next" ? resumeNext : phase === "read" ? resumeRead : saved?.phase === phase && context.generatorResume?.completed !== true)
       ? saved?.call : undefined;
     if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined) {
-      iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget) => {
-        const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
+      iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget, property) => {
+        if (!getter && phase === "close") delete step.closeProperty;
+        const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}),
+          ...(getter && (property ?? step.closeProperty ?? step.readProperty) !== undefined ? {property: (property ?? step.closeProperty ?? step.readProperty) as SandboxValue} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
         restoredCall = undefined;
         if (phase === "next") resumeNext = false;
         if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator call continuation.");
@@ -2693,12 +2699,25 @@ async function evaluateForOfIterator(
       };
     }
     if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
+      iterator.suspendOperation = async error => {
+        if (error !== undefined) {if (step.call === undefined) await suspendBudgetFailure(error, node, callContext); throw error;}
+        if (step.call === undefined && restoredCall === undefined && context.generatorResume?.checkpoint &&
+            !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+            callContext.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
+        }
+      };
       iterator.prepareValue = async (value, awaitState) => {
+        delete step.closeProperty;
         step.awaitState = awaitState;
         try {return await prepareIteratorValue(value, node, callContext, step);}
         finally {delete step.awaitState;}
       };
       iterator.awaitValue = (awaited, awaitState) => {
+        delete step.closeProperty;
         step.awaitState = awaitState;
         return suspendIteratorValue(awaited, node, callContext, step);
       };
@@ -2710,7 +2729,7 @@ async function evaluateForOfIterator(
     createIteratorCallContinuation("next");
     try {
       if (iterator.awaitValue !== undefined && iterator.resumeAwait !== undefined) {
-        if (resumeNext && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
+        if (resumeNext && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && (saved.iterator.prepare !== undefined || saved.iterator.read?.lookup !== undefined))) {
           resumeNext = false;
           if (saved?.awaitState === undefined) throw new TypeError("Missing iterator await continuation.");
           return await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
@@ -2728,6 +2747,7 @@ async function evaluateForOfIterator(
       delete iterator.invokeOperation;
       delete iterator.awaitValue;
       delete iterator.prepareValue;
+      delete iterator.suspendOperation;
     }
   };
 
@@ -2744,20 +2764,35 @@ async function evaluateForOfIterator(
     }
     const {node: ignoredNode, stackFrames, ...metadata} = completion;
     const closeCompletion = {...metadata, ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]})};
-    createIteratorCallContinuation("close", closeCompletion);
+    const step = createIteratorCallContinuation("close", closeCompletion);
+    const invocation = {...context, generatorExpressionStates: new Map([
+      ...(context.generatorExpressionStates ?? []), [node.nodeId, step]
+    ])};
+    const lookup = saved?.phase !== "close" || saved.closeProperty !== undefined;
+    if (lookup) step.closeProperty ??= {phase: "init"};
+    if (step.closeProperty !== undefined && saved?.call === undefined && context.generatorResume?.checkpoint &&
+        !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        invocation.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     try {
-      if (saved?.phase === "close" && saved.call === undefined && context.generatorResume?.completed !== true &&
-          !("kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
+      if (!lookup && saved?.phase === "close" && saved.call === undefined && context.generatorResume?.completed !== true &&
+          !("kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && (saved.iterator.prepare !== undefined || saved.iterator.read?.lookup !== undefined))) {
         if (saved.awaitState === undefined || iterator.resumeAwait === undefined || iterator.awaitValue === undefined)
           throw new TypeError("Missing iterator close continuation.");
         await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
-      } else await closeIterator(iterator, preserveThrow);
+      } else await closeIterator(iterator, preserveThrow, undefined, step.closeProperty as PropertyOperationState | undefined);
     } catch (error) {
+      if (step.closeProperty !== undefined && step.call === undefined) await suspendBudgetFailure(error, node, invocation);
       if (!preserveThrow || isFatalSandboxError(error) || isFatalHostError(error)) throw error;
     } finally {
       delete iterator.invokeOperation;
       delete iterator.awaitValue;
       delete iterator.prepareValue;
+      delete iterator.suspendOperation;
     }
   };
   try {
@@ -2794,16 +2829,35 @@ async function evaluateForOfIterator(
       let getter = reading ? saved!.call : undefined;
       const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
         step.read = property;
-        if (getter !== undefined && iterator.invokeOperation !== undefined) {
+        const invocation = {...context, generatorExpressionStates: new Map([
+          ...(context.generatorExpressionStates ?? []), [node.nodeId!, step]
+        ])};
+        step.readProperty ??= {phase: "init"};
+        if (getter === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+            context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+            invocation.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
+        }
+        if (getter !== undefined && saved?.readProperty === undefined && iterator.invokeOperation !== undefined) {
           const call = getter;
           getter = undefined;
           if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator getter invocation.");
           const value = await iterator.invokeOperation(call.callee, call.thisValue, call.args, true, call.proxyTarget);
+          delete step.readProperty;
           return {value: call.proxyTarget === undefined ? value : await finishProxyGet(call.proxyTarget, property, value, context.budget, createCoercionContext(context))};
         }
-        return readIteratorResult(iterator, iteration, property, iterator.invokeOperation === undefined ? undefined
-          : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true),
-          iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]));
+        try {
+          const value = await readIteratorResult(iterator, iteration, property, iterator.invokeOperation === undefined ? undefined
+            : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true),
+            iterator.invokeOperation === undefined ? undefined : (callee, args, receiver) => iterator.invokeOperation!(callee, receiver, args, true, args[0]),
+            step.readProperty as PropertyOperationState);
+          delete step.readProperty;
+          getter = undefined;
+          return value;
+        } catch (error) {if (step.call === undefined) await suspendBudgetFailure(error, node, invocation); throw error;}
       };
       let nextValue: SandboxValue;
       try {
@@ -5882,7 +5936,7 @@ async function invokeSandboxClosure(
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
             errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
-        const nativeBudgetFrame = consumer !== undefined || helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || nativeMethod === "regexp-to-string" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
+        const nativeBudgetFrame = consumer !== undefined || helperMethod !== undefined && !["concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || nativeMethod === "regexp-to-string" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
         if (nativeBudgetFrame && (frame !== undefined || consumer !== undefined) && ((nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">).call === undefined &&
             context.generatorResume?.checkpoint && !context.generatorResume.completed &&
             context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {
@@ -5936,7 +5990,7 @@ async function invokeSandboxClosure(
         if (result instanceof Promise) result = await result;
         } catch (error) {
             if (nativeBudgetFrame && (nativeFrame !== undefined || consumer !== undefined) && callNode !== undefined &&
-                (helperMethod === undefined || ["limit", "next-method", "close-method"].includes((nativeFrame as unknown as IteratorHelperFrame).phase)) &&
+                (helperMethod === undefined || (nativeFrame as unknown as IteratorHelperFrame).checkpoint === true || ["limit", "next-method", "close-method"].includes((nativeFrame as unknown as IteratorHelperFrame).phase)) &&
                 (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
                 (reflectionMethod !== "Promise.prototype.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "invoke") &&
                 (reflectionMethod !== "Promise.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase === "then") &&

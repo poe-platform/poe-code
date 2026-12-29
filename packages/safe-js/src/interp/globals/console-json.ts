@@ -6,8 +6,8 @@ import { sandboxOwnKeys } from "../guest-proxy-own-keys.js";
 import { sandboxGetOwnPropertyDescriptor } from "../guest-proxy-descriptor.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
-import { parseJsonWithReviver } from "./json-parse.js";
-import { admitJson } from "./json-admission.js";
+import { parseJson } from "./json-parse.js";
+import {reflectionMethods} from "../reflection-frame.js";
 import { createRawJson, isRawJson } from "../raw-json.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createIntrinsicObject, getBoxedPrototype, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
@@ -101,14 +101,7 @@ export function createConsoleJsonGlobals(
         length: 2,
         call: async ([text, reviver], context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-          const converted = sandboxString(text, budget, context);
-          const source = converted instanceof Promise ? await converted : converted;
-          admitJson(source, budget);
-          if (isSandboxClosure(reviver)) return parseJsonWithReviver(source, reviver, budget, context);
-          return copyJsonToSandbox(
-            JSON.parse(source),
-            budget
-          );
+          return parseJson(text, reviver, budget, context);
         },
         name: "parse"
       }),
@@ -172,6 +165,7 @@ export function createConsoleJsonGlobals(
     const properties = materializeFunctionProperties(method as SandboxClosure);
     hostFunctionMetadata.set(properties, new Map(Object.entries(Object.getOwnPropertyDescriptors(properties))));
   }
+  reflectionMethods.set(globals.JSON.parse as SandboxClosure, "JSON.parse");
   const jsonMethods = Object.entries(globals.JSON);
   for (const [name] of jsonMethods) {
     Object.defineProperty(globals.JSON, name, { enumerable: false });

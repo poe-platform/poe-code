@@ -3449,6 +3449,98 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "JSON.parse") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON parse frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "position", "readers", "walkers"], ["text", "root", "result", "admission", "conversion", "property"]);
+      if (!["text", "admit", "read", "revive", "finish"].includes(phase)) throw new TypeError("Invalid JSON parse phase.");
+      const position = integer(progress.position);
+      if (phase === "text") {
+        if (progress.text !== undefined || position !== 0) throw new TypeError("Unexpected JSON input text.");
+      } else {
+        if (typeof progress.text !== "string" || position > progress.text.length) throw new TypeError("Invalid JSON input position.");
+        if (phase !== "admit") {
+          try {JSON.parse(progress.text);} catch {throw new TypeError("Invalid admitted JSON text.");}
+        }
+      }
+      const readers = array(reference(progress.readers, ["array"]).items);
+      const walkers = array(reference(progress.walkers, ["array"]).items);
+      if ((phase === "read") !== (readers.length > 0) || (phase === "revive") !== (walkers.length > 0))
+        throw new TypeError("Invalid JSON traversal stack.");
+      const records: unknown[] = [];
+      if (phase === "revive" || phase === "finish") records.push(progress.root);
+      else if (progress.root !== undefined) throw new TypeError("Unexpected JSON parse root.");
+      for (let index = 0; index < readers.length; index++) {
+        const reader = record(reference(readers[index], ["object"]).entries), readerPhase = String(reader.phase);
+        fields(reader, ["phase", "index"], ["record", "key"]);
+        integer(reader.index);
+        if (!["start", "key", "child", "after"].includes(readerPhase) ||
+            (index < readers.length - 1) !== (readerPhase === "child")) throw new TypeError("Invalid JSON reader phase.");
+        if (readerPhase === "start") {
+          if (reader.record !== undefined || reader.index !== 0) throw new TypeError("Unexpected JSON reader value.");
+        } else records.push(reader.record);
+        if (readerPhase === "child" ? typeof reader.key !== "string" : reader.key !== undefined) throw new TypeError("Invalid JSON reader key.");
+      }
+      for (let index = 0; index < walkers.length; index++) {
+        const walker = record(reference(walkers[index], ["object"]).entries), walkerPhase = String(walker.phase);
+        fields(walker, ["phase", "holder", "key", "index"], ["record", "value", "context", "keys", "enumerable"]);
+        if (!["start", "get", "classify", "length", "length-number", "keys", "descriptors", "children", "define", "call", "invoke"].includes(walkerPhase) ||
+            index < walkers.length - 1 && walkerPhase !== "define" || typeof walker.key !== "string") throw new TypeError("Invalid JSON reviver phase.");
+        reference(walker.holder, objectKinds);
+        const cursor = integer(walker.index);
+        if (walkerPhase === "start") {
+          if (walker.context !== undefined) throw new TypeError("Unexpected JSON reviver context.");
+        } else reference(walker.context, ["object", "guest-object"]);
+        if (!["start", "get"].includes(walkerPhase) !== Object.hasOwn(walker, "value")) throw new TypeError("Invalid JSON reviver value.");
+        if (walker.record !== undefined && !absent(walker.record)) records.push(walker.record);
+        if (walker.keys !== undefined) {
+          const keys = array(reference(walker.keys, ["array"]).items);
+          if (cursor > keys.length || !["descriptors", "children", "define", "call", "invoke"].includes(walkerPhase)) throw new TypeError("Invalid JSON reviver keys.");
+          for (const key of keys) if (typeof key !== "string") {
+            if (walkerPhase !== "descriptors") throw new TypeError("Invalid JSON reviver property key.");
+            reference(key, ["symbol"]);
+          }
+          if (walkerPhase === "define" && cursor === keys.length) throw new TypeError("Missing JSON reviver child key.");
+        } else if (cursor !== 0 || ["descriptors", "children", "define"].includes(walkerPhase)) throw new TypeError("Missing JSON reviver keys.");
+        if (walkerPhase === "descriptors") {
+          if (array(reference(walker.enumerable, ["array"]).items).some(key => typeof key !== "string")) throw new TypeError("Invalid JSON enumerable keys.");
+        } else if (walker.enumerable !== undefined) throw new TypeError("Unexpected JSON enumerable keys.");
+      }
+      const seen = new Set<unknown>();
+      while (records.length > 0) {
+        const parsed = reference(records.pop(), ["object"]);
+        if (seen.has(parsed)) continue;
+        seen.add(parsed);
+        const entry = record(parsed.entries);
+        fields(entry, ["value"], ["source", "children"]);
+        if (entry.source !== undefined && (typeof entry.source !== "string" || entry.children !== undefined)) throw new TypeError("Invalid JSON source record.");
+        if (entry.children !== undefined) for (const child of Object.values(record(reference(entry.children, ["object"]).entries))) records.push(child);
+      }
+      if (progress.admission !== undefined) {
+        if (phase !== "admit") throw new TypeError("Unexpected JSON admission progress.");
+        const admission = record(reference(progress.admission, ["object"]).entries);
+        fields(admission, ["charged", "index", "quoted", "escaped", "frames"]);
+        const length = (progress.text as string).length;
+        if (integer(admission.charged) > length || integer(admission.index) > length ||
+            typeof admission.quoted !== "boolean" || typeof admission.escaped !== "boolean") throw new TypeError("Invalid JSON admission cursor.");
+        for (const frame of array(reference(admission.frames, ["array"]).items)) {
+          const nesting = record(reference(frame, ["object"]).entries);
+          fields(nesting, ["array", "entries", "expectingValue"]);
+          integer(nesting.entries);
+          if (typeof nesting.array !== "boolean" || typeof nesting.expectingValue !== "boolean") throw new TypeError("Invalid JSON admission nesting.");
+        }
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "text" && !(phase === "revive" && record(reference(walkers.at(-1), ["object"]).entries).phase === "length-number"))
+          throw new TypeError("Unexpected JSON conversion.");
+        reference(progress.conversion, ["object"]);
+      }
+      if (progress.property !== undefined) {
+        if (phase !== "text" && phase !== "revive") throw new TypeError("Unexpected JSON property operation.");
+        reference(progress.property, ["object"]);
+      }
+      if (["admit", "read", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected JSON child call.");
+    }
     if (node.operation === "Object.groupBy" || node.operation === "Map.groupBy") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid groupBy frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

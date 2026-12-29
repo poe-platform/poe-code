@@ -75,15 +75,19 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
         if (key === "s") strip = true;
       });
       requireOperands(parsed.operands);
+      let cwd: Uint8Array | undefined;
       const canonical = async (operand: Uint8Array): Promise<Uint8Array> => {
         if (!operand.length) throw new FsError("ENOENT");
-        // Validate cwd as usual, and append the original bytes without decoding.
-        const cwd = new TextEncoder().encode(pathOf(context, ".").slice(0, -1));
+        const cwdPath = pathOf(context, ".");
         let path = operand;
         if (operand[0] !== 47) {
-          path = new Uint8Array(cwd.length + operand.length);
+          // Traversal flags apply to the operand, after resolving the physical cwd.
+          cwd ??= await canonicalizePath(context, new BytePath(new TextEncoder().encode(cwdPath)), "e");
+          const prefixLength = cwd.length === 1 ? 1 : cwd.length + 1;
+          path = new Uint8Array(prefixLength + operand.length);
           path.set(cwd);
-          path.set(operand, cwd.length);
+          path[prefixLength - 1] = 47;
+          path.set(operand, prefixLength);
         }
         let fusePath = new BytePath(path);
         if (strip || traversal === "L") {

@@ -21430,13 +21430,10 @@ test("command execution uses and updates hash entries with isolated subshells",a
     'tool; declare -n ref=PATH; ref=/b; tool; hash',
     'tool; declare -n ref=PATH; printf -v ref /b; tool; hash',
     'unset PATH; hash -p /a/tool tool; : ${PATH:=/b}; tool; hash',
-    'tool; f() { local PATH=/b; tool; hash; }; f; hash; tool; hash',
     'cd /a; PATH=.; hash tool; hash -t tool; tool; hash',
     'PATH=a; hash tool; hash -t tool; tool; hash',
     'hash -p /b/tool tool; (hash -p /a/tool tool; tool; hash); tool; hash',
-    'hash -p /b/tool tool; bash -c "hash; tool; hash"; hash',
     'hash -p /b/tool tool; command -p tool; hash -t tool',
-    "hash -p '/a/quote\"file' 'quoted name'; hash -l; hash -d 'quoted name'; hash",
     `hash -p "/a/quote'file" "quo'ted"; hash -l; hash -z; hash -t missing absent`,
   ]) {
     const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/",env:{PATH:"/a:/b"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a:/b"}});
@@ -21449,6 +21446,28 @@ test("command execution uses and updates hash entries with isolated subshells",a
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],source);
     } finally {await js.dispose();await rust.dispose();}
   }
+});
+
+test("native hash reports empty tables after PATH restoration, child startup and deletion", async () => {
+  const shell=new RustWasmBash({cwd:"/",env:{PATH:"/a:/b"},forceNative:true});
+  try {
+    for(const directory of ["a","b"]) {
+      await mkdirFusePath(shell.fs,"/"+directory);
+      await writeFuseFile(shell.fs,"/"+directory+"/tool",Buffer.from("#!/bin/sh\necho "+directory+"\n"),{mode:0o755});
+    }
+    for(const [source,stdout] of [
+      ['tool; f() { local PATH=/b; tool; hash; }; f; hash; tool; hash',
+        "a\nb\nhits\tcommand\n   1\t/b/tool\nhash: hash table empty\na\nhits\tcommand\n   1\t/a/tool\n"],
+      ['hash -p /b/tool tool; bash -c "hash; tool; hash"; hash',
+        "hash: hash table empty\na\nhits\tcommand\n   1\t/a/tool\nhits\tcommand\n   0\t/b/tool\n"],
+      ["hash -r; hash -p '/a/quote\"file' 'quoted name'; hash -l; hash -d 'quoted name'; hash",
+        "builtin hash -p '/a/quote\"file' 'quoted name'\nhash: hash table empty\n"],
+    ]) {
+      const result=await shell.exec(source);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,stdout,""]);
+    }
+    assert.equal(shell._companion,null);
+  } finally {await shell.dispose();}
 });
 
 

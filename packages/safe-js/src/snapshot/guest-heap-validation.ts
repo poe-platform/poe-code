@@ -3449,6 +3449,63 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "Object.groupBy" || node.operation === "Map.groupBy") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid groupBy frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index"], ["groups", "result", "entry", "key", "value", "iterator", "acquisition", "property", "conversion", "growth", "failure", "closeMethod"]);
+      integer(progress.index);
+      if (!["init", "acquire", "step", "next", "done", "value", "call", "convert", "append", "check", "finish", "close-method", "close"].includes(phase))
+        throw new TypeError("Invalid groupBy phase.");
+      if (phase === "init") {
+        if (progress.groups !== undefined || progress.result !== undefined) throw new TypeError("Unexpected groupBy result.");
+      } else {
+        reference(progress.groups, ["map"]);
+        if (node.operation === "Object.groupBy") reference(progress.result, ["object", "guest-object"]);
+        else if (progress.result !== undefined || phase === "convert") throw new TypeError("Unexpected Map.groupBy property conversion.");
+      }
+      if (["done", "value"].includes(phase) !== Object.hasOwn(progress, "entry")) throw new TypeError("Invalid groupBy iterator result.");
+      if (["done", "value"].includes(phase)) reference(progress.entry, objectKinds);
+      if (["convert", "append"].includes(phase) !== Object.hasOwn(progress, "key") ||
+          ["call", "convert", "append"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid groupBy callback values.");
+      if (node.operation === "Object.groupBy" && phase === "append" && typeof progress.key !== "string") reference(progress.key, ["symbol"]);
+      if (phase === "check") integer(progress.growth);
+      else if (progress.growth !== undefined) throw new TypeError("Unexpected groupBy growth.");
+      if (phase === "close-method" || phase === "close") {
+        if (!Object.hasOwn(progress, "failure")) throw new TypeError("Missing groupBy abrupt completion.");
+      } else if (progress.failure !== undefined) throw new TypeError("Unexpected groupBy abrupt completion.");
+      if (phase === "close") callable(progress.closeMethod);
+      else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected groupBy close method.");
+      if (["init", "step", "append", "check", "finish"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected groupBy child call.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected groupBy key conversion.");
+        reference(progress.conversion, ["object"]);
+      }
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire") throw new TypeError("Unexpected groupBy iterator acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid groupBy iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        if (["init", "acquire", "finish"].includes(phase)) throw new TypeError("Unexpected groupBy iterator.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (!["step", "next"].includes(phase)) callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid groupBy async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid groupBy iterator snapshot.");
+      } else if (!["init", "acquire", "finish"].includes(phase)) throw new TypeError("Missing groupBy iterator.");
+    }
     if (node.operation === "Object.fromEntries") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

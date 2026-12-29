@@ -1,76 +1,182 @@
 import {isFatalHostError} from "../host-call.js";
-import { isFatalSandboxError, type Budget } from "../budget.js";
-import { invokeBuiltinClosure } from "../builtin-call.js";
-import { createDataCheckpoint } from "../data-checkpoint.js";
-import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "../iteration.js";
-import { getSandboxPrototype, setSandboxPrototype } from "../object-model.js";
-import { toPropertyKey } from "../property-key.js";
-import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, createSandboxMap, defineOwnDataProperty, isSandboxClosure, measureSandboxData, type SandboxValue } from "../values.js";
+import {isFatalSandboxError, type Budget} from "../budget.js";
+import {invokeBuiltinClosure} from "../builtin-call.js";
+import {createDataCheckpoint} from "../data-checkpoint.js";
+import {createCapturedException, createThrowCompletion, isCapturedException} from "../exceptions.js";
+import {acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator} from "../iteration.js";
+import {getSandboxPrototype, setSandboxPrototype} from "../object-model.js";
+import {sandboxGetProperty} from "../guest-proxy-get.js";
+import {toPropertyKey} from "../property-key.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import {reflectionMethods} from "../reflection-frame.js";
+import {retainValues} from "../resources.js";
+import type {PrimitiveConversionState} from "../string-coercion.js";
+import {allocateProducedSandboxValue, createSandboxClosure, createSandboxMap, defineOwnDataProperty, isSandboxClosure, measureSandboxData, type SandboxCallContext, type SandboxClosure, type SandboxMap, type SandboxObject, type SandboxValue} from "../values.js";
 
 export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identity") {
-  return createSandboxClosure({
+  const method = createSandboxClosure({
     guest: true, sandbox: true, name: "groupBy", length: 2,
     call: async ([items, callback], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (items === null || items === undefined) throw new TypeError("groupBy requires an iterable.");
       if (!isSandboxClosure(callback)) throw new TypeError("groupBy requires a callable callback.");
-      const iterator = context === undefined ? getSandboxIterator(items, budget) : await acquireSandboxIterator(items, budget, context);
-      if (iterator === undefined) throw new TypeError("groupBy requires an iterable.");
-      const groups = createSandboxMap([]);
-      if (keyMode === "identity") setSandboxPrototype(groups, getSandboxPrototype(groups, budget), budget);
-      let value: SandboxValue;
-      let key: SandboxValue;
-      const release = retainValues(budget, () => [groups, callback, iterator.retainedValue, value, key]);
-      const checkpoint = createDataCheckpoint(budget, context);
-      const closeOnThrow = async (error: unknown): Promise<never> => {
-        try { await closeIterator(iterator, true); }
-        catch (closeError) {
-          if (!isFatalSandboxError(error) && !isFatalHostError(error) && (isFatalSandboxError(closeError) || isFatalHostError(closeError))) throw closeError;
-        }
-        throw error;
+      const frame = context?.reflectionFrame;
+      const initial = {phase: "init", index: 0};
+      const state = (frame === undefined ? initial : frame.state ??= initial) as {
+        phase: string; index: number; groups?: SandboxMap; result?: SandboxObject;
+        entry?: SandboxValue; value?: SandboxValue; key?: SandboxValue; growth?: number;
+        iterator?: IteratorSnapshot; acquisition?: IteratorAcquisition; property?: PropertyOperationState;
+        conversion?: PrimitiveConversionState; failure?: SandboxValue; closeMethod?: SandboxClosure;
       };
+      const callerContext: SandboxCallContext = {
+        ...context, stack: context?.stack ?? [], thisValue: context?.thisValue,
+        getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))
+      };
+      const bridge: SandboxCallContext = {
+        ...callerContext,
+        getProperty: async (value, key, source, progress) => {
+          const result = await callerContext.getProperty!(value, key, source, progress ?? (state.property ??= {phase: "init"}));
+          if (progress === undefined) delete state.property;
+          return result;
+        },
+        invokeClosure: callerContext.invokeClosure ?? ((callee, values, receiver, construct, newTarget) =>
+          invokeBuiltinClosure(callee, values, budget, callerContext, receiver, construct, newTarget))
+      };
+      let iterator: SandboxIterator | undefined;
+      let originalFailure: {error: unknown} | undefined;
+      const release = retainValues(budget, () => [items, callback, iterator?.retainedValue, state.groups, state.result,
+        state.entry, state.value, state.key, state.failure, state.closeMethod, state.property as SandboxValue,
+        state.conversion as unknown as SandboxValue, state.acquisition as unknown as SandboxValue]);
+      const checkpoint = createDataCheckpoint(budget, bridge);
       try {
-        let index = 0;
-        while (true) {
+        if (state.iterator !== undefined) iterator = await restoreSandboxIterator(state.iterator, budget, bridge);
+        for (;;) {
           try {
-            budget.visitNode();
-            if (index >= Number.MAX_SAFE_INTEGER) throw new TypeError("groupBy input exceeds the maximum index.");
-          } catch (error) { await closeOnThrow(error); }
-          const next = await iterator.next();
-          if ((await readIteratorResult(iterator, next, "done")).value) break;
-          value = (await readIteratorResult(iterator, next, "value")).value;
-          try {
-            key = await invokeBuiltinClosure(callback, [value, index], budget, context, undefined);
-            if (keyMode === "property") key = await toPropertyKey(key, budget, context);
-            let group = groups.entries.get(key) as SandboxValue[] | undefined;
-            const added = group === undefined;
-            if (group === undefined) {
-              budget.allocateCollectionEntries(groups.entries.size + 1);
-              group = [];
-              const prototype = getSandboxPrototype(group, budget);
-              if (prototype !== null) setSandboxPrototype(group, prototype, budget);
-              groups.entries.set(key, group);
+            switch (state.phase) {
+              case "init":
+                state.groups = createSandboxMap([]);
+                if (keyMode === "identity") setSandboxPrototype(state.groups, getSandboxPrototype(state.groups, budget), budget);
+                else {
+                  state.result = Object.create(null) as SandboxObject;
+                  setSandboxPrototype(state.result, null, budget);
+                }
+                state.phase = "acquire";
+                break;
+              case "acquire":
+                iterator = await acquireSandboxIterator(items, budget, bridge, false, undefined, state.acquisition ??= {});
+                if (iterator === undefined) throw new TypeError("groupBy requires an iterable.");
+                state.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+                delete state.acquisition;
+                state.phase = "step";
+                break;
+              case "step":
+                budget.visitNode();
+                if (state.index >= Number.MAX_SAFE_INTEGER) throw new TypeError("groupBy input exceeds the maximum index.");
+                state.phase = "next";
+                break;
+              case "next": {
+                const next = await iterator!.next();
+                if (typeof next !== "object" || next === null) throw new TypeError("Iterator result must be an object.");
+                state.entry = next as unknown as SandboxValue;
+                state.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
+                state.phase = "done";
+                break;
+              }
+              case "done": {
+                const done = (await readIteratorResult(iterator!, state.entry as unknown as IteratorResult<SandboxValue>, "done", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+                delete state.property;
+                if (done) {delete state.entry; delete state.iterator; state.phase = "finish";}
+                else state.phase = "value";
+                break;
+              }
+              case "value":
+                state.value = (await readIteratorResult(iterator!, state.entry as unknown as IteratorResult<SandboxValue>, "value", bridge.invokeClosure, undefined, state.property ??= {phase: "init"})).value;
+                delete state.property; delete state.entry;
+                state.phase = "call";
+                break;
+              case "call":
+                state.key = await invokeBuiltinClosure(callback, [state.value, state.index], budget, bridge, undefined);
+                state.phase = keyMode === "property" ? "convert" : "append";
+                break;
+              case "convert":
+                state.key = await toPropertyKey(state.key, budget, bridge, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                delete state.conversion;
+                state.phase = "append";
+                break;
+              case "append": {
+                const groups = state.groups!;
+                let group = groups.entries.get(state.key) as SandboxValue[] | undefined;
+                const added = group === undefined;
+                if (group === undefined) {
+                  budget.visitNode();
+                  budget.allocateCollectionEntries(groups.entries.size + 1);
+                  group = [];
+                  const prototype = getSandboxPrototype(group, budget);
+                  if (prototype !== null) setSandboxPrototype(group, prototype, budget);
+                  groups.entries.set(state.key, group);
+                  // The result is private until completion; install each group once as it is created.
+                  if (state.result !== undefined) defineOwnDataProperty(state.result, state.key as string | symbol, group);
+                }
+                budget.allocateArrayLength(group.length + 1);
+                group.push(state.value);
+                state.growth = 1 + (added ? 2 : 0) +
+                  (budget.limits.dataSize === undefined ? 0 : measureSandboxData(added ? [state.key, state.value] : [state.value]));
+                delete state.value; delete state.key;
+                state.index++;
+                state.phase = "check";
+                break;
+              }
+              case "check":
+                checkpoint(state.groups, state.growth);
+                delete state.growth;
+                state.phase = "step";
+                break;
+              case "finish":
+                checkpoint(state.groups, 0, true);
+                return allocateProducedSandboxValue(state.result ?? state.groups!, budget);
+              case "close-method":
+                if (state.iterator?.kind === "guest") {
+                  const method = await bridge.getProperty!(state.iterator.value, "return");
+                  if (method === null || method === undefined) state.phase = "throw";
+                  else {
+                    if (!isSandboxClosure(method)) throw new TypeError("Iterator return must be callable.");
+                    state.closeMethod = method;
+                    state.phase = "close";
+                  }
+                } else {await closeIterator(iterator!, true); state.phase = "throw";}
+                break;
+              case "close":
+                await invokeBuiltinClosure(state.closeMethod!, [], budget, bridge, (state.iterator as Extract<IteratorSnapshot, {kind: "guest"}>).value);
+                delete state.closeMethod;
+                state.phase = "throw";
+                break;
+              case "throw":
+                throw originalFailure === undefined ? createCapturedException(state.failure, context?.stack ?? [], true) : originalFailure.error;
+              default: throw new TypeError("Invalid groupBy phase.");
             }
-            budget.allocateArrayLength(group.length + 1);
-            group.push(value);
-            const growth = 1 + (added ? 2 : 0) +
-              (budget.limits.dataSize === undefined ? 0 : measureSandboxData(added ? [key, value] : [value]));
-            checkpoint(groups, growth);
-            value = key = undefined;
-            index++;
-          } catch (error) { await closeOnThrow(error); }
+          } catch (caught) {
+            const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
+            if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
+            if (state.phase === "close-method" || state.phase === "close") {
+              if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
+              delete state.property; delete state.closeMethod;
+              state.phase = "throw";
+              continue;
+            }
+            if (iterator === undefined || !["step", "call", "convert", "append", "check"].includes(state.phase)) throw error;
+            if (isFatalSandboxError(error) || isFatalHostError(error)) {
+              try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
+              throw error;
+            }
+            originalFailure = {error};
+            state.failure = createThrowCompletion(error, budget, context?.stack ?? []).value;
+            delete state.property; delete state.entry; delete state.key; delete state.value; delete state.conversion; delete state.growth;
+            state.phase = "close-method";
+          }
         }
-        checkpoint(groups, 0, true);
-        if (keyMode === "identity") return allocateProducedSandboxValue(groups, budget);
-        const result = Object.create(null) as Record<string | symbol, SandboxValue>;
-        setSandboxPrototype(result, null, budget);
-        for (const [property, elements] of groups.entries) {
-          budget.visitNode();
-          defineOwnDataProperty(result, property as string | symbol, elements);
-        }
-        return allocateProducedSandboxValue(result, budget);
-      } finally { release(); }
+      } finally {release();}
     }
   });
+  reflectionMethods.set(method, keyMode === "property" ? "Object.groupBy" : "Map.groupBy");
+  return method;
 }

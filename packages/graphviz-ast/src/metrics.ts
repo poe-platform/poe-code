@@ -171,7 +171,7 @@ export function labelSize(a: Attributes): { width: number; height: number } {
 /** Shape defaults apply only when the node has no explicit peripheries. */
 export function nodePeripheries(a: Attributes): number {
   if (a.shape === "record" || a.shape === "Mrecord") return 1;
-  if (a.shape === "none" || a.shape === "plaintext") return 0;
+  if (a.shape === "none" || a.shape === "plaintext" || a.shape === "plain") return 0;
   const fallback = a.shape === "doublecircle" || a.shape === "doubleoctagon" ? 2 : a.shape === "tripleoctagon" ? 3 : 1;
   const count = Math.floor(numeric(a.peripheries, fallback));
   if (count > 256) throw new RangeError("DOT node exceeds 256 peripheries");
@@ -181,7 +181,7 @@ export function nodeSize(id: string, attributes: Attributes, horizontal: boolean
   const size = numeric(attributes.fontsize, 14, 1);
   const shape = attributes.shape ?? "ellipse";
   const lines = labelLines(attributes.label ?? id, id, isHtmlId(attributes, "label", attributes.label));
-  const [mx, my] = pair(attributes.margin, 0.11);
+  const [mx, my] = shape === "plain" ? [0, 0] : pair(attributes.margin, 0.11);
   let width =
     Math.max(...lines.map((line) => textWidth(line, size, attributes.fontname)), 0) + mx * 144;
   let height = lines.length * size * 1.2 + my * 144;
@@ -212,17 +212,19 @@ export function nodeSize(id: string, attributes: Attributes, horizontal: boolean
     width *= Math.SQRT2;
     height *= Math.SQRT2;
   }
-  width = Math.max(
-    width,
-    numeric(attributes.width, shape === "plaintext" || shape === "none" ? 0 : 0.75) * 72
-  );
-  height = Math.max(
-    height,
-    numeric(attributes.height, shape === "plaintext" || shape === "none" ? 0 : 0.5) * 72
-  );
-  if (attributes.fixedsize === "true") {
-    width = numeric(attributes.width, 0.75) * 72;
-    height = numeric(attributes.height, 0.5) * 72;
+  if (shape !== "plain") {
+    width = Math.max(
+      width,
+      numeric(attributes.width, shape === "plaintext" || shape === "none" ? 0 : 0.75) * 72
+    );
+    height = Math.max(
+      height,
+      numeric(attributes.height, shape === "plaintext" || shape === "none" ? 0 : 0.5) * 72
+    );
+    if (attributes.fixedsize === "true") {
+      width = numeric(attributes.width, 0.75) * 72;
+      height = numeric(attributes.height, 0.5) * 72;
+    }
   }
   if (shape === "circle" || shape === "doublecircle") width = height = Math.max(width, height);
   const extra = Math.max(0, nodePeripheries(attributes) - 1) * 8;

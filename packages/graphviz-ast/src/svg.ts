@@ -100,7 +100,7 @@ function outline(node: LayoutNode): string {
       { x: x - rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 },
       { x: x + rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 }
     ]));
-  if (s === "plaintext" || s === "none") return "";
+  if (s === "plaintext" || s === "none" || s === "plain") return "";
   if (["ellipse", "oval", "circle", "doublecircle"].includes(s)) return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2);
   const vertices = polygonVertices(a, w, h);
   if (vertices) return polygon(vertices.map(p => ({ x: x + p.x, y: y + p.y })));
@@ -168,7 +168,7 @@ function linearGradient(node: LayoutNode, id: string): string {
   const a = node.attributes;
   if (!a.style?.includes("filled") || !a.fillcolor?.includes(":")) return "";
   if (a.style.split(",").some(style => ["striped", "wedged", "radial"].includes(style.trim()))) return "";
-  if (["none", "plaintext"].includes(a.shape ?? "")) return "";
+  if (["none", "plaintext", "plain"].includes(a.shape ?? "")) return "";
   // Graphviz linear fills use only the first two colors, even for longer lists.
   const [first, second] = a.fillcolor.split(":", 2);
   const angle = (numeric(a.gradientangle, 0) % 360) * Math.PI / 180;

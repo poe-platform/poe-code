@@ -7,7 +7,7 @@ import { escapeXml } from "./xml.js";
 export function radialGradient(node: LayoutNode, id: string): string | undefined {
   const a = node.attributes;
   if (!a.style?.split(",").some(style => style.trim() === "radial")) return;
-  if (["none", "plaintext"].includes(a.shape ?? "") || !a.fillcolor?.includes(":")) return "";
+  if (["none", "plaintext", "plain"].includes(a.shape ?? "") || !a.fillcolor?.includes(":")) return "";
   // Graphviz radial fills use two unweighted stops, even for weighted color lists.
   const stops = a.fillcolor.split(":", 2).map((entry, offset) => {
     let color = graphvizColor(entry.split(";", 1)[0]!.trim() || "black", a.colorscheme);

@@ -45,7 +45,7 @@ type RegexCompileState = {
 };
 
 type RegexMatchAllState = {
-  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set";
+  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set" | "iterator";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
   string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue; cursor?: number;
 };
@@ -332,9 +332,12 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
               state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
             delete state.field; delete state.conversion; state.phase = "set";
           }
-          await setSandboxProperty(state.matcher, "lastIndex", state.cursor!, budget, true, context, true, state.property);
+          if (state.phase === "set") {
+            await setSandboxProperty(state.matcher, "lastIndex", state.cursor!, budget, true, context, true, state.property);
+            state.property = {phase: "init"}; state.phase = "iterator";
+          }
           return restoreSandboxRegExpIterator({matcher: state.matcher, input: state.string!, exhausted: false,
-            global: state.flags!.includes("g"), unicode: state.flags!.includes("u") || state.flags!.includes("v")}, undefined, budget);
+            global: state.flags!.includes("g"), unicode: state.flags!.includes("u") || state.flags!.includes("v")}, undefined, budget, state.property.lookup ??= {});
         } finally { release(); }
       } }),
     writable: true, configurable: true

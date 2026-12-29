@@ -12,7 +12,7 @@ import { retainValues } from "../resources.js";
 import { regexExec, type RegexExecState } from "./regex.js";
 
 type RegexSplitState = {
-  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "limit" | "empty" | "set" | "exec" | "cursor" | "cursor-number" | "length" | "length-number" | "capture" | "advance";
+  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "limit" | "empty" | "loop" | "set" | "exec" | "cursor" | "cursor-number" | "length" | "length-number" | "capture" | "capture-read" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue;
   match?: SandboxValue; result: SandboxValue[]; unicode?: boolean; maximum?: number;
@@ -80,7 +80,7 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
       state.maximum = limit === undefined ? 2 ** 32 - 1 : (await number(limit)) >>> 0;
       delete state.conversion;
       if (state.maximum === 0) return state.result;
-      state.phase = state.string!.length === 0 ? "empty" : "set";
+      state.phase = state.string!.length === 0 ? "empty" : "loop";
     }
     const value = state.string!;
     if (state.phase === "empty") {
@@ -89,9 +89,11 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
       return state.result;
     }
     while (true) {
-      if (state.phase === "set") {
+      if (state.phase === "loop") {
         if (state.index >= value.length) {append(budget.allocateString(value.slice(state.end))); return state.result;}
-        budget.visitNode(); delete state.match;
+        budget.visitNode(); delete state.match; state.phase = "set";
+      }
+      if (state.phase === "set") {
         await setSandboxProperty(state.matcher, "lastIndex", state.index, budget, true, context, true, state.property);
         state.property = {phase: "init"}; state.phase = "exec";
       }
@@ -115,16 +117,17 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
         state.length = normalizeLastIndex(await number(state.field)); delete state.field; delete state.conversion;
         state.capture = 1; state.phase = "capture";
       }
-      if (state.phase === "capture") {
+      if (state.phase === "capture" || state.phase === "capture-read") {
         for (; state.capture < state.length!; state.capture++) {
-          budget.visitNode(); state.field = await read(state.match, String(state.capture));
-          append(state.field); delete state.field;
+          if (state.phase === "capture") {budget.visitNode(); state.phase = "capture-read";}
+          state.field = await read(state.match, String(state.capture));
+          append(state.field); delete state.field; state.phase = "capture";
           if (state.result.length === state.maximum) return state.result;
         }
-        state.index = state.end; state.phase = "set";
+        state.index = state.end; state.phase = "loop";
       }
       if (state.phase === "advance") {
-        state.index = advanceStringIndex(value, state.index, state.unicode!); state.phase = "set";
+        state.index = advanceStringIndex(value, state.index, state.unicode!); state.phase = "loop";
       }
     }
   } finally { release(); }

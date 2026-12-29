@@ -1666,9 +1666,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
-    if (["RegExp.create", "RegExp.source", "RegExp.flags", "RegExp.escape", "RegExp.compile"].includes(String(node.operation))) {
+    if ((node.operation === "String.replace" || node.operation === "String.replaceAll") && !absent(node.state)) {
+      const literal = record(reference(node.state, ["object"]).entries).literal;
+      if (literal !== undefined) {
+        const progress = record(reference(literal, ["object"]).entries);
+        fields(progress, ["offset", "count", "positions", "index", "literal", "matches", "prefixes", "suffixes"], ["length"]);
+        if (progress.offset !== -1) integer(progress.offset);
+        for (const key of ["count", "index", "literal", "matches", "prefixes", "suffixes"]) integer(progress[key]);
+        for (const key of ["positions", "length"]) {
+          if (key === "length" && progress[key] === undefined) continue;
+          // Derived sizes may exceed the safe integer range before output admission.
+          if (typeof progress[key] !== "number" || !Number.isInteger(progress[key]) || progress[key] < 0)
+            throw new TypeError("Invalid literal replacement size.");
+        }
+      }
+    }
+    const createdPattern = ["String.match", "String.search", "String.matchAll"].includes(String(node.operation)) && !absent(node.state)
+      ? record(reference(node.state, ["object"]).entries).created : undefined;
+    if (["RegExp.create", "RegExp.source", "RegExp.flags", "RegExp.escape", "RegExp.compile"].includes(String(node.operation)) || createdPattern !== undefined) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid RegExp frame.");
-      const progress = record(reference(node.state, ["object"]).entries);
+      const progress = record(reference(createdPattern ?? node.state, ["object"]).entries);
       if (node.operation === "RegExp.escape") {
         fields(progress, ["index", "text"]);
         integer(progress.index);
@@ -1688,7 +1705,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       } else {
         const phase = String(progress.phase);
-        if (node.operation === "RegExp.compile") {
+        if (createdPattern !== undefined) {
+          fields(progress, ["phase", "property"], ["conversion", "source", "parser", "regex", "hook"]);
+          if (!["source", "compile", "hook", "call"].includes(phase)) throw new TypeError("Invalid string pattern construction phase.");
+          reference(progress.property, ["object"]);
+          if (phase === "compile" ? typeof progress.source !== "string" : progress.source !== undefined)
+            throw new TypeError("Invalid string pattern source.");
+          if (phase === "hook" || phase === "call") reference(progress.regex, ["guest-regex", "regex-object"]);
+          else if (progress.regex !== undefined) throw new TypeError("Unexpected compiled string pattern.");
+          if (phase === "call") callable(progress.hook);
+        } else if (node.operation === "RegExp.compile") {
           fields(progress, ["phase", "pattern", "flags", "source"], ["conversion", "parser"]);
           if (!["init", "source", "flags", "compile"].includes(phase) || typeof progress.source !== "string")
             throw new TypeError("Invalid RegExp recompilation progress.");
@@ -1699,7 +1725,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(progress.property, ["object"]);
         }
         if (progress.conversion !== undefined) {
-          if (!(node.operation === "RegExp.compile" ? ["source", "flags"] : ["source-string", "flags-string"]).includes(phase))
+          if (!(createdPattern !== undefined ? ["source"] : node.operation === "RegExp.compile" ? ["source", "flags"] : ["source-string", "flags-string"]).includes(phase))
             throw new TypeError("Unexpected RegExp conversion.");
           const conversion = record(reference(progress.conversion, ["object"]).entries);
           fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
@@ -1708,7 +1734,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (conversion.property !== undefined) reference(conversion.property, ["object"]);
         }
         if (phase === "compile") {
-          if (typeof progress.flags !== "string" || progress.conversion !== undefined || progress.sourceValue !== undefined ||
+          const flagsText = createdPattern === undefined ? progress.flags : node.operation === "String.matchAll" ? "g" : "";
+          if (typeof flagsText !== "string" || typeof progress.source !== "string" || progress.conversion !== undefined || progress.sourceValue !== undefined ||
               progress.flagsValue !== undefined || node.call !== undefined) throw new TypeError("Invalid RegExp compilation phase.");
           const parser = record(reference(progress.parser, ["object"]).entries);
           fields(parser, ["position", "captureCount", "hasNamedCaptures", "namedGroups", "flags", "frames", "progress"], ["totalCaptureCount", "value"]);
@@ -1754,7 +1781,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (frame[key] !== undefined && integer(frame[key]) > progress.source.length) throw new TypeError("Invalid RegExp input position.");
             }
             for (const key of ["flagIndex", "count", "length", "stringIndex", "nameIndex"]) if (frame[key] !== undefined) integer(frame[key]);
-            if (kind === "pattern" && integer(frame.flagIndex) > progress.flags.length) throw new TypeError("Invalid RegExp flag position.");
+            if (kind === "pattern" && integer(frame.flagIndex) > flagsText.length) throw new TypeError("Invalid RegExp flag position.");
             if (kind !== "escape" && frame.index !== undefined && !absent(frame.index)) integer(frame.index);
             for (const key of ["capturing", "lookbehind", "negated", "enabled", "inClass", "characterClass", "strings", "itemStrings"]) {
               if (frame[key] !== undefined && typeof frame[key] !== "boolean") throw new TypeError("Invalid RegExp grammar flag.");
@@ -1820,9 +1847,44 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (node.operation !== "RegExp.compile" && progress.flags !== undefined || progress.parser !== undefined) throw new TypeError("Unexpected RegExp parser.");
       }
     }
-    if (node.operation === "RegExp.exec" || node.operation === "RegExp.test") {
+    if (["RegExp.exec", "RegExp.test", "RegExp.match", "RegExp.replace", "RegExp.search", "RegExp.split", "RegExpIterator.next"].includes(String(node.operation)) && !absent(node.state)) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid RegExp execution frame.");
-      const states = [node.state];
+      const states: unknown[] = [], matchers: unknown[] = [];
+      const execLookup = (value: unknown) => {
+        const exec = record(reference(value, ["object"]).entries);
+        fields(exec, ["phase", "property"], ["method", "builtin"]);
+        if (!["read", "call", "builtin"].includes(String(exec.phase))) throw new TypeError("Invalid RegExp exec lookup.");
+        reference(exec.property, ["object"]);
+        if (exec.phase === "call") callable(exec.method);
+        if (exec.builtin !== undefined) {
+          if (exec.phase !== "builtin") throw new TypeError("Unexpected builtin RegExp fallback.");
+          states.push(exec.builtin);
+        }
+      };
+      if (node.operation === "RegExp.exec" || node.operation === "RegExp.test") states.push(node.state);
+      else {
+        const progress = record(reference(node.state, ["object"]).entries);
+        if (progress.exec !== undefined) execLookup(progress.exec);
+        if (node.operation === "RegExp.match" && progress.fast !== undefined) states.push(progress.fast);
+        const collectionValue = node.operation === "RegExp.match" ? progress.collection
+          : node.operation === "RegExp.replace" && progress.fast !== undefined ? record(reference(progress.fast, ["object"]).entries).collection : undefined;
+        if (collectionValue !== undefined) {
+          const collection = record(reference(collectionValue, ["object"]).entries);
+          fields(collection, ["matches", "lastIndex"], ["matcher"]);
+          for (const value of array(reference(collection.matches, ["array"]).items)) {
+            const match = record(reference(value, ["object"]).entries);
+            fields(match, ["index", "text", "captures"], ["indices", "groups", "indicesGroups"]);
+            integer(match.index);
+            if (typeof match.text !== "string" || array(reference(match.captures, ["array"]).items).some(value => typeof value !== "string" && !absent(value)))
+              throw new TypeError("Invalid collected RegExp match.");
+          }
+          if (typeof collection.lastIndex !== "number") {
+            const number = record(collection.lastIndex); fields(number, ["kind", "value"]);
+            if (number.kind !== "number" || !["Infinity", "-Infinity", "NaN", "-0"].includes(String(number.value))) throw new TypeError("Invalid RegExp collection index.");
+          }
+          if (collection.matcher !== undefined) matchers.push(collection.matcher);
+        }
+      }
       const executionStates = new Set<unknown>();
       while (states.length > 0) {
         const progress = record(reference(states.pop(), ["object"]).entries);
@@ -1841,15 +1903,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
         if (progress.exec !== undefined) {
           if (progress.phase !== "exec") throw new TypeError("Unexpected RegExp exec lookup.");
-          const exec = record(reference(progress.exec, ["object"]).entries);
-          fields(exec, ["phase", "property"], ["method", "builtin"]);
-          if (!["read", "call", "builtin"].includes(String(exec.phase))) throw new TypeError("Invalid RegExp exec lookup.");
-          reference(exec.property, ["object"]);
-          if (exec.phase === "call") callable(exec.method);
-          if (exec.builtin !== undefined) {
-            if (exec.phase !== "builtin") throw new TypeError("Unexpected builtin RegExp fallback.");
-            states.push(exec.builtin);
-          }
+          execLookup(progress.exec);
         }
         if (progress.phase !== "match") {
           if (progress.matcher !== undefined || progress.lastIndex !== undefined) throw new TypeError("Unexpected RegExp matcher.");
@@ -1861,7 +1915,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(number, ["kind", "value"]);
           if (number.kind !== "number" || !["Infinity", "-Infinity", "NaN", "-0"].includes(String(number.value))) throw new TypeError("Invalid RegExp starting index.");
         }
-        const matcher = record(reference(progress.matcher, ["object"]).entries);
+        matchers.push(progress.matcher);
+      }
+      for (const value of matchers) {
+        const matcher = record(reference(value, ["object"]).entries);
         fields(matcher, ["phase", "attempt", "active", "pattern"], ["outcome", "match"]);
         if (matcher.phase !== "start" && matcher.phase !== "match" || matcher.match !== undefined) throw new TypeError("Invalid pending RegExp matcher.");
         const pattern = record(reference(matcher.pattern, ["object"]).entries);

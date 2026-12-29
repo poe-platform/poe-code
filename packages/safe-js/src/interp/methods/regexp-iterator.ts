@@ -64,7 +64,7 @@ export async function nextObservableRegExpIterator(iterator: SandboxRegExpIterat
   };
   try {
     if (progress.phase === "exec") {
-      budget.visitNode();
+      if (progress.exec === undefined) budget.visitNode();
       progress.result = await regexExec(matcher, input, budget, context, progress.exec ??= {phase: "read", property: {phase: "init"}});
       delete progress.exec;
       const global = state.global ?? (isSandboxRegex(matcher) && matcher.flags.includes("g"));

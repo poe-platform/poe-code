@@ -82,3 +82,28 @@ it.each(['repetition outcome','class lengths','set value','property longest'])('
  }
  throw new Error('Missing phase checkpoint');
 });
+
+
+it.each(['match', 'replace'])('validates the matcher inside String.%s collection', async method => {
+  const source = `const r=/a/g;await 0;return "aa".${method}(r,"x")`;
+  const initial = run(source);
+  let snapshot: RunSnapshot = JSON.parse(await dump(initial));
+  await initial;
+  for (let slice = 0; slice < 20; slice++) {
+    const task = run(source, {snapshot, budget: new Budget({maxSteps: 1})});
+    await expect(task).rejects.toMatchObject({budget: 'steps'});
+    snapshot = JSON.parse(await dump(task, {onFailure: 'checkpoint'}));
+    const heap = snapshot.heap as Record<string, any>;
+    const frame = Object.values(heap).find(n => n.kind === 'reflection-frame' && n.operation === `RegExp.${method}`);
+    if (frame === undefined) continue;
+    let state = heap[frame.state.id].entries;
+    if (method === 'replace') state = state.fast && heap[state.fast.id].entries;
+    const collection = state?.collection && heap[state.collection.id].entries;
+    const matcher = collection?.matcher && heap[collection.matcher.id].entries;
+    if (matcher?.pattern === undefined) continue;
+    matcher.attempt = -1;
+    expect(() => restore(snapshot, {source})).toThrow(SnapshotValidationError);
+    return;
+  }
+  throw new Error('Missing collection matcher');
+});

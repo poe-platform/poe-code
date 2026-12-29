@@ -31,7 +31,7 @@ export async function regexSearch(target: SandboxValue, input: SandboxValue, bud
   const frame = context?.reflectionFrame?.operation === "RegExp.search" ? context.reflectionFrame : undefined;
   const state: RegexSearchState = frame?.state as unknown as RegexSearchState | undefined ?? {phase: "input", property: {phase: "init"}};
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
-  const release = retainValues(budget, () => [target, state.phase === "input" ? input : undefined, state.string, state.previous, state.result, state.conversion?.hook]);
+  const release = retainValues(budget, () => [target, state.phase === "input" ? input : undefined, state.phase === "exec" ? undefined : state.string, state.previous, state.result, state.conversion?.hook]);
   const read = (value: SandboxValue, key: PropertyKey) => {
     if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference, state.property);
     const descriptor = getSandboxPropertyDescriptor(value, key, budget);
@@ -243,10 +243,12 @@ export async function regexExec(
       state.phase = isSandboxClosure(state.method) ? "call" : "builtin";
     }
     if (state.phase === "call") {
+      release();
       const result = await invokeBuiltinClosure(state.method as import("../values.js").SandboxClosure, [input], budget, context, target);
       if (result !== null && typeof result !== "object") throw new TypeError("RegExp exec must return an object or null.");
       return result;
     }
+    release();
     return await callRegexMethod(target, "exec", [input], budget, context, state.builtin ??= {phase: "input"});
   } finally { release(); }
 }

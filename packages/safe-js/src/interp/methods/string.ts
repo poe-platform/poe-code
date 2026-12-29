@@ -1,3 +1,4 @@
+import {createRegexParseState, type RegexParseState} from "../regex/parse.js";
 import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
@@ -6,7 +7,7 @@ import { types } from "#safe-js-platform";
 import { Budget } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { CompileScope } from "../regex/compile-guard.js";
-import { advanceStringIndex, normalizeLastIndex } from "../regex/engine.js";
+import { advanceStringIndex, normalizeLastIndex, createRegexMatchProgress, type RegexMatch, type RegexMatchProgress } from "../regex/engine.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import { retainValues, runResources } from "../resources.js";
 import { createIntrinsicArray, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, hasRegexPropertyOverride, setSandboxPrototype } from "../object-model.js";
@@ -409,6 +410,12 @@ type StringReplacementState = {
   field?: SandboxValue; hook?: SandboxValue; value?: string; search?: string | SandboxRegex;
   replacement?: string | SandboxClosure; useRegex?: boolean;
   offset?: number; copiedThrough?: number; output?: string; regex?: RegexReplacementState;
+  literal?: LiteralReplacementState;
+};
+
+type LiteralReplacementState = {
+  offset: number; count: number; positions: number; index: number;
+  literal: number; matches: number; prefixes: number; suffixes: number; length?: number;
 };
 
 function callReplaceLikeMethod(
@@ -426,11 +433,19 @@ function callReplaceLikeMethod(
       && getSandboxPropertyDescriptor(search, "flags", budget) === undefined && !search.flags.includes("g"))
     throw new TypeError("String#replaceAll requires a global regex.");
   if (typeof value === "string" && typeof search === "string" && typeof replacement === "string") {
-    const length = literalReplacementLength(value, search, replacement, methodName === "replaceAll", budget);
+    const state = context?.reflectionFrame?.state as unknown as StringReplacementState | undefined
+      ?? {phase: "init", property: {phase: "init"}};
+    if (context?.reflectionFrame !== undefined) context.reflectionFrame.state = state as unknown as SandboxValue;
+    const all = methodName === "replaceAll";
+    const progress = state.literal ??= {offset: search === "" ? -1 : value.indexOf(search),
+      count: search === "" ? all ? value.length + 1 : 1 : 0,
+      positions: search === "" && all ? value.length * (value.length + 1) / 2 : 0,
+      index: 0, literal: 0, matches: 0, prefixes: 0, suffixes: 0};
+    const length = literalReplacementLength(value, search, replacement, all, budget, progress);
+    budget.visitNode();
     const release = budget.reserveString(length);
     try {
       const result = methodName === "replace" ? value.replace(search, replacement) : value.replaceAll(search, replacement);
-      budget.visitNode();
       return budget.allocateString(result);
     } finally { release(); }
   }
@@ -521,52 +536,43 @@ function literalReplacementLength(
   search: string,
   replacement: string,
   all: boolean,
-  budget: Budget
+  budget: Budget,
+  state: LiteralReplacementState
 ): number {
-  let count = 0;
-  let positions = 0;
-  if (search === "") {
-    count = all ? value.length + 1 : 1;
-    positions = all ? value.length * (value.length + 1) / 2 : 0;
-  } else {
-    for (let offset = value.indexOf(search); offset !== -1; offset = value.indexOf(search, offset + search.length)) {
-      budget.visitNode();
-      count += 1;
-      positions += offset;
-      if (!all) break;
-    }
+  if (state.length !== undefined) return state.length;
+  while (state.offset !== -1) {
+    budget.visitNode();
+    state.count++;
+    state.positions += state.offset;
+    state.offset = all ? value.indexOf(search, state.offset + search.length) : -1;
   }
-  if (count === 0) return value.length;
+  if (state.count === 0) return state.length = value.length;
 
   // Literal searches have no captures: only these four substitution tokens expand.
-  let literal = 0;
-  let matches = 0;
-  let prefixes = 0;
-  let suffixes = 0;
-  for (let index = 0; index < replacement.length; index += 1) {
+  for (; state.index < replacement.length; state.index++) {
     budget.visitNode();
-    if (replacement[index] === "$") {
-      const token = replacement[index + 1];
+    if (replacement[state.index] === "$") {
+      const token = replacement[state.index + 1];
       if (token === "$" || token === "&" || token === "`" || token === "'") {
-        if (token === "$") literal += 1;
-        else if (token === "&") matches += 1;
-        else if (token === "`") prefixes += 1;
-        else suffixes += 1;
-        index += 1;
+        if (token === "$") state.literal++;
+        else if (token === "&") state.matches++;
+        else if (token === "`") state.prefixes++;
+        else state.suffixes++;
+        state.index++;
         continue;
       }
     }
-    literal += 1;
+    state.literal++;
   }
-  return value.length - count * search.length
-    + count * (literal + matches * search.length)
-    + prefixes * positions
-    + suffixes * (count * (value.length - search.length) - positions);
+  return state.length = value.length - state.count * search.length
+    + state.count * (state.literal + state.matches * search.length)
+    + state.prefixes * state.positions
+    + state.suffixes * (state.count * (value.length - search.length) - state.positions);
 }
 
 type FastRegexReplacementState = {
-  phase: "init" | "cursor" | "callback" | "result"; cursor?: SandboxValue; global?: boolean;
-  matches?: ReturnType<typeof collectRegexMatches>; index: number; copiedThrough: number; output: string;
+  phase: "init" | "cursor" | "matches" | "callback" | "result"; cursor?: SandboxValue; global?: boolean;
+  matches?: RegexMatch[]; collection?: RegexCollectionState; substitution?: SubstitutionState; index: number; copiedThrough: number; output: string;
   field?: SandboxValue; conversion?: PrimitiveConversionState;
 };
 
@@ -579,7 +585,7 @@ async function replaceRegex(
   context: SandboxCallContext | undefined,
   state: FastRegexReplacementState
 ): Promise<string> {
-  const release = retainValues(budget, () => [value, regex, state.cursor, replacement, state.output, state.matches, state.field, state.conversion?.hook]);
+  const release = retainValues(budget, () => [value, regex, state.cursor, replacement, state.output, state.matches, state.collection, state.substitution, state.field, state.conversion?.hook]);
   try {
     if (state.phase === "init") {
       state.global = regex.flags.includes("g");
@@ -590,13 +596,17 @@ async function replaceRegex(
       const lastIndex = await sandboxNumber(state.cursor, budget, context, false,
         state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
       delete state.conversion; delete state.cursor;
-      state.matches = collectRegexMatches(regex, value, state.global!, budget, lastIndex);
-      state.phase = "callback";
+      state.collection = {matches: [], lastIndex}; state.phase = "matches";
+    }
+    if (state.phase === "matches") {
+      state.matches = collectRegexMatches(regex, value, state.global!, budget, state.collection);
+      delete state.collection; state.phase = "callback";
     }
     for (; state.index < state.matches!.length; state.index++) {
       const match = state.matches![state.index];
       let text: string;
-      if (typeof replacement === "string") text = await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context);
+      if (typeof replacement === "string") text = await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context, undefined,
+        state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}});
       else {
         if (state.phase === "callback") {
           state.field = await callClosure(replacement, [match.text, ...match.captures, match.index, value]); state.phase = "result";
@@ -606,7 +616,7 @@ async function replaceRegex(
         delete state.conversion; delete state.field;
       }
       state.output = budget.allocateString(state.output + value.slice(state.copiedThrough, match.index) + text);
-      state.copiedThrough = match.index + match.text.length; state.phase = "callback";
+      state.copiedThrough = match.index + match.text.length; delete state.substitution; state.phase = "callback";
     }
     return budget.allocateString(state.output + value.slice(state.copiedThrough));
   } finally { release(); }
@@ -680,7 +690,7 @@ export async function regexReplace(
     }
     while (["exec", "empty", "empty-string", "lastIndex", "lastIndex-number", "advance"].includes(state.phase)) {
       if (state.phase === "exec") {
-        budget.visitNode();
+        if (state.exec === undefined) budget.visitNode();
         state.current = await regexExec(regex, value, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
         delete state.exec;
         if (state.current === null) {state.phase = "count"; break;}
@@ -970,8 +980,8 @@ function splitNormalized(
 }
 
 type CreatedPatternState = {
-  phase: "source" | "hook" | "call"; property: PropertyOperationState; conversion?: PrimitiveConversionState;
-  regex?: SandboxRegex; hook?: SandboxValue;
+  phase: "source" | "compile" | "hook" | "call"; property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  regex?: SandboxRegex; hook?: SandboxValue; source?: string; parser?: RegexParseState;
 };
 
 async function callStringPattern(
@@ -986,24 +996,31 @@ async function callStringPattern(
   const operation = budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner);
   const retainedPattern = {};
-  budget.setRetainedValues(retainedPattern, () => [value, pattern, state.regex, state.hook, state.conversion?.hook]);
+  budget.setRetainedValues(retainedPattern, () => [value, pattern, state.regex, state.hook, state.source, state.parser, state.conversion?.hook]);
   try {
     if (state.phase === "source") {
       const source = pattern === undefined ? "" : await sandboxString(pattern, budget, context, undefined,
         state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      state.regex = createSandboxRegex(source, methodName === "matchAll" ? "g" : "", 0, compilation);
-      delete state.conversion; state.phase = "hook";
+      state.source = source; delete state.conversion;
+      state.parser = createRegexParseState(); state.phase = "compile";
+    }
+    if (state.phase === "compile") {
+      state.regex = createSandboxRegex(state.source!, methodName === "matchAll" ? "g" : "", 0, compilation, state.parser);
+      delete state.source; delete state.parser; state.phase = "hook";
     }
     if (state.phase === "hook") {
       const symbol = methodName === "match" ? Symbol.match : methodName === "matchAll" ? Symbol.matchAll : Symbol.search;
       const descriptor = context?.getProperty === undefined ? getSandboxPropertyDescriptor(state.regex!, symbol, budget) : undefined;
-      if (context?.getProperty === undefined && descriptor === undefined)
+      if (context?.getProperty === undefined && descriptor === undefined) {
+        budget.setRetainedValues(retainedPattern, undefined);
         return callMatchLikeMethod(value, methodName, [state.regex!], compilation);
+      }
       state.hook = await (context?.getProperty !== undefined
         ? context.getProperty(state.regex!, symbol, context.sourceReference, state.property) : readPropertyDescriptor(descriptor!, state.regex, context));
       if (!isSandboxClosure(state.hook)) throw new TypeError(`RegExp Symbol.${methodName} must be callable.`);
       state.phase = "call";
     }
+    budget.setRetainedValues(retainedPattern, undefined);
     return await invokeBuiltinClosure(state.hook as SandboxClosure, [value], budget, context, state.regex);
   } finally {
     budget.setRetainedValues(retainedPattern, undefined);
@@ -1013,10 +1030,10 @@ async function callStringPattern(
 }
 
 type RegexMatchState = {
-  phase: "input" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
+  phase: "input" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; global?: boolean; unicode?: boolean; matches: SandboxValue[];
-  result?: SandboxValue; field?: SandboxValue; position?: number; fast?: NonNullable<RegexExecState["builtin"]>;
+  result?: SandboxValue; field?: SandboxValue; position?: number; collection?: RegexCollectionState; fast?: NonNullable<RegexExecState["builtin"]>;
 };
 
 export async function regexMatch(
@@ -1035,7 +1052,7 @@ export async function regexMatch(
     if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   }
   const release = retainValues(budget, () => [state.phase === "input" ? input : undefined,
-    state.value, regex, state.matches, state.result, state.field, state.conversion?.hook]);
+    state.value, regex, state.matches, state.collection, state.result, state.field, state.conversion?.hook]);
   const read = async (target: SandboxValue, key: string) => {
     const value = await readReplacementProperty(target, key, budget, context, state.property);
     state.property = {phase: "init"}; return value;
@@ -1050,11 +1067,15 @@ export async function regexMatch(
     if (state.phase === "dispatch") {
       if (isSandboxRegex(regex) && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget)) {
         if (regex.flags.includes("g")) {
-          release();
-          return await callStringMethodBody(value, "match", [regex], budget, context?.compilation, context);
-        }
-        state.phase = "fast";
+          regex.lastIndex = 0;
+          state.collection = {matches: [], lastIndex: 0}; state.phase = "global";
+        } else state.phase = "fast";
       } else state.phase = "flags";
+    }
+    if (state.phase === "global") {
+      const matches = collectRegexMatches(regex as SandboxRegex, value, true, budget, state.collection);
+      for (const match of matches) state.matches.push(match.text);
+      return state.matches.length === 0 ? null : state.matches;
     }
     if (state.phase === "fast") {
       release();
@@ -1072,7 +1093,7 @@ export async function regexMatch(
     }
     while (true) {
       if (state.phase === "exec") {
-        budget.visitNode();
+        if (state.exec === undefined) budget.visitNode();
         state.result = await regexExec(regex, value, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
         delete state.exec;
         if (!state.global) return state.result;
@@ -1195,7 +1216,7 @@ function callMatchLikeMethod(
     if (prototype !== null) setSandboxPrototype(matcher, prototype, compilation.owner?.budget);
     return restoreSandboxRegExpIterator({ matcher, input: value, exhausted: false }, undefined, compilation.owner?.budget);
   }
-  const matches = collectRegexMatches(matcher, value, matcher.flags.includes("g"), compilation.owner?.budget, Number(matcher.lastIndex));
+  const matches = collectRegexMatches(matcher, value, matcher.flags.includes("g"), compilation.owner?.budget, {matches: [], lastIndex: Number(matcher.lastIndex)});
   if (matches.length === 0) return null;
   const result = matches.map((match) => match.text);
   const prototype = getSandboxPrototype(result, compilation.owner?.budget);
@@ -1203,15 +1224,18 @@ function callMatchLikeMethod(
   return result;
 }
 
-function collectRegexMatches(regex: SandboxRegex, value: string, all: boolean, budget?: Budget, lastIndex = 0) {
-  const matches = [];
+type RegexCollectionState = {matches: RegexMatch[]; lastIndex: number; matcher?: RegexMatchProgress};
+
+function collectRegexMatches(regex: SandboxRegex, value: string, all: boolean, budget?: Budget,
+  state: RegexCollectionState = {matches: [], lastIndex: 0}) {
   do {
-    const match = executeRegex(regex, value, lastIndex, budget);
+    const match = executeRegex(regex, value, state.lastIndex, budget, state.matcher ??= createRegexMatchProgress());
     if (match === null) break;
-    budget?.allocateArrayLength(matches.length + 1);
-    matches.push(match);
-    lastIndex = match.index + match.text.length;
-    if (all && match.text.length === 0) regex.lastIndex = lastIndex = advanceStringIndex(value, lastIndex, regex.flags.includes("u") || regex.flags.includes("v"));
+    budget?.allocateArrayLength(state.matches.length + 1);
+    state.matches.push(match);
+    state.lastIndex = match.index + match.text.length;
+    if (all && match.text.length === 0) regex.lastIndex = state.lastIndex = advanceStringIndex(value, state.lastIndex, regex.flags.includes("u") || regex.flags.includes("v"));
+    delete state.matcher;
   } while (all);
-  return matches;
+  return state.matches;
 }

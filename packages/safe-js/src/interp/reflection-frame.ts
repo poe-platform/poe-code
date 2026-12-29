@@ -291,6 +291,8 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Proxy.apply" | "
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "RegExp.create", "RegExp.source", "RegExp.flags", "RegExp.escape", "RegExp.compile",
   "RegExp.exec", "RegExp.test",
+  "String.match", "String.matchAll", "String.search", "String.split", "String.replace", "String.replaceAll",
+  "RegExp.match", "RegExp.matchAll", "RegExp.search", "RegExp.split", "RegExp.replace", "RegExpIterator.next",
   "Intl.Segmenter.segment", "Segments.containing", "Segments.iterator", "SegmentIterator.next",
   "DisposableStack.create", "AsyncDisposableStack.create",
   "DisposableStack.dispose", "AsyncDisposableStack.disposeAsync", "AsyncCleanup", "Scope.dispose",

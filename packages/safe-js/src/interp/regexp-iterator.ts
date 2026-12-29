@@ -22,7 +22,8 @@ export function isSandboxRegExpIterator(value: unknown): value is SandboxRegExpI
 export function restoreSandboxRegExpIterator(
   state: RegExpIteratorState,
   target = Object.create(null) as SandboxRegExpIterator,
-  budget?: Budget
+  budget?: Budget,
+  progress?: {value?: SandboxValue; depth?: number}
 ): SandboxRegExpIterator {
   if ((state.global !== undefined || state.unicode !== undefined) &&
       (typeof state.global !== "boolean" || typeof state.unicode !== "boolean"))
@@ -35,7 +36,7 @@ export function restoreSandboxRegExpIterator(
     ? { ...state, matcher: undefined, input: undefined, exhausted: true }
     : { ...state });
   const prototype = budget === undefined ? undefined : regexpIteratorPrototypes.get(budget.realm);
-  if (prototype !== undefined) setSandboxPrototype(target, prototype, budget);
+  if (prototype !== undefined) setSandboxPrototype(target, prototype, budget, true, progress);
   return target;
 }
 

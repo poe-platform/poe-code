@@ -5818,7 +5818,7 @@ async function invokeSandboxClosure(
           : createNativeCallContext(callNode!, (nativeFrame ?? consumer) as unknown as Pick<IteratorConsumerState, "call">,
             errorBudget === undefined ? context : {...context, budget: errorBudget.forExecution(context.budget)}, stack);
         const proxyContext = proxy ? {...createCoercionContext(context), stack, ...nativeContext} : undefined;
-        const nativeBudgetFrame = helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
+        const nativeBudgetFrame = helperMethod !== undefined && !["next", "return", "concat", "zip", "zipKeyed"].includes(helperMethod) || nativeMethod === "array-join" || nativeMethod === "date-to-primitive" || nativeMethod === "regexp-to-string" || promiseThen || reflectionMethod !== undefined && budgetCheckpointOperations.has(reflectionMethod);
         if (nativeBudgetFrame && frame !== undefined && (nativeFrame as unknown as ReflectionFrame).call === undefined &&
             context.generatorResume?.checkpoint && !context.generatorResume.completed &&
             context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {

@@ -3632,10 +3632,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid native primitive conversion progress.");
     }
     if (node.property !== undefined) {
-      if (node.method !== "array-join" || !["length", "read"].includes(String(node.phase))) throw new TypeError("Invalid array join property lookup.");
+      if (!(node.method === "array-join" && ["length", "read"].includes(String(node.phase))) &&
+          !(node.method === "regexp-to-string" && ["source", "flags"].includes(String(node.phase))))
+        throw new TypeError("Invalid native conversion property lookup.");
       reference(node.property, ["object", "guest-object"]);
     }
-    if (node.call !== undefined || node.method !== "array-join" && node.method !== "date-to-primitive") {
+    if (node.call !== undefined || node.method !== "array-join" && node.method !== "date-to-primitive" && node.method !== "regexp-to-string") {
     const call = record(node.call);
     fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
     sourceReference(call.sourceReference);

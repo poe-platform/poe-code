@@ -253,18 +253,20 @@ export async function regexToString(
 ): Promise<string> {
   if (target === null || typeof target !== "object")
     throw new TypeError("RegExp#toString requires an object receiver.");
+  const state = context?.nativeStringFrame ?? createNativeStringFrame("regexp-to-string", target);
   const read = (key: "source" | "flags") => {
-    if (context?.getProperty !== undefined) return context.getProperty(target, key);
+    if (context?.getProperty !== undefined) return context.getProperty(target, key, context.sourceReference,
+      (state.property ??= {phase: "init"}) as PropertyOperationState);
     const descriptor = getSandboxPropertyDescriptor(target, key, budget);
     if (descriptor !== undefined) return readPropertyDescriptor(descriptor, target, context);
     return isSandboxRegex(target) ? getRegexMember(target, key, budget, context) : undefined;
   };
-  const state = context?.nativeStringFrame ?? createNativeStringFrame("regexp-to-string", target);
   const release = retainValues(budget, () => [target, state as unknown as SandboxValue]);
   try {
     if (state.phase === "init") state.phase = "source";
     if (state.phase === "source") {
       state.value = await read("source");
+      delete state.property;
       state.phase = "source-string";
     }
     if (state.phase === "source-string") {
@@ -276,6 +278,7 @@ export async function regexToString(
     }
     if (state.phase === "flags") {
       state.value = await read("flags");
+      delete state.property;
       state.phase = "flags-string";
     }
     const flags = await sandboxString(state.value, budget, context, new Set(),

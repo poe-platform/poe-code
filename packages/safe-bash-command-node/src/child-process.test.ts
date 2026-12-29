@@ -70,6 +70,22 @@ test('failed children retain both encoded output streams and inherit stderr', as
   assert.equal(result.stderr, 'errerr');
 });
 
+for (const launchFailure of [true, false]) test(`execFileSync distinguishes launch failure ${launchFailure} from exit 127`, async () => {
+  const result = await run(`
+    try { require('child_process').execFileSync('tool'); }
+    catch (error) {
+      console.log(JSON.stringify([error.code, error.status, error.signal, error.stdout.length, error.stderr.length]));
+    }
+  `, async (_name, _args, options) => {
+    if (launchFailure) await options!.onLaunchFailure!('No such file or directory');
+    return {exitCode: 127, launchFailure};
+  });
+  assert.deepEqual(result, {
+    exitCode: 0, stderr: '',
+    stdout: JSON.stringify([launchFailure ? 'ENOENT' : null, launchFailure ? null : 127, null, 0, 0]) + '\n',
+  });
+});
+
 test('invalid child options fail before dispatch', async () => {
   const result = await run(`
     const cp=require('child_process');

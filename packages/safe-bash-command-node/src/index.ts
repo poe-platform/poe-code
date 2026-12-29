@@ -932,7 +932,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                   const directory = await statFusePath(fs, cwd, { signal: childSignal });
                   if (directory.type !== 'directory') throw Object.assign(new Error('Child cwd is not a directory'), { code: 'ENOTDIR' });
                   childSignal.throwIfAborted();
-                  enqueue({id,type:'spawn'});
+                  let launched = false;
+                  const onLaunch = () => {
+                    if (!launched) { launched = true; enqueue({id,type:'spawn'}); }
+                  };
                   const capture = async (bytes: Uint8Array, stream: number) => {
                     check(); childSignal.throwIfAborted();
                     bound(++operations, limits.operations, 'operations');
@@ -943,6 +946,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                   };
                   const result = await context.invoke!(request.command, request.args, {
                     signal: childSignal, cwd, env: request.env, replaceEnv: true, externalInvocation: true,
+                    onLaunch,
+                    onLaunchFailure() {},
                     stdin: request.stdio[0] === 'inherit' ? { async *[Symbol.asyncIterator]() { while (true) { const bytes = await readInputChunk(65536); if (!bytes.length) return; yield bytes; } } } : {
                       async *[Symbol.asyncIterator]() {
                         while (true) {
@@ -962,10 +967,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                     stdout: { async write(bytes) { await capture(bytes, 1); } },
                     stderr: { async write(bytes) { await capture(bytes, 2); } },
                   });
+                  if (result.launchFailure) {
+                    enqueue({id,type:'close',code:-2,signal:null,error:{message:`spawn ${request.command} ENOENT`,code:'ENOENT'}});
+                    return;
+                  }
+                  onLaunch();
                   enqueue({id,type:'close',code:child.signal ? null : result.exitCode,signal:child.signal});
                 } catch (error) {
                   const failure = error as Error & {code?:string};
-                  enqueue(child.signal ? {id,type:'close',code:null,signal:child.signal} : {id,type:'close',code:null,signal:null,error:{message:failure.message,...(failure.code ? {code:failure.code} : {})}});
+                  enqueue(child.signal ? {id,type:'close',code:null,signal:child.signal} : {id,type:'close',code:failure.code === 'ENOENT' ? -2 : null,signal:null,error:{message:failure.message,...(failure.code ? {code:failure.code} : {})}});
                 } finally { if (childTimeout !== undefined) clearTimeout(childTimeout); children.delete(id); }
               })();
               value = id; break;
@@ -1016,6 +1026,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               };
               const result = await context.invoke(values[0], values[1], {
                 signal, cwd, env, replaceEnv: true, externalInvocation: true,
+                onLaunchFailure() {},
                 stdin: { async *[Symbol.asyncIterator]() { if (input.length) yield input; } },
                 stdout: { async write(bytes) { await capture(bytes, 0); } },
                 stderr: { async write(bytes) { await capture(bytes, 1); } },
@@ -1025,7 +1036,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                 for (const chunk of stream) { bytes.set(chunk, offset); offset += chunk.length; }
                 return Array.from(bytes);
               });
-              value = { status: result.exitCode, output }; break;
+              value = { status: result.launchFailure ? null : result.exitCode, output, launchFailure: result.launchFailure }; break;
             }
             default: throw new Error('Unsupported host operation');
           }

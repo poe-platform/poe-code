@@ -29,6 +29,7 @@ test('spawn streams virtual stdin and output while guest timers remain runnable'
     setImmediate(() => { events.push('timer'); child.stdin.end('input'); });
     console.log('entry');
   `, async (name, args, options) => {
+    options!.onLaunch?.();
     assert.equal(name, 'tool'); assert.deepEqual(args, ['literal;arg']);
     assert.deepEqual(options!.env, {ONLY:'yes'});
     assert.equal(options!.externalInvocation, true);
@@ -52,6 +53,7 @@ test('exec and execFile callbacks capture output, report status, and preserve sh
     });
     console.log('entry');
   `, async (name, args, options) => {
+    options!.onLaunch?.();
     calls.push(name);
     assert.deepEqual(args, name === 'sh' ? ['-c','echo ok'] : ['arg']);
     await options!.stdout!.write(new TextEncoder().encode('out'));
@@ -65,12 +67,27 @@ test('exec and execFile callbacks capture output, report status, and preserve sh
 test('spawn failures emit error then close without an exit event', async () => {
   const result = await run(`
     const child = require('child_process').spawn('missing');
+    child.on('spawn', () => console.log('unexpected spawn'));
     child.on('error', error => console.log('error', error.code));
     child.on('exit', () => console.log('unexpected exit'));
     child.on('close', () => console.log('close'));
     console.log('entry');
   `, async () => { throw Object.assign(new Error('missing'), {code:'ENOENT'}); });
   assert.deepEqual(result, {exitCode:0, stdout:'entry\nerror ENOENT\nclose\n', stderr:''});
+});
+
+test('returned launch failures emit ENOENT and empty streams without spawn or exit', async () => {
+  const result = await run(`
+    const cp = require('child_process');
+    const child = cp.execFile('missing', (error, out, err) => console.log(error.code, JSON.stringify([out, err])));
+    child.on('spawn', () => console.log('unexpected spawn'));
+    child.on('exit', () => console.log('unexpected exit'));
+    child.on('close', (code, signal) => console.log(code, signal));
+  `, async (_name, _args, options) => {
+    await options!.onLaunchFailure!('No such file or directory');
+    return {exitCode:127, launchFailure:true};
+  });
+  assert.deepEqual(result, {exitCode:0, stdout:'ENOENT ["",""]\n-2 null\n', stderr:''});
 });
 
 test('kill cancels the virtual invocation and retires it before close', async () => {
@@ -80,6 +97,7 @@ test('kill cancels the virtual invocation and retires it before close', async ()
     child.on('spawn', () => console.log(child.kill(), child.killed));
     child.on('close', (code, signal) => console.log(code, signal));
   `, async (_name, _args, options) => {
+    options!.onLaunch?.();
     await new Promise<void>(resolve => {
       const abort = () => { aborted = true; resolve(); };
       options!.signal!.addEventListener('abort', abort, {once:true});
@@ -96,11 +114,13 @@ test('child timeouts and maxBuffer are catchable while invocation budgets remain
   const result = await run(`
     require('child_process').execFile('tool', {maxBuffer:2}, error => console.log(error.code));
   `, async (_name, _args, options) => {
+    options!.onLaunch?.();
     await options!.stdout!.write(new TextEncoder().encode('large'));
     return {exitCode:0};
   });
   assert.deepEqual(result, {exitCode:0, stdout:'ERR_CHILD_PROCESS_STDIO_MAXBUFFER\n', stderr:''});
   const limited = await run(`require('child_process').execFile('tool', () => {});`, async (_name, _args, options) => {
+    options!.onLaunch?.();
     await options!.stdout!.write(new Uint8Array(101)); return {exitCode:0};
   }, {limits:{outputBytes:100}});
   assert.equal(limited.exitCode,1);
@@ -114,6 +134,7 @@ test('timeouts cancel children without failing the parent and stdio stays virtua
     cp.execFile('wait', {timeout:1}, error => console.log(error.code, error.signal));
     cp.spawn('tool', [], {stdio:['ignore','inherit','ignore']});
   `, async (name, _args, options) => {
+    options!.onLaunch?.();
     if (name === 'tool') {
       await options!.stdout!.write(new TextEncoder().encode('inherited\n'));
       await options!.stderr!.write(new TextEncoder().encode('ignored'));
@@ -137,6 +158,7 @@ test('process.exit cancels and joins active virtual children', async () => {
     const child = require('child_process').spawn('wait');
     child.on('spawn', () => process.exit(6));
   `, async (_name, _args, options) => {
+    options!.onLaunch?.();
     try {
       await collectBytes(options!.stdin!, {maxBytes:100,signal:options!.signal!});
       return {exitCode:0};
@@ -154,6 +176,7 @@ test('AbortSignal cancels a child, emits AbortError and leaves the parent usable
     child.on('spawn', () => controller.abort());
     child.on('close', () => console.log('closed'));
   `, async (_name, _args, options) => {
+    options!.onLaunch?.();
     await collectBytes(options!.stdin!, {maxBytes:100,signal:options!.signal!});
     return {exitCode:0};
   });
@@ -169,6 +192,7 @@ test('queued child stdin remains bounded across multiple children', async () => 
       child.stdin.write(new Uint8Array(40));
     }
   `, async (_name, _args, options) => {
+    options!.onLaunch?.();
     await new Promise<void>(resolve => {
       const abort = () => resolve();
       options!.signal!.addEventListener('abort', abort, {once:true});

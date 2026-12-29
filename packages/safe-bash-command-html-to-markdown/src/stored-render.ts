@@ -71,7 +71,7 @@ export class StoredRenderer {
   }
 
   private async blockLink(anchor: StoredNode): Promise<number> {
-    // Project paths containing headings or list items. Other content remains
+    // Project paths containing headings, quotes or list items. Other content remains
     // grouped in anchors, retaining paragraph splitting and inline boundaries.
     const pending = this.tree.stack(5);
     const visit = 0, next = 1, done = 2;
@@ -87,7 +87,7 @@ export class StoredRenderer {
       let target = job[2]!, group = job[4]!;
       const node = await this.tree.read(id);
       if (kind === visit) {
-        if (/^h[1-6]$/u.test(node.tag) || node.tag === "li") {
+        if (/^h[1-6]$/u.test(node.tag) || node.tag === "blockquote" || node.tag === "li") {
           value = await this.tree.create(node.tag, { ...node, first: 0, last: 0, normalized: 0 });
           await this.tree.append(value, await this.tree.create("a", { ...anchor, first: node.first, last: node.last, normalized: 0 }));
         } else if (node.tag === "pre" || atoms.has(node.tag) && id !== anchor.id) value = 0;

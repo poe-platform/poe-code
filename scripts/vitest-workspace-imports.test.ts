@@ -22,6 +22,16 @@ it("keeps repeated private specifiers scoped to each importing package",()=>{
  expect(hook.resolveId("#tiny-mcp-spawn","/repo/packages/first/src/index.ts?worker_file&type=module")).toBe("/repo/packages/first/src/spawn.node.ts");
 });
 it("keeps generated runtime targets when only declaration sources exist",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#template":{types:"./src/template-data.d.ts",default:"./dist/template-data.js"}}),"/repo/packages/pkg/src/template-data.d.ts":"export declare const data:string;","/repo/packages/pkg/dist/template-data.js":"export const data='template';"});expect(hook.resolveId("#template","/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/dist/template-data.js");});
+it("keeps built importers in their built runtime even when source files exist", () => {
+  const hook = fixture({
+    "/repo/packages/pkg/package.json": manifest({"#runtime": "./dist/runtime.js"}),
+    "/repo/packages/pkg/src/runtime.ts": "export const state = new WeakMap();",
+    "/repo/packages/pkg/dist/runtime.js": "export const state = new WeakMap();"
+  });
+  for (const importer of ["/repo/packages/pkg/dist/index.js", "/repo/packages/pkg/dist/nested/index.js?worker_file&type=module"])
+    expect(hook.resolveId("#runtime", importer)).toBe("/repo/packages/pkg/dist/runtime.js");
+  expect(hook.resolveId("#runtime", "/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/src/runtime.ts");
+});
 it("resolves nested Node import conditions and skips type and Worker branches",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#runtime":{types:{default:"./src/types.d.ts"},workerd:"./src/worker.ts",browser:"./src/browser.ts",node:{require:"./src/require.cjs",import:"./src/node.ts"},default:"./src/fallback.ts"}})});expect(hook.resolveId("#runtime","/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/src/node.ts");});
 it("preserves condition declaration priority including an early default",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#runtime":{default:"./src/default.ts",node:"./src/node.ts"}})});expect(hook.resolveId("#runtime","/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/src/default.ts");});
 it("stops at the nearest package manifest even when a parent declares the name",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#runtime":"./src/parent.ts"}),"/repo/packages/pkg/src/nested/package.json":manifest({"#other":"./other.ts"})});expect(hook.resolveId("#runtime","/repo/packages/pkg/src/nested/index.ts")).toBeUndefined();expect(hook.resolveId("#other","/repo/packages/pkg/src/nested/index.ts")).toBe("/repo/packages/pkg/src/nested/other.ts");});

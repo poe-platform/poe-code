@@ -581,7 +581,11 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
           if (!allowedAttributes || child.attrs.some(attr => !allowedAttributes.includes(attr.name))) {
             throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG supports only plain rect and text elements without paint, transforms or other attributes");
           }
-          if (child.tagName === "rect") svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")), y: Number(attribute(child, "y")), w: Number(attribute(child, "width")) || 40, h: Number(attribute(child, "height")) || 20 });
+          if (child.tagName === "rect") {
+            const w = Number(attribute(child, "width"));
+            const h = Number(attribute(child, "height"));
+            if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")), y: Number(attribute(child, "y")), w, h });
+          }
           else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) || 8, y: Number(attribute(child, "y")) || 16, text: nodeText(child).trim() });
           queue.push(...children(child).slice().reverse());
         }

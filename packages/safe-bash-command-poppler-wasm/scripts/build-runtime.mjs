@@ -90,6 +90,7 @@ run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/complete-array.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pdfunite-size.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/structure-classes.patch')]);
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/attachment-names.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/usage-write.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pnm-buffer.patch')]);
 const names = ['pdftotext', 'pdftoppm', 'pdftocairo', 'pdfinfo', 'pdfunite', 'pdfseparate', 'pdfimages', 'pdftohtml', 'pdftops', 'pdfdetach', 'pdfattach', 'pdffonts'];

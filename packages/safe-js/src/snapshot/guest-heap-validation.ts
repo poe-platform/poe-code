@@ -2705,6 +2705,67 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer transfer conversion entry.");
       }
     }
+    if (["Error.create", "TypeError.create", "RangeError.create", "ReferenceError.create", "SyntaxError.create", "URIError.create", "EvalError.create", "AggregateError.create", "SuppressedError.create"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {
+        prototype: [], message: ["prototype"], create: ["prototype", "text"],
+        "cause-has": ["error"], cause: ["error"], errors: ["error"],
+        acquire: ["error", "errors", "acquisition"], step: ["error", "errors", "iterator"], next: ["error", "errors", "iterator"],
+        done: ["error", "errors", "iterator", "result"], value: ["error", "errors", "iterator", "result"],
+        append: ["error", "errors", "iterator", "value"], finish: ["error", ...(node.operation === "AggregateError.create" ? ["errors", "iterator"] : [])]
+      };
+      if (!Object.hasOwn(phases, phase) || node.operation !== "AggregateError.create" && ["acquire", "step", "next", "done", "value", "append"].includes(phase))
+        throw new TypeError("Invalid Error construction phase.");
+      fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
+      if (progress.prototype !== undefined) reference(progress.prototype, objectKinds);
+      if (progress.text !== undefined && !absent(progress.text) && typeof progress.text !== "string") throw new TypeError("Invalid Error message.");
+      if (progress.error !== undefined && reference(progress.error, ["guest-object"]).errorType !== String(node.operation).slice(0, -7))
+        throw new TypeError("Invalid constructed Error brand.");
+      if (progress.errors !== undefined) reference(progress.errors, ["array", "guest-array"]);
+      if (progress.result !== undefined) reference(progress.result, objectKinds);
+      if (progress.property !== undefined) {
+        if (!["prototype", "cause-has", "cause", "done", "value"].includes(phase)) throw new TypeError("Unexpected Error property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "message") throw new TypeError("Unexpected Error message conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Error message conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Error conversion entry.");
+      }
+      if (progress.acquisition !== undefined) {
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.lookup !== undefined) {
+          const lookup = record(reference(acquisition.lookup, ["object"]).entries);
+          fields(lookup, ["value", "depth"]);
+          if (integer(lookup.depth) < 1) throw new TypeError("Invalid Error iterator lookup depth.");
+          reference(lookup.value, objectKinds);
+        }
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
+            acquisition.phase === "method" && acquisition.factory !== undefined) throw new TypeError("Invalid Error iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        else if (acquisition.iteratorObject !== undefined) throw new TypeError("Unexpected Error iterator object.");
+      }
+      if (progress.iterator !== undefined) {
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (phase !== "step" && phase !== "next") callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid Error async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]); integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid Error iterator snapshot.");
+      }
+      if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
+    }
     if (node.operation === "Map.create" || node.operation === "Set.create" || node.operation === "WeakMap.create" || node.operation === "WeakSet.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       const map = node.operation === "Map.create" || node.operation === "WeakMap.create";

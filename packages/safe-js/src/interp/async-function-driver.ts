@@ -165,6 +165,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       value = undefined;
       try {
         asyncFunctionSuspensionNotifications.get(driver)?.(true);
+        if (asyncFunctionSignals.get(driver)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;

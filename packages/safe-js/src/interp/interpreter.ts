@@ -821,10 +821,18 @@ export async function evaluateNode(
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
+  const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
+  if (checkpoint !== undefined) {
+    try {await checkpoint;}
+    catch (error) {
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
+      return createThrowCompletion(error, context.budget, context.callStack, node.span);
+    }
+  }
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
-      (resumingCheckpoint || node === checkpointRoot || context.activeExpressionRoot === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions);
@@ -836,15 +844,6 @@ export async function evaluateNode(
       return createThrowCompletion(completion.value, context.budget, context.callStack, node.span);
     }
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
-  }
-  const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
-  if (checkpoint !== undefined) {
-    try {await checkpoint;}
-    catch (error) {
-      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
-      return createThrowCompletion(error, context.budget, context.callStack, node.span);
-    }
   }
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -870,12 +869,6 @@ export async function evaluateNode(
       error: createError("UNSUPPORTED_NODE", node, `Unsupported AST node type '${node.type}'.`)
     };
   }
-
-  // Expression bodies use the same saved continuations between effects as
-  // statement bodies, including after an await resumes the frame.
-  if (node === checkpointRoot && !node.type.endsWith("Statement") &&
-      node.type !== "VariableDeclaration" && node.type !== "ClassDeclaration")
-    context = {...context, activeExpressionRoot: node};
 
   // Primitive literals never compile source or regexes. Keep their await and
   // data checkpoint, but avoid an empty scope and a copied context.
@@ -5806,12 +5799,14 @@ export async function invokeJobCall(
   const context:EvaluationContext={budget,scope:defining?.scope ?? new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
     activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
     signal,assertActive:caller?.execution?.assertActive ?? defining?.assertActive,
+    shouldCheckpoint:caller?.shouldCheckpoint ?? caller?.execution?.shouldCheckpoint ?? defining?.shouldCheckpoint,
     compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
     ...(resumed?{generatorResume:{checkpoint:true,sent:[],yieldNodeId:0}}:{}),
     generatorYield:async()=>{
       invocation.phase="checkpoint";
       try{
         if(entering){entering=false;if(signal?.aborted)return {type:"throw",value:signal.reason};}
+        if(signal?.aborted) SandboxJobQueue.requestFailureCheckpoint();
         await SandboxJobQueue.checkpoint();return {type:"normal",value:undefined};
       }
       catch(error){return {type:"throw",value:error};}

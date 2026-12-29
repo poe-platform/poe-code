@@ -229,7 +229,7 @@ class RealmState {
     if (options.classicScripts !== undefined && typeof options.classicScripts !== "boolean")
       throw new TypeError("Realm classicScripts must be a boolean.");
     this.queue = queue;
-    if (source !== undefined) queue.onFailureCheckpoint = this.captureFailureSnapshot;
+    queue.onFailureCheckpoint = this.captureFailureSnapshot;
     const limitInput = readDataRecord(options.limits ?? {}, "Realm limits");
     this.limits = {
       extensions: Infinity,
@@ -539,7 +539,7 @@ class RealmState {
 
   abort = (): void => {
     this.poison(this.options.signal?.reason ?? new SandboxError("aborted"));
-    if (this.source === undefined || this.active === undefined) void this.close().catch(() => undefined);
+    if (this.active === undefined) void this.close().catch(() => undefined);
   };
 
   poison(reason: unknown): void {
@@ -644,7 +644,8 @@ class RealmState {
               phase.active = false;
             });
         }
-        this.assertOpen();
+        // Save a completed synchronous call before cancellation reaches the
+        // next guest checkpoint. Throwing here discards its continuation.
         phase.active = false;
         return result;
       } catch (error) {
@@ -1259,8 +1260,9 @@ class RealmState {
             throw new Error(result.error.message);
           await this.queue.drain();
           await this.checkUnhandledRejection();
+          if (this.source === undefined && this.execution === execution) this.execution = undefined;
           return result;
-        }).finally(() => {if (this.source === undefined && this.execution === execution) this.execution = undefined;});
+        });
       } else if (moduleEntry !== undefined) {
         this.evaluatingModule = true;
         this.restoration = restored.activateAtomicWaits().then(async () => {
@@ -1293,7 +1295,13 @@ class RealmState {
     return [...this.pendingWork].some(work => work !== this.active && work !== this.restoration && !represented.has(work));
   }
 
-  dump = async (): Promise<string> => {
+  dump = async (options: DumpOptions = {}): Promise<string> => {
+    if (this.failure !== undefined && options.onFailure === "checkpoint") {
+      await this.active?.catch(() => undefined);
+      if (this.failureSnapshot !== undefined) return JSON.stringify(this.failureSnapshot);
+      if (this.failureSnapshotError !== undefined && !(this.failureSnapshotError.reason instanceof SnapshotNotReadyError))
+        throw this.failureSnapshotError.reason;
+    }
     this.assertOpen();
     const active = this.active !== undefined || this.execution !== undefined || this.evaluatingModule;
     const executionPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
@@ -1330,7 +1338,7 @@ class RealmState {
   failureSnapshotError?: {reason: unknown};
 
   captureFailureSnapshot = (): void => {
-    if (this.source === undefined || this.failureSnapshot !== undefined || this.closed) return;
+    if (this.failureSnapshot !== undefined || this.closed) return;
     try {
       this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.captureSnapshot())) as SafeJSSnapshot;
       this.failureSnapshotError = undefined;
@@ -1338,7 +1346,8 @@ class RealmState {
   };
 
   captureSnapshot = (): SafeJSSnapshot => {
-    if (this.source === undefined) this.assertOpen();
+    if (this.hostCalls === undefined || this.scope === undefined)
+      throw new SnapshotNotReadyError("Cannot snapshot a realm before initialization.");
     if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot an extension run between execution frames.");
     const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
@@ -1537,9 +1546,9 @@ class RealmState {
         }
       );
       this.assertOpen();
+      if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       return result;
     } finally {
-      if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       releaseSource();
     }
   }

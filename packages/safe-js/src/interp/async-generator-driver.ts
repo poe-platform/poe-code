@@ -230,6 +230,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       method = "next";
       value = undefined;
       try {
+        if (generatorSignals.get(generator)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;

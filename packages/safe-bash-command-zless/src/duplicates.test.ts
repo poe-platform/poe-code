@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import { createZlessCommand } from "./index.js";
 
@@ -13,6 +13,11 @@ for (const [files, expected] of [
   [["a", "./a", "dir/../a", "/a"], "A\n"],
   [["a", "twin", "a"], "A\nA\n"],
   [["a", "-", "a", "-", "b"], "A\nS\nB\n"],
+  [["a", "latest"], "A\n"],
+  [["latest", "b", "a"], "A\nB\n"],
+  [["other", "chain", "a"], "A\n"],
+  [["logs/a", "real/a"], "A\n"],
+  [["a", "hard"], "A\nA\n"],
 ] satisfies [string[], string][]) {
   for (const maxDecodedBytes of [Infinity, expected.length]) {
     for (const flags of [[], ["-N"]]) {
@@ -21,6 +26,12 @@ for (const [files, expected] of [
         t.after(() => fs.destroy());
         const inputs = { a: gzipSync("A\n"), b: gzipSync("B\n"), twin: gzipSync("A\n") };
         for (const [file, bytes] of Object.entries(inputs)) await writeFuseFile(fs, "/" + file, bytes);
+        await mkdirFusePath(fs, "/real");
+        await writeFuseFile(fs, "/real/a", inputs.a);
+        for (const [link, target] of Object.entries({ latest: "a", other: "a", chain: "latest", logs: "real" })) {
+          await symlinkFusePath(fs, target, "/" + link);
+        }
+        await linkFusePath(fs, "/a", "/hard");
         const stdin = toByteSource(gzipSync("S\n"));
         const iterations = t.mock.method(stdin, Symbol.asyncIterator);
         let stdout = "", stderr = "", liveBytes = 0;

@@ -1,7 +1,7 @@
 import type { AdapterContext } from "./types.js";
 import { pipeRow, taskSymbol, simpleTableColumns, multilineTable } from "./gfm-syntax.js";
 import type { Alignment, Attr } from "./ast-types.js";
-import { fencedDivAttributes, normalizeLabel, romanListNumber } from "./commonmark-syntax.js";
+import { fencedDivAttributes, hasClosingFence, normalizeLabel, romanListNumber } from "./commonmark-syntax.js";
 
 export interface BlockPoint { line: number; column: number }
 export interface BlockSource { source: string; start: BlockPoint; end: BlockPoint }
@@ -248,7 +248,7 @@ function interrupts(text: string, offset: number, rawHtml = true, fancy = false)
   if (indent > 3) return false;
   const at = offset + indent;
   const item = marker(text, at, fancy);
-  return Boolean(heading(text, at) || rule(text, at) || fence(text, at) || text[at] === ">" || rawHtml && htmlStart(text, at, true) ||
+  return Boolean(heading(text, at) || rule(text, at) || text[at] === ">" || rawHtml && htmlStart(text, at, true) ||
     (item && !item.empty && (item.start === null || item.start === 1)));
 }
 
@@ -272,6 +272,20 @@ export async function parseCommonMarkBlocks(
   let cursor = 0;
   let number = 0;
   let previousBlank = true;
+  const openingFence = async (line: Line, offset: number, depth = stack.length) => {
+    const indent = spaces(line.text, offset), opening = indent <= 3 ? fence(line.text, offset + indent) : undefined;
+    if (!opening || !extensions.pandoc_markdown) return opening;
+    context.charge("retainedBytes", depth * 8);
+    const containers: (number | ">")[] = [];
+    for (let i = 0; i < depth; i++) {
+      const container = stack[i]!;
+      if (container.kind === "quote") containers.push(">");
+      else if ("indent" in container) containers.push(container.indent - (container.kind === "definition" && stack[i + 1]?.kind === "list" ? 2 : 0));
+    }
+    return await hasClosingFence(offset => text[offset] ?? "", cursor, text.length, opening, containers, context) ? opening : undefined;
+  };
+  const interruptsLine = async (line: Line, offset: number, depth = stack.length) =>
+    interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists) || Boolean(await openingFence(line, offset, depth));
   const range = (line: Line, offset: number): BlockSource => ({ source, start: point(line, offset), end: endPoint(line) });
   const blocks = (): PendingBlock[] => {
     const top = stack[stack.length - 1];
@@ -412,7 +426,7 @@ export async function parseCommonMarkBlocks(
       const siblingItem = failed?.kind === "item" && sibling;
       const siblingFootnote = failed?.kind === "footnote" && line.text.startsWith("[^", offset + siblingIndent) && line.text.includes("]:", offset + siblingIndent + 2);
       const siblingDefinition = extensions.definition_lists && siblingIndent <= 3 && [":", "~"].includes(line.text[offset + siblingIndent] ?? "") && line.text[offset + siblingIndent + 1] === " ";
-      if (leaf?.kind === "paragraph" && !blank && !siblingItem && !siblingFootnote && !siblingDefinition && !interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists)) {
+      if (leaf?.kind === "paragraph" && !blank && !siblingItem && !siblingFootnote && !siblingDefinition && !await interruptsLine(line, offset, matched)) {
         leaf.node.inline.lines.push(inlineLine(line, offset + spaces(line.text, offset)));
         leaf.node.source.end = endPoint(line);
         for (const container of stack) container.node.source.end = endPoint(line);
@@ -550,7 +564,7 @@ export async function parseCommonMarkBlocks(
       }
     }
     if (leaf?.kind === "table") {
-      const row = !interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists) ? pipeRow(rawFrom(line, offset), context, !extensions.pandoc_pipe_tables) : undefined;
+      const row = !await interruptsLine(line, offset) ? pipeRow(rawFrom(line, offset), context, !extensions.pandoc_pipe_tables) : undefined;
       if (row) {
         context.charge("tableCells", extensions.preserve_table_columns ? row.length : leaf.node.alignments.length);
         leaf.node.rows.push(extensions.preserve_table_columns ? row : row.slice(0, leaf.node.alignments.length));
@@ -632,7 +646,7 @@ export async function parseCommonMarkBlocks(
       }
       leaf = undefined;
     }
-    if (leaf?.kind === "paragraph" && !interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists)) {
+    if (leaf?.kind === "paragraph" && !await interruptsLine(line, offset)) {
       leaf.node.inline.lines.push(inlineLine(line, offset + initialIndent));
       leaf.node.source.end = endPoint(line);
       continue;
@@ -732,7 +746,7 @@ export async function parseCommonMarkBlocks(
         }
       }
       if (indent <= 3 && rule(line.text, at)) { add({ kind: "thematicBreak", source: range(line, at) }); break; }
-      const opening = indent <= 3 ? fence(line.text, at) : undefined;
+      const opening = await openingFence(line, offset);
       if (opening) {
         const node: Extract<PendingBlock, { kind: "code" }> = { kind: "code", info: trim(rawFrom(line, at + opening.length)), literal: "", source: range(line, at) };
         add(node);

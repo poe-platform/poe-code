@@ -375,16 +375,22 @@ export async function parseCommonMarkInlines(
     if (char === "`") {
       let end = i;
       while (text[end] === "`") { context.checkpoint(); end++; }
-      const count = end - i;
-      const runs = ticks.get(count) ?? [];
-      let position = tickPositions.get(count) ?? 0;
-      while (runs[position] !== undefined && runs[position]! <= i) position++;
-      tickPositions.set(count, position);
-      const close = runs[position];
+      let count = end - i, close: number | undefined;
+      do {
+        const runs = ticks.get(count) ?? [];
+        let position = tickPositions.get(count) ?? 0;
+        while (runs[position] !== undefined && runs[position]! <= i) position++;
+        tickPositions.set(count, position);
+        close = runs[position];
+        if (close !== undefined || !extensions.pandoc_markdown) break;
+        context.checkpoint(); count--;
+      } while (count);
       if (close === undefined) { append(text.slice(i, end)); i = end; continue; }
+      if (count < end - i) append(text.slice(i, end - count));
       context.charge("retainedBytes", (close - end) * 4);
       let literal = text.slice(end, close).split("\n").join(" ");
-      if (literal.startsWith(" ") && literal.endsWith(" ") && [...literal].some((c) => c !== " ")) literal = literal.slice(1, -1);
+      if (extensions.pandoc_markdown) literal = literal.trim();
+      else if (literal.startsWith(" ") && literal.endsWith(" ") && [...literal].some((c) => c !== " ")) literal = literal.slice(1, -1);
       i = close + count;
       const rawEnd = extensions.raw_attribute ? await scanMarkdownRawAttribute(i, position => text[position], context) : undefined;
       if (rawEnd !== undefined) {
@@ -445,6 +451,11 @@ export async function parseCommonMarkInlines(
           scriptEnd++;
         }
         if (scriptEnd === end || text[scriptEnd] !== char) scriptEnd = -1;
+      }
+      if (char === "~" && extensions.pandoc_markdown && extensions.subscript && end - i >= 3) {
+        append({t: "Subscript", c: []});
+        if ((end - i) % 2) append("~");
+        i = end; continue;
       }
       if (char === "^" && !script || char === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(extensions.single_tilde && end - i === 1))) { append(text.slice(i, end)); i = end; continue; }
       const prev = before(text, i), next = after(text, end);

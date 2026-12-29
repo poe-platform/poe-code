@@ -3449,6 +3449,94 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
     }
+    if (node.operation === "JSON.stringify") {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON stringify frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "gap", "propertySize", "walkers"], ["propertyList", "seen", "length", "value", "result", "conversion", "property", "quote"]);
+      const index = integer(progress.index);
+      integer(progress.propertySize);
+      if (!["init", "list-length", "list-number", "list-next", "list-get", "list-convert", "indent", "walk", "finish"].includes(phase) ||
+          typeof progress.gap !== "string" || progress.gap.length > 10) throw new TypeError("Invalid JSON stringify setup.");
+      if (progress.length !== undefined && index > integer(progress.length)) throw new TypeError("Invalid JSON replacer cursor.");
+      if (progress.propertyList !== undefined) {
+        const keys = array(reference(progress.propertyList, ["array"]).items);
+        if (keys.some(key => typeof key !== "string") || new Set(keys).size !== keys.length ||
+            (keys as string[]).reduce((size, key) => size + key.length + 2, 0) !== progress.propertySize) throw new TypeError("Invalid JSON property list.");
+      } else if (progress.propertySize !== 0) throw new TypeError("Invalid JSON property list size.");
+      if (phase.startsWith("list-") || progress.seen !== undefined) {
+        if (!phase.startsWith("list-") && phase !== "indent") throw new TypeError("Unexpected JSON property-list membership.");
+        const keys = array(reference(progress.propertyList, ["array"]).items);
+        const seen = reference(progress.seen, ["set"]), values = new Set(array(seen.values));
+        if (seen.prototype !== undefined || seen.propertyState !== undefined || seen.privateElements !== undefined ||
+            values.size !== keys.length || keys.some(key => !values.has(key))) throw new TypeError("Invalid JSON property-list membership.");
+      }
+      if (progress.result !== undefined && !absent(progress.result) && typeof progress.result !== "string") throw new TypeError("Invalid JSON serialized result.");
+      const walkers = array(reference(progress.walkers, ["array"]).items);
+      if ((phase === "walk") !== (walkers.length > 0)) throw new TypeError("Invalid JSON stringify stack.");
+      for (let index = 0; index < walkers.length; index++) {
+        const walker = record(reference(walkers[index], ["object"]).entries), step = String(walker.phase);
+        fields(walker, ["phase", "holder", "key", "indent", "index"], ["value", "hook", "array", "length", "keys", "enumerable", "entries"]);
+        if (!["get", "tojson-get", "tojson-call", "replacer", "unbox", "value", "quote", "length", "length-number", "keys", "descriptors", "children", "child", "entry", "join"].includes(step) ||
+            index < walkers.length - 1 && step !== "child" || typeof walker.key !== "string" || typeof walker.indent !== "string")
+          throw new TypeError("Invalid JSON stringify traversal.");
+        reference(walker.holder, objectKinds);
+        const cursor = integer(walker.index);
+        if (step !== "get" && !Object.hasOwn(walker, "value")) throw new TypeError("Missing JSON stringify value.");
+        if (step === "tojson-call") callable(walker.hook);
+        if (walker.array !== undefined && typeof walker.array !== "boolean") throw new TypeError("Invalid JSON stringify container.");
+        if (walker.length !== undefined && cursor > integer(walker.length)) throw new TypeError("Invalid JSON stringify array index.");
+        if (walker.keys !== undefined) {
+          const keys = array(reference(walker.keys, ["array"]).items);
+          if (cursor > keys.length) throw new TypeError("Invalid JSON stringify property index.");
+          for (const key of keys) if (typeof key !== "string") {
+            if (step !== "descriptors") throw new TypeError("Invalid JSON stringify property key.");
+            reference(key, ["symbol"]);
+          }
+        }
+        for (const field of ["entries", "enumerable"]) if (walker[field] !== undefined && array(reference(walker[field], ["array"]).items).some(value => typeof value !== "string"))
+          throw new TypeError("Invalid JSON stringify text list.");
+        if (step === "descriptors") {reference(walker.keys, ["array"]); reference(walker.enumerable, ["array"]);}
+        if (["children", "child", "entry", "join"].includes(step)) {
+          reference(walker.entries, ["array"]);
+          if (walker.array === true) integer(walker.length);
+          else if (walker.array === false) reference(walker.keys, ["array"]);
+          else throw new TypeError("Missing JSON stringify container type.");
+        }
+      }
+      if (progress.quote !== undefined) {
+        const quote = record(reference(progress.quote, ["object"]).entries);
+        fields(quote, ["text", "index", "length"]);
+        const walker = record(reference(walkers.at(-1), ["object"]).entries);
+        const text = walker.phase === "quote" ? walker.value : walker.phase === "entry"
+          ? array(reference(walker.keys, ["array"]).items)[integer(walker.index)] : undefined;
+        if (typeof quote.text !== "string" || quote.text !== text || integer(quote.index) > quote.text.length || integer(quote.length) < 2)
+          throw new TypeError("Invalid JSON quoting progress.");
+      }
+      if (progress.conversion !== undefined) reference(progress.conversion, ["object"]);
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (["init", "list-next", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected JSON stringify call.");
+    }
+    if (node.operation === "JSON.rawJSON") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid raw JSON frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["text", "conversion"]);
+      const index = integer(progress.index);
+      if (progress.phase === "text") {
+        if (index !== 0 || progress.text !== undefined) throw new TypeError("Unexpected raw JSON text.");
+        if (progress.conversion !== undefined) {
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.visited !== undefined && conversion.visited !== true ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && !["string", "value"].includes(String(conversion.fallback)))
+            throw new TypeError("Invalid raw JSON conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      } else if (progress.phase === "scan") {
+        if (typeof progress.text !== "string" || index > progress.text.length || progress.conversion !== undefined || node.call !== undefined)
+          throw new TypeError("Invalid raw JSON admission.");
+      } else throw new TypeError("Invalid raw JSON phase.");
+    }
     if (node.operation === "JSON.parse") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON parse frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

@@ -1,5 +1,6 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { decodePcm, encodeWav, parseAudio } from "@poe-code/audio-ast";
+import { aiffAst } from "@poe-code/mp4-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand, type SoxLimits } from "./index.js";
@@ -38,6 +39,33 @@ it("copies PCM16 repeatably in the virtual filesystem", async () => {
   expect(stderr).toEqual([]);
   expect(await command.execute({ ...context, args: ["--help"] })).toEqual({ exitCode: 0 });
   expect(Buffer.concat(stdout).toString()).toContain("Usage: sox");
+});
+
+it.each(["aiff", "wav"].flatMap(format => [false, true].map(repeatable => ({ format, repeatable }))))
+("writes $format with repeatable=$repeatable across clock changes", async ({ format, repeatable }) => {
+  const { fs, samples, stderr, context, command } = await fixture();
+  const clock = vi.spyOn(Date, "now");
+  onTestFinished(() => clock.mockRestore());
+  const outputs: Buffer[] = [];
+  for (const now of [1700000000000, 1700000010000]) {
+    clock.mockReturnValue(now);
+    expect(await command.execute({ ...context,
+      args: ["-D", ...(repeatable ? ["-R"] : []), "in.wav", `out.${format}`]
+    })).toEqual({ exitCode: 0 });
+    const bytes = Buffer.from(await readFuseFile(fs, `/out.${format}`));
+    if (format === "aiff") {
+      // SoX 14.4.2 aiff.c uses Unix epoch zero in repeatable mode, in AIFF's 1904 epoch.
+      expect(bytes.toString("ascii", 8, 16)).toBe("AIFFCOMT");
+      expect(bytes.readUInt32BE(22)).toBe(2082844800 + (repeatable ? 0 : now / 1000));
+      expect(bytes.toString("ascii", 30, 46)).toBe("Processed by SoX");
+      expect(aiffAst().parse(bytes).tracks[0]!.decodedAudio!.channelData).toEqual([samples]);
+      // Ordinary output differs only in these timestamp bytes.
+      if (!repeatable) bytes.writeUInt32BE(2082844800, 22);
+    } else expect(decodePcm(bytes).channels).toEqual([samples]);
+    outputs.push(bytes);
+  }
+  expect(outputs[1]).toEqual(outputs[0]);
+  expect(stderr).toEqual([]);
 });
 
 it.each([

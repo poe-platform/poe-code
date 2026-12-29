@@ -1157,7 +1157,7 @@ function* processAudioSteps(
     const bytes =
       !wav
         ? writeFormat(pcm, output, tags, bits, floating, memory,
-          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, charge, firstInput?.comments)
+          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, charge, firstInput?.comments, options.repeatable)
         : memory.allocate(wavSize!, () => {
             const encoded = encodeWav(pcm, {
               bitsPerSample: bits as WavOptions["bitsPerSample"] & number,

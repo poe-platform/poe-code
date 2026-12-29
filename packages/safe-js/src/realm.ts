@@ -92,7 +92,7 @@ import { createReplayableRandom } from "./random.js";
 import { hashSource } from "./parse/hash.js";
 import { describeThrownValue } from "./error/shape.js";
 import { encodeReplayData } from "./snapshot/replay-data.js";
-import {attachDumpController} from "./snapshot/dump.js";
+import {attachDumpController, type DumpOptions} from "./snapshot/dump.js";
 import {serializeSafeJSSnapshot, EXECUTION_SEMANTICS} from "./snapshot/dump-format.js";
 import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
 import {createSnapshotScheduler, type SnapshotScheduler} from "./snapshot/scheduler.js";
@@ -229,6 +229,7 @@ class RealmState {
     if (options.classicScripts !== undefined && typeof options.classicScripts !== "boolean")
       throw new TypeError("Realm classicScripts must be a boolean.");
     this.queue = queue;
+    if (source !== undefined) queue.onFailureCheckpoint = this.captureFailureSnapshot;
     const limitInput = readDataRecord(options.limits ?? {}, "Realm limits");
     this.limits = {
       extensions: Infinity,
@@ -537,10 +538,11 @@ class RealmState {
 
   abort = (): void => {
     this.poison(this.options.signal?.reason ?? new SandboxError("aborted"));
-    void this.close().catch(() => undefined);
+    if (this.source === undefined || this.active === undefined) void this.close().catch(() => undefined);
   };
 
   poison(reason: unknown): void {
+    this.captureFailureSnapshot();
     this.failure ??= { reason };
     this.controller.abort(reason);
     if (this.active === undefined)
@@ -1164,7 +1166,7 @@ class RealmState {
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
       }, {source: this.source ?? "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
-        onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
+        onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
@@ -1246,7 +1248,7 @@ class RealmState {
           const result = await interpret(origin.node, {
             scope: origin.scope, useScopeDirectly: true, budget: this.budget, compilation: this.compilation,
             signal: this.controller.signal, jobs: this.queue, assertActive: this.assertOpen,
-            onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
+            onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
             surfaceUnhandledThrows: true, reportUnhandledThrows,
             ...(origin.executionRoot!.script ? {script: {strict: origin.executionRoot!.strict ?? false}} : {}),
             snapshot: {bindings: {}, execution}
@@ -1256,7 +1258,7 @@ class RealmState {
           await this.queue.drain();
           await this.checkUnhandledRejection();
           return result;
-        }).finally(() => {if (this.execution === execution) this.execution = undefined;});
+        }).finally(() => {if (this.source === undefined && this.execution === execution) this.execution = undefined;});
       } else if (moduleEntry !== undefined) {
         this.evaluatingModule = true;
         this.restoration = restored.activateAtomicWaits().then(async () => {
@@ -1322,8 +1324,19 @@ class RealmState {
     finally {if (this.active === pending) this.active = undefined;}
   };
 
+  failureSnapshot?: SafeJSSnapshot;
+  failureSnapshotError?: {reason: unknown};
+
+  captureFailureSnapshot = (): void => {
+    if (this.source === undefined || this.failureSnapshot !== undefined || this.closed) return;
+    try {
+      this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.captureSnapshot())) as SafeJSSnapshot;
+      this.failureSnapshotError = undefined;
+    } catch (reason) {this.failureSnapshotError = {reason};}
+  };
+
   captureSnapshot = (): SafeJSSnapshot => {
-    this.assertOpen();
+    if (this.source === undefined) this.assertOpen();
     if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot an extension run between execution frames.");
     const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
@@ -1372,6 +1385,7 @@ class RealmState {
   };
 
   checkpoint = (): void => {
+    if (this.failure !== undefined) this.captureFailureSnapshot();
     const scheduler = this.snapshotScheduler;
     if (this.closed || !scheduler?.checkpointDue) return;
     scheduler.onYield(this.captureSnapshot);
@@ -1421,7 +1435,7 @@ class RealmState {
       assertActive: this.assertOpen,
       surfaceUnhandledThrows: true,
       onYield: this.checkpoint, onCheckpointReady: this.checkpoint,
-      shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
+      shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
       serializePreparation: this.options.callbackScheduling === "after-prefix",
       ...(this.options.sourceImportTimeoutMs === undefined
         ? {}
@@ -1507,7 +1521,7 @@ class RealmState {
           ...(script ? { script: { strict: script.strict } } : {}),
           sourceReference,
           onExecution: this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
-          onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
+          onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
           scope: this.scope,
           useScopeDirectly: true,
           budget: this.budget,
@@ -1523,7 +1537,7 @@ class RealmState {
       this.assertOpen();
       return result;
     } finally {
-      if (this.nestedDepth === 0) this.execution = undefined;
+      if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       releaseSource();
     }
   }
@@ -1631,6 +1645,10 @@ class RealmState {
     } catch (error) {
       const reason = this.failure === undefined ? error : this.failure.reason;
       this.poison(reason);
+      if (this.failureSnapshot !== undefined) {
+        try {await this.snapshotScheduler?.write(this.failureSnapshot);}
+        catch (error) {console.warn("Failed to write failure snapshot.", error);}
+      }
       try {
         await this.dispose();
       } catch (cleanup) {
@@ -1684,6 +1702,7 @@ class RealmState {
   }
 
   async releaseResources(): Promise<void> {
+    this.queue.onFailureCheckpoint = undefined;
     const scheduler = this.snapshotScheduler;
     this.snapshotScheduler = undefined;
     scheduler?.pause();
@@ -1825,7 +1844,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
           span: origin!.node.span,
           scope: state!.scope!, budget: state!.budget, compilation: state!.compilation,
           signal: state!.controller.signal, jobs, assertActive: state!.assertOpen,
-          onYield: state!.checkpoint, shouldCheckpoint: () => state!.snapshotScheduler?.checkpointDue ?? false,
+          onYield: state!.checkpoint, shouldCheckpoint: () => state!.failure !== undefined && state!.failureSnapshot === undefined || (state!.snapshotScheduler?.checkpointDue ?? false),
           onExecution: execution => {state!.execution = execution;}
         });
       });
@@ -1848,6 +1867,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
     } catch (error) {
       failed = true;
       snapshotError = error;
+      if (state?.failureSnapshot !== undefined) snapshot = JSON.stringify(state.failureSnapshot);
       if (state !== undefined && state.disposal === undefined) {
         try {await state.close();}
         catch (cleanup) {throw new AggregateError([error, cleanup], "Realm execution and cleanup failed.");}
@@ -1862,28 +1882,36 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
           if (options.signal?.aborted) void disposal.catch(() => undefined);
           else await awaitWithSignal(disposal, options.signal).catch(error => {if (!failed) throw error;});
         }
+        jobs.onFailureCheckpoint = undefined;
         jobs.finish();
       }
     }
   };
   const result = execute().catch(error => {
-    snapshot = undefined;
     snapshotError = error;
     throw error;
   });
-  const capture = async () => {
+  const capture = async (captureOptions: DumpOptions = {}) => {
     await ready;
-    if (completing) await result;
-    if (snapshot !== undefined) return snapshot;
-    if (snapshotError !== undefined) throw snapshotError;
     const paused = jobs.executionState === "paused";
+    let resume = false;
     try {
-      if (!paused) await jobs.pause();
       if (completing) await result;
-      if (snapshot !== undefined) return snapshot;
       if (snapshotError !== undefined) throw snapshotError;
+      if (snapshot !== undefined) return snapshot;
+      if (!paused) {await jobs.pause(); resume = true;}
+      if (completing) await result;
+      if (snapshotError !== undefined) throw snapshotError;
+      if (snapshot !== undefined) return snapshot;
       return await state!.dump();
-    } finally {if (!paused) jobs.resume();}
+    } catch (error) {
+      if (captureOptions.onFailure !== "checkpoint" || (snapshotError === undefined && state?.failure === undefined)) throw error;
+      await result.catch(() => undefined);
+      if (snapshot !== undefined) return snapshot;
+      const captureError = state?.failureSnapshotError?.reason;
+      if (captureError !== undefined && !(captureError instanceof SnapshotNotReadyError)) throw captureError;
+      throw snapshotError ?? error;
+    } finally {if (resume && jobs.executionState !== "finished") jobs.resume();}
   };
   return attachExecutionControl(attachDumpController(result, {
     requestSnapshot: capture, requestCurrentSnapshot: capture

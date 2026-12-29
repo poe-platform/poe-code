@@ -134,9 +134,10 @@ describe("checkpoint interaction stress", () => {
     }
   );
 
-  it("preserves replay history before cancellation unwinds the run", async () => {
+  it("preserves the suspended execution checkpoint before cancellation unwinds the run", async () => {
     const source = "const value = Math.random(); await wait(); return [value, Math.random()];";
     const controller = new AbortController();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
     let saved: SafeJSSnapshot | undefined;
     let written!: () => void;
     const checkpoint = new Promise<void>((resolve) => {
@@ -145,8 +146,8 @@ describe("checkpoint interaction stress", () => {
     const execution = run(source, {
       randomSeed: 123,
       signal: controller.signal,
-      bindings: { wait: async () => await new Promise(() => undefined) },
-      snapshotIntervalMs: -1,
+      bindings: { wait: async () => {clock.mockReturnValue(2); return await new Promise(() => undefined);} },
+      snapshotIntervalMs: 1,
       snapshotBackend: {
         async read() {
           return saved;
@@ -160,6 +161,8 @@ describe("checkpoint interaction stress", () => {
     });
     await checkpoint;
     const durable = structuredClone(saved);
+    expect(durable?.execution).toBeDefined();
+    expect(durable?.random?.state).not.toBe(123);
     controller.abort();
     await expect(finishReplay(execution)).rejects.toMatchObject({ name: "AbortError" });
     expect(saved).toMatchObject({
@@ -168,6 +171,7 @@ describe("checkpoint interaction stress", () => {
       random: { seed: 123, state: durable!.random!.state }
     });
     expect(saved?.promiseReplay).toEqual(durable!.promiseReplay);
+    clock.mockRestore();
     const random = createSeededRandom(123);
     const resumed = await finishReplay(
       run(source, { snapshot: saved, bindings: { wait: async () => undefined } })

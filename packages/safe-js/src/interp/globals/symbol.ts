@@ -5,15 +5,12 @@ import { wellKnownSymbols } from "../symbols.js";
 import { primitiveReceiver } from "../boxed.js";
 import { createIntrinsicObject, installBoxedPrototype, materializeFunctionProperties } from "../object-model.js";
 import { accessorAdapter } from "../accessors.js";
-import { symbolRegistries, symbolRegistryOrigins } from "../symbol-registry.js";
+import { getSymbolRegistry, symbolRegistryMaps, symbolRegistryOrigins } from "../symbol-registry.js";
 
 export function createSymbolGlobal(realmBudget: Budget) {
-  let registry = symbolRegistries.get(realmBudget.realm);
-  if (registry === undefined) {
-    registry = createSandboxMap();
-    symbolRegistries.set(realmBudget.realm, registry);
-  }
+  const registry = getSymbolRegistry(realmBudget).map ??= createSandboxMap();
   const entries = registry.entries as Map<string, symbol>;
+  symbolRegistryMaps.set(registry, entries);
   const prototype = createIntrinsicObject();
   const valueOf = createSandboxClosure({
     sandbox: true,
@@ -109,10 +106,10 @@ export function createSymbolGlobal(realmBudget: Budget) {
     })
   };
   for (const [name, method] of Object.entries(methods)) {
-    symbolRegistryOrigins.set(method, entries);
+    symbolRegistryOrigins.set(method, registry);
     Object.defineProperty(properties, name, { value: method, writable: true, configurable: true });
   }
-  symbolRegistryOrigins.set(constructor, entries);
+  symbolRegistryOrigins.set(constructor, registry);
   for (const [name, value] of Object.entries(wellKnownSymbols)) {
     Object.defineProperty(properties, name, { value });
   }

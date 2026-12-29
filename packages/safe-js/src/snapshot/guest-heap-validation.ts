@@ -235,7 +235,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -317,7 +317,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       for (const rawOwner of Object.values(heap)) {
         const owner = record(rawOwner);
         if (owner.kind !== "intrinsic" || owner.symbolRegistry === undefined) continue;
-        for (const rawRegistered of array(owner.symbolRegistry)) {
+        const entries = Array.isArray(owner.symbolRegistry) ? owner.symbolRegistry : reference(owner.symbolRegistry, ["symbol-registry"]).entries;
+        for (const rawRegistered of array(entries)) {
           const registered = array(rawRegistered);
           if (registered.length !== 2) throw new TypeError("Invalid symbol registry entry.");
           if (reference(registered[1]) === target) throw new TypeError("Registered symbols cannot be weak targets.");
@@ -325,6 +326,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
     return target;
+  };
+  const symbolRegistryEntries = (value: unknown) => {
+    const keys = new Set<string>();
+    const symbols = new Set<unknown>();
+    for (const entry of array(value)) {
+      if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || keys.has(entry[0]))
+        throw new TypeError("Invalid symbol registry entry.");
+      const symbol = reference(entry[1], ["symbol"]);
+      if (symbol.wellKnown !== undefined || symbol.description !== entry[0] || symbols.has(symbol))
+        throw new TypeError("Invalid registered symbol identity.");
+      keys.add(entry[0]);
+      symbols.add(symbol);
+    }
   };
   if (node.kind === "source-module-graph") {
     fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup"]);
@@ -1526,6 +1540,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         node.path.some(key => typeof key !== "string") || (node.name !== undefined && typeof node.name !== "string"))
       throw new TypeError("Invalid module function identity.");
     state(node.state);
+  } else if (node.kind === "symbol-registry") {
+    fields(node, ["kind", "entries"]);
+    symbolRegistryEntries(node.entries);
   } else if (node.kind === "intrinsic") {
     fields(node, ["kind", "id"], ["state", "symbolRegistry", "realm", "globalScope"]);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
@@ -1536,19 +1553,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       reference(node.globalScope, ["scope-frame"]);
     }
     if (Object.hasOwn(node, "symbolRegistry")) {
-      if (![JSON.stringify(["Symbol"]), JSON.stringify(["Symbol", "for"]), JSON.stringify(["Symbol", "keyFor"])].includes(node.id) || !Array.isArray(node.symbolRegistry))
+      if (![JSON.stringify(["Symbol"]), JSON.stringify(["Symbol", "for"]), JSON.stringify(["Symbol", "keyFor"])].includes(node.id))
         throw new TypeError("Invalid symbol registry owner.");
-      const keys = new Set<string>();
-      const symbols = new Set<unknown>();
-      for (const entry of node.symbolRegistry) {
-        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || keys.has(entry[0]))
-          throw new TypeError("Invalid symbol registry entry.");
-        const symbol = reference(entry[1], ["symbol"]);
-        if (symbol.wellKnown !== undefined || symbol.description !== entry[0] || symbols.has(symbol))
-          throw new TypeError("Invalid registered symbol identity.");
-        keys.add(entry[0]);
-        symbols.add(symbol);
-      }
+      if (Array.isArray(node.symbolRegistry)) symbolRegistryEntries(node.symbolRegistry);
+      else reference(node.symbolRegistry, ["symbol-registry"]);
     }
     if (Object.hasOwn(node, "state")) state(node.state);
   } else if (node.kind === "guest-regexp-iterator") {

@@ -1,10 +1,97 @@
-import { assert, expect, it } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 import { run } from "../run.js";
 import { Budget } from "../interp/budget.js";
 import { invokeBuiltinClosure } from "../interp/builtin-call.js";
 import { isSandboxClosure } from "../interp/values.js";
 import { serialize, type RuntimeSnapshotValue } from "./serialize.js";
 import { restore } from "./restore.js";
+import { createBuiltinBindings } from "../interp/globals.js";
+import { releaseObjectPrototype } from "../interp/object-model.js";
+import { symbolRegistries } from "../interp/symbol-registry.js";
+import { dump } from "../dump.js";
+import { restore as restoreDump } from "../restore.js";
+
+it.each([false, true])("rolls back registry ownership after failed restoration (forked: %s)", async forked => {
+  const source = 'return Symbol.for("saved")';
+  const result = await run('return [Symbol, Symbol.for("saved")]');
+  assert(result.ok);
+  const snapshot = serialize({source, currentAstNodeId: 1,
+    scopeChain: [{id: "module", bindings: {value: result.returnValue}}],
+    callStack: [], pendingPromises: [], moduleBindings: {}});
+  const budget = new Budget(), child = forked ? budget.forkRealm() : undefined;
+  const original = symbolRegistries.get(budget);
+  const failure = new Error("reject final reconciliation");
+  const reconcile = vi.spyOn(budget, "reconcileCompileData").mockImplementationOnce(() => { throw failure; });
+  try {
+    expect(() => restore(JSON.parse(JSON.stringify(snapshot)), {source, budget})).toThrow(failure);
+    expect(symbolRegistries.get(budget)).toBe(original);
+    if (child !== undefined) expect(symbolRegistries.get(budget)).toBe(symbolRegistries.get(child));
+  } finally { reconcile.mockRestore(); }
+});
+
+it("does not restore the internal registry as a guest Map", async () => {
+  const source = 'return [Symbol, Symbol.for("saved")]';
+  const execution = run(source);
+  const result = await execution;
+  assert(result.ok);
+  const snapshot = serialize({source, currentAstNodeId: 1,
+    scopeChain: [{id: "module", bindings: {value: result.returnValue}}],
+    callStack: [], pendingPromises: [], moduleBindings: {}});
+  const owner = Object.values(snapshot.heap!).find(node => node.kind === "intrinsic" && node.symbolRegistry !== undefined);
+  assert(owner?.kind === "intrinsic" && owner.symbolRegistry !== undefined && !Array.isArray(owner.symbolRegistry));
+  snapshot.scopeChain[0].bindings.internal = owner.symbolRegistry;
+  expect(() => restore(JSON.parse(JSON.stringify(snapshot)), {source})).toThrow();
+  const publicSnapshot = JSON.parse(await dump(execution));
+  const registry = Object.entries(publicSnapshot.heap).find(([, node]) => (node as {kind: string}).kind === "symbol-registry");
+  assert(registry);
+  publicSnapshot.bindings.internal = {kind: "ref", id: Number(registry[0])};
+  expect(() => restoreDump(publicSnapshot, {source})).toThrow("Internal continuation records cannot be guest data");
+});
+
+it.each([false, true])("resumes public symbol checkpoints (legacy: %s)", async legacy => {
+  const source = 'const saved=Symbol.for("key");await 0;return [saved===Symbol.for("key"),Symbol.keyFor(saved)]';
+  const execution = run(source);
+  const snapshot = JSON.parse(await dump(execution));
+  if (legacy) {
+    const heap = snapshot.heap as Record<string, {kind: string; symbolRegistry?: {id: number} | unknown[]; entries?: unknown[]}>;
+    for (const node of Object.values(heap)) {
+      if (node.kind !== "intrinsic" || node.symbolRegistry === undefined || Array.isArray(node.symbolRegistry)) continue;
+      node.symbolRegistry = heap[String(node.symbolRegistry.id)].entries;
+    }
+    for (const [id, node] of Object.entries(heap)) if (node.kind === "symbol-registry") delete heap[id];
+  }
+  expect(await execution).toMatchObject({ok: true, returnValue: [true, "key"]});
+  expect(await run(source, {snapshot: restoreDump(snapshot, {source})})).toMatchObject({ok: true, returnValue: [true, "key"]});
+});
+
+it.each([false, true])("preserves related registry identity through repeated checkpoints (populated: %s)", async populated => {
+  const root = new Budget(), child = root.forkRealm();
+  const source = "return 0";
+  let values = [root, child].map(budget => createBuiltinBindings({ budget }).Symbol);
+  try {
+    if (populated) {
+      const make = values[0].properties?.for;
+      assert(isSandboxClosure(make));
+      await invokeBuiltinClosure(make, ["before"], root, undefined, undefined);
+    }
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const saved = serialize({ source, currentAstNodeId: 1,
+        scopeChain: [{id: "module", bindings: { values }}], callStack: [], pendingPromises: [], moduleBindings: {} });
+      const restored = restore(JSON.parse(JSON.stringify(saved)), { source });
+      const value = restored.currentScope.lookup("values").value;
+      assert(Array.isArray(value) && value.every(isSandboxClosure));
+      values = value;
+      const symbols = [];
+      for (const constructor of values) {
+        const make = constructor.properties?.for;
+        assert(isSandboxClosure(make));
+        symbols.push(await invokeBuiltinClosure(make, [`after-${cycle}`], restored.budget, undefined, undefined));
+      }
+      expect(symbols[0]).toBe(symbols[1]);
+      expect(values[0]).not.toBe(values[1]);
+    }
+  } finally { releaseObjectPrototype(root); releaseObjectPrototype(child); }
+});
 
 it.each([
   ["const symbol=Symbol.for('key');return ()=>[symbol===Symbol.for('key'),Symbol.keyFor(symbol)]", [true, "key"]],
@@ -25,19 +112,36 @@ it.each([
   expect(await invokeBuiltinClosure(binding.value, [], budget, undefined, undefined)).toEqual(expected);
 });
 
-it.each(["duplicate-key", "wrong-owner", "wrong-kind", "wrong-description", "conflicting-registry"])("rejects malformed symbol registry snapshots: %s", async mutation => {
+it.each(["legacy", "shared"].flatMap(format => ["duplicate-key", "wrong-owner", "wrong-kind", "wrong-description", "conflicting-registry"].map(mutation => [format, mutation])))("rejects malformed %s symbol registry snapshots: %s", async (format, mutation) => {
   const source = "const symbol=Symbol.for('key');return ()=>[symbol===Symbol.for('key'),Symbol.keyFor(symbol)]";
   const result = await run(source);
   assert(result.ok);
   const snapshot = serialize({source, currentAstNodeId: 1,
     scopeChain: [{id: "module", bindings: {read: result.returnValue as RuntimeSnapshotValue}}],
     callStack: [], pendingPromises: [], moduleBindings: {}});
-  const node = Object.values(snapshot.heap ?? {}).find(node => node.kind === "intrinsic" && node.symbolRegistry?.length === 1);
+  if (format === "legacy") for (const node of Object.values(snapshot.heap ?? {})) {
+    if (node.kind !== "intrinsic" || node.symbolRegistry === undefined || Array.isArray(node.symbolRegistry)) continue;
+    const reference = node.symbolRegistry;
+    assert(reference !== null && typeof reference === "object" && "kind" in reference && reference.kind === "ref");
+    const map = snapshot.heap![String(reference.id)];
+    assert(map.kind === "symbol-registry");
+    node.symbolRegistry = map.entries.map(([key, value]) => { assert(typeof key === "string"); return [key, value]; });
+  }
+  const node = Object.values(snapshot.heap ?? {}).find(node => node.kind === "intrinsic" && node.symbolRegistry !== undefined);
   assert(node?.kind === "intrinsic" && node.symbolRegistry !== undefined);
-  if (mutation === "duplicate-key") node.symbolRegistry.push(node.symbolRegistry[0]);
+  const reference = node.symbolRegistry;
+  let entries;
+  if (Array.isArray(reference)) entries = reference;
+  else {
+    assert(reference !== null && typeof reference === "object" && "kind" in reference && reference.kind === "ref");
+    const map = snapshot.heap![String(reference.id)];
+    assert(map.kind === "symbol-registry");
+    entries = map.entries;
+  }
+  if (mutation === "duplicate-key") entries.push(entries[0]);
   if (mutation === "wrong-owner") node.id = JSON.stringify(["Object"]);
-  if (mutation === "wrong-kind") node.symbolRegistry[0][1] = 7;
-  if (mutation === "wrong-description") node.symbolRegistry[0][0] = "other";
+  if (mutation === "wrong-kind") entries[0][1] = 7;
+  if (mutation === "wrong-description") entries[0][0] = "other";
   if (mutation === "conflicting-registry") node.symbolRegistry = [];
   expect(() => restore(JSON.parse(JSON.stringify(snapshot)), {source, budget: new Budget()})).toThrow();
 });

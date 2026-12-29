@@ -72,7 +72,7 @@ import { thenableStates, thenableResolvers, thenableContinuations } from "../int
 import { SnapshotNotReadyError } from "./not-ready.js";
 import { promiseFinallyHandlers, promiseCapabilityExecutors } from "../interp/promise-continuations.js";
 import { promiseAggregateStates, promiseAggregateEntries, promiseAggregateHandlers, type PromiseAggregateState } from "../interp/promise-continuations.js";
-import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
+import { symbolRegistryMaps, symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { serializePropertyDescriptors, type PropertyDescriptorData } from "./property-descriptors.js";
 import { serializeCollectionProperties } from "./collection-properties.js";
 import { classOrigins } from "../interp/classes.js";
@@ -205,7 +205,8 @@ export type GuestHeapNode<T> =
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true }; objectState?: GuestObjectState<T> }
   | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
-  | { kind: "intrinsic"; id: string; realm?: number; globalScope?: T; state?: GuestObjectState<T>; symbolRegistry?: Array<[string, T]> }
+  | { kind: "symbol-registry"; entries: Array<[string, T]> }
+  | { kind: "intrinsic"; id: string; realm?: number; globalScope?: T; state?: GuestObjectState<T>; symbolRegistry?: T | Array<[string, T]> }
   | { kind: "host-function"; capability: string; name?: string; state: GuestObjectState<T> }
   | { kind: "module-function"; module: string; path: string[]; name?: string; state: GuestObjectState<T> }
   | { kind: "guest-function"; astNodeId: number; scope: T; name?: string; realm?: number; state: GuestObjectState<T>; dynamicSource?: T;
@@ -269,6 +270,8 @@ export function captureGuestHeapRealm(node: GuestHeapNode<unknown>, value: objec
 // function, so self-referential properties and captured environments can cycle.
 export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) => T, weakEntries: ReadonlyArray<readonly [unknown, unknown]> = [], weakTarget?: object | symbol,
   finalizationTargets: ReadonlyArray<{target?:object | symbol;token?:object | symbol}> = []): GuestHeapNode<T> | undefined {
+  const registry = symbolRegistryMaps.get(value);
+  if (registry !== undefined) return {kind: "symbol-registry", entries: [...registry].map(([key, symbol]) => [key, encode(symbol)])};
   if (sourceModuleGraphSnapshots.has(value)) {
     const graph = value as SourceModuleGraphSnapshot;
     return {kind: "source-module-graph", ...(graph.entry === undefined ? {} : {entry: graph.entry}), scope: encode(graph.scope),
@@ -689,7 +692,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const realm = realmScopeIntrinsics.has(intrinsic) ? functionRealms.get(value) : undefined;
     const scope = realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.scope;
     return { kind: "intrinsic", id: intrinsic, ...(scope === undefined ? {} : {globalScope: encode(scope)}), ...(state === undefined ? {} : { state }),
-      ...(registry === undefined ? {} : {symbolRegistry: [...registry].map(([key, symbol]) => [key, encode(symbol)] as [string, T])}) };
+      ...(registry === undefined ? {} : {symbolRegistry: encode(registry)}) };
   }
   const bound = boundFunctionStates.get(value);
   const moduleFunction = isSandboxClosure(value) ? moduleFunctionOrigins.get(value) : undefined;

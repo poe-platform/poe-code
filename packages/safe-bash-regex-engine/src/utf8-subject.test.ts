@@ -51,7 +51,7 @@ for (const binary of [false, true]) {
   test(`UTF-8 conversion preserves work and allocation charges, binary=${binary}`, async () => {
     const text = "aé😀".repeat(1400);
     const bytes = new TextEncoder().encode(text);
-    const work = bytes.length * (binary ? 2 : 3) + 4200;
+    const work = binary ? bytes.length * 3 : bytes.length * 3 + 4200;
     const allocationUnits = bytes.length * 11 + 16;
     const ledger = new EreLedger(bounds, { work, allocationUnits });
     await prepareUtf8EreSubject(bytes, ledger, undefined, false, false, false, binary);
@@ -77,7 +77,7 @@ for (const binary of [false, true]) {
       return checkpoint(signal);
     });
     await assert.rejects(prepareUtf8EreSubject(bytes, ledger, controller.signal,
-      false, false, false, binary), error => error === reason);
+      false, false, true, binary), error => error === reason);
     assert.equal(ledger.usage.work, beforeConversion + 4097 * 2);
   });
 }

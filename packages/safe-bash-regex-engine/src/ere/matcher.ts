@@ -1181,9 +1181,10 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
   let positions = 0;
   let count = 0;
   let subject = "";
+  const byteMode = !unicode && (binary || word);
   for (let offset = 0; offset < owned.length;) {
     const first = owned[offset]!;
-    let width = word && !unicode || first < 0x80 ? 1 : first >= 0xc2 && first <= 0xdf ? 2
+    let width = byteMode || first < 0x80 ? 1 : first >= 0xc2 && first <= 0xdf ? 2
       : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 0;
     if (offset + width > owned.length) width = 0;
     for (let index = 1; index < width; index++) {
@@ -1196,7 +1197,7 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
     ledger.charge("work", width || 1, signal);
     { const c = ledger.checkpoint(signal); if (c) await c; }
     offsets[positions++] = offset;
-    if (unicode || !word) {
+    if (!byteMode) {
       // Surrogate escapes keep malformed bytes distinct from valid Unicode.
       let code = width === 0 ? 0xdc00 + first : width === 1 ? first : first & (0x7f >> width);
       for (let index = 1; index < width; index++) code = (code << 6) | (owned[offset + index]! & 0x3f);

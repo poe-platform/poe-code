@@ -12,7 +12,7 @@ import { byteTextPosition } from "../text/byte-text.js";
 import { executeBoundedGlobs } from "./bounded-glob.js";
 import type { EreFragment, EreProgram } from "../ere/types.js";
 import type { BoundedRegexProvider, RegexWorker, RegexWorkerRequest } from "./provider.js";
-import { ExprMatchError, exprMatchCeilings, inProcessRegexProviders, unlimitedRegexProviders,
+import { ExprMatchError, exprMatchCeilings, breSearchSymbolWidth, inProcessRegexProviders, unlimitedRegexProviders,
   inProcessRegexWorkers, trustedInputRows, trustedWorkerReplies, trustedWorkerRequests, type BreSearchDescriptor, type BreSearchReply, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchReply, type GlobDescriptor, type GrepDescriptor, type Match, type Reply, type Row, type SearchDescriptor } from "./protocol.js";
 
 export interface BoundedRegexProviderOptions {
@@ -610,14 +610,13 @@ async function literalStartAsync(program: LiteralProgram, subject: Uint8Array, w
 interface Span { readonly start: number; readonly end: number }
 interface MatchUsage { count: number }
 
-async function enumerate(input: OwnedRequest, row: Row, finders: readonly ((from: number) => Promise<Span | undefined>)[], usage: MatchUsage, signal: AbortSignal): Promise<Float64Array> {
+async function enumerate(input: OwnedRequest, row: Row, finders: readonly ((from: number) => Promise<Span | undefined>)[], usage: MatchUsage, signal: AbortSignal, unicodeCursor = false): Promise<Float64Array> {
   const { ledger, limits } = input;
   ledger.charge("allocationUnits", finders.length + 2, signal);
   const cached: (Span | null | undefined)[] = new Array(finders.length);
   const ranges: number[] = [];
   const byteEmpty = input.descriptor.kind === "rg" && !input.descriptor.whole
     && input.descriptor.patterns.length === 1 && input.descriptor.patterns[0] === "";
-  const byteCursor = input.descriptor.kind === "grep" && input.descriptor.word && !input.descriptor.unicode;
   let previousEnd = -1;
   for (let from = 0; from <= row.bytes.length;) {
     let best: Span | undefined;
@@ -648,9 +647,11 @@ async function enumerate(input: OwnedRequest, row: Row, finders: readonly ((from
     ranges.push(best.start, best.end);
     previousEnd = best.end;
     if (best.end > best.start) from = best.end;
-    else {
+    else if (input.descriptor.kind === "grep") {
+      from = best.end + (unicodeCursor ? breSearchSymbolWidth(row.bytes, best.end) : 1);
+    } else {
       const byte = row.bytes[best.end];
-      from = best.end + (byteEmpty || byteCursor || byte === undefined || byte < 0x80 ? 1 : byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4);
+      from = best.end + (byteEmpty || byte === undefined || byte < 0x80 ? 1 : byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4);
     }
   }
   ledger.charge("work", ranges.length, signal);
@@ -1323,12 +1324,13 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
         }
       }
     }
-    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, false, selected.word, unicode || programs.some(program => !program.ascii), true);
+    const unicodeSubject = unicode || programs.some(program => !program.ascii);
+    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, false, selected.word, unicodeSubject, true);
     if (row.all) {
       ledger.charge("allocationUnits", programs.length + 1, signal);
       const finders: ((from: number) => Promise<Span | undefined>)[] = [];
       for (const program of programs) finders.push(subject(program));
-      results.push(await enumerate(input, row, finders, usage, signal));
+      results.push(await enumerate(input, row, finders, usage, signal, unicodeSubject));
       continue;
     }
     let span: { readonly start: number; readonly end: number } | undefined;

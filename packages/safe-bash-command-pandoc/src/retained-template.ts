@@ -272,10 +272,25 @@ export class RetainedTemplate {
             const projected = variable ? await text.from(this.stringify(variables!, variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, await this.scopedPipes(text, value!, pipeScope), keyEnd, expressionEnd);
             let last = "";
             for await (const chunk of text.chunks(projected)) last = chunk;
-            append(projected.units - (trim && last.endsWith("\n") ? 1 : 0));
-            let pending = "";
-            for await (const chunk of text.chunks(projected)) {if (pending) yield pending; pending = chunk;}
-            if (pending) yield trim && pending.endsWith("\n") ? pending.slice(0, -1) : pending;
+            let remaining = projected.units - (trim && last.endsWith("\n") ? 1 : 0);
+            append(remaining);
+            let indentStart = open;
+            while (indentStart > 0 && await this.char(indentStart - 1) === " ") {
+              indentStart--;
+              if (indentStart % 4096 === 0) await context.cooperate(4096);
+            }
+            if (indentStart > 0 && await this.char(indentStart - 1) !== "\n") indentStart = open;
+            let lineStart = false;
+            for await (const chunk of text.chunks(projected)) {
+              const part = chunk.slice(0, remaining); remaining -= part.length;
+              if (indentStart === open) {yield part; continue;}
+              for (let offset = 0; offset < part.length;) {
+                if (lineStart && part[offset] !== "\n") {append(open - indentStart); yield* this.slice(indentStart, open);}
+                const newline = part.indexOf("\n", offset), end = newline < 0 ? part.length : newline + 1;
+                yield part.slice(offset, end);
+                lineStart = newline >= 0; offset = end;
+              }
+            }
           }
         }
       }

@@ -116,9 +116,20 @@ export class LocalTemplate {
           else if (alternate >= 0) append(await render(multiline ? afterEndline(alternate + 6) : alternate + 6, finish, bindings, depth + 1));
           i = finishEnd;
         } else {
-          const value = stringify(expression(token, bindings).value);
+          let value = stringify(expression(token, bindings).value);
           // A body followed by a template newline occupies one line ending.
-          append(token === "body" && this.template![i] === "\n" && value.endsWith("\n") ? value.slice(0, -1) : value);
+          if (token === "body" && this.template![i] === "\n" && value.endsWith("\n")) value = value.slice(0, -1);
+          let indentStart = open;
+          while (indentStart > 0 && this.template![indentStart - 1] === " ") {indentStart--; await c.cooperate();}
+          const indent = indentStart === 0 || this.template![indentStart - 1] === "\n" ? this.template!.slice(indentStart, open) : "";
+          if (!indent) append(value);
+          else for (let offset = 0; offset < value.length;) {
+            if (offset && value[offset] !== "\n") append(indent);
+            const newline = value.indexOf("\n", offset), end = newline < 0 ? value.length : newline + 1;
+            append(value.slice(offset, end));
+            offset = end;
+            await c.cooperate();
+          }
         }
       }
       c.charge("retainedBytes", length * 2);

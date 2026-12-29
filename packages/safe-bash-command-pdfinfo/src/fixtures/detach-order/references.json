@@ -108,5 +108,53 @@
       "a-page1.txt\n",
       "m-page2.txt\n"
     ]
+  },
+  {
+    "file": "detach-sorted-matching.pdf",
+    "stdout": "2 embedded files\n1: alpha.txt\n2: beta.txt\n",
+    "names": [
+      "alpha.txt",
+      "beta.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-sorted-crossed.pdf",
+    "stdout": "2 embedded files\n1: zeta.txt\n2: aardvark.txt\n",
+    "names": [
+      "zeta.txt",
+      "aardvark.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-unsorted-matching.pdf",
+    "stdout": "2 embedded files\n1: alpha.txt\n2: beta.txt\n",
+    "names": [
+      "alpha.txt",
+      "beta.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-unsorted-crossed.pdf",
+    "stdout": "2 embedded files\n1: zeta.txt\n2: aardvark.txt\n",
+    "names": [
+      "zeta.txt",
+      "aardvark.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
   }
 ]

@@ -1836,6 +1836,18 @@ export function runPdffontsCliSync(argv: readonly string[], files: Map<string, U
 interface DetachedEmbeddedFile {
   readonly name: string;
   readonly stream: PdfCosStream;
+  readonly keyBytes?: Uint8Array;
+}
+
+function compareAttachmentKeys(a: { readonly keyBytes?: Uint8Array }, b: { readonly keyBytes?: Uint8Array }): number {
+  const left = a.keyBytes, right = b.keyBytes;
+  // Page annotations have no tree key and retain their order after tree entries.
+  if (!left) return right ? 1 : 0;
+  if (!right) return -1;
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i]! - right[i]!;
+  }
+  return left.length - right.length;
 }
 
 function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
@@ -1843,7 +1855,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const results: DetachedEmbeddedFile[] = [];
   const seenFilespecs = new Set<PdfCosDict>();
 
-  const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string) => {
+  const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string, keyBytes?: Uint8Array) => {
     if (!fsDict) return;
     const ufNode = cos.resolve(dictGet(fsDict, "UF") ?? dictGet(fsDict, "F"));
     const name = ufNode?.kind === "string" ? decodePdfString(ufNode) : fallbackName;
@@ -1859,7 +1871,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       : undefined;
     if (streamNode?.kind === "stream" && !seenFilespecs.has(fsDict)) {
       seenFilespecs.add(fsDict);
-      results.push({ name, stream: streamNode });
+      results.push({ name, stream: streamNode, ...(keyBytes !== undefined ? { keyBytes } : {}) });
     }
   };
 
@@ -1870,7 +1882,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       for (let i = 0; i + 1 < namesArr.items.length; i += 2) {
         const keyNode = cos.resolve(namesArr.items[i]);
         const fallback = keyNode?.kind === "string" ? decodePdfString(keyNode) : `attachment_${results.length + 1}`;
-        extractFromFilespec(cos.resolveDict(namesArr.items[i + 1]), fallback);
+        extractFromFilespec(cos.resolveDict(namesArr.items[i + 1]), fallback, keyNode?.kind === "string" ? keyNode.bytes : undefined);
       }
     }
     const kidsArr = cos.resolveArray(dictGet(node, "Kids"));
@@ -1888,6 +1900,8 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const root = cos.resolveDict(cos.rootRef);
   const namesDict = root ? cos.resolveDict(dictGet(root, "Names")) : undefined;
   walkNameTree(namesDict ? cos.resolveDict(dictGet(namesDict, "EmbeddedFiles")) : undefined);
+  // Poppler sorts by original key bytes even when Names or Kids are unsorted.
+  results.sort(compareAttachmentKeys);
 
   for (let p = 0; p < doc.pageCount; p++) {
     const page = doc.getPage(p);
@@ -1902,8 +1916,6 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       }
     }
   }
-  // Valid name trees order Names and Kids by key, independently of /F and /UF.
-  // Keep that traversal order, followed by page annotations; Poppler ignores AF.
   return results;
 }
 
@@ -2196,10 +2208,9 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
     try {
       const attachments: PdfRetainedAttachment[] = [];
       for await (const attachment of doc.attachments({ includeAssociatedFiles: false })) {
-        memory.retain(128 + attachment.name.length * 2); attachments.push(attachment);
+        memory.retain(128 + attachment.name.length * 2 + (attachment.key?.length ?? 0) * 2 + (attachment.keyBytes?.length ?? 0)); attachments.push(attachment);
       }
-      // The retained walker follows name-tree keys, then page annotations.
-      // Preferred filenames are labels; sorting them changes numeric selection.
+      attachments.sort(compareAttachmentKeys);
       if (plan.listOnly) {
         await emit(`${attachments.length} embedded files\n`);
         for (const [index, attachment] of attachments.entries()) {

@@ -12,6 +12,8 @@ import references from "./fixtures/detach-order/references.json" with { type: "j
 // embedded-file name tree followed by page annotations.
 // The nested tree has two levels of Kids, ordered Limits, and reverse-allocated
 // leaf objects. Preferred filenames (including UF) never define numeric order.
+// The sorted/unsorted matching/crossed pairs retain Poppler 26.12.0 results,
+// including nonconforming Names arrays emitted in insertion order.
 for (const mode of ["async", "sync", "retained"] as const) {
   for (const reference of references) {
     it(`${mode} preserves attachment order in ${reference.file}`, async () => {

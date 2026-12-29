@@ -1,4 +1,5 @@
 import type { Budget } from "../budget.js";
+import { measureSandboxData, reconcileCompiledValues } from "../values.js";
 import type { CharacterClassItem, CharacterSet, RegexFlags, RegexNode, RegexPattern } from "./parse.js";
 
 export type RegexMatch = {
@@ -12,7 +13,7 @@ export type RegexMatch = {
 
 type Capture = { start: number; end: number } | undefined;
 type MatchState = { position: number; captures: Capture[] };
-type MatchContext = { input: string; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1; budget?: Budget };
+type MatchContext = { input: string; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1; budget?: Budget; progress: RegexMatchProgress };
 
 type MatchFrame = {
   node: RegexNode; state: MatchState; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1;
@@ -50,46 +51,77 @@ export function matchRegexFrom(
     progress.attempt = startIndex; progress.phase = "match";
   }
   const machine = new RegexMatcher(input, budget, progress);
+  if (budget?.limits.dataSize !== undefined) reconcileCompiledValues(budget, [input, progress]);
   while (progress.attempt <= input.length) {
-    if (progress.active.length === 0) {
+    if (progress.active.length === 0 && progress.outcome === undefined) {
       budget?.visitNode();
-      progress.active.push({node: pattern.body, state: {position: progress.attempt, captures: new Array<Capture>(pattern.captureCount)},
-        flags: pattern.flags, groups: pattern.groups, direction: 1, phase: 0, index: 0, done: false});
+      progress.active.push(machine.allocated({node: pattern.body, state: {position: progress.attempt, captures: new Array<Capture>(pattern.captureCount)},
+        flags: pattern.flags, groups: pattern.groups, direction: 1, phase: 0, index: 0, done: false}));
     }
-    while (progress.active.length > 0) machine.advance(progress.active[progress.active.length - 1]);
+    while (progress.active.length > 0) {
+      const frame = progress.active[progress.active.length - 1];
+      machine.advance(frame);
+      machine.checkData(frame);
+    }
     if (progress.outcome?.done === false) {
-      progress.match = toRegexMatch(input, progress.attempt, progress.outcome.value!, pattern.flags.hasIndices, pattern.groups);
+      const match = toRegexMatch(input, progress.attempt, progress.outcome.value!, pattern.flags.hasIndices, pattern.groups);
+      if (budget?.limits.dataSize !== undefined) reconcileCompiledValues(budget, [match]);
+      progress.match = match;
       progress.phase = "done"; return progress.match;
     }
     if (pattern.flags.sticky) break;
     progress.attempt = advanceStringIndex(input, progress.attempt, unicode);
     delete progress.outcome;
   }
+  if (budget?.limits.dataSize !== undefined) reconcileCompiledValues(budget, []);
   progress.phase = "done"; progress.match = null; return null;
 }
 
 class RegexMatcher {
+  private readonly allocations: unknown[] = [];
+  private growth = 0;
   constructor(private readonly input: string, private readonly budget: Budget | undefined, private readonly progress: RegexMatchProgress) {}
+
+  allocated<T>(value: T): T {
+    if (this.budget?.limits.dataSize !== undefined) this.allocations.push(value);
+    return value;
+  }
+
+  checkData(frame: MatchFrame): void {
+    const budget = this.budget, limit = budget?.limits.dataSize;
+    if (budget === undefined || limit === undefined) return;
+    // New subgraphs bound growth without walking older backtracking branches.
+    // Include mutable frame fields and array slots; shared descendants may be
+    // counted again here. Reconcile the actual graph before enforcing the limit.
+    this.growth += measureSandboxData([...this.allocations, {...frame, node: undefined, state: undefined,
+      flags: undefined, groups: undefined, child: undefined, continuation: undefined, pending: undefined, unicodeSet: undefined},
+      {outcome: undefined}, [undefined, undefined]]);
+    this.allocations.length = 0;
+    if (budget.currentDataSize + this.growth > limit) {
+      reconcileCompiledValues(budget, [this.input, this.progress]);
+      this.growth = 0;
+    }
+  }
 
   private child(parent: MatchFrame, node: RegexNode, state = parent.state, index = 0,
     flags = parent.flags, direction = parent.direction): MatchFrame {
-    return {node, state, flags, groups: parent.groups, direction, phase: 0, index, done: false};
+    return this.allocated({node, state, flags, groups: parent.groups, direction, phase: 0, index, done: false});
   }
   private next(frame: MatchFrame): void {
-    if (frame.done) this.progress.outcome = {done: true};
+    if (frame.done) this.progress.outcome = this.allocated({done: true});
     else this.progress.active.push(frame);
   }
   private finish(frame: MatchFrame, value?: MatchState): void {
     if (value === undefined) frame.done = true;
     this.progress.active.pop();
-    this.progress.outcome = value === undefined ? {done: true} : {done: false, value};
+    this.progress.outcome = this.allocated(value === undefined ? {done: true} : {done: false, value});
   }
 
   advance(frame: MatchFrame): void {
     if (frame.phase === 99) { this.finish(frame); return; }
     if (frame.phase === 0) { this.budget?.visitNode(); frame.phase = 1; }
     const node = frame.node, state = frame.state, flags = frame.flags;
-    const context: MatchContext = {input: this.input, flags, direction: frame.direction, budget: this.budget};
+    const context: MatchContext = {input: this.input, flags, direction: frame.direction, budget: this.budget, progress: this.progress};
     const unicode = flags.unicode || flags.unicodeSets;
     const character = readCharacter(this.input, state.position, frame.direction, unicode);
     const emit = (value: MatchState) => { frame.phase = 99; this.finish(frame, value); };
@@ -217,7 +249,7 @@ class RegexMatcher {
         return;
       }
       case "quantifier": {
-        frame.pending ??= [{state, count: typeof node.min === "bigint" || typeof node.max === "bigint" ? 0n : 0, phase: 0}];
+        frame.pending ??= this.allocated([{state, count: typeof node.min === "bigint" || typeof node.max === "bigint" ? 0n : 0, phase: 0}]);
         const current = frame.pending[frame.pending.length - 1];
         if (current === undefined) { this.finish(frame); return; }
         if (current.phase === 0) { this.budget?.visitNode(); current.phase = 1; }
@@ -242,7 +274,7 @@ class RegexMatcher {
               if (current.count >= node.min) return;
               if (count >= node.min) { this.finish(frame, result); return; }
             }
-            frame.pending.push({state: result, count, phase: 0}); return;
+            frame.pending.push(this.allocated({state: result, count, phase: 0})); return;
           }
         }
         frame.pending.pop();
@@ -491,6 +523,7 @@ function clearNodeCaptures(node: RegexNode, captures: Capture[]): void {
 }
 
 function charge(context: MatchContext): void {
+  if (context.budget?.limits.dataSize !== undefined) reconcileCompiledValues(context.budget, [context.input, context.progress]);
   context.budget?.visitNode();
 }
 

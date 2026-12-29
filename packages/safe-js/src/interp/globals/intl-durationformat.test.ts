@@ -9,6 +9,25 @@ import { restore as restoreHeap } from "../../snapshot/restore.js";
 import { Budget } from "../budget.js";
 
 it.each([
+  {options: "{}", fractionalDigits: undefined},
+  {options: "{fractionalDigits:undefined}", fractionalDigits: undefined},
+  {options: "{fractionalDigits:0}", fractionalDigits: 0}
+])("preserves resolved option presence across checkpoints: $options", async ({options, fractionalDigits}) => {
+  const keys = ["locale", "numberingSystem", "style", "years", "yearsDisplay", "months", "monthsDisplay",
+    "weeks", "weeksDisplay", "days", "daysDisplay", "hours", "hoursDisplay", "minutes", "minutesDisplay",
+    "seconds", "secondsDisplay", "milliseconds", "millisecondsDisplay", "microseconds", "microsecondsDisplay",
+    "nanoseconds", "nanosecondsDisplay"];
+  if (fractionalDigits !== undefined) keys.push("fractionalDigits");
+  const source = `const f=new Intl.DurationFormat('en',${options});await 0;const options=f.resolvedOptions();
+    return [Object.keys(options),Object.hasOwn(options,'fractionalDigits'),options.fractionalDigits];`;
+  const pending = run(source);
+  const snapshot = JSON.parse(await dump(pending));
+  const expected = {ok: true, returnValue: [keys, fractionalDigits !== undefined, fractionalDigits]};
+  expect(await pending).toMatchObject(expected);
+  for (let cycle = 0; cycle < 2; cycle++) expect(await run(source, {snapshot})).toMatchObject(expected);
+});
+
+it.each([
   ["return new Intl.DurationFormat('en',{style:'digital'}).format({hours:1,minutes:2,seconds:3})", "1:02:03"],
   ["return new Intl.DurationFormat('en',{style:'digital',fractionalDigits:2}).format({seconds:1,milliseconds:999})", "0:00:01.99"],
   ["return new Intl.DurationFormat('en',{style:'digital',fractionalDigits:2}).format({hours:-1,minutes:-2})", "-1:02:00.00"],

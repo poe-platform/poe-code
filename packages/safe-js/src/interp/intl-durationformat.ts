@@ -11,7 +11,7 @@ export function createSandboxDurationFormat(settings: DurationSettings): Sandbox
     options[unit] = style === "fractional" ? "numeric" : style;
     options[`${unit}Display`] = display;
   }
-  options.fractionalDigits = settings.fractionalDigits;
+  if (settings.fractionalDigits !== undefined) options.fractionalDigits = settings.fractionalDigits;
   states.set(value, { settings, options });
   return value;
 }

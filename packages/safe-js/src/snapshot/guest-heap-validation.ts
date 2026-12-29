@@ -5360,7 +5360,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare"]);
               if (iterator.prepare !== undefined) {
                 const preparation = record(iterator.prepare);
-                fields(preparation, ["value", "done"]);
+                fields(preparation, ["value", "done"], ["result"]);
+                if (preparation.result !== undefined && (preparation.result !== true || preparation.done !== true))
+                  throw new TypeError("Invalid async-from-sync return preparation.");
                 const awaiting = record(expression.awaitState);
                 if (iterator.read !== undefined || iterator.cleanup !== undefined || expression.frame === undefined ||
                     (expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") ||

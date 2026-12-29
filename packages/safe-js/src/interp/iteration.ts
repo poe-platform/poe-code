@@ -91,13 +91,14 @@ export type SandboxIterator = {
 export type IteratorSnapshot<T = SandboxValue> =
   | { kind: "guest"; value: T; next: T; async: boolean }
   | { kind: "builtin"; value: T; index: number }
-  | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; prepare?: {value: T; done: boolean}; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter?: T; lookup?: T; proxyTarget?: T}; cleanup?: {reason: T; callee?: T; getter?: true} }
+  | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; prepare?: {value: T; done: boolean; result?: true}; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter?: T; lookup?: T; proxyTarget?: T}; cleanup?: {reason: T; callee?: T; getter?: true} }
   | { kind: "unsupported" };
 
 export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (value: T) => U): IteratorSnapshot<U> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be portably snapshotted.");
   if (snapshot.kind === "async-from-sync") return { kind: snapshot.kind, inner: mapIteratorSnapshot(snapshot.inner, map),
-    ...(snapshot.prepare === undefined ? {} : {prepare: {value: map(snapshot.prepare.value), done: snapshot.prepare.done}}),
+    ...(snapshot.prepare === undefined ? {} : {prepare: {value: map(snapshot.prepare.value), done: snapshot.prepare.done,
+      ...(snapshot.prepare.result ? {result: true as const} : {})}}),
     ...(snapshot.read === undefined ? {} : {read: {property: snapshot.read.property, ...(snapshot.read.done === undefined ? {} : {done: snapshot.read.done}),
       iteration: map(snapshot.read.iteration),
       ...(snapshot.read.getter === undefined ? {} : {getter: map(snapshot.read.getter)}),
@@ -419,6 +420,7 @@ function asyncFromSyncIterator(
     progress?: PropertyOperationState
   ): Promise<IteratorResult<SandboxValue>> => {
     const adapted = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+    let awaited: SandboxValue = adapted.promise;
     const savedRead = readState;
     let done = preparation?.done ?? savedRead?.done ?? false;
     let failure = cleanup === undefined ? undefined : {value: cleanup.reason};
@@ -430,13 +432,18 @@ function asyncFromSyncIterator(
         iterator.invokeOperation = wrapper.invokeOperation;
         try {if (savedRead === undefined && preparation === undefined) operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method, progress);}
         finally {iterator.invokeOperation = previous;}
-        if (operation === undefined && savedRead === undefined && preparation === undefined) {
+        if (preparation?.result || operation === undefined && savedRead === undefined && preparation === undefined) {
           done = true;
           if (method === "throw") {
             await closeIterator(iterator);
             throw new TypeError("Delegated iterator does not provide a throw method.");
           }
-          await adapted.resolve.call([createIteratorResult(args[0], true, budget)], context);
+          // Retain resolution of the complete result, including its `then`
+          // lookup, before awaiting the adapter promise.
+          preparation ??= {value: createIteratorResult(args[0], true, budget), done: true, result: true};
+          try {awaited = wrapper.prepareValue === undefined ? await prepareAwaitedPromise(preparation.value, budget, context)
+            : await wrapper.prepareValue(preparation.value, {kind: "value", done: true, closeOnReject: false, result: true});}
+          finally {preparation = undefined;}
         } else {
           let resultValue: SandboxValue;
           if (preparation !== undefined) resultValue = preparation.value;
@@ -516,8 +523,8 @@ function asyncFromSyncIterator(
     }
     const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return", result: true};
     return resumeAwait(state, () => wrapper.awaitValue === undefined
-      ? awaitSandboxValue(adapted.promise, signal, budget, context)
-      : wrapper.awaitValue(adapted.promise, state));
+      ? awaitSandboxValue(awaited, signal, budget, context)
+      : wrapper.awaitValue(awaited, state));
   };
   const wrapper: SandboxIterator = {
     resumeAwait,

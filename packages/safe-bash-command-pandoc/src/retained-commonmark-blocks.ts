@@ -633,6 +633,10 @@ export class RetainedCommonMarkBlocks {
       }
       for await (const container of containers(this)) {if (kinds[container.fields[3]!] === "item") await this.set(container.fields[2]!, "blank", 0); await end(container.fields[2]!, line);}
     }
+    // EOF terminates enclosing quotes just like a following unquoted line.
+    for await (const {fields} of containers(this)) {
+      if (kinds[fields[3]!] === "quote") {await finish(true); break;}
+    }
     await finish(); context.checkpoint(0);
   }
 }

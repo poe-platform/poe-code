@@ -1,0 +1,10 @@
+[
+  {"name": "eof-lf", "source": "> ```text\n> aaa\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa"]}]}]},
+  {"name": "eof-no-lf", "source": "> ```text\n> aaa", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa"]}]}]},
+  {"name": "eof-no-info", "source": "> ```\n> aaa\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", [], []], "aaa"]}]}]},
+  {"name": "eof-blank", "source": "> ```text\n> aaa\n>\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa\n"]}]}]},
+  {"name": "eof-two-blank", "source": "> ```text\n> aaa\n>\n>\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa\n\n"]}]}]},
+  {"name": "closed-control", "source": "> ```text\n> aaa\n> ```\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa"]}]}]},
+  {"name": "prior-fixed-control", "source": "> ```\n> aaa\n\nbbb\n", "blocks": [{"t": "BlockQuote", "c": [{"t": "CodeBlock", "c": [["", [], []], "aaa"]}]}, {"t": "Para", "c": [{"t": "Str", "c": "bbb"}]}]},
+  {"name": "ordinary-eof-control", "source": "```text\naaa\n", "blocks": [{"t": "CodeBlock", "c": [["", ["text"], []], "aaa\n"]}]}
+]

@@ -41,6 +41,15 @@ Supply a Pyodide **314.0.6** worker or compatible executor through the Python co
 
 `libraries: baseline` selects all packages. Selections include their runtime dependencies and share loaders. Individual default exports such as `/python-docx` and `/openpyxl` let bundlers omit unused payloads. Optional extras, fonts, and other data files are not included.
 
+## Deflate TIFF images
+
+The `pillow` selection includes a rebuilt Pillow 12.2.0 wheel with libtiff's
+Deflate encoder and decoder enabled. Both `compression="tiff_adobe_deflate"`
+and its `"tiff_deflate"` alias preserve the requested compression, including
+multipage L, RGB, and RGBA TIFFs. Raw, PackBits, and LZW remain supported.
+The selection API and offline loading are unchanged. See the
+[native asset recipes and provenance](https://github.com/poe-platform/poe-code/blob/main/packages/safe-bash-python-libraries/vendor/README.md) for rebuilding details.
+
 ## Password-encrypted Excel files
 
 Select `msoffcryptoTool` (or the default export from `/msoffcrypto-tool`) with the existing Python command. Its loaders include the exact `msoffcrypto-tool`, `olefile`, `cryptography`, `cffi`, `pycparser`, and `six` wheels. The cryptography and CFFI wheels match Pyodide **314.0.6**; bundle the loaders with your worker assets. No pip installation, host Python, or runtime wheel downloads are needed.

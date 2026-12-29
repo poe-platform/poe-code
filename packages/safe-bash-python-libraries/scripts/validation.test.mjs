@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
@@ -9,7 +9,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 
 let build = 0;
 
-async function runBuild(t, { requirement = 'dependency>=2,<3', version = '2.1', metadataName = 'Example', metadataVersion = '1.0', directory = 'example-1.0', file = 'example-1.0-py3-none-any.whl', metadata, extraFiles = {}, sha256 } = {}) {
+async function runBuild(t, { requirement = 'dependency>=2,<3', version = '2.1', metadataName = 'Example', metadataVersion = '1.0', directory = 'example-1.0', file = 'example-1.0-py3-none-any.whl', metadata, extraFiles = {}, sha256, local = false, pyodideSha256 } = {}) {
   const wheel = (directory, metadata, files = {}) => zipSync({ [`${directory}.dist-info/METADATA`]: strToU8(metadata), ...files });
   const archives = [
     wheel(directory, metadata ?? `Metadata-Version: 2.1\nName: ${metadataName}\nVersion: ${metadataVersion}\nRequires-Dist: ${requirement}\n\n`, extraFiles),
@@ -22,8 +22,14 @@ async function runBuild(t, { requirement = 'dependency>=2,<3', version = '2.1', 
     sha256: createHash('sha256').update(archives[index]).digest('hex'),
   }]));
   if (sha256) catalog.example.sha256 = sha256;
+  if (pyodideSha256) catalog.example.pyodideSha256 = pyodideSha256;
+  if (local) catalog.example.url = './vendor/example.whl';
   const root = new URL('../', import.meta.url);
   const volume = Volume.fromJSON({ [fileURLToPath(new URL('wheels.json', root))]: JSON.stringify(catalog) });
+  if (local) {
+    volume.mkdirSync(fileURLToPath(new URL('vendor', root)));
+    volume.writeFileSync(fileURLToPath(new URL('vendor/example.whl', root)), archives[0]);
+  }
   const memory = createFsFromVolume(volume).promises;
   for (const name of ['readFile', 'mkdir', 'writeFile']) t.mock.method(fs, name, memory[name].bind(memory));
   syncBuiltinESMExports();
@@ -112,6 +118,26 @@ test('builder checks the hash before trusting metadata', async t => {
 test('builder rejects native wheels outside the pinned Pyodide ABI', async t => {
   const { result } = await runBuild(t, { file: 'example-1.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl' });
   await assert.rejects(result, /Native wheel does not match Pyodide: example/);
+});
+
+for (const compatible of [true, false]) {
+  test(`builder ${compatible ? 'accepts' : 'rejects'} a vendored native wheel's Pyodide base`, async t => {
+    const file = 'example-1.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl';
+    const runtime = createRequire(import.meta.url)('pyodide/pyodide-lock.json');
+    runtime.packages.example = { file_name: file, sha256: '1'.repeat(64), depends: [] };
+    t.after(() => { delete runtime.packages.example; });
+    const { result, volume, output } = await runBuild(t, { local: true, file,
+      pyodideSha256: (compatible ? '1' : '2').repeat(64) });
+    if (compatible) {
+      await result;
+      assert.match(volume.readFileSync(output, 'utf8'), /import dependency0/);
+    } else await assert.rejects(result, /Native wheel does not match Pyodide/);
+  });
+}
+
+test('builder verifies vendored wheel bytes before reading their metadata', async t => {
+  const { result } = await runBuild(t, { local: true, sha256: '0'.repeat(64) });
+  await assert.rejects(result, /Wheel integrity mismatch/);
 });
 
 for (const metadata of [

@@ -12,15 +12,20 @@ const dependencies = new Map();
 const licenses = [];
 const type = 'Readonly<Record<string, () => Promise<{ readonly file: string; readonly bytes: Uint8Array }>>>';
 for (const [name, pin] of Object.entries(catalog)) {
-  const response = await fetch(pin.url);
-  if (!response.ok) throw new Error(`Wheel download failed: ${name} (${response.status})`);
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const url = new URL(pin.url, new URL('../', import.meta.url));
+  let bytes;
+  if (url.protocol === 'file:') bytes = await readFile(url);
+  else {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Wheel download failed: ${name} (${response.status})`);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
   if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) throw new Error(`Wheel integrity mismatch: ${name}`);
   const files = unzipSync(bytes);
   const required = wheelDependencies(name, pin, files, catalog);
   if (!pin.file.endsWith('-none-any.whl')) {
     const native = runtime.packages[name];
-    if (native?.file_name !== pin.file || native.sha256 !== pin.sha256) throw new Error(`Native wheel does not match Pyodide: ${name}`);
+    if (native?.file_name !== pin.file || native.sha256 !== (pin.pyodideSha256 ?? pin.sha256)) throw new Error(`Native wheel does not match Pyodide: ${name}`);
     for (const dependency of native.depends) {
       if (!catalog[dependency]) throw new Error(`Unbundled native dependency: ${name} requires ${dependency}`);
       required.push(dependency);

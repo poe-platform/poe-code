@@ -1,0 +1,60 @@
+package:
+  name: Pillow
+  version: 12.2.0
+  top-level:
+    - PIL
+source:
+  sha256: a830b1a40919539d07806aa58e1b114df53ddd43213d9c8b75847eee6c0182b5
+  url: https://files.pythonhosted.org/packages/source/p/pillow/pillow-12.2.0.tar.gz
+build:
+  cflags: |
+    -s USE_ZLIB=1
+    -s USE_FREETYPE=1
+    -s USE_LIBPNG=1
+    -s USE_LIBJPEG=1
+  ldflags: |
+    -ljpeg
+  backend-flags: |
+    platform-guessing=disable
+    zlib=True
+    jpeg=True
+    freetype=True
+    webp=True
+    tiff=True
+    lcms=False
+    xcb=False
+    webpmux=False
+    jpeg2000=False
+    imagequant=False
+  script: |
+    embuilder build --pic libjpeg zlib freetype-legacysjlj libpng freetype
+
+    # Pillow parses compiler flags to set the include, library dirs
+    # https://github.com/python-pillow/Pillow/blob/339bc5db93bd95decf65a59fab273f300db6594d/setup.py#L486
+    export EMSCRIPTEN_LIBRARY_PATH=$(em-config CACHE)/sysroot/lib/wasm32-emscripten/pic/
+    export EMSCRIPTEN_INCLUDE_PATH=$(em-config CACHE)/sysroot/include/
+    export PYODIDE_BUILD_INCLUDE_PATH=${WASM_LIBRARY_DIR}/include/
+    export PYODIDE_BUILD_LIBRARY_PATH=${WASM_LIBRARY_DIR}/lib/
+    export CFLAGS="${CFLAGS} -I${EMSCRIPTEN_INCLUDE_PATH} -I${PYODIDE_BUILD_INCLUDE_PATH} -L${EMSCRIPTEN_LIBRARY_PATH} -L${PYODIDE_BUILD_LIBRARY_PATH}"
+
+  post: |
+    notices=pillow-12.2.0.dist-info/licenses
+    ports=$(em-config CACHE)/ports
+    cp "${WASM_LIBRARY_DIR}/share/doc/tiff-4.4.0/COPYRIGHT" "$notices/LICENSE.libtiff"
+    cp "${WASM_LIBRARY_DIR}/share/licenses/libwebp/COPYING" "$notices/LICENSE.libwebp"
+    cp "${WASM_LIBRARY_DIR}/share/licenses/libwebp/PATENTS" "$notices/NOTICE.libwebp-patents"
+    cp "$ports/zlib/zlib-1.3.1/LICENSE" "$notices/LICENSE.zlib"
+    cp "$ports/libpng/libpng-1.6.55/LICENSE" "$notices/LICENSE.libpng"
+    cp "$ports/libjpeg/jpeg-9f/README" "$notices/LICENSE.libjpeg"
+    cp "$ports/freetype/freetype-VER-2-13-3/docs/FTL.TXT" "$notices/LICENSE.freetype"
+
+requirements:
+  # Pillow will use `pkg-config` to find and link these libraries.
+  host:
+    - libwebp
+    - libtiff
+about:
+  home: https://python-pillow.org
+  PyPI: https://pypi.org/project/Pillow
+  summary: Python Imaging Library (Fork)
+  license: MIT-CMU

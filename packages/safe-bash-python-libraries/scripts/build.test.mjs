@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
+import { unzipSync } from 'fflate';
 import { fileURLToPath } from 'node:url';
 import { pythonDocx, lxml, openpyxl, baseline } from '../dist/index.js';
 
@@ -58,6 +59,27 @@ test('Office encryption includes the complete offline native dependency closure'
   assert.deepEqual(Object.keys(msoffcryptoTool).sort(), ['cffi', 'cryptography', 'msoffcrypto-tool', 'olefile', 'pycparser', 'six']);
   const loaders = Object.assign({}, ...baseline);
   for (const [name, load] of Object.entries(msoffcryptoTool)) assert.equal(load, loaders[name]);
+});
+
+test('rebuilt Pillow retains valid wheel records and native codec notices', async () => {
+  const { default: pillow } = await import('../dist/pillow.js');
+  const { bytes } = await pillow.pillow();
+  const files = unzipSync(bytes);
+  const directory = 'pillow-12.2.0.dist-info/';
+  const record = new TextDecoder().decode(files[`${directory}RECORD`]).trim().split('\n');
+  assert.equal(record.length, Object.keys(files).length);
+  for (const line of record) {
+    const [path, digest, size] = line.trim().split(',');
+    assert.ok(files[path], path);
+    if (path === `${directory}RECORD`) continue;
+    assert.equal(digest, `sha256=${createHash('sha256').update(files[path]).digest('base64url')}`, path);
+    assert.equal(Number(size), files[path].length, path);
+  }
+  const notices = await readFile(new URL('../dist/LICENSES.txt', import.meta.url), 'utf8');
+  for (const name of ['libtiff', 'zlib', 'libwebp', 'libpng', 'libjpeg', 'freetype']) {
+    assert.ok(files[`${directory}licenses/LICENSE.${name}`], name);
+    assert.ok(notices.includes(`licenses/LICENSE.${name}`), name);
+  }
 });
 
 test('selecting openpyxl excludes unselected native wheel payloads', async () => {

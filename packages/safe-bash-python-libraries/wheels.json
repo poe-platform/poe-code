@@ -8,8 +8,9 @@
   "pillow": {
     "version": "12.2.0",
     "file": "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
-    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
-    "sha256": "18b0c6a423b9b9ffe0b6679f8ebe9dc619d557c5647bfda449583d276d79d422"
+    "url": "./vendor/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "sha256": "f18ff47c977cf896faec0b4c2411c1b9fa38f5291d80cb07c37bf389cc9a2956",
+    "pyodideSha256": "18b0c6a423b9b9ffe0b6679f8ebe9dc619d557c5647bfda449583d276d79d422"
   },
   "python-docx": {
     "version": "1.2.0",

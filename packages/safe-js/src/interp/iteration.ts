@@ -206,12 +206,6 @@ export async function getSandboxIteratorFromMethod(
 ): Promise<SandboxIterator> {
   if (!asyncProtocol && isSandboxArguments(value) && typeof factory === "function" && factory === Array.prototype.values)
     return arrayIterator(value, context, budget);
-  if (!asyncProtocol && (isSandboxMap(value) || isSandboxSet(value)) &&
-      typeof factory === "object" && factory !== null &&
-      getIntrinsicIdentity(factory) === JSON.stringify(isSandboxMap(value)
-        ? ["Map", "prototype", "entries"] : ["Set", "prototype", "values"])) {
-    return getSandboxIterator(value, budget, context)!;
-  }
   if (!isSandboxClosure(factory)) {
     if (typeof factory !== "function") throw new TypeError("Iterator method must be callable.");
     if (asyncProtocol) return nativeAsyncIterator(value, factory, signal);

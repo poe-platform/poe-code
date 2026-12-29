@@ -7,6 +7,7 @@ import {commandArguments} from './command-arguments.js';
 import { jsonValue } from "./json-value.js";
 import { validateJsonData } from "./json-data.js";
 import { pythonReprParts } from "./python-repr.js";
+import { parseTemplateYaml, yamlDefaultParts } from "./template-default-values.js";
 import { FsError, type CommandContext } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-contracts/path";
 import { createLlmConfiguration } from "./configuration.js";
@@ -53,7 +54,7 @@ function template(value: unknown, name: string): LlmTemplate {
   }
   return { ...fields, name } as LlmTemplate;
 }
-function interpolate(text: string | undefined, params: Record<string, unknown>, validateOnly = false, admitText?: (text: string) => void): string | undefined {
+function interpolate(text: string | undefined, params: Record<string, unknown>, validateOnly = false, admitText?: (text: string) => void, defaults?: Record<string, unknown>): string | undefined {
   if (!text) return text;
   let result = "";
   const append = (value: string): void => { if (!validateOnly) { admitText?.(value); result += value; } };
@@ -73,7 +74,7 @@ function interpolate(text: string | undefined, params: Record<string, unknown>, 
       if (typeof value === "string") append(value);
       else {
         validateJsonData(value, "Invalid template default");
-        for (const part of pythonReprParts(value)) append(part);
+        for (const part of yamlDefaultParts(defaults, name) ?? pythonReprParts(value)) append(part);
       }
     }
   }
@@ -101,7 +102,7 @@ export function llmTemplateUsesInput(value: LlmTemplate): boolean {
 export function evaluateLlmTemplate(value: LlmTemplate, input: string, params: Record<string, string>, admitText?: (text: string) => void): { prompt: string; system?: string } {
   const variables = { ...value.defaults, ...params, input };
   if (!value.prompt) admitText?.(input);
-  return { prompt: value.prompt ? interpolate(value.prompt, variables, false, admitText)! : input, ...(value.system === undefined ? {} : { system: interpolate(value.system, variables, false, admitText)! }) };
+  return { prompt: value.prompt ? interpolate(value.prompt, variables, false, admitText, value.defaults)! : input, ...(value.system === undefined ? {} : { system: interpolate(value.system, variables, false, admitText, value.defaults)! }) };
 }
 export type LlmTemplateLoaderContext = LlmTemplateStoreContext & { readonly maxBytes: number };
 export type LlmTemplateLoader = ((remainder: string, signal: AbortSignal, context?: LlmTemplateLoaderContext) => Promise<LlmTemplate> | LlmTemplate) & { readonly description?: string };
@@ -158,8 +159,7 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
             chunks.push(decoder.decode(next.value, { stream: true }));
           }
           chunks.push(decoder.decode());
-          const { parse } = await import("yaml");
-          const value = template(parse(chunks.join("")), name);
+          const value = template(await parseTemplateYaml(chunks.join("")), name);
           Object.defineProperty(value, "functionsTrusted", { value: false });
           return value;
         } catch (error) {
@@ -179,7 +179,6 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
           }
         }
       }
-      const { parse } = await import("yaml");
       let path = pathOf(context, name);
       try { await statFusePath(context.fs, path, { signal: context.signal }); }
       catch (error) {
@@ -213,7 +212,7 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
       if (loaders?.maxBytes !== undefined && loaders.maxBytes !== Infinity && size > BigInt(loaders.maxBytes)) throw new FsError("EFBIG", {message:"llm buffered input byte limit exceeded"});
       const bytes = await readFuseFile(context.fs, path, { signal: context.signal, maxBytes: loaders?.maxBytes === undefined || loaders.maxBytes === Infinity ? Number.MAX_SAFE_INTEGER : loaders.maxBytes });
       loaders?.admitBytes?.(bytes.byteLength);
-      return template(parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), name);
+      return template(await parseTemplateYaml(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), name);
     } catch (error) {
       if (error instanceof FsError && error.code === "ENOENT") throw new Error(`Invalid template: ${name}`);
       throw error;

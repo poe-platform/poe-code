@@ -1,0 +1,136 @@
+{
+  "reference": "llm0.27.1 actual CLI subprocess; deterministic registered echo provider",
+  "cases": [
+    {
+      "name": "float one",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 1.0\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "1.0 question"
+    },
+    {
+      "name": "negative zero",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: -0.0\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "-0.0 question"
+    },
+    {
+      "name": "positive zero",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 0.0\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "0.0 question"
+    },
+    {
+      "name": "large integral float",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 1000.0\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "1000.0 question"
+    },
+    {
+      "name": "nested floats",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: [1.0, -0.0, 1.25]\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "[1.0, -0.0, 1.25] question"
+    },
+    {
+      "name": "mapping float",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: {amount: 1.0}\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "{'amount': 1.0} question"
+    },
+    {
+      "name": "numeric mapping order",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: {'2': second, '1': first}\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "{'2': 'second', '1': 'first'} question"
+    },
+    {
+      "name": "mixed numeric mapping order",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: {'10': ten, '2': two, a: letter}\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "{'10': 'ten', '2': 'two', 'a': 'letter'} question"
+    },
+    {
+      "name": "nested numeric mapping order",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: {outer: {'2': second, '1': first}}\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "{'outer': {'2': 'second', '1': 'first'}} question"
+    },
+    {
+      "name": "integer control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 1\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "1 question"
+    },
+    {
+      "name": "fraction control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 1.25\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "1.25 question"
+    },
+    {
+      "name": "string float control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: '1.0'\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "1.0 question"
+    },
+    {
+      "name": "string negative zero control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: '-0.0'\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "-0.0 question"
+    },
+    {
+      "name": "alphabetic mapping order control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: {z: last, a: first}\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "{'z': 'last', 'a': 'first'} question"
+    },
+    {
+      "name": "boolean null control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: [true, null]\n",
+      "args": [
+        "question"
+      ],
+      "prompt": "[True, None] question"
+    },
+    {
+      "name": "override default control",
+      "yaml": "prompt: \"$value $input\"\ndefaults:\n  value: 1.0\n",
+      "args": [
+        "question",
+        "-p",
+        "value",
+        "1.0"
+      ],
+      "prompt": "1.0 question"
+    }
+  ]
+}

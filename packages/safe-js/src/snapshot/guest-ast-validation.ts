@@ -1,3 +1,4 @@
+import {validateRegexParser} from "./guest-heap-validation.js";
 import {reflectionPaths} from "../interp/reflection-frame.js";
 import {iteratorHelperPaths, type IteratorHelperOperation} from "../interp/iterator-helper-frame.js";
 import {nativeStringPaths, type NativeStringMethod} from "../interp/native-string-frame.js";
@@ -112,7 +113,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const classEnclosingScope = parameters?.initialize || fieldCalls.length > 0 ? construction!.fields!.scope : record.scope;
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
-  type ExpressionPosition = {kind: "bigint-literal"; length: number} | {kind: "field"} | {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" | "Reflect.set" }
+  type ExpressionPosition = {kind: "regex-literal"; raw: string} | {kind: "bigint-literal"; length: number} | {kind: "field"} | {kind: "await"; operation: "Promise.resolve"; phase: "await" | "yield" | "return" | "resume-return"} | {kind: "binding"; operation: "Reflect.has" | "Reflect.get" | "Reflect.deleteProperty"} | { kind: "unary"; conversion: true } | { kind: "dynamic-import" } | { kind: "binary"; operation?: "Reflect.has" | "instanceof"; conversion?: true } | { kind: "pattern-source" } | { kind: "identifier-assignment"; conversion?: true; operation?: "Reflect.set" } | { kind: "member"; superReceiver: boolean; operation: "Reflect.get" | "Reflect.deleteProperty" | "Reflect.set" }
     | { kind: "update"; conversion: boolean; member: boolean; privateName?: string; superReceiver: boolean }
     | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
@@ -218,6 +219,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (enumerationBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "for-in", phase: enumeration!.phase!}]]);
       if (node.type === "BigIntLiteral" && (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "bigint-literal")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "bigint-literal", length: (node.value as string).length}]]);
+      if (node.type === "RegexLiteral" && (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "regex-literal")
+        yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "regex-literal", raw: node.raw as string}]]);
       if (node.type === "SpreadElement") yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "spread"}]]);
       const acquiring = (iteratorCall || checkpointBoundary) && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
       if (acquiring) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
@@ -729,6 +732,15 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         throw new TypeError("Invalid synchronous call frame ownership.");
     }
     }
+    if (expected?.kind === "regex-literal") {
+      const slash = expected.raw.lastIndexOf("/"), units = (expected.raw.length - 2) * 2;
+      if ((expression.index as number) > units) throw new TypeError("Invalid RegExp literal progress.");
+      validateRegexParser(expression.parser, expected.raw.slice(1, slash), expected.raw.slice(slash + 1), (value, kinds) => {
+        const target = heap[String((value as {id: number}).id)] as Record<string, unknown>;
+        if (target === undefined || kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Invalid RegExp parser reference.");
+        return target;
+      }, expression.index === units);
+    }
     const compatibleKind = expected?.kind === expression.kind ||
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
@@ -738,7 +750,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||
           expected.privateName !== expression.privateName || expected.superReceiver !== Object.hasOwn(expression, "superReceiver") ||
           expected.conversion !== (expression.frame === undefined))) ||
-        (expected.kind !== "bigint-literal" && expected.kind !== "field" && expected.kind !== "await" && expected.kind !== "binding" && expected.kind !== "update" && expected.kind !== "unary" && expected.kind !== "iterator-acquire" && expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
+        (expected.kind !== "regex-literal" && expected.kind !== "bigint-literal" && expected.kind !== "field" && expected.kind !== "await" && expected.kind !== "binding" && expected.kind !== "update" && expected.kind !== "unary" && expected.kind !== "iterator-acquire" && expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
         ((expected.kind === "yield-delegate" || expected.kind === "iterator-acquire") && expected.async !== expression.async) ||
 
         (expected.kind === "class" && (expected.phase !== expression.phase || expected.keys !== (expression.keys as unknown[]).length)) ||

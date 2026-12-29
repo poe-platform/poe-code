@@ -126,6 +126,7 @@ import {
 import type { GeneratorCompletion } from "./generator.js";
 import { HostCallResumabilityError } from "./host-call.js";
 import { Budget, isFatalSandboxError, SandboxError, type CompileOwner } from "./budget.js";
+import {createRegexParseState, type RegexParseState} from "./regex/parse.js";
 import { CompileScope, RegexCompileGuard } from "./regex/compile-guard.js";
 import { containsResumeTarget } from "./resume-target.js";
 import {
@@ -812,7 +813,7 @@ export async function evaluateNode(
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
-    resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
+    resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
@@ -993,27 +994,44 @@ async function evaluateRegexLiteral(
   node: RegexLiteral,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
+  const saved = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (saved !== undefined && saved.kind !== "regex-literal") throw new TypeError("Invalid RegExp literal continuation.");
+  const state = saved ?? {kind: "regex-literal" as const, index: 0, parser: createRegexParseState() as unknown as SandboxValue};
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
+    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
+  };
+  if (saved !== undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+      context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+    context.generatorResume.completed = true;
+    if (completion.type === "throw") throw completion.value;
+  }
   const lastSlash = node.raw.lastIndexOf("/");
-  const guard = new RegexCompileGuard(context.compilation);
+  const units = Math.max(0, node.raw.length - 2);
+  const guard = new RegexCompileGuard(context.compilation, {allocations: 0, depth: 0, work: 0});
+  const retained = retainValues(context.budget, () => [state.parser]);
   try {
     guard.checkLength(Math.max(0, lastSlash - 1));
     guard.checkLength(node.raw.length - lastSlash - 1, true);
-    guard.allocate(Math.max(0, node.raw.length - 2));
-    guard.work(Math.max(0, node.raw.length - 2));
-    const value = createSandboxRegex(
-      node.raw.slice(1, lastSlash),
-      node.raw.slice(lastSlash + 1),
-      0,
-      context.compilation
-    );
+    guard.allocate(units);
+    // Source allocation and copying each consume one step per code unit.
+    while (state.index < units * 2) {
+      context.budget.visitNode();
+      state.index++;
+    }
+    const value = createSandboxRegex(node.raw.slice(1, lastSlash), node.raw.slice(lastSlash + 1),
+      0, context.compilation, state.parser as unknown as RegexParseState);
     const prototype = getSandboxPrototype(value, context.budget);
     if (prototype !== null) setSandboxPrototype(value, prototype, context.budget);
-    return {
-      kind: "normal",
-      hasValue: true,
-      value
-    };
+    return {kind: "normal", hasValue: true, value};
+  } catch (error) {
+    await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally {
+    retained();
     guard.close();
   }
 }

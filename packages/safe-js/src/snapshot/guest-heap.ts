@@ -783,7 +783,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.state !== "suspended" || channel.yieldNodeId === undefined ? {} : { yieldNodeId: channel.yieldNodeId }),
       ...(value.state !== "suspended" || origin.expressionStates === undefined ? {} : {
         expressionStates: Object.fromEntries([...origin.expressionStates].map(([id, expression]) => [String(id),
-          expression.kind === "bigint-literal" ? {...expression}
+          expression.kind === "regex-literal" ? {...expression, parser: encode(expression.parser)}
+            : expression.kind === "bigint-literal" ? {...expression}
             : expression.kind === "binding" ? mapBindingExpression(expression, encode, encode)
             : expression.kind === "update" ? mapUpdateExpression(expression, encode, encode)
             : expression.kind === "binary" ? { kind: "binary", left: encode(expression.left),

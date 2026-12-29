@@ -349,7 +349,7 @@ function wrapCallerInjectedFunction(
   const bindingName = typeof nativeName === "string" && nativeName.length > 0 ? nativeName : name;
   const declaredPolicy = readHostOperationPolicy(value) ??
     readRegisteredPendingHostCallPolicy(options.moduleId ?? "<bindings>", options.operation ?? bindingName);
-  if (options.realm?.hostCalls !== undefined)
+  if (options.realm?.hostCalls !== undefined && options.hostCalls === undefined)
     options = {...options, hostCalls: declaredPolicy === undefined ? undefined : capabilities};
   const callable = value as (...args: readonly unknown[]) => unknown;
   const awaitResult = awaitedHostOperations.has(value) || options.realm?.awaitResult(callable) === true;

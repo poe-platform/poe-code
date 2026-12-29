@@ -360,7 +360,8 @@ class RealmState {
     budget: this.budget,
     compileOwner: this.lease.owner,
     signal: this.controller.signal,
-    realm: this.bridge
+    realm: this.bridge,
+    ...(this.source === undefined ? {} : {hostCalls: this.hostCalls})
   });
 
   retainedRoots = (): SandboxValue[] => {
@@ -478,7 +479,7 @@ class RealmState {
     try {
       this.budget.allocateString(name);
       for (const key of Object.keys(constants)) this.budget.allocateString(key);
-      return this.retainGuestValue(wrapHostConstructor(name, construct, this.bridgeOptions(), {
+      return this.retainGuestValue(wrapHostConstructor(name, construct, {...this.bridgeOptions(), hostCalls: undefined}, {
         parent,
         hasInstance: hasInstance as HostOperation | undefined,
         constants: constants as Record<string, number>
@@ -1165,7 +1166,7 @@ class RealmState {
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
-      }, {source: this.source ?? "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
+      }, {...this.bridgeOptions(), source: this.source ?? "", jobs: this.queue,
         onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}

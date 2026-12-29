@@ -356,7 +356,7 @@ export function restore(
         else options.onYield!(point);
       },
       onAwaitReady, executionRoots, shouldCheckpoint: options.shouldCheckpoint,
-      hostCalls: options.hostCalls,
+      hostCalls: options.hostCalls ?? options.realm?.hostCalls,
       resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],

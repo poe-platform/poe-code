@@ -3929,6 +3929,60 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         reference(progress.property, ["object"]);
       }
     }
+    if (["TypedArray.map", "TypedArray.filter", "TypedArray.slice", "TypedArray.subarray"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array species frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "size", "start", "length", "index", "offset", "tracking", "kept"],
+        ["candidate", "result", "element", "mapped", "number", "count", "bytes", "property", "conversion", "cost"]);
+      const size = integer(progress.size), start = integer(progress.start), length = integer(progress.length), index = integer(progress.index);
+      integer(progress.offset);
+      const kept = array(reference(progress.kept, ["array"]).items);
+      const selecting = ["select", "select-call", "selected", "selected-data"].includes(phase);
+      const mapping = ["map", "map-call", "map-convert", "map-bigint", "map-store"].includes(phase);
+      const copying = phase === "filter-copy" || phase === "slice" || phase === "slice-copy";
+      if (!["start", "end", "constructor", "species", "construct", "allocate"].includes(phase) && !selecting && !mapping && !copying ||
+          start > size || length > size || kept.length > size || typeof progress.tracking !== "boolean" ||
+          selecting && node.operation !== "TypedArray.filter" || mapping && node.operation !== "TypedArray.map" ||
+          phase === "filter-copy" && node.operation !== "TypedArray.filter" ||
+          ["slice", "slice-copy"].includes(phase) && node.operation !== "TypedArray.slice" ||
+          node.operation !== "TypedArray.filter" && kept.length !== 0)
+        throw new TypeError("Invalid typed array species phase.");
+      if (phase === "slice-copy") {
+        if (typeof progress.bytes !== "boolean" || index > integer(progress.count)) throw new TypeError("Invalid typed array slice cursor.");
+      } else if (progress.count !== undefined || progress.bytes !== undefined || index > (selecting ? size : length))
+        throw new TypeError("Invalid typed array species cursor.");
+      if (mapping || copying) reference(progress.result, ["float32array", "typedarray"]);
+      else if (progress.result !== undefined) {
+        if (phase !== "allocate") throw new TypeError("Unexpected typed array species result.");
+        reference(progress.result, ["float32array", "typedarray"]);
+      }
+      if (["select-call", "selected", "selected-data", "map-call", "map-convert", "map-bigint", "map-store"].includes(phase) !== Object.hasOwn(progress, "element") ||
+          ["selected", "selected-data", "map-convert", "map-bigint", "map-store"].includes(phase) !== Object.hasOwn(progress, "mapped") ||
+          (phase === "map-store") !== Object.hasOwn(progress, "number")) throw new TypeError("Invalid typed array species callback values.");
+      if (phase === "map-bigint") {
+        const result = reference(progress.result, ["typedarray"]), cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (result.arrayType !== "BigInt64Array" && result.arrayType !== "BigUint64Array" ||
+            !(typeof progress.mapped === "string" || typeof progress.mapped === "boolean") ||
+            integer(cost.index) >= (typeof progress.mapped === "string" ? progress.mapped.length : 256))
+          throw new TypeError("Invalid typed array map BigInt cost.");
+      } else if (progress.cost !== undefined) throw new TypeError("Unexpected typed array map cost.");
+      if (progress.property !== undefined) {
+        if (phase !== "constructor" && phase !== "species") throw new TypeError("Unexpected typed array species lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["start", "end", "map-convert"].includes(phase)) throw new TypeError("Unexpected typed array species conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array species conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (!["start", "end", "select-call", "constructor", "species", "construct", "map-call", "map-convert"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected typed array species child call.");
+    }
     if (node.operation === "TypedArray.from") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid typed array from frame.");
       const progress = record(reference(node.state, ["object"]).entries);

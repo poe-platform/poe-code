@@ -3428,6 +3428,71 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid ListFormat iterator snapshot.");
       } else if (phase !== "acquire") throw new TypeError("Missing ListFormat iterator.");
     }
+    if (["Set.union", "Set.intersection", "Set.difference", "Set.symmetricDifference", "Set.isSubsetOf", "Set.isSupersetOf", "Set.isDisjointFrom"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Set operation frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "result"], ["size", "value", "has", "keys", "visitReceiver", "pending", "found", "answer", "growth", "iterator", "acquisition", "entry", "closeMethod", "property", "conversion"]);
+      if (!["size", "number", "has", "keys", "choose", "acquire-first", "acquire", "copy-init", "copy-next", "copy-add", "copy-check", "cursor-init", "cursor-next", "has-call", "has-apply", "cursor-add", "cursor-check", "step", "next", "done", "value", "apply", "iterator-add", "iterator-check", "close-method", "close", "finish"].includes(phase))
+        throw new TypeError("Invalid Set operation phase.");
+      reference(progress.result, ["set"]);
+      if (!["size", "number"].includes(phase)) {
+        if (!(typeof progress.size === "number" && Number.isInteger(progress.size) && progress.size >= 0) &&
+            !(progress.size !== null && typeof progress.size === "object" && record(progress.size).kind === "number" && ["Infinity", "-0"].includes(String(record(progress.size).value))))
+          throw new TypeError("Invalid set-like size.");
+      } else if (progress.size !== undefined) throw new TypeError("Unexpected set-like size.");
+      if (!["size", "number", "has"].includes(phase)) callable(progress.has);
+      if (!["size", "number", "has", "keys"].includes(phase)) callable(progress.keys);
+      if (progress.visitReceiver !== undefined && typeof progress.visitReceiver !== "boolean" || progress.answer !== undefined && typeof progress.answer !== "boolean")
+        throw new TypeError("Invalid Set operation branch.");
+      if (["done", "value"].includes(phase) !== Object.hasOwn(progress, "entry")) throw new TypeError("Invalid Set iterator result.");
+      if (progress.entry !== undefined) reference(progress.entry, objectKinds);
+      if (["number", "copy-add", "has-call", "has-apply", "cursor-add", "apply", "iterator-add", "close-method", "close"].includes(phase) && !Object.hasOwn(progress, "value"))
+        throw new TypeError("Missing Set operation value.");
+      if (phase === "has-apply" ? typeof progress.found !== "boolean" : progress.found !== undefined) throw new TypeError("Invalid Set membership result.");
+      if (["copy-check", "cursor-check", "iterator-check"].includes(phase)) integer(progress.growth);
+      else if (progress.growth !== undefined) throw new TypeError("Unexpected Set growth.");
+      if (progress.pending !== undefined) {
+        const pending = reference(progress.pending, ["set"]);
+        if (pending.prototype !== undefined || pending.propertyState !== undefined || pending.privateElements !== undefined ||
+            !["copy-init", "copy-next", "copy-add", "copy-check", "cursor-init", "cursor-next", "has-call", "has-apply", "cursor-add", "cursor-check", "finish"].includes(phase))
+          throw new TypeError("Invalid Set operation cursor.");
+      } else if (["copy-next", "copy-add", "copy-check", "cursor-next", "has-call", "has-apply", "cursor-add", "cursor-check"].includes(phase)) throw new TypeError("Missing Set operation cursor.");
+      if (phase === "close") callable(progress.closeMethod);
+      else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected Set iterator close method.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) {
+        if (phase !== "number") throw new TypeError("Unexpected Set size conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.visited !== undefined && conversion.visited !== true ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && !["string", "value"].includes(String(conversion.fallback))) throw new TypeError("Invalid Set size conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire" && phase !== "acquire-first") throw new TypeError("Unexpected Set iterator acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "iteratorObject", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "next") throw new TypeError("Invalid Set iterator acquisition.");
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (["done", "value", "apply", "iterator-add", "iterator-check", "close-method", "close"].includes(phase)) callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid Set async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]);
+          integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid Set iterator snapshot.");
+      } else if (["step", "next", "done", "value", "apply", "iterator-add", "iterator-check", "close-method", "close"].includes(phase)) throw new TypeError("Missing Set iterator.");
+      if (["choose", "copy-init", "copy-next", "copy-add", "copy-check", "cursor-init", "cursor-next", "has-apply", "cursor-add", "cursor-check", "step", "apply", "iterator-add", "iterator-check", "finish"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Unexpected Set child call.");
+    }
     if (node.operation === "Map.forEach" || node.operation === "Set.forEach") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", "pending"], ["key", "value"]);

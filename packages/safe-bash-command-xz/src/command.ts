@@ -21,7 +21,7 @@ export interface XzCommandsOptions extends CompressionCommandOptions {
   readonly replace?: boolean;
 }
 
-function listingError(context: CommandContext, name: string, error: unknown): PublicDiagnostic {
+function operandError(context: CommandContext, name: string, error: unknown): PublicDiagnostic {
   let reason = publicDiagnosticMessage(error, context.onInternalError);
   if (error instanceof FsError) {
     const suffix = `${error.syscall ? `, ${error.syscall}` : ""}${error.path === undefined ? "" : ` '${error.path}'`}${error.dest === undefined ? "" : ` -> '${error.dest}'`}`;
@@ -62,14 +62,14 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
           if (options.quiet < 2) await diagnostic(context, error);
         }
       }
-      const listingNames: string[] = [];
+      const operandNames: string[] = [];
       try {
         if (!options.xzList && options.operands.length > 1) {
           plans = [];
           for (const name of options.operands) {
             try {
               plans.push(...await planOperands(context, { ...options, operands: [name] }));
-              listingNames.push(name);
+              operandNames.push(name);
             } catch (error) {
               context.signal.throwIfAborted();
               if (codeOf(error) === "EROFS") throw error;
@@ -92,7 +92,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
       let listed = 0;
       let exitCode = planningFailed ? 1 : options.xzWarnings.length ? 2 : 0;
       for (let index = 0; index < (options.xzList ? options.operands.length : plans.length); index++) {
-        const operand = options.xzList ? options.operands[index]! : listingNames[index] ?? options.operands[0] ?? plans[index]!.source;
+        const operand = options.xzList ? options.operands[index]! : operandNames[index] ?? options.operands[0] ?? plans[index]!.source;
         try {
           if (options.xzList) {
             const name = operand.replace(/\p{Cc}/gu, "?");
@@ -128,8 +128,8 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
           }
         } catch (error) {
           context.signal.throwIfAborted();
-          if (options.quiet < 2) await diagnostic(context, options.xzList
-            ? listingError(context, operand, error) : error);
+          if (options.quiet < 2) await diagnostic(context, options.xzList || options.decompress && operand !== "-"
+            ? operandError(context, operand, error) : error);
           exitCode = 1;
           if (decodedBudget.exceeded) break;
         }

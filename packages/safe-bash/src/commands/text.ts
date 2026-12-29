@@ -159,19 +159,26 @@ class CutOutput {
 
 }
 
-function cutFieldBoundary(record: Uint8Array, separator: Uint8Array, start: number, work: SortWork): number | Promise<number> {
-  if (record.length - start <= 4096) {
+function cutFieldBoundary(record: Uint8Array, separator: Uint8Array, start: number, work: SortWork, recordLength = record.length, discardedFieldBytes = 0): number | Promise<number> {
+  if (recordLength - start <= 4096) {
     const found = separator.length === 1
       ? record.indexOf(separator[0]!, start)
       : indexOfBytes(record, separator, start);
-    const charged = found < 0 ? record.length - start : found - start + separator.length;
+    const charged = start === record.length ? discardedFieldBytes : found < 0 ? record.length - start : found - start + separator.length;
     const checkpoint = work.charge(charged);
     return checkpoint ? checkpoint.then(() => found) : found;
   }
-  return cutFieldBoundarySlow(record, separator, start, work);
+  return cutFieldBoundarySlow(record, separator, start, work, discardedFieldBytes);
 }
 
-async function cutFieldBoundarySlow(record: Uint8Array, separator: Uint8Array, start: number, work: SortWork): Promise<number> {
+async function cutFieldBoundarySlow(record: Uint8Array, separator: Uint8Array, start: number, work: SortWork, discardedFieldBytes: number): Promise<number> {
+  if (start === record.length) {
+    for (let remaining = discardedFieldBytes; remaining > 0; remaining -= 4096) {
+      const checkpoint = work.charge(Math.min(4096, remaining));
+      if (checkpoint) await checkpoint;
+    }
+    return -1;
+  }
   for (let offset = start; offset < record.length; offset += 4096) {
     const window = record.subarray(offset, Math.min(record.length, offset + 4096 + separator.length - 1));
     const found = indexOfBytes(window, separator);
@@ -283,6 +290,26 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
             const fastSingleByteField = mode === "f" && separator.length === 1;
             const sepByte = separator[0]!;
             const matchingDelimiters = fastSingleByteField && sepByte === recordDelimiter;
+            const retainedFields = fastSingleByteField && !matchingDelimiters && !complement && ranges.at(-1)!.end <= 4096 ? ranges.at(-1)!.end : Infinity;
+            let remainingFields = retainedFields;
+            let discardedFieldBytes = 0;
+            let discardedFieldEnded = false;
+            const retainedFieldEnd = (bytes: Uint8Array, start: number, end: number): number => {
+              if (start === end || !Number.isFinite(remainingFields)) return end;
+              let cursor = start;
+              while (remainingFields > 0) {
+                const boundary = bytes.indexOf(sepByte, cursor);
+                if (boundary < 0 || boundary >= end) return end;
+                cursor = boundary + 1;
+                remainingFields--;
+              }
+              if (!discardedFieldEnded) {
+                const boundary = bytes.indexOf(sepByte, cursor);
+                discardedFieldEnded = boundary >= 0 && boundary < end;
+                discardedFieldBytes += (discardedFieldEnded ? boundary + 1 : end) - cursor;
+              }
+              return cursor;
+            };
             let field = 0;
             let fieldCursor = 0;
             let emittedField = false;
@@ -335,15 +362,15 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                   start = boundary + 1;
                   boundary = start <= lineEnd ? buf.indexOf(sepByte, start) : -1;
                   if (boundary >= lineEnd) boundary = -1;
-                  const cn = work.charge(boundary < 0 ? lineEnd - start : boundary - start + 1);
+                  const cn = work.charge(start === lineEnd ? discardedFieldBytes : boundary < 0 ? lineEnd - start : boundary - start + 1);
                   if (cn) await cn;
                 }
               }
               const wd = writer.writeByte(recordDelimiter);
               if (wd) await wd;
             };
-            const processFastFieldRange = (buf: Uint8Array, lineStart: number, lineEnd: number): Promise<void> | undefined => {
-              const lineLen = lineEnd - lineStart;
+            const processFastFieldRange = (buf: Uint8Array, lineStart: number, lineEnd: number, recordLength = lineEnd - lineStart): Promise<void> | undefined => {
+              const lineLen = recordLength;
               if (writer.remaining <= lineLen * (outDelimLen > 1 ? outDelimLen : 1) + 1) {
                 return processFastFieldRangeSlow(buf, lineStart, lineEnd);
               }
@@ -375,7 +402,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                   start = boundary + 1;
                   boundary = start <= lineEnd ? buf.indexOf(sepByte, start) : -1;
                   if (boundary >= lineEnd) boundary = -1;
-                  totalCharge += boundary < 0 ? lineEnd - start : boundary - start + 1;
+                  totalCharge += start === lineEnd ? discardedFieldBytes : boundary < 0 ? lineEnd - start : boundary - start + 1;
                 }
               }
               writer.writeByteUncharged(recordDelimiter);
@@ -422,7 +449,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
               };
               if (mode === "f") {
                 const record = encodeBytes(lineBytes.buffer, lineBytes.byteOffset, lineBytes.byteLength);
-                const b0 = cutFieldBoundary(record, separator, 0, work);
+                const b0 = cutFieldBoundary(record, separator, 0, work, recordLength, discardedFieldBytes);
                 let boundary = typeof b0 === "number" ? b0 : await b0;
                 if (boundary < 0) {
                   if (onlyDelimited) return;
@@ -446,7 +473,7 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                     }
                     if (boundary < 0 || (!complement && cursor >= ranges.length)) break;
                     start = boundary + separator.length;
-                    const bn = cutFieldBoundary(record, separator, start, work);
+                    const bn = cutFieldBoundary(record, separator, start, work, recordLength, discardedFieldBytes);
                     boundary = typeof bn === "number" ? bn : await bn;
                   }
                 }
@@ -525,13 +552,16 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                       await p;
                     }
                   } else {
-                    const end = Math.min(offset, start + Math.max(0, retainThrough - pending.size));
+                    const end = Math.min(pendingLength === 0 ? offset : retainedFieldEnd(chunk, start, offset), start + Math.max(0, retainThrough - pending.size));
                     await processLineBytes(pending.finish(undefined, chunk, start, end), pendingLength + offset - start);
                   }
                   pendingLength = 0;
+                  remainingFields = retainedFields;
+                  discardedFieldBytes = 0;
+                  discardedFieldEnded = false;
                   start = offset + 1;
                 }
-                pending.append(chunk, start, Math.min(chunk.length, start + Math.max(0, retainThrough - pending.size)));
+                pending.append(chunk, start, Math.min(retainedFieldEnd(chunk, start, chunk.length), start + Math.max(0, retainThrough - pending.size)));
                 pendingLength += chunk.length - start;
                 await writer.flush();
               }
@@ -539,8 +569,8 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
                 const finalBytes = pending.finish();
                 if (matchingDelimiters) {
                   await processMatchingField(finalBytes, false);
-                } else if (fastSingleByteField && finalBytes.length <= 4096) {
-                  const p = processFastFieldRange(finalBytes, 0, finalBytes.length);
+                } else if (fastSingleByteField && pendingLength <= 4096) {
+                  const p = processFastFieldRange(finalBytes, 0, finalBytes.length, pendingLength);
                   if (p) await p;
                 } else {
                   await processLineBytes(finalBytes, pendingLength);
@@ -1255,6 +1285,20 @@ async function executeCutFastAsync(
             outBuf[outUsed++] = 10;
           };
           const partial = new RecordBuffer(bufferLimit);
+          let partialLength = 0;
+          const retainedFields = sepByte !== 10 && targetField >= 1 && targetField <= 4096 ? targetField : Infinity;
+          let remainingFields = retainedFields;
+          const retainedFieldEnd = (bytes: Uint8Array, start: number, end: number): number => {
+            if (start === end || !Number.isFinite(remainingFields)) return end;
+            let cursor = start;
+            while (remainingFields > 0) {
+              const boundary = bytes.indexOf(sepByte, cursor);
+              if (boundary < 0 || boundary >= end) return end;
+              cursor = boundary + 1;
+              remainingFields--;
+            }
+            return cursor;
+          };
           let done = false;
           let srcIter: (AsyncIterator<Uint8Array> & { tryNextSync?: () => IteratorResult<Uint8Array> | undefined; syncReturn?: () => void }) | undefined;
           try {
@@ -1278,8 +1322,14 @@ async function executeCutFastAsync(
               if (res.done) { done = true; break; }
               let chunk = res.value;
               if (chunk.length === 0) continue;
-              if (partial.size && chunk.includes(10)) {
+              if (partialLength && chunk.includes(10)) {
+                if (chunk.length > bufferLimit - partialLength) {
+                  throw new FsError("EFBIG", { message: `record length exceeds ${bufferLimit} bytes` });
+                }
+                // Keep the completing-chunk snapshot without another segment copy.
                 chunk = partial.finish(undefined, chunk);
+                partialLength = 0;
+                remainingFields = retainedFields;
               }
               let start = 0;
               let separatorOffset = 0;
@@ -1315,10 +1365,11 @@ async function executeCutFastAsync(
                 start = offset + 1;
               }
               if (start < chunk.length) {
-                if (chunk.length - start > bufferLimit - partial.size) {
+                if (chunk.length - start > bufferLimit - partialLength) {
                   throw new FsError("EFBIG", { message: `record length exceeds ${bufferLimit} bytes` });
                 }
-                partial.append(chunk, start);
+                partial.append(chunk, start, retainedFieldEnd(chunk, start, chunk.length));
+                partialLength += chunk.length - start;
               }
               // Offer completed records before requesting more upstream input.
               const pending = flush();

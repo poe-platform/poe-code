@@ -39,7 +39,7 @@ test.each(cases)("retains image endpoints across small tiles at $rotation degree
     try {
       const retainedPage = (await retained.pages().next()).value!;
       for (const imageStorage of [undefined, backing]) {
-        const image = await renderRetainedPagePixels(retainedPage, storage, { ...options, imageStorage, tileSize: 8 });
+        const image = await renderRetainedPagePixels(retainedPage, storage, { ...options, ...(imageStorage ? { imageStorage } : {}), tileSize: 8 });
         expect([image.width, image.height]).toEqual([bitmap.width, bitmap.height]);
         const chunks = [];
         for await (const chunk of image.pixels) chunks.push(chunk);

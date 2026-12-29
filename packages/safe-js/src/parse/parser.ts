@@ -1810,7 +1810,6 @@ class Parser {
 
   private parseBlockStatement(
     params?: ArrowFunctionExpression["params"],
-    catchParam?: CatchClause["param"],
     allowDuplicateParameters = false
   ): BlockStatement {
     const start = this.expectPunctuator("{");
@@ -1819,11 +1818,6 @@ class Parser {
         for (const identifier of boundIdentifiers(param)) {
           if (allowDuplicateParameters && this.scopes[this.scopes.length - 1]?.has(identifier.name)) continue;
           this.declareBinding(identifier, "parameter");
-        }
-      }
-      if (catchParam !== undefined) {
-        for (const identifier of boundIdentifiers(catchParam)) {
-          this.declareBinding(identifier, catchParam.type === "Identifier" ? "catch" : "lexical");
         }
       }
       let directiveTokenIndex = this.index;
@@ -1964,7 +1958,7 @@ class Parser {
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
     if ((token.type === "punctuator" && token.value === "{") ||
-        (token.type === "keyword" && ["if", "while", "do"].includes(token.value))) {
+        (token.type === "keyword" && ["if", "while", "do", "try"].includes(token.value))) {
       return this.parseStructuredStatement();
     }
 
@@ -1991,10 +1985,6 @@ class Parser {
       this.expectPunctuator(")");
       const body = this.parseStatement(false);
       return {type: "WithStatement", object, body, span: createSpan(token.start, body.span.end)};
-    }
-
-    if (token.type === "keyword" && token.value === "try") {
-      return this.parseTryStatement();
     }
 
     if (token.type === "keyword" && token.value === "import" && !this.isImportMetaStart() && this.peekToken(1).value !== "(") {
@@ -2148,12 +2138,14 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement {
+  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement {
     type Frame =
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
       | { kind: "block"; token: Token; body: Statement[] }
       | { kind: "while"; token: Token; test: Expression; labels?: string[] }
-      | { kind: "do"; token: Token; labels?: string[] };
+      | { kind: "do"; token: Token; labels?: string[] }
+      | { kind: "try"; token: Token; phase: "block" | "catch" | "finally"; block?: BlockStatement;
+          handler?: CatchClause; catchToken?: Token; param?: CatchClause["param"] };
     const pending: Frame[] = [];
     const initialDepth = this.ifStatementDepth;
     const initialScopes = this.scopes.length;
@@ -2164,6 +2156,13 @@ class Parser {
       for (;;) {
         if (result === undefined) {
           const token = this.currentToken();
+          const enclosing = pending.at(-1);
+          if (enclosing?.kind === "try" && !this.isCurrentPunctuator("{")) throw unexpectedTokenError(token);
+          if (token.type === "keyword" && token.value === "try") {
+            this.index++;
+            pending.push({ kind: "try", token, phase: "block" });
+            continue;
+          }
           if (token.type === "keyword" && token.value === "if") {
             const message = `If statement nesting limit exceeded at line ${token.start.line}, column ${token.start.column}.`;
             if (this.compilation?.pendingCompilation !== undefined)
@@ -2193,6 +2192,10 @@ class Parser {
           if (token.type === "punctuator" && token.value === "{") {
             this.index++;
             this.scopes.push(new Map());
+            if (enclosing?.kind === "try" && enclosing.phase === "catch" && enclosing.param !== undefined) {
+              for (const identifier of boundIdentifiers(enclosing.param))
+                this.declareBinding(identifier, enclosing.param.type === "Identifier" ? "catch" : "lexical");
+            }
             pending.push({ kind: "block", token, body: [] });
           } else {
             result = pending.at(-1)?.kind === "block" ? this.parseStatement()
@@ -2200,7 +2203,7 @@ class Parser {
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement;
+        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement;
         if (frame.kind === "block") {
           if (result !== undefined) {
             frame.body.push(result);
@@ -2215,6 +2218,38 @@ class Parser {
           pending.pop();
           this.scopes.pop();
           result = { type: "BlockStatement", body: frame.body, span: createSpan(frame.token.start, this.previousToken().end) };
+          continue;
+        }
+        if (frame.kind === "try") {
+          let finalizer: BlockStatement | undefined;
+          if (frame.phase === "block") frame.block = result as BlockStatement;
+          else if (frame.phase === "catch") frame.handler = {
+            type: "CatchClause", param: frame.param, body: result as BlockStatement,
+            span: createSpan(frame.catchToken!.start, result!.span.end)
+          };
+          else finalizer = result as BlockStatement;
+          if (frame.phase === "block" && (frame.catchToken = this.consumeKeyword("catch")) !== undefined) {
+            if (this.consumePunctuator("(") !== undefined) {
+              frame.param = this.parseBindingTarget();
+              this.expectPunctuator(")");
+            }
+            frame.phase = "catch";
+            result = undefined;
+            continue;
+          }
+          if (frame.phase !== "finally" && this.consumeKeyword("finally") !== undefined) {
+            frame.phase = "finally";
+            result = undefined;
+            continue;
+          }
+          const next = this.currentToken();
+          if (next.type === "keyword" && next.value === "catch")
+            throw new Error(`Try statements support only one catch clause at line ${next.start.line}, column ${next.start.column}.`);
+          if (frame.handler === undefined && finalizer === undefined)
+            throw new Error(`Expected 'catch' or 'finally' at line ${next.start.line}, column ${next.start.column}.`);
+          pending.pop();
+          result = { type: "TryStatement", block: frame.block!, handler: frame.handler, finalizer,
+            span: createSpan(frame.token.start, finalizer?.span.end ?? frame.handler?.span.end ?? frame.block!.span.end) };
           continue;
         }
         if (frame.kind === "while" || frame.kind === "do") {
@@ -2491,41 +2526,6 @@ class Parser {
       declarations: [declarator],
       kind: kindToken.value,
       span: createSpan(kindToken.start, init?.span.end ?? id.span.end)
-    };
-  }
-
-  private parseTryStatement(): TryStatement {
-    const tryToken = this.expectKeyword("try");
-    const block = this.parseBlockStatement();
-    const handler =
-      this.currentToken().type === "keyword" && this.currentToken().value === "catch"
-        ? this.parseCatchClause()
-        : undefined;
-
-    let finalizer: BlockStatement | undefined;
-    if (this.currentToken().type === "keyword" && this.currentToken().value === "finally") {
-      this.index += 1;
-      finalizer = this.parseBlockStatement();
-    }
-
-    if (this.currentToken().type === "keyword" && this.currentToken().value === "catch") {
-      throw new Error(
-        `Try statements support only one catch clause at line ${this.currentToken().start.line}, column ${this.currentToken().start.column}.`
-      );
-    }
-
-    if (handler === undefined && finalizer === undefined) {
-      throw new Error(
-        `Expected 'catch' or 'finally' at line ${this.currentToken().start.line}, column ${this.currentToken().start.column}.`
-      );
-    }
-
-    return {
-      type: "TryStatement",
-      block,
-      handler,
-      finalizer,
-      span: createSpan(tryToken.start, finalizer?.span.end ?? handler?.span.end ?? block.span.end)
     };
   }
 
@@ -2853,22 +2853,6 @@ class Parser {
     return createExportDefaultDeclaration(exportToken, declaration);
   }
 
-  private parseCatchClause(): CatchClause {
-    const catchToken = this.expectKeyword("catch");
-    let param: ArrayPattern | Identifier | ObjectPattern | undefined;
-    if (this.consumePunctuator("(") !== undefined) {
-      param = this.parseBindingTarget();
-      this.expectPunctuator(")");
-    }
-    const body = this.parseBlockStatement(undefined, param);
-    return {
-      type: "CatchClause",
-      param,
-      body,
-      span: createSpan(catchToken.start, body.span.end)
-    };
-  }
-
   private isVariableDeclarationStart(allowDeclarations = true): boolean {
     const token = this.currentToken();
     if ((token.type === "identifier" && token.value === "var") ||
@@ -3052,7 +3036,7 @@ class Parser {
         throw new Error("A getter cannot have parameters.");
       if (accessor === "set" && (params.length !== 1 || params[0]?.type === "RestElement"))
         throw new Error("A setter must have exactly one non-rest parameter.");
-      const body = this.withFunctionContext(generator ? async ? "async-generator" : "generator" : async ? "async" : "normal", () => this.parseBlockStatement(params, undefined, allowDuplicateParameters));
+      const body = this.withFunctionContext(generator ? async ? "async-generator" : "generator" : async ? "async" : "normal", () => this.parseBlockStatement(params, allowDuplicateParameters));
       return { params, body };
     });
   }
@@ -4696,185 +4680,98 @@ function createLoopLabelFields(labels: string[] | undefined): {
   return labels.length === 1 ? { label } : { label, labels };
 }
 
-function throwIfImportMetaAssignment(node: ParseResult | Module): void {
-  const importMetaAssignment = findImportMetaAssignmentTarget(node);
-  if (importMetaAssignment !== undefined) {
-    throw new DisallowedSyntaxError("import.meta assignment", importMetaAssignment.start);
-  }
-}
-
-function findImportMetaAssignmentTarget(node: ParseResult | Module): SourceSpan | undefined {
-  return findImportMetaAssignmentInNode(node);
-}
-
-function findImportMetaAssignmentInNode(
-  node: Expression | Statement | Module
-): SourceSpan | undefined {
-  switch (node.type) {
-    case "Module":
-      return findImportMetaAssignmentInList(node.body);
-    case "AssignmentExpression":
-      if (isImportMetaAssignmentTarget(node.left)) {
-        return node.left.span;
-      }
-      return findImportMetaAssignmentInNode(node.right);
-    case "ForOfStatement":
-      if (node.left.type !== "VariableDeclaration" && isImportMetaAssignmentTarget(node.left)) {
-        return node.left.span;
-      }
-      return (
-        findImportMetaAssignmentInNode(node.right) ?? findImportMetaAssignmentInNode(node.body)
-      );
-    case "BlockStatement":
-      return findImportMetaAssignmentInList(node.body);
-    case "ExpressionStatement":
-      return findImportMetaAssignmentInNode(node.expression);
-    case "IfStatement":
-      return (
-        findImportMetaAssignmentInNode(node.test) ??
-        findImportMetaAssignmentInNode(node.consequent) ??
-        (node.alternate === undefined ? undefined : findImportMetaAssignmentInNode(node.alternate))
-      );
-    case "ForStatement":
-      return (
-        findImportMetaAssignmentInOptionalForInit(node.init) ??
-        findImportMetaAssignmentInOptionalExpression(node.test) ??
-        findImportMetaAssignmentInOptionalExpression(node.update) ??
-        findImportMetaAssignmentInNode(node.body)
-      );
-    case "WhileStatement":
-      return findImportMetaAssignmentInNode(node.test) ?? findImportMetaAssignmentInNode(node.body);
-    case "DoWhileStatement":
-      return findImportMetaAssignmentInNode(node.body) ?? findImportMetaAssignmentInNode(node.test);
-    case "TryStatement":
-      return (
-        findImportMetaAssignmentInNode(node.block) ??
-        (node.handler === undefined
-          ? undefined
-          : findImportMetaAssignmentInNode(node.handler.body)) ??
-        (node.finalizer === undefined ? undefined : findImportMetaAssignmentInNode(node.finalizer))
-      );
-    case "VariableDeclaration":
-      for (const declarator of node.declarations) {
-        if (declarator.init !== undefined) {
-          const result = findImportMetaAssignmentInNode(declarator.init);
-          if (result !== undefined) {
-            return result;
-          }
+function throwIfImportMetaAssignment(root: ParseResult | Module): void {
+  const pending: (Expression | Statement | Module | SpreadElement | undefined)[] = [root];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (node === undefined) continue;
+    switch (node.type) {
+      case "AssignmentExpression":
+        if (isImportMetaAssignmentTarget(node.left))
+          throw new DisallowedSyntaxError("import.meta assignment", node.left.span.start);
+        pending.push(node.right);
+        break;
+      case "ForOfStatement":
+        if (node.left.type !== "VariableDeclaration" && isImportMetaAssignmentTarget(node.left))
+          throw new DisallowedSyntaxError("import.meta assignment", node.left.span.start);
+        pending.push(node.body, node.right);
+        break;
+      case "Module":
+      case "BlockStatement":
+        for (let index = node.body.length - 1; index >= 0; index--) pending.push(node.body[index]);
+        break;
+      case "ExpressionStatement":
+        pending.push(node.expression);
+        break;
+      case "IfStatement":
+      case "ConditionalExpression":
+        pending.push(node.alternate, node.consequent, node.test);
+        break;
+      case "ForStatement":
+        pending.push(node.body, node.update, node.test, node.init);
+        break;
+      case "WhileStatement":
+        pending.push(node.body, node.test);
+        break;
+      case "DoWhileStatement":
+        pending.push(node.test, node.body);
+        break;
+      case "TryStatement":
+        pending.push(node.finalizer, node.handler?.body, node.block);
+        break;
+      case "VariableDeclaration":
+        for (let index = node.declarations.length - 1; index >= 0; index--)
+          pending.push(node.declarations[index].init);
+        break;
+      case "ReturnStatement":
+      case "ThrowStatement":
+      case "AwaitExpression":
+      case "YieldExpression":
+      case "UnaryExpression":
+      case "SpreadElement":
+        pending.push(node.argument);
+        break;
+      case "ArrowFunctionExpression":
+        pending.push(node.body);
+        break;
+      case "ArrayExpression":
+        for (let index = node.elements.length - 1; index >= 0; index--) pending.push(node.elements[index]);
+        break;
+      case "ObjectExpression":
+        for (let index = node.properties.length - 1; index >= 0; index--) {
+          const property = node.properties[index];
+          pending.push(property.type === "SpreadElement" ? property.argument : property.value);
         }
-      }
-      return undefined;
-    case "ReturnStatement":
-      return node.argument === undefined
-        ? undefined
-        : findImportMetaAssignmentInNode(node.argument);
-    case "ThrowStatement":
-      return findImportMetaAssignmentInNode(node.argument);
-    case "ArrowFunctionExpression":
-      return node.body.type === "BlockStatement"
-        ? findImportMetaAssignmentInNode(node.body)
-        : findImportMetaAssignmentInNode(node.body);
-    case "AwaitExpression":
-      return findImportMetaAssignmentInNode(node.argument);
-    case "YieldExpression":
-      return node.argument === undefined
-        ? undefined
-        : findImportMetaAssignmentInNode(node.argument);
-    case "ArrayExpression":
-      return findImportMetaAssignmentInList(node.elements);
-    case "ObjectExpression":
-      for (const property of node.properties) {
-        const result =
-          property.type === "SpreadElement"
-            ? findImportMetaAssignmentInNode(property.argument)
-            : findImportMetaAssignmentInNode(property.value);
-        if (result !== undefined) {
-          return result;
-        }
-      }
-      return undefined;
-    case "UnaryExpression":
-      return findImportMetaAssignmentInNode(node.argument);
-    case "UpdateExpression":
-      if (isImportMetaReference(node.argument)) {
-        return node.argument.span;
-      }
-      return findImportMetaAssignmentInNode(node.argument);
-    case "SequenceExpression":
-      return findImportMetaAssignmentInList(node.expressions);
-    case "BinaryExpression":
-    case "LogicalExpression":
-      return (
-        findImportMetaAssignmentInNode(node.left) ?? findImportMetaAssignmentInNode(node.right)
-      );
-    case "ConditionalExpression":
-      return (
-        findImportMetaAssignmentInNode(node.test) ??
-        findImportMetaAssignmentInNode(node.consequent) ??
-        findImportMetaAssignmentInNode(node.alternate)
-      );
-    case "MemberExpression":
-      return (
-        findImportMetaAssignmentInNode(node.object) ??
-        (node.computed ? findImportMetaAssignmentInNode(node.property) : undefined)
-      );
-    case "CallExpression":
-      return (
-        findImportMetaAssignmentInNode(node.callee) ??
-        findImportMetaAssignmentInList(node.arguments)
-      );
-    case "ImportExpression":
-      return findImportMetaAssignmentInNode(node.source) ?? findImportMetaAssignmentInOptionalExpression(node.options);
-    case "TaggedTemplateExpression":
-      return findImportMetaAssignmentInNode(node.tag) ?? findImportMetaAssignmentInNode(node.quasi);
-    case "TemplateLiteral":
-      return findImportMetaAssignmentInList(node.expressions);
-    case "BreakStatement":
-    case "ContinueStatement":
-    case "EmptyStatement":
-    case "ExportDefaultDeclaration":
-    case "ExportNamedDeclaration":
-    case "Identifier":
-    case "ImportDeclaration":
-    case "BooleanLiteral":
-    case "NullLiteral":
-    case "NumericLiteral":
-    case "BigIntLiteral":
-    case "StringLiteral":
-    case "ThisExpression":
-    case "RegexLiteral":
-    case "MetaProperty":
-    case "UndefinedLiteral":
-      return undefined;
-  }
-}
-
-function findImportMetaAssignmentInOptionalForInit(
-  node: Expression | VariableDeclaration | undefined
-): SourceSpan | undefined {
-  return node === undefined ? undefined : findImportMetaAssignmentInNode(node);
-}
-
-function findImportMetaAssignmentInOptionalExpression(
-  node: Expression | undefined
-): SourceSpan | undefined {
-  return node === undefined ? undefined : findImportMetaAssignmentInNode(node);
-}
-
-function findImportMetaAssignmentInList(
-  nodes: ReadonlyArray<Expression | SpreadElement | Statement>
-): SourceSpan | undefined {
-  for (const node of nodes) {
-    const result =
-      node.type === "SpreadElement"
-        ? findImportMetaAssignmentInNode(node.argument)
-        : findImportMetaAssignmentInNode(node);
-    if (result !== undefined) {
-      return result;
+        break;
+      case "UpdateExpression":
+        if (isImportMetaReference(node.argument))
+          throw new DisallowedSyntaxError("import.meta assignment", node.argument.span.start);
+        pending.push(node.argument);
+        break;
+      case "SequenceExpression":
+      case "TemplateLiteral":
+        for (let index = node.expressions.length - 1; index >= 0; index--) pending.push(node.expressions[index]);
+        break;
+      case "BinaryExpression":
+      case "LogicalExpression":
+        pending.push(node.right, node.left);
+        break;
+      case "MemberExpression":
+        if (node.computed) pending.push(node.property);
+        pending.push(node.object);
+        break;
+      case "CallExpression":
+        for (let index = node.arguments.length - 1; index >= 0; index--) pending.push(node.arguments[index]);
+        pending.push(node.callee);
+        break;
+      case "ImportExpression":
+        pending.push(node.options, node.source);
+        break;
+      case "TaggedTemplateExpression":
+        pending.push(node.quasi, node.tag);
+        break;
     }
   }
-
-  return undefined;
 }
 
 function isImportMetaAssignmentTarget(

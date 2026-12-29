@@ -14,206 +14,239 @@ type Capture = { start: number; end: number } | undefined;
 type MatchState = { position: number; captures: Capture[] };
 type MatchContext = { input: string; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1; budget?: Budget };
 
-export function matchRegex(pattern: RegexPattern, input: string, lastIndex = 0, budget?: Budget): RegexMatch | null {
+type MatchFrame = {
+  node: RegexNode; state: MatchState; flags: RegexFlags; groups?: Record<string, number[]>; direction: 1 | -1;
+  phase: number; index: number; done: boolean;
+  child?: MatchFrame; continuation?: MatchFrame;
+  pending?: Array<{state: MatchState; count: number; phase: number; child?: MatchFrame}>;
+  position?: number; reference?: number; end?: number; capture?: Capture;
+  lengths?: number[]; unicodeSet?: UnicodeSetProgress;
+};
+export type RegexMatchProgress = {
+  phase: "start" | "match" | "done"; attempt: number; active: MatchFrame[];
+  pattern?: RegexPattern; outcome?: {done: boolean; value?: MatchState}; match?: RegexMatch | null;
+};
+
+export function createRegexMatchProgress(): RegexMatchProgress {
+  return {phase: "start", attempt: 0, active: []};
+}
+
+export function matchRegex(pattern: RegexPattern, input: string, lastIndex = 0, budget?: Budget, progress?: RegexMatchProgress): RegexMatch | null {
   const startIndex = pattern.flags.global || pattern.flags.sticky ? normalizeLastIndex(lastIndex) : 0;
-  return matchRegexFrom(pattern, input, startIndex, budget);
+  return matchRegexFrom(pattern, input, startIndex, budget, progress);
 }
 
 export function matchRegexFrom(
-  pattern: RegexPattern,
-  input: string,
-  startIndex: number,
-  budget?: Budget
+  pattern: RegexPattern, input: string, startIndex: number, budget?: Budget,
+  progress = createRegexMatchProgress()
 ): RegexMatch | null {
-  if (startIndex > input.length) {
-    return null;
-  }
-
+  if (progress.phase === "done") return progress.match!;
+  pattern = progress.pattern ??= pattern;
   const unicode = pattern.flags.unicode || pattern.flags.unicodeSets;
-  if (unicode && startIndex > 0 && startIndex < input.length &&
+  if (progress.phase === "start") {
+    if (unicode && startIndex > 0 && startIndex < input.length &&
       input.charCodeAt(startIndex) >= 0xdc00 && input.charCodeAt(startIndex) <= 0xdfff &&
       input.charCodeAt(startIndex - 1) >= 0xd800 && input.charCodeAt(startIndex - 1) <= 0xdbff) startIndex--;
-  for (let attempt = startIndex; attempt <= input.length; attempt = advanceStringIndex(input, attempt, unicode)) {
-    const context: MatchContext = { input, flags: pattern.flags, groups: pattern.groups, direction: 1, budget };
-    charge(context);
-    const initialState: MatchState = {
-      position: attempt,
-      captures: new Array<Capture>(pattern.captureCount)
-    };
-    const result = matchNode(pattern.body, initialState, context).next();
-    if (!result.done) {
-      return toRegexMatch(input, attempt, result.value, pattern.flags.hasIndices, pattern.groups);
+    progress.attempt = startIndex; progress.phase = "match";
+  }
+  const machine = new RegexMatcher(input, budget, progress);
+  while (progress.attempt <= input.length) {
+    if (progress.active.length === 0) {
+      budget?.visitNode();
+      progress.active.push({node: pattern.body, state: {position: progress.attempt, captures: new Array<Capture>(pattern.captureCount)},
+        flags: pattern.flags, groups: pattern.groups, direction: 1, phase: 0, index: 0, done: false});
+    }
+    while (progress.active.length > 0) machine.advance(progress.active[progress.active.length - 1]);
+    if (progress.outcome?.done === false) {
+      progress.match = toRegexMatch(input, progress.attempt, progress.outcome.value!, pattern.flags.hasIndices, pattern.groups);
+      progress.phase = "done"; return progress.match;
     }
     if (pattern.flags.sticky) break;
+    progress.attempt = advanceStringIndex(input, progress.attempt, unicode);
+    delete progress.outcome;
   }
-
-  return null;
+  progress.phase = "done"; progress.match = null; return null;
 }
 
-function* matchNode(
-  node: RegexNode,
-  state: MatchState,
-  context: MatchContext,
-  sequenceIndex = 0
-): Generator<MatchState> {
-  charge(context);
-  const unicode = context.flags.unicode || context.flags.unicodeSets;
-  const character = readCharacter(context.input, state.position, context.direction, unicode);
+class RegexMatcher {
+  constructor(private readonly input: string, private readonly budget: Budget | undefined, private readonly progress: RegexMatchProgress) {}
 
-  switch (node.type) {
-    case "empty":
-      yield state;
-      return;
-    case "literal":
-      if (charactersEqual(character, node.value, context.flags.ignoreCase, unicode)) {
-        yield { ...state, position: state.position + context.direction * character!.length };
-      }
-      return;
-    case "backreference":
-    case "namedBackreference": {
-      let capture: Capture;
-      if (node.type === "backreference") capture = state.captures[node.index - 1];
-      else {
-        for (const index of context.groups?.[node.name] ?? []) {
-          charge(context);
-          if (state.captures[index - 1] !== undefined) { capture = state.captures[index - 1]; break; }
-        }
-      }
-      if (capture === undefined) {
-        yield state;
+  private child(parent: MatchFrame, node: RegexNode, state = parent.state, index = 0,
+    flags = parent.flags, direction = parent.direction): MatchFrame {
+    return {node, state, flags, groups: parent.groups, direction, phase: 0, index, done: false};
+  }
+  private next(frame: MatchFrame): void {
+    if (frame.done) this.progress.outcome = {done: true};
+    else this.progress.active.push(frame);
+  }
+  private finish(frame: MatchFrame, value?: MatchState): void {
+    if (value === undefined) frame.done = true;
+    this.progress.active.pop();
+    this.progress.outcome = value === undefined ? {done: true} : {done: false, value};
+  }
+
+  advance(frame: MatchFrame): void {
+    if (frame.phase === 99) { this.finish(frame); return; }
+    if (frame.phase === 0) { this.budget?.visitNode(); frame.phase = 1; }
+    const node = frame.node, state = frame.state, flags = frame.flags;
+    const context: MatchContext = {input: this.input, flags, direction: frame.direction, budget: this.budget};
+    const unicode = flags.unicode || flags.unicodeSets;
+    const character = readCharacter(this.input, state.position, frame.direction, unicode);
+    const emit = (value: MatchState) => { frame.phase = 99; this.finish(frame, value); };
+    switch (node.type) {
+      case "empty": emit(state); return;
+      case "literal":
+        if (charactersEqual(character, node.value, flags.ignoreCase, unicode)) emit({...state, position: state.position + frame.direction * character!.length});
+        else this.finish(frame);
+        return;
+      case "dot":
+        if (character !== undefined && (flags.dotAll || !isLineTerminator(character))) emit({...state, position: state.position + frame.direction * character.length});
+        else this.finish(frame);
+        return;
+      case "anchor":
+        if (matchesAnchor(node.kind, state.position, context)) emit(state); else this.finish(frame);
+        return;
+      case "wordBoundary": {
+        const previous = state.position > 0 && matchesCharacterClassItem(this.input[state.position - 1], {type: "kind", kind: "word", negated: false}, flags.ignoreCase, unicode);
+        const next = state.position < this.input.length && matchesCharacterClassItem(this.input[state.position], {type: "kind", kind: "word", negated: false}, flags.ignoreCase, unicode);
+        if ((previous !== next) !== node.negated) emit(state); else this.finish(frame);
         return;
       }
-      let position = state.position;
-      let reference = context.direction === 1 ? capture.start : capture.end;
-      const end = context.direction === 1 ? capture.end : capture.start;
-      while (reference !== end) {
-        charge(context);
-        const expected = readCharacter(context.input, reference, context.direction, unicode)!;
-        const actual = readCharacter(context.input, position, context.direction, unicode);
-        if (!charactersEqual(actual, expected, context.flags.ignoreCase, unicode)) return;
-        reference += context.direction * expected.length;
-        position += context.direction * actual!.length;
-      }
-      yield { ...state, position };
-      return;
-    }
-    case "dot":
-      if (
-        character !== undefined &&
-        (context.flags.dotAll || !isLineTerminator(character))
-      ) {
-        yield { ...state, position: state.position + context.direction * character.length };
-      }
-      return;
-    case "anchor":
-      if (matchesAnchor(node.kind, state.position, context)) {
-        yield state;
-      }
-      return;
-    case "wordBoundary": {
-      const previousWord = state.position > 0 && matchesCharacterClassItem(context.input[state.position - 1], { type: "kind", kind: "word", negated: false }, context.flags.ignoreCase, unicode);
-      const nextWord =
-        state.position < context.input.length && matchesCharacterClassItem(context.input[state.position], { type: "kind", kind: "word", negated: false }, context.flags.ignoreCase, unicode);
-      if ((previousWord !== nextWord) !== node.negated) {
-        yield state;
-      }
-      return;
-    }
-    case "characterClass": {
-      if (context.flags.unicodeSets) {
-        const lengths = [...matchUnicodeSet(node, state.position, context)].sort((a, b) => b - a);
-        for (const length of lengths) {
-          charge(context);
-          yield { ...state, position: state.position + context.direction * length };
+      case "backreference": case "namedBackreference": {
+        if (frame.phase === 1) {
+          if (node.type === "backreference") { frame.capture = state.captures[node.index - 1]; frame.phase = 2; }
+          else {
+            // The pattern's named-group table is installed on the matching frame.
+            const indices = frame.groups?.[node.name] ?? [];
+            if (frame.index < indices.length) {
+              this.budget?.visitNode(); frame.capture = state.captures[indices[frame.index++] - 1];
+              if (frame.capture === undefined) return;
+            }
+            frame.phase = 2;
+          }
         }
+        if (frame.phase === 2) {
+          if (frame.capture === undefined) { emit(state); return; }
+          frame.position = state.position;
+          frame.reference = frame.direction === 1 ? frame.capture.start : frame.capture.end;
+          frame.end = frame.direction === 1 ? frame.capture.end : frame.capture.start; frame.phase = 3;
+        }
+        if (frame.reference !== frame.end) {
+          this.budget?.visitNode();
+          const expected = readCharacter(this.input, frame.reference!, frame.direction, unicode)!;
+          const actual = readCharacter(this.input, frame.position!, frame.direction, unicode);
+          if (!charactersEqual(actual, expected, flags.ignoreCase, unicode)) { this.finish(frame); return; }
+          frame.reference! += frame.direction * expected.length; frame.position! += frame.direction * actual!.length; return;
+        }
+        emit({...state, position: frame.position!}); return;
+      }
+      case "characterClass": {
+        if (flags.unicodeSets) {
+          if (frame.phase === 1) {
+            frame.lengths = matchUnicodeSet(node, state.position, context, frame.unicodeSet ??= {frames: [setMatchFrame(node)]}).sort((a, b) => b - a);
+            delete frame.unicodeSet; frame.phase = 2;
+          }
+          if (frame.index === frame.lengths!.length) { this.finish(frame); return; }
+          this.budget?.visitNode();
+          this.finish(frame, {...state, position: state.position + frame.direction * frame.lengths![frame.index++]}); return;
+        }
+        if (character === undefined) { this.finish(frame); return; }
+        if (frame.index < node.items.length) {
+          if (flags.unicode) this.budget?.visitNode();
+          const matched = matchesCharacterClassItem(character, node.items[frame.index++], flags.ignoreCase, flags.unicode);
+          if (!matched) return;
+          if (node.negated) this.finish(frame); else emit({...state, position: state.position + frame.direction * character.length});
+          return;
+        }
+        if (node.negated) emit({...state, position: state.position + frame.direction * character.length}); else this.finish(frame);
         return;
       }
-      if (
-        character !== undefined &&
-        matchesCharacterClass(character, node.items, node.negated, context)
-      ) {
-        yield { ...state, position: state.position + context.direction * character.length };
-      }
-      return;
-    }
-    case "sequence": {
-      if (sequenceIndex === node.elements.length) {
-        yield state;
+      case "sequence": {
+        if (frame.phase === 1) {
+          if (frame.index === node.elements.length) { emit(state); return; }
+          const element = node.elements[frame.direction === 1 ? frame.index : node.elements.length - 1 - frame.index];
+          frame.child = this.child(frame, element); frame.phase = 2;
+        }
+        if (frame.phase === 2) { frame.phase = 3; this.next(frame.child!); return; }
+        if (frame.phase === 3) {
+          const outcome = this.progress.outcome!;
+          if (outcome.done) { this.finish(frame); return; }
+          if (frame.index + 1 === node.elements.length) { frame.phase = 2; this.finish(frame, outcome.value!); return; }
+          frame.continuation = this.child(frame, node, outcome.value!, frame.index + 1); frame.phase = 4;
+        }
+        if (frame.phase === 4) { frame.phase = 5; this.next(frame.continuation!); return; }
+        const outcome = this.progress.outcome!;
+        if (outcome.done) frame.phase = 2;
+        else { frame.phase = 4; this.finish(frame, outcome.value!); }
         return;
       }
-      const element = node.elements[context.direction === 1 ? sequenceIndex : node.elements.length - 1 - sequenceIndex];
-      for (const result of matchNode(element, state, context)) {
-        if (sequenceIndex + 1 === node.elements.length) yield result;
-        else yield* matchNode(node, result, context, sequenceIndex + 1);
-      }
-      return;
-    }
-    case "alternation":
-      for (const alternative of node.alternatives) {
-        yield* matchNode(alternative, cloneState(state), context);
-      }
-      return;
-    case "lookahead":
-    case "lookbehind": {
-      const result = matchNode(node.body, cloneState(state), {
-        ...context, direction: node.type === "lookbehind" ? -1 : 1
-      }).next();
-      if (node.negated) {
-        if (result.done) yield state;
-      } else if (!result.done) {
-        yield { position: state.position, captures: result.value.captures };
-      }
-      return;
-    }
-    case "group":
-      for (const result of matchNode(node.body, cloneState(state), node.modifiers === undefined ? context : {
-        ...context, flags: { ...context.flags, ...node.modifiers }
-      })) {
-        if (!node.capturing || node.index === undefined) {
-          yield result;
-          continue;
+      case "alternation": {
+        if (frame.phase === 1) {
+          if (frame.index === node.alternatives.length) { this.finish(frame); return; }
+          frame.child = this.child(frame, node.alternatives[frame.index], cloneState(state)); frame.phase = 2;
         }
+        if (frame.phase === 2) { frame.phase = 3; this.next(frame.child!); return; }
+        const outcome = this.progress.outcome!;
+        if (outcome.done) { frame.index++; frame.phase = 1; }
+        else { frame.phase = 2; this.finish(frame, outcome.value!); }
+        return;
+      }
+      case "group": {
+        if (frame.phase === 1) {
+          frame.child = this.child(frame, node.body, cloneState(state), 0, node.modifiers === undefined ? flags : {...flags, ...node.modifiers});
+          frame.phase = 2;
+        }
+        if (frame.phase === 2) { frame.phase = 3; this.next(frame.child!); return; }
+        const outcome = this.progress.outcome!;
+        if (outcome.done) { this.finish(frame); return; }
+        const result = outcome.value!; frame.phase = 2;
+        if (!node.capturing || node.index === undefined) { this.finish(frame, result); return; }
         const captures = result.captures.slice();
-        captures[node.index - 1] = { start: Math.min(state.position, result.position), end: Math.max(state.position, result.position) };
-        yield { position: result.position, captures };
+        captures[node.index - 1] = {start: Math.min(state.position, result.position), end: Math.max(state.position, result.position)};
+        this.finish(frame, {position: result.position, captures}); return;
       }
-      return;
-    case "quantifier":
-      yield* matchQuantifier(node, state, context);
-  }
-}
-
-function* matchQuantifier(
-  node: Extract<RegexNode, { type: "quantifier" }>,
-  state: MatchState,
-  context: MatchContext
-): Generator<MatchState> {
-  // Repetition depth follows input length, so store backtracking continuations
-  // explicitly instead of consuming one host call frame per repetition.
-  const pending: {
-    state: MatchState; count: number; entered: boolean; iterator?: Generator<MatchState>
-  }[] = [{ state, count: 0, entered: false }];
-  while (pending.length) {
-    const frame = pending[pending.length - 1];
-    if (!frame.entered) {
-      charge(context);
-      frame.entered = true;
-      if (!node.greedy && frame.count >= node.min) yield frame.state;
-      if (node.max === undefined || frame.count < node.max) {
-        frame.iterator = matchNode(node.body, clearCaptures(node.body, frame.state), context);
+      case "lookahead": case "lookbehind": {
+        if (frame.phase === 1) {
+          frame.child = this.child(frame, node.body, cloneState(state), 0, flags, node.type === "lookbehind" ? -1 : 1);
+          frame.phase = 2; this.next(frame.child); return;
+        }
+        const outcome = this.progress.outcome!;
+        if (node.negated) { if (outcome.done) emit(state); else this.finish(frame); }
+        else if (outcome.done) this.finish(frame);
+        else emit({position: state.position, captures: outcome.value!.captures});
+        return;
       }
-    }
-    const next = frame.iterator?.next();
-    if (next && !next.done) {
-      const result = next.value;
-      if (result.position === frame.state.position) {
-        if (frame.count >= node.min) continue;
-        if (frame.count + 1 >= node.min) { yield result; continue; }
+      case "quantifier": {
+        frame.pending ??= [{state, count: 0, phase: 0}];
+        const current = frame.pending[frame.pending.length - 1];
+        if (current === undefined) { this.finish(frame); return; }
+        if (current.phase === 0) { this.budget?.visitNode(); current.phase = 1; }
+        if (current.phase === 1) {
+          current.phase = 2;
+          if (!node.greedy && current.count >= node.min) { this.finish(frame, current.state); return; }
+        }
+        if (current.phase === 2) {
+          if (node.max === undefined || current.count < node.max) {
+            current.child = this.child(frame, node.body, clearCaptures(node.body, current.state)); current.phase = 3;
+          } else current.phase = 5;
+        }
+        if (current.phase === 3) { current.phase = 4; this.next(current.child!); return; }
+        if (current.phase === 4) {
+          const outcome = this.progress.outcome!;
+          if (outcome.done) current.phase = 5;
+          else {
+            current.phase = 3; const result = outcome.value!;
+            if (result.position === current.state.position) {
+              if (current.count >= node.min) return;
+              if (current.count + 1 >= node.min) { this.finish(frame, result); return; }
+            }
+            frame.pending.push({state: result, count: current.count + 1, phase: 0}); return;
+          }
+        }
+        frame.pending.pop();
+        if (node.greedy && current.count >= node.min) this.finish(frame, current.state);
+        return;
       }
-      pending.push({ state: result, count: frame.count + 1, entered: false });
-    } else {
-      pending.pop();
-      if (node.greedy && frame.count >= node.min) yield frame.state;
     }
   }
 }
@@ -232,19 +265,6 @@ function matchesAnchor(kind: "start" | "end", position: number, context: MatchCo
       position < context.input.length &&
       isLineTerminator(context.input[position]))
   );
-}
-
-function matchesCharacterClass(
-  character: string,
-  items: CharacterClassItem[],
-  negated: boolean,
-  context: MatchContext
-): boolean {
-  const matched = items.some((item) => {
-    if (context.flags.unicode) charge(context);
-    return matchesCharacterClassItem(character, item, context.flags.ignoreCase, context.flags.unicode);
-  });
-  return negated ? !matched : matched;
 }
 
 function matchesCharacterClassItem(
@@ -304,75 +324,109 @@ function matchesCharacterClassItem(
   return item.negated ? !matched : matched;
 }
 
-function matchUnicodeSet(set: CharacterSet, position: number, context: MatchContext): Set<number> {
-  charge(context);
-  let lengths = new Set<number>();
-  for (let index = 0; index < set.items.length; index++) {
-    const next = matchUnicodeSetItem(set.items[index], position, context);
-    if (index === 0) lengths = next;
-    else if (set.operation === undefined) {
-      for (const length of next) { charge(context); lengths.add(length); }
-    } else {
-      for (const length of lengths) {
-        charge(context);
-        if (set.operation === "intersection" ? !next.has(length) : next.has(length)) lengths.delete(length);
-      }
-    }
-  }
-  if (set.negated) {
-    const character = readCharacter(context.input, position, context.direction, true);
-    return new Set(character !== undefined && !lengths.has(character.length) ? [character.length] : []);
-  }
-  return lengths;
+type MatchLengths = {values: number[]; members: Record<string, true>};
+type SetMatchFrame = {
+  kind: "set"; set: CharacterSet; phase: number; index: number; mergeIndex: number;
+  lengths: MatchLengths; next?: MatchLengths; kept?: MatchLengths;
+} | {
+  kind: "item"; item: CharacterClassItem; phase: number; index: number; reference: number;
+  cursor: number; end: number; consumed: number; longest?: string; lengths: MatchLengths;
+};
+type UnicodeSetProgress = {frames: SetMatchFrame[]; value?: MatchLengths};
+
+function newMatchLengths(): MatchLengths { return {values: [], members: Object.create(null)}; }
+function addMatchLength(lengths: MatchLengths, value: number): void {
+  if (lengths.members[value]) return;
+  lengths.members[value] = true; lengths.values.push(value);
+}
+function setMatchFrame(set: CharacterSet): SetMatchFrame {
+  return {kind: "set", set, phase: 0, index: 0, mergeIndex: 0, lengths: newMatchLengths()};
 }
 
-function matchUnicodeSetItem(item: CharacterClassItem, position: number, context: MatchContext): Set<number> {
-  charge(context);
-  if (item.type === "set") return matchUnicodeSet(item.value, position, context);
-  const lengths = new Set<number>();
-  if (item.type === "strings") {
-    for (const value of item.values) {
-      charge(context);
-      let reference = context.direction === 1 ? 0 : value.length;
-      let cursor = position;
-      const end = context.direction === 1 ? value.length : 0;
-      while (reference !== end) {
-        charge(context);
-        const expected = readCharacter(value, reference, context.direction, true)!;
-        const actual = readCharacter(context.input, cursor, context.direction, true);
-        if (!charactersEqual(actual, expected, context.flags.ignoreCase, true)) break;
-        reference += context.direction * expected.length;
-        cursor += context.direction * actual!.length;
+function matchUnicodeSet(set: CharacterSet, position: number, context: MatchContext,
+  progress: UnicodeSetProgress = {frames: [setMatchFrame(set)]}): number[] {
+  const finish = (value: MatchLengths) => { progress.frames.pop(); progress.value = value; };
+  while (progress.frames.length > 0) {
+    const frame = progress.frames[progress.frames.length - 1];
+    if (frame.phase === 0) { charge(context); frame.phase = 1; }
+    if (frame.kind === "set") {
+      if (frame.phase === 1) {
+        if (frame.index === frame.set.items.length) {
+          if (frame.set.negated) {
+            const character = readCharacter(context.input, position, context.direction, true), lengths = newMatchLengths();
+            if (character !== undefined && !frame.lengths.members[character.length]) addMatchLength(lengths, character.length);
+            finish(lengths);
+          } else finish(frame.lengths);
+          continue;
+        }
+        frame.phase = 2;
+        progress.frames.push({kind: "item", item: frame.set.items[frame.index], phase: 0, index: 0,
+          reference: 0, cursor: position, end: 0, consumed: 0, lengths: newMatchLengths()});
+        continue;
       }
-      if (reference === end) lengths.add(Math.abs(cursor - position));
+      if (frame.phase === 2) {
+        frame.next = progress.value!;
+        if (frame.index === 0) { frame.lengths = frame.next; frame.index++; frame.phase = 1; continue; }
+        frame.mergeIndex = 0;
+        if (frame.set.operation !== undefined) frame.kept = newMatchLengths();
+        frame.phase = 3;
+      }
+      const values = frame.set.operation === undefined ? frame.next!.values : frame.lengths.values;
+      if (frame.mergeIndex < values.length) {
+        charge(context);
+        const length = values[frame.mergeIndex++];
+        if (frame.set.operation === undefined) addMatchLength(frame.lengths, length);
+        else if (frame.set.operation === "intersection" ? frame.next!.members[length] : !frame.next!.members[length]) addMatchLength(frame.kept!, length);
+        continue;
+      }
+      if (frame.kept !== undefined) { frame.lengths = frame.kept; delete frame.kept; }
+      delete frame.next; frame.index++; frame.phase = 1; continue;
     }
-    return lengths;
-  }
-  if (item.type === "property" && item.strings) {
-    // A validated property atom denotes a finite Unicode string set. The host
-    // finds its longest member only; guest alternation/backtracking stays here.
-    const atom = `\\p{${item.value}}`;
-    const flags = (context.flags.ignoreCase ? "i" : "") + "v";
-    const matcher = new RegExp(context.direction === 1 ? atom : `(?<=(${atom}))`, flags + "y");
-    matcher.lastIndex = position;
-    const match = matcher.exec(context.input);
-    if (match === null) return lengths;
-    const longest = context.direction === 1 ? match[0] : match[1];
-    const member = new RegExp(`^(?:${atom})$`, flags);
-    let consumed = 0;
-    while (consumed < longest.length) {
+    const item = frame.item;
+    if (frame.phase === 1) {
+      if (item.type === "set") { frame.phase = 2; progress.frames.push(setMatchFrame(item.value)); continue; }
+      if (item.type === "strings") { frame.phase = 3; continue; }
+      if (item.type === "property" && item.strings) {
+        const atom = `\\p{${item.value}}`, flags = (context.flags.ignoreCase ? "i" : "") + "v";
+        const matcher = new RegExp(context.direction === 1 ? atom : `(?<=(${atom}))`, flags + "y");
+        matcher.lastIndex = position;
+        const match = matcher.exec(context.input);
+        if (match === null) { finish(frame.lengths); continue; }
+        frame.longest = context.direction === 1 ? match[0] : match[1]; frame.phase = 5; continue;
+      }
+      const character = readCharacter(context.input, position, context.direction, true);
+      if (character !== undefined && matchesCharacterClassItem(character, item, context.flags.ignoreCase, true, true)) addMatchLength(frame.lengths, character.length);
+      finish(frame.lengths); continue;
+    }
+    if (frame.phase === 2) { finish(progress.value!); continue; }
+    if (item.type === "strings") {
+      if (frame.phase === 3) {
+        if (frame.index === item.values.length) { finish(frame.lengths); continue; }
+        charge(context);
+        frame.reference = context.direction === 1 ? 0 : item.values[frame.index].length;
+        frame.cursor = position; frame.end = context.direction === 1 ? item.values[frame.index].length : 0; frame.phase = 4;
+      }
+      if (frame.reference !== frame.end) {
+        charge(context);
+        const expected = readCharacter(item.values[frame.index], frame.reference, context.direction, true)!;
+        const actual = readCharacter(context.input, frame.cursor, context.direction, true);
+        if (!charactersEqual(actual, expected, context.flags.ignoreCase, true)) { frame.index++; frame.phase = 3; continue; }
+        frame.reference += context.direction * expected.length; frame.cursor += context.direction * actual!.length; continue;
+      }
+      addMatchLength(frame.lengths, Math.abs(frame.cursor - position)); frame.index++; frame.phase = 3; continue;
+    }
+    if (item.type !== "property") throw new TypeError("Invalid Unicode set continuation.");
+    if (frame.consumed < frame.longest!.length) {
       charge(context);
-      const cursor = context.direction === 1 ? consumed : longest.length - consumed;
-      consumed += readCharacter(longest, cursor, context.direction, true)!.length;
-      const candidate = context.direction === 1 ? longest.slice(0, consumed) : longest.slice(longest.length - consumed);
-      if (member.test(candidate)) lengths.add(consumed);
+      const longest = frame.longest!, cursor = context.direction === 1 ? frame.consumed : longest.length - frame.consumed;
+      frame.consumed += readCharacter(longest, cursor, context.direction, true)!.length;
+      const candidate = context.direction === 1 ? longest.slice(0, frame.consumed) : longest.slice(longest.length - frame.consumed);
+      if (new RegExp(`^(?:\\p{${item.value}})$`, (context.flags.ignoreCase ? "i" : "") + "v").test(candidate)) addMatchLength(frame.lengths, frame.consumed);
+      continue;
     }
-    return lengths;
+    finish(frame.lengths);
   }
-  const character = readCharacter(context.input, position, context.direction, true);
-  if (character !== undefined && matchesCharacterClassItem(character, item, context.flags.ignoreCase, true, true))
-    lengths.add(character.length);
-  return lengths;
+  return progress.value!.values;
 }
 
 function toRegexMatch(input: string, start: number, state: MatchState, hasIndices: boolean, groups?: Record<string, number[]>): RegexMatch {

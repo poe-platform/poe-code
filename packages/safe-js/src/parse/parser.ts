@@ -1937,8 +1937,7 @@ class Parser {
       this.peekToken(1).type === "punctuator" &&
       this.peekToken(1).value === ":"
     ) {
-      this.index += 2;
-      return this.parseLabeledStatement([token.value], token);
+      return this.parseStructuredStatement();
     }
 
     this.assertAllowedStatementStart(token);
@@ -2078,48 +2077,6 @@ class Parser {
     };
   }
 
-  private parseLabeledStatement(labels: string[], firstLabelToken: Token): Statement {
-    const token = this.currentToken();
-
-    if (
-      this.isLabelIdentifier(token) &&
-      this.peekToken(1).type === "punctuator" &&
-      this.peekToken(1).value === ":"
-    ) {
-      this.index += 2;
-      return this.parseLabeledStatement([...labels, token.value], firstLabelToken);
-    }
-
-    const iteration = token.type === "keyword" && ["for", "while", "do"].includes(token.value);
-    const seen = new Set<string>();
-    for (const label of labels) {
-      if (seen.has(label) || this.activeLabels.has(label)) throw new Error(`Duplicate label '${label}'.`);
-      seen.add(label);
-    }
-    for (const label of labels) this.activeLabels.set(label, iteration);
-    try {
-      if (token.type === "keyword" && ["for", "while", "do"].includes(token.value)) return this.parseStructuredStatement(labels);
-      if (token.type === "punctuator" && token.value === "{") return { ...this.parseBlockStatement(), labels };
-      if (token.type === "keyword" && token.value === "function" &&
-          this.lexicalContext.grammar?.strict === false && this.peekToken(1).value !== "*") {
-        const declaration = this.parseFunctionDeclaration();
-        declaration.labels = labels;
-        return declaration;
-      }
-      if (["const", "class", "function", "export"].includes(token.value) ||
-          (token.value === "let" && this.isVariableDeclarationStart(false)) ||
-          (token.value === "import" && this.peekToken(1).value !== "(" && !this.isImportMetaStart()) ||
-          this.isAsyncFunctionDeclarationStart() || this.resourceDeclarationHint() !== undefined)
-        throw new DisallowedSyntaxError("labeled declaration", firstLabelToken.start);
-      const statement = this.parseStatement(false);
-      if (statement.type === "ImportDeclaration" || statement.type === "ExportDefaultDeclaration" || statement.type === "ExportNamedDeclaration")
-        throw new DisallowedSyntaxError("labeled declaration", firstLabelToken.start);
-      return { ...statement, labels, span: createSpan(firstLabelToken.start, statement.span.end) };
-    } finally {
-      for (const label of labels) this.activeLabels.delete(label);
-    }
-  }
-
   private parseIfClause(): Statement {
     const start = this.currentToken().start;
     const functionClause = this.currentToken().value === "function" || this.isAsyncFunctionDeclarationStart();
@@ -2130,8 +2087,9 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement | ForStatement | ForInStatement | ForOfStatement {
+  private parseStructuredStatement(): Statement {
     type Frame =
+      | { kind: "label"; token: Token; labels: string[]; iteration: boolean; allowDeclarations: boolean }
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
       | { kind: "block"; token: Token; body: Statement[] }
       | { kind: "while"; token: Token; test: Expression; labels?: string[] }
@@ -2181,6 +2139,34 @@ class Parser {
             }
           }
           if (enclosing?.kind === "try" && !this.isCurrentPunctuator("{")) throw unexpectedTokenError(token);
+          if (this.isLabelIdentifier(token) && this.peekToken(1).type === "punctuator" && this.peekToken(1).value === ":") {
+            const labels: string[] = [];
+            const seen = new Set<string>();
+            let bodyToken = token;
+            do {
+              labels.push(bodyToken.value);
+              this.index += 2;
+              bodyToken = this.currentToken();
+            } while (this.isLabelIdentifier(bodyToken) && this.peekToken(1).type === "punctuator" && this.peekToken(1).value === ":");
+            const iteration = bodyToken.type === "keyword" && ["for", "while", "do"].includes(bodyToken.value);
+            for (const label of labels) {
+              if (seen.has(label) || this.activeLabels.has(label)) throw new Error(`Duplicate label '${label}'.`);
+              seen.add(label);
+            }
+            for (const label of labels) this.activeLabels.set(label, iteration);
+            pending.push({kind: "label", token, labels, iteration,
+              allowDeclarations: enclosing === undefined || enclosing.kind === "block" || enclosing.kind === "switch"});
+            if (bodyToken.type === "keyword" && bodyToken.value === "function" &&
+                this.lexicalContext.grammar?.strict === false && this.peekToken(1).value !== "*") {
+              result = this.parseFunctionDeclaration();
+            } else if (["const", "class", "function", "export"].includes(bodyToken.value) ||
+                (bodyToken.value === "let" && this.isVariableDeclarationStart(false)) ||
+                (bodyToken.value === "import" && this.peekToken(1).value !== "(" && !this.isImportMetaStart()) ||
+                this.isAsyncFunctionDeclarationStart() || this.resourceDeclarationHint() !== undefined) {
+              throw new DisallowedSyntaxError("labeled declaration", token.start);
+            }
+            continue;
+          }
           if (token.type === "identifier" && token.value === "switch") {
             this.index++;
             this.expectPunctuator("(");
@@ -2212,7 +2198,7 @@ class Parser {
           }
           if (token.type === "keyword" && (token.value === "while" || token.value === "do")) {
             this.index++;
-            const loopLabels = pending.length === 0 ? labels : undefined;
+            const loopLabels = enclosing?.kind === "label" ? enclosing.labels : undefined;
             if (token.value === "while") {
               this.expectPunctuator("(");
               const test = this.parseExpression({ allowSequence: true }).node;
@@ -2229,7 +2215,7 @@ class Parser {
             if (awaitToken !== undefined && this.functionContext !== "top-level" &&
                 this.functionContext !== "async" && this.functionContext !== "async-generator")
               throw new Error("for await is only valid at top level or inside an async function.");
-            const loopLabels = pending.length === 0 ? labels : undefined;
+            const loopLabels = enclosing?.kind === "label" ? enclosing.labels : undefined;
             this.scopes.push(new Map());
             this.expectPunctuator("(");
             const iterationOperator = this.findTopLevelForIterationOperator(this.index);
@@ -2289,7 +2275,20 @@ class Parser {
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement | ForStatement | ForInStatement | ForOfStatement;
+        if (frame === undefined) return result!;
+        if (frame.kind === "label") {
+          pending.pop();
+          for (const label of frame.labels) this.activeLabels.delete(label);
+          const statement = result!;
+          if (statement.type === "ImportDeclaration" || statement.type === "ExportDefaultDeclaration" || statement.type === "ExportNamedDeclaration")
+            throw new DisallowedSyntaxError("labeled declaration", frame.token.start);
+          if (!frame.allowDeclarations && statement.type === "FunctionDeclaration")
+            throw new DisallowedSyntaxError("declaration in a statement body", statement.span.start);
+          if (statement.type === "FunctionDeclaration") statement.labels = frame.labels;
+          else if (!frame.iteration) result = {...statement, labels: frame.labels,
+            span: statement.type === "BlockStatement" ? statement.span : createSpan(frame.token.start, statement.span.end)};
+          continue;
+        }
         if (frame.kind === "switch") {
           const statement = result!;
           if (this.lexicalContext.grammar !== undefined && statement.type === "VariableDeclaration" && statement.disposal !== undefined)
@@ -2414,6 +2413,9 @@ class Parser {
       this.scopes.length = initialScopes;
       this.loopDepth = initialLoops;
       this.breakableDepth = initialBreakable;
+      for (const frame of pending) if (frame.kind === "label") {
+        for (const label of frame.labels) this.activeLabels.delete(label);
+      }
     }
   }
 

@@ -9,13 +9,6 @@ import fixtures from "../../../tests/fixtures/media/pdftk-stamp-parity.json" wit
 for (const fixture of fixtures) it(`preserves both JavaScript stamp routes: ${fixture.name}`, async () => {
   const input = Uint8Array.from(atob(fixture.input), char => char.charCodeAt(0));
   const stamp = Uint8Array.from(atob(fixture.stamp), char => char.charCodeAt(0));
-  // The shared Rust fixtures predate PDFtk's source MediaBox clipping. Keep
-  // their placement/content expectations and include the JavaScript clip.
-  const source = PdfDocument.load(stamp).getPage(0);
-  const [x0, y0, x1, y1] = source.getMediaBox();
-  const sourceContent = new TextDecoder().decode(source.getRawContentStream());
-  assert.ok(fixture.content.includes(`\n\n${sourceContent}`));
-  const content = fixture.content.replace(`\n\n${sourceContent}`, `\n${x0} ${y0} ${x1 - x0} ${y1 - y0} re W n\n\n${sourceContent}`);
   const files = new Map([["in", input], ["stamp", stamp]]);
   const buffered = await runPdftkCli(fixture.args, files);
   assert.deepEqual([buffered.exitCode, buffered.stdout, buffered.stderr], [fixture.status, fixture.stdout, fixture.stderr]);
@@ -34,7 +27,7 @@ for (const fixture of fixtures) it(`preserves both JavaScript stamp routes: ${fi
   for (const bytes of [files.get("out")!, await readFuseFile(fs, "/out")]) {
     const doc = PdfDocument.load(bytes);
     assert.equal(doc.getPageCount(), fixture.pages);
-    assert.equal(new TextDecoder().decode(doc.getPage(0).getRawContentStream()), content);
+    assert.equal(new TextDecoder().decode(doc.getPage(0).getRawContentStream()), fixture.content);
   }
   assert.deepEqual(files.get("in"), input); assert.deepEqual(files.get("stamp"), stamp);
   assert.deepEqual(await readFuseFile(fs, "/in"), input);

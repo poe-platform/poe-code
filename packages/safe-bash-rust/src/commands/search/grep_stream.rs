@@ -641,7 +641,7 @@ pub(super) fn run(
                 s.push_str(&label);
                 s.push(if cfg.null_delim { '\0' } else { ':' });
             }
-            let _ = write!(s, "{}{}", records.count, delimiter as char);
+            let _ = writeln!(s, "{}", records.count);
             if !(out.write)(1, &s, &mut out.result) {
                 failed = true;
                 break;

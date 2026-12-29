@@ -58,7 +58,7 @@ fn fixed_pattern_union_selects_each_record_once() {
             "-zc",
             "-e alpha -e beta",
             "alpha beta\0none\0beta",
-            "2\0",
+            "2\n",
             0,
         ),
         ("-oc", "-e aba -e ba", "ababa\nnone\nba\n", "2\n", 0),

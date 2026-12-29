@@ -2253,6 +2253,7 @@ struct RxFlags {
     pcre: bool,
     icase: bool,
     multiline: bool,
+    crlf: bool,
     dotall: bool,
     extended: bool,
     ungreedy: bool,
@@ -2705,6 +2706,10 @@ fn parse_rx_branches(
                     delimiter: sed_multiline.unwrap(),
                 }
             }
+            c @ ('^' | '$') if mdq && mode.multiline && mode.crlf => {
+                idx += 1;
+                RxAtom::MdqPosition(c)
+            }
             '^' if (mdq || rg || jq || yq || csvgrep) && mode.multiline => {
                 idx += 1;
                 RxAtom::LineBegin('\n')
@@ -2727,6 +2732,13 @@ fn parse_rx_branches(
             '$' if matches!(chars.get(idx + 1), None | Some('|') | Some(')')) => {
                 idx += 1;
                 RxAtom::End
+            }
+            '.' if mdq && mode.crlf && !mode.dotall => {
+                idx += 1;
+                RxAtom::Class {
+                    negate: true,
+                    chars: vec![('\n', '\n'), ('\r', '\r')],
+                }
             }
             '.' => {
                 idx += 1;
@@ -3386,6 +3398,7 @@ fn parse_rx_branches(
                                 'i' => mode.icase = enabled,
                                 'm' => mode.multiline = enabled,
                                 's' => mode.dotall = enabled,
+                                'R' if matches!(dialect, RxDialect::Mdq) => mode.crlf = enabled,
                                 'x' if mdq || jq || csvgrep => mode.extended = enabled,
                                 'U' if mdq || yq => mode.ungreedy = enabled,
                                 'u' if mdq && enabled => {}
@@ -4788,6 +4801,20 @@ impl RxProgram {
                                 'K' => state.start = state.pos,
                                 'G' if state.pos != continuation => break,
                                 'Z' if state.pos < trailing_start => break,
+                                '^' if state.pos != 0
+                                    && hay[state.pos - 1].1 != '\n'
+                                    && !(hay[state.pos - 1].1 == '\r'
+                                        && hay.get(state.pos).is_none_or(|&(_, c)| c != '\n')) =>
+                                {
+                                    break;
+                                }
+                                '$' if state.pos != hay.len()
+                                    && hay[state.pos].1 != '\r'
+                                    && !(hay[state.pos].1 == '\n'
+                                        && (state.pos == 0 || hay[state.pos - 1].1 != '\r')) =>
+                                {
+                                    break;
+                                }
                                 _ => {}
                             }
                             continue;
@@ -6034,13 +6061,14 @@ fn cmd_grep(
         stdin_label,
         files: SearchFiles::Grep(GrepFiles {
             name: invoked_as,
-            rules,
             excluded_dirs,
             recursive,
-            inspect: saw_recursive
+            inspect: !rules.is_empty()
+                || saw_recursive
                 || recursive
                 || dir_action.as_deref() == Some("skip")
                 || devices == Some("skip"),
+            rules,
             skip_dirs: dir_action.as_deref() == Some("skip"),
             skip_devices: devices == Some("skip"),
             follow: dereference_recursive,
@@ -7056,10 +7084,9 @@ fn cmd_rg(
         empty_pattern: !line_regexp && patterns.len() == 1 && patterns[0].is_empty(),
     };
 
-    // The delegated matcher anchors NUL-delimited records as a whole.
-    // The scalar matcher uses explicit line assertions.
-    let record_anchors = null_data && multiline && rx.branches.iter().any(|p|
-        p.ops.iter().any(|op| matches!(op, RxOp::Atom(t) if matches!(t.atom, RxAtom::LineBegin(_) | RxAtom::NewlineEnd { .. }))));
+    // Only -x uses whole-record anchors in the delegated NUL-record profile.
+    // Explicit multiline ^/$ keep their LF boundaries inside each record.
+    let record_anchors = null_data && multiline && line_regexp;
     let ascii_record_rx =
         if !requires_vm && !(multiline && cross_line) && record_anchors {
             let mut record_rx = rx.clone();
@@ -7769,12 +7796,24 @@ fn render_search_record(
 ) -> bool {
     let sep = if selected { ':' } else { '-' };
     let pieces = (cfg.only_matching || cfg.vimgrep) && !cfg.invert && selected;
+    let (mut previous_end, mut expanded_offset) = (0, 0);
     for i in 0..if pieces { spans.len() } else { 1 } {
         let matched = pieces.then(|| spans[i]);
         let piece = matched.filter(|_| cfg.only_matching);
         if !is_rg && piece.is_some_and(|(s, e)| s == e) {
             continue;
         }
+        let position = matched.map(|(s, e)| {
+            if is_rg && has_replacement && cfg.only_matching {
+                expanded_offset += s - previous_end;
+                let start = expanded_offset;
+                expanded_offset += replacements[&(base + s)].len();
+                previous_end = e;
+                start
+            } else {
+                s
+            }
+        });
         if let Some(f) = filename {
             out.push_str(&rg_style(f, "\x1b[35m", cfg.rg_color));
             out.push(if cfg.null_delim { '\0' } else { sep });
@@ -7786,7 +7825,7 @@ fn render_search_record(
             ));
         }
         if cfg.show_column
-            && let Some((start, _)) = matched.or_else(|| spans.first().copied())
+            && let Some(start) = position.or_else(|| spans.first().map(|span| span.0))
         {
             out.push_str(&format!(
                 "{}{sep}",
@@ -7797,7 +7836,7 @@ fn render_search_record(
             out.push_str(&format!(
                 "{}{sep}",
                 rg_style(
-                    &(base + piece.map_or(0, |p| p.0)).to_string(),
+                    &(base + if cfg.only_matching { position.unwrap_or(0) } else { 0 }).to_string(),
                     "",
                     cfg.rg_color
                 )
@@ -8218,7 +8257,7 @@ fn run_grep_engine(
         } else {
             content.iter().position(|&b| b == 0)
         };
-        searches += usize::from(!read_failed);
+        searches += usize::from(!read_failed && !cfg.json_output);
         if nul_off.is_some() && is_rg && cfg.binary == RgBinary::Auto && !explicit {
             continue;
         }
@@ -8281,6 +8320,7 @@ fn run_grep_engine(
         let mut print_end = lines.len();
         let mut skipped_binary = false;
         let mut context_matches = BTreeMap::new();
+        let grouped_matches = replacement.is_some() || cfg.json_output && !cfg.invert;
         if multiline {
             let mut block_end = None;
             let mut blocks = 0;
@@ -8316,13 +8356,13 @@ fn run_grep_engine(
                         break;
                     }
                     blocks += 1;
-                    if replacement.is_some() && blocks == limit {
+                    if grouped_matches && blocks == limit {
                         print_end = (last + 1).saturating_add(cfg.after_ctx);
-                    } else if replacement.is_some() && blocks > limit {
+                    } else if grouped_matches && blocks > limit {
                         // A trailing context record may itself span several source lines.
                         print_end = print_end.saturating_add(last - first);
                     }
-                } else if replacement.is_some() && blocks >= limit {
+                } else if grouped_matches && blocks >= limit {
                     print_end = print_end.saturating_add(last - block_end.unwrap());
                 }
                 block_end = Some(last);
@@ -8342,7 +8382,7 @@ fn run_grep_engine(
                 multiline_spans.push((first, last, s, e));
             }
         }
-        if multiline && (replacement.is_some() || whole_matches) {
+        if multiline && (grouped_matches || whole_matches) {
             if !(whole_matches && is_rg) {
                 matched_count = match_indices.len();
             }
@@ -8513,7 +8553,7 @@ fn run_grep_engine(
             }
             continue;
         }
-        if matched_count > 0 && !read_failed {
+        if matched_count > 0 && !read_failed && !cfg.json_output {
             searches_with_match += 1;
             total_matched_lines += matched_count;
             total_matches += file_submatch_count;
@@ -8540,7 +8580,7 @@ fn run_grep_engine(
                 }
             }
         }
-        if !read_failed {
+        if !read_failed && !cfg.json_output {
             bytes_searched += file_searched;
         }
         if cfg.json_output {
@@ -8562,12 +8602,41 @@ fn run_grep_engine(
             }
             let match_map: std::collections::BTreeMap<usize, &Vec<(usize, usize)>> =
                 match_indices.iter().map(|(i, m)| (*i, m)).collect();
+            let (mut next_record, mut blocks) = (0, 0);
+            let mut whole_spans = multiline_spans.iter().peekable();
             for (idx, should_print) in printed.iter().take(print_end).enumerate() {
-                if !*should_print {
+                if !*should_print || idx < next_record {
                     continue;
                 }
                 let end = line_offsets.get(idx + 1).copied().unwrap_or(content.len());
                 let selected = match_map.contains_key(&idx);
+                if multiline && selected && !cfg.invert {
+                    let base = line_offsets[idx];
+                    let mut last = idx;
+                    let mut spans = Vec::new();
+                    while let Some(&&(first, end, s, e)) = whole_spans.peek() {
+                        if first >= print_end
+                            || first > last + usize::from(!spans.is_empty() && blocks < limit)
+                            || !match_map.contains_key(&first)
+                        {
+                            break;
+                        }
+                        if spans.is_empty() || first > last {
+                            blocks += 1;
+                        }
+                        last = end;
+                        spans.push((s - base, e - base));
+                        whole_spans.next();
+                    }
+                    next_record = last + 1;
+                    let end = line_offsets.get(next_record).copied().unwrap_or(content.len());
+                    if !stream.put(&rg_json_record(
+                        &escaped_path, &content[base..end], None, idx + 1, base, true, &spans,
+                    )) {
+                        break 'inputs;
+                    }
+                    continue;
+                }
                 let spans = match_map
                     .get(&idx)
                     .copied()
@@ -8592,6 +8661,11 @@ fn run_grep_engine(
             }
             let file_printed = stream.total - output_start;
             json_bytes_printed += file_printed;
+            searches += 1;
+            searches_with_match += 1;
+            bytes_searched += file_searched;
+            total_matched_lines += matched_count;
+            total_matches += file_submatch_count;
             if !stream.put(&rg_json_end(
                 &escaped_path,
                 nul_off,
@@ -13922,7 +13996,7 @@ mod tests {
         let (mut shell, _) = crate::shell::Shell::with_memory_fs();
         for (cmd, expected) in [
             (r"rg -bo -r '$1' '((ab)|abc)'", "2:ab\n7:ab\n"),
-            (r"rg -bo -r '$1' '[x ](ab|abc)'", "1:ab\n6:ab\n"),
+            (r"rg -bo -r '$1' '[x ](ab|abc)'", "1:ab\n5:ab\n"),
             ("rg -bo '^ *x(ab|abc)'", "0: xab\n"),
             ("grep -Eo '(ab|abc)'", "abc\nab\n"),
             ("rg -c '((z|)|foo)'", "2\n"),
@@ -13971,7 +14045,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
-            (0, "7:B!\n15:!\n", "")
+            (0, "7:B!\n14:!\n", "")
         );
     }
 
@@ -13981,7 +14055,7 @@ mod tests {
         let input = "λaaab aab bb ab abx xab".as_bytes();
         for (cmd, expected) in [
             ("rg -bo 'aab|ab'", "3:aab\n7:aab\n14:ab\n17:ab\n22:ab\n"),
-            ("rg -bo -r '$1!' 'aa(b)|zz'", "3:b!\n7:b!\n"),
+            ("rg -bo -r '$1!' 'aa(b)|zz'", "3:b!\n6:b!\n"),
             ("rg -bow 'ab|bb'", "11:bb\n14:ab\n"),
             ("rg -bo 'abx|ab'", "4:ab\n8:ab\n14:ab\n17:abx\n22:ab\n"),
         ] {

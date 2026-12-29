@@ -4326,13 +4326,14 @@ test("native du reports legal names in byte order and retains directory errors",
 
 test("the du plugin walks directories and follows symlinks through scoped Wasm metadata", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, createDuCommand} = await import("@poe-platform/safe-bash");
+  const {createDuCommand:createRustDuCommand} = await import("safe-bash-command-du");
   const fs = createMemoryFuseFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   try {
-    for (const [sh,store] of [[js,fs],[rust,rust.fs]]) {
+    for (const [sh,store,createCommand] of [[js,fs,createDuCommand],[rust,rust.fs,createRustDuCommand]]) {
       await mkdirFusePath(store, "/dir");
       await writeFuseFile(store, "/dir/data", Uint8Array.of(1,2,3));
       await symlinkFusePath(store, "/dir", "/link");
-      const du = createDuCommand();
+      const du = createCommand();
       sh.register({...du, name:"inspect-du"});
     }
     for (const flags of ["-ab","-Lab"]) {
@@ -15115,7 +15116,7 @@ test("rg multiline replacement renders each selected block once", async () => {
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, args, expected] of [
-      ["aa\\naa\\n", "-Unob --column a -r XX", "1:1:0:XX\n1:2:1:XX\n2:1:3:XX\n2:2:4:XX\n"],
+      ["aa\\naa\\n", "-Unob --column a -r XX", "1:1:0:XX\n1:3:2:XX\n2:1:3:XX\n2:3:5:XX\n"],
       ["aa\\naa\\n", "-U '^a' -r X", "Xa\nXa\n"],
       ["aaa\\n", String.raw`-U '\b(a)|(a)' -r '<$1,$2>'`, "<a,><,a><,a>\n"],
       ["xa\\nba\\nby\\n", String.raw`-U '(a)\n(b)' -r '<$1-$2>'`, "x<a-b><a-b>y\n"],
@@ -15538,10 +15539,10 @@ test("rg chooses record anchors for ordinary ASCII searches in NUL-delimited bat
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,args,expected] of [
-      ["b\\nc\\0", "'^b$'", ""], ["b\\nc\\0", "'(?m:^b$)'", "1:b\nc\0"],
+      ["b\\nc\\0", "'^b$'", "1:b\nc\0"], ["b\\nc\\0", "'(?m:^b$)'", "1:b\nc\0"],
       ["b\\nc\\0", "-r '$0' '^b$'", "1:b\nc\0"], ["b\\né\\0", "'^b$'", "1:b\né\0"],
-      ["b\\nc\\0é\\0", "'^b$'", "1:b\nc\0"], ["b\\nc\\0é", "'^b$'", ""],
-      ["b\\nc\\0é\\0", "-m1 '^b$'", ""], ["b\\nc\\0", "-x b", ""],
+      ["b\\nc\\0é\\0", "'^b$'", "1:b\nc\0"], ["b\\nc\\0é", "'^b$'", "1:b\nc\0"],
+      ["b\\nc\\0é\\0", "-m1 '^b$'", "1:b\nc\0"], ["b\\nc\\0", "-x b", ""],
       ["b\\nc\\0", "'b$|()'", "1:b\nc\0"],
     ]) {
       const cmd = `printf '${input}' >f; rg --null-data -Un ${args} f`;
@@ -16690,7 +16691,7 @@ test("grep walks directories, applies basename filters in order and reports file
       "grep -r --exclude=a --include=a yes d", "grep --label=test yes d/denied", "grep yes d/denied"].map(cmd => [cmd, [
         "grep: EACCES: permission denied, openSnapshot 'd/denied'\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]]),
     ["grep -f d/denied d/a", ["grep: EACCES: permission denied, openSnapshot\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]],
-    ...["grep -r --exclude=missing yes missing", "grep -Dskip -m0 yes missing"].map(cmd => [cmd, [
+    ...["grep --exclude=missing yes missing", "grep -r --exclude=missing yes missing", "grep -Dskip -m0 yes missing"].map(cmd => [cmd, [
       "grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, stat '/missing'\n"]]),
     ["grep -E yes ./missing", ["grep: ENOENT: no such file or directory, lookup '/./missing'\n", "grep: ENOENT: no such file or directory, readStream '/./missing'\n"]],
     ["grep ^ missing", ["grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, readStream '/missing'\n"]],
@@ -19311,7 +19312,7 @@ test("mapfile checks a direct here-string in UTF-16 units before replacing its a
       assert.deepEqual([r.stdout, r.stderr], [status + ":" + values + "\n", values === "old|tail" ? "shell: line 1: EFBIG: file too large, read\n" : ""], cmd);
     }
     const unset = await rs.exec('set -u; mapfile -t a <<<"$unknown"; echo reached');
-    assert.deepEqual([unset.exitCode, unset.stdout, unset.stderr], [1, "", "shell: line 1: unknown: unbound variable\n"]);
+    assert.deepEqual([unset.exitCode, unset.stdout, unset.stderr], [127, "", "shell: line 1: unknown: unbound variable\n"]);
   } finally { await rs.dispose(); }
 });
 
@@ -21574,7 +21575,7 @@ test("local dash restores saved set options on normal and early returns",async (
     // Repeated snapshots differ between the TypeScript Bash 5.2 profile and Rust's Bash 5.3 profile.
     const repeated = 'set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; printf "after=<%s>\\n" "$missing"';
     const older = await js.exec(repeated), current = await rust.exec(repeated);
-    assert.deepEqual([older.exitCode,older.stdout,older.stderr], [1,"outer\nglob\n","shell: line 1: missing: unbound variable\n"]);
+    assert.deepEqual([older.exitCode,older.stdout,older.stderr], [127,"outer\nglob\n","shell: line 1: missing: unbound variable\n"]);
     assert.deepEqual([current.exitCode,current.stdout,current.stderr], [0,"outer\nglob\nafter=<>\n",""]);
   } finally {await js.dispose();await rust.dispose();}
 });

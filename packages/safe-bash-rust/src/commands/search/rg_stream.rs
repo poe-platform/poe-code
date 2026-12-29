@@ -646,7 +646,6 @@ pub(super) fn lines(
             }
             continue;
         }
-        searches += 1;
         let matched = literal_hit || bulk_count != 0 || count != 0;
         let select_file = if cfg.files_without_match {
             !matched && !skipped
@@ -654,12 +653,16 @@ pub(super) fn lines(
             matched
         };
         found |= select_file;
-        matched_files += usize::from(matched);
-        matched_lines += count;
-        total_matches += matches;
-        total_searched += searched;
         let printed = if display { out.total - output_start } else { 0 };
-        total_printed += printed;
+        // JSON summaries aggregate the searches that emitted begin/end events.
+        if !cfg.json_output || last_printed != 0 {
+            searches += 1;
+            matched_files += usize::from(matched);
+            matched_lines += count;
+            total_matches += matches;
+            total_searched += searched;
+            total_printed += printed;
+        }
         if cfg.json_output && last_printed != 0 {
             out.put(&rg_json_end(
                 &escaped,

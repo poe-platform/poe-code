@@ -804,7 +804,15 @@ impl PageSource<'_> {
                 let src_crop =
                     attribute(src, &self.tree, &other, b"CropBox", |o, v| numbers(o, &v))
                         .unwrap_or(src_media);
-                pdftk_placement(dst_media, dst_crop, src_crop, dst_size.2, src_size.2)
+                // PDFtk's imported Form clips to the unrotated MediaBox;
+                // CropBox determines placement, not the drawing boundary.
+                let [x0, y0, x1, y1] = src_media;
+                let [x, y, width, height] = [x0, y0, x1 - x0, y1 - y0]
+                    .map(mcp_protocol_rust::numbers::format);
+                format!(
+                    "{}{x} {y} {width} {height} re W n\n",
+                    pdftk_placement(dst_media, dst_crop, src_crop, dst_size.2, src_size.2),
+                )
             };
             let annotations = if qpdf {
                 match other.get(b"Annots").and_then(|v| src.lookup_value(v)) {

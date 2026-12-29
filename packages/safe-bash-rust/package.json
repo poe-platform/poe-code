@@ -52,7 +52,7 @@
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz"
   },
   "peerDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.68"
@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@poe-code/config-mutations-rust": "*",
-    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.914.tgz",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.1109.tgz",
     "esbuild": "0.28.1",
     "fengari": "https://registry.npmjs.org/fengari/-/fengari-0.1.5.tgz",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
@@ -84,8 +84,9 @@
     "sharp": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.62",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.89",
-    "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.85",
-    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.67"
+    "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.91",
+    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.67",
+    "safe-bash-command-du": "npm:@poe-platform/safe-bash-command-du@0.0.68"
   },
   "repository": {
     "type": "git",

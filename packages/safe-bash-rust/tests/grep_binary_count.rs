@@ -11,7 +11,7 @@ fn binary_counts_split_nul_and_lf_records() {
             ..Default::default()
         },
     );
-    // Recorded GNU grep 3.11 results; no host-command fallback.
+    // Recorded Safe Bash 1.0.1109 results; no host-command fallback.
     for (input, flags, pattern, stdout, status) in [
         ("a\0hit\0b\0hit\0", "", "hit", "2\n", 0),
         ("hit\0hit\n", "", "hit", "2\n", 0),
@@ -21,7 +21,8 @@ fn binary_counts_split_nul_and_lf_records() {
         ("hit\0hit\n", "", "absent", "0\n", 1),
         ("hit\0hit\n", "-I", "hit", "0\n", 1),
         ("hit\0hit\n", "-m1", "hit", "1\n", 0),
-        ("hit\0hit\n", "-z", "hit", "2\0", 0),
+        ("hit\0hit\n", "-z", "hit", "2\n", 0),
+        ("hit\0hit\n", "-zo", "hit", "2\n", 0),
     ] {
         for mode in ["", "-F", "-E"] {
             let script = format!("grep {mode} -c {flags} {pattern}");

@@ -66,3 +66,52 @@ fn grep_first_filter_sets_default_and_last_matching_filter_wins() {
         assert!(!result.used_typescript_bridge, "{script}");
     }
 }
+
+#[test]
+fn grep_checks_filtered_operands_before_skipping_them() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    assert_eq!(shell.exec("mkdir d; echo yes >file").unwrap().exit_code, 0);
+    for flags in ["--exclude=missing", "--include=other"] {
+        for extra in ["", "-r", "-m0", "-s"] {
+            let script = format!("grep {flags} {extra} yes missing");
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(result.exit_code, 2, "{script}: {result:?}");
+            assert_eq!(result.stdout, "", "{script}");
+            assert_eq!(
+                result.stderr,
+                if extra == "-s" {
+                    ""
+                } else {
+                    "grep: ENOENT: no such file or directory, stat '/missing'\n"
+                },
+                "{script}"
+            );
+            assert!(!result.used_typescript_bridge, "{script}");
+        }
+    }
+    for script in [
+        "grep --exclude=file yes file",
+        "grep --include=other yes file",
+    ] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (1, "", ""),
+            "{script}"
+        );
+    }
+    let result = shell.exec("grep --exclude=d yes d").unwrap();
+    assert_eq!(result.exit_code, 2);
+    assert!(result.stderr.contains("EISDIR"), "{result:?}");
+}

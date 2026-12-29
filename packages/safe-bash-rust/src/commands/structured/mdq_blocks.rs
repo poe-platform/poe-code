@@ -581,9 +581,23 @@ fn parse_inner(
                 break 'line;
             }
             if let Some(Leaf::Paragraph(s)) = &mut leaf {
-                if !s.contains('\n')
-                    && let Some(t) = table(s, &line.raw_from(offset), mode.tables)
+                if (!mode.native || !s.contains('\n'))
+                    && let Some(t) = table(
+                        s.rsplit('\n').next().unwrap(),
+                        &line.raw_from(offset),
+                        mode.tables,
+                    )
                 {
+                    if let Some((before, _)) = s.rsplit_once('\n') {
+                        *s = before.to_owned();
+                        finish(
+                            &mut leaf,
+                            stack.last_mut().unwrap(),
+                            defs,
+                            None,
+                            mode.native,
+                        );
+                    }
                     leaf = Some(Leaf::Table(t));
                     break 'line;
                 }

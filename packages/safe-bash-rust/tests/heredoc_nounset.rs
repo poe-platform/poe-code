@@ -2,8 +2,8 @@ use safe_bash_rust::Shell;
 
 #[test]
 fn nounset_input_redirects_stop_before_the_next_command() {
-    // Recorded GNU Bash 5.3 script-file expectations. Bash -c also stops,
-    // with status 127; this runtime uses the script-file status of 1.
+    // Published JS 1.0.1109 preserves Bash's input-mode distinction:
+    // command strings stop with status 127; script files stop with status 1.
     for source in [
         "set -u; printf begin; read -r v <<EOF\n$MISSING\nEOF\nprintf after",
         "set -u; printf begin; read -r v <<EOF\n${MISSING}\nEOF\nprintf after",
@@ -30,7 +30,7 @@ fn nounset_input_redirects_stop_before_the_next_command() {
                 "{source}, file={file_mode}: {result:?}"
             );
             assert_eq!(
-                result.exit_code, 1,
+                result.exit_code, if file_mode { 1 } else { 127 },
                 "{source}, file={file_mode}: {result:?}"
             );
             assert!(

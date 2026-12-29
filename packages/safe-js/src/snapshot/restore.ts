@@ -2630,7 +2630,10 @@ function restoreGuestGenerator(
         : expression.kind === "member" ? { kind: "member", object: deserializeValue(expression.object, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {frame:deserializeValue(expression.frame,state) as SandboxValue,property:deserializeValue(expression.property!,state) as SandboxValue}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }
-        : expression.kind === "template" ? { ...expression }
+        : expression.kind === "template" ? {kind: "template", prefix: expression.prefix, index: expression.index,
+              ...(expression.phase === undefined ? {} : {phase: expression.phase, value: deserializeValue(expression.value!, state) as SandboxValue}),
+              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue}}),
+              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "object" ? { kind: "object", value: deserializeValue(expression.value, state) as SandboxValue, index: expression.index,
           ...(expression.lookup === undefined ? {} : {lookup: {
             ...(expression.lookup.depth === undefined ? {} : {depth: expression.lookup.depth}),

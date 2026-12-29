@@ -54,7 +54,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | ({ kind: "identifier-assignment"; current: T; frame?: T; referenceKind?: "binding" | "object" | "unresolvable"; referenceScope?: S; referenceObject?: T } & BinaryConversionState<T>)
   | { kind: "member"; object: T; superReceiver?: T; property?: T; frame?: T }
   | ({ kind: "member-assignment"; object: T; property: T; current: T; frame?: T; key?: T; superReceiver?: T; privateName?: string } & BinaryConversionState<T>)
-  | { kind: "template"; prefix: string; index: number }
+  | { kind: "template"; prefix: string; index: number; phase?: "string" | "append"; value?: T; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "object"; value: T; index: number; key?: T; current?: T; lookup?: {value?: T; depth?: number} }
   | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; phase?: "admit"; current?: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T; fieldYield?: number }
   | { kind: "array-call"; target: T; method: string; args: T; index: number; phase?: "admit"; current?: T; frame?: T }

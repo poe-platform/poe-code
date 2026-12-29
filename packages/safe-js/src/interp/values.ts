@@ -1912,7 +1912,7 @@ function measureSandboxDataWithSeen(
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
                 if ("sourceReference" in expression) visit(expression.sourceReference, depth + 1);
-                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-in" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
+                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "template" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-in" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);

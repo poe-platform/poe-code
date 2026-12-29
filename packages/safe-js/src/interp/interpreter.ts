@@ -815,6 +815,7 @@ export async function evaluateNode(
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
+    resumedExpression.kind === "template" && resumedExpression.phase !== undefined ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "admit" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
@@ -1249,40 +1250,51 @@ async function evaluateTemplateLiteral(
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && restored.kind !== "template") throw new TypeError("Invalid template continuation.");
-  const state = { kind: "template" as const, prefix: restored?.prefix ?? "", index: restored?.index ?? 0 };
-  let value = context.budget.allocateString(restored?.prefix ?? node.quasis[0]?.value.cooked ?? "");
+  const state: Extract<GeneratorExpressionState, {kind: "template"}> = restored === undefined
+    ? {kind: "template", prefix: node.quasis[0]?.value.cooked ?? "", index: 0} : {...restored};
+  context.budget.allocateString(state.prefix);
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
-  let input: SandboxValue = undefined;
-  const release = retainValues(context.budget, () => [value, input]);
+  const release = retainValues(context.budget, () => [state.prefix, state.value]);
   try {
-    for (let index = state.index; index < node.expressions.length; index += 1) {
-      state.index = index;
-      state.prefix = value;
-      const expression = await evaluateNode(node.expressions[index], context);
-      if (expression.kind !== "normal") {
-        return expression;
+    for (; state.index < node.expressions.length; state.index++) {
+      if (state.phase === undefined) {
+        const expression = await evaluateNode(node.expressions[state.index], context);
+        if (expression.kind !== "normal") return expression;
+        state.value = expression.value; state.phase = "string";
       }
-
-      input = expression.value;
-      const text = sandboxString(input, context.budget, createCoercionContext(context));
-      const expressionText = typeof text === "string" ? text : await text;
-      input = undefined;
-      value = context.budget.allocateString(value + expressionText);
-
-      const quasiText = context.budget.allocateString(node.quasis[index + 1]?.value.cooked ?? "");
-      value = context.budget.allocateString(value + quasiText);
+      const callContext = {...createCoercionContext(context),
+        ...(context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined
+          ? createNativeCallContext(node, state, context, context.callStack) : {})};
+      try {
+        if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+            context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+          context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+            context.generatorExpressionStates, context.statementCompletions);
+          const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+          context.generatorResume.completed = true;
+          if (completion.type === "throw") throw completion.value;
+        }
+        if (state.phase === "string") {
+          if (state.value !== null && typeof state.value === "object") state.value = await objectToPrimitive(
+            state.value, context.budget, callContext, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          delete state.conversion;
+          state.phase = "append";
+        }
+        const text = await sandboxString(state.value, context.budget, callContext);
+        const value = context.budget.allocateString(state.prefix + text);
+        const quasi = context.budget.allocateString(node.quasis[state.index + 1]?.value.cooked ?? "");
+        state.prefix = context.budget.allocateString(value + quasi);
+      } catch (error) {
+        if (state.phase === "append" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, context); throw error;
+      }
+      delete state.value; delete state.phase; delete state.conversion;
     }
-
-    return {
-      kind: "normal",
-      hasValue: true,
-      value
-    };
-  } finally {
-    release();
-  }
+    return {kind: "normal", hasValue: true, value: state.prefix};
+  } finally {release();}
 }
 
 async function evaluateTaggedTemplateExpression(

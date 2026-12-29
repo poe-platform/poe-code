@@ -287,8 +287,24 @@ export function compareBenchmarkRuns(
   baseline: BenchmarkRunRecord,
   candidate: BenchmarkRunRecord,
 ): BenchmarkComparisonReport {
-  const baselineByName = new Map(baseline.scenarios.map((s) => [s.name, s]));
-  const candidateNames = new Set(candidate.scenarios.map((s) => s.name));
+  const baselineByName = new Map<string, ScenarioBenchmarkMetrics>();
+  for (const scenario of baseline.scenarios) {
+    if (baselineByName.has(scenario.name)) {
+      throw new Error(
+        `Cannot compare benchmark runs: duplicate scenario name ${JSON.stringify(scenario.name)} in baseline.`,
+      );
+    }
+    baselineByName.set(scenario.name, scenario);
+  }
+  const candidateNames = new Set<string>();
+  for (const scenario of candidate.scenarios) {
+    if (candidateNames.has(scenario.name)) {
+      throw new Error(
+        `Cannot compare benchmark runs: duplicate scenario name ${JSON.stringify(scenario.name)} in candidate.`,
+      );
+    }
+    candidateNames.add(scenario.name);
+  }
   const missingFromBaseline = [...candidateNames].filter((name) => !baselineByName.has(name));
   const missingFromCandidate = [...baselineByName.keys()].filter((name) => !candidateNames.has(name));
   if (missingFromBaseline.length > 0 || missingFromCandidate.length > 0) {

@@ -117,3 +117,36 @@ test("identical and empty scenario sets retain neutral speedups", () => {
     assert.equal(report.overallTotalDurationSpeedup, 1);
   }
 });
+
+for (const [description, baselineTimings, candidateTimings, input] of [
+  ["identical duplicates", [["copy", 10], ["copy", 990]], [["copy", 10], ["copy", 990]], "baseline"],
+  ["reordered duplicates", [["copy", 10], ["copy", 990]], [["copy", 990], ["copy", 10]], "baseline"],
+  ["baseline-only duplicates", [["copy", 10], ["copy", 990]], [["copy", 10]], "baseline"],
+  ["candidate-only duplicates", [["copy", 10]], [["copy", 10], ["copy", 990]], "candidate"],
+  ["equal-valued duplicates", [["copy", 10]], [["copy", 10], ["copy", 10]], "candidate"],
+] satisfies [string, [string, number][], [string, number][], string][]) {
+  test(`rejects ${description} without changing either input`, () => {
+    const baseline = run("before", baselineTimings);
+    const candidate = run("after", candidateTimings);
+    const before = structuredClone([baseline, candidate]);
+
+    assert.throws(() => compareBenchmarkRuns(baseline, candidate), {
+      message: `Cannot compare benchmark runs: duplicate scenario name "copy" in ${input}.`,
+    });
+    assert.deepEqual([baseline, candidate], before);
+  });
+}
+
+test("unchanged unique scenarios retain neutral speedups in either order", () => {
+  const baseline = run("baseline", [["copy-a", 10], ["copy-b", 990]]);
+  for (const scenarios of [baseline.scenarios, [...baseline.scenarios].reverse()]) {
+    const candidate = { ...baseline, runId: "candidate", scenarios };
+    const before = structuredClone([baseline, candidate]);
+    const report = compareBenchmarkRuns(baseline, candidate);
+
+    assert.equal(report.overallGeometricMeanSpeedup, 1);
+    assert.equal(report.overallTotalDurationSpeedup, 1);
+    assert.ok(report.scenarios.every((scenario) => scenario.speedupP50 === 1 && scenario.speedupMean === 1));
+    assert.deepEqual([baseline, candidate], before);
+  }
+});

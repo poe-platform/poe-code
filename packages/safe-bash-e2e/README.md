@@ -73,6 +73,6 @@ restoring it; fixture setup and validation otherwise inflate the reported traffi
 
 This is an optional on-demand suite; it is not part of the default unit or release pipeline. Native comparisons require the relevant tools. Rust/Wasm cases with supplied filesystems or JavaScript commands require WebAssembly Promise Integration; Node 24 uses `--experimental-wasm-jspi`. `SAFE_BASH_E2E_FORCE_NATIVE=0` permits the TypeScript companion. Benchmarks describe the measured workload and environment, not universal speed or compatibility.
 
-Stored-run comparisons require the same scenario names in both runs, in any order. A mismatch reports the names missing from each run and fails without producing a comparison report; added or removed workloads cannot count as a speedup.
+Stored-run comparisons require unique scenario names within each run and the same names in both runs, in any order. Duplicate names fail with the name and affected input (baseline or candidate) before producing a comparison report. A mismatch reports the names missing from each run and fails without producing a comparison report; added or removed workloads cannot count as a speedup.
 
 See [the harness](src/harness.ts) and [benchmark CLI](src/bench-cli.ts) for available controls.

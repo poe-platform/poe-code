@@ -5108,7 +5108,7 @@
     "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.67",
     "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.58",
     "safe-bash-command-ocrmypdf": "npm:@poe-platform/safe-bash-command-ocrmypdf@0.0.52",
-    "safe-bash-command-trash": "npm:@poe-platform/safe-bash-command-trash@0.0.54",
+    "safe-bash-command-trash": "npm:@poe-platform/safe-bash-command-trash@0.0.55",
     "safe-bash-command-enable": "npm:@poe-platform/safe-bash-command-enable@0.0.46",
     "safe-bash-command-basenc": "npm:@poe-platform/safe-bash-command-basenc@0.0.38",
     "safe-bash-command-stdbuf": "npm:@poe-platform/safe-bash-command-stdbuf@0.0.45",

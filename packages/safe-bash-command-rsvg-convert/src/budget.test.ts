@@ -87,7 +87,7 @@ test("retains parent checkpoints without modifying the caller's signal", async (
   expect(context.signal.aborted).toBe(false);
 });
 
-test.each([{ maxInputBytes: 1 }, { maxNodes: 0 }, { maxPixels: 1 }])("keeps the local limit %j with an accepting owner", async limits => {
+test.each([{ maxInputBytes: 1 }, { maxElementBytes: 1 }, { maxNodes: 0 }, { maxPixels: 1 }])("keeps the local limit %j with an accepting owner", async limits => {
   const { fs, context, stdout, stderr } = await fixture();
   const checkBudget = vi.fn();
   expect(await createRsvgConvertCommand({ limits }).execute({ ...context, checkBudget })).toEqual({ exitCode: 1 });

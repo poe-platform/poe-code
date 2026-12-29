@@ -27,12 +27,14 @@ function isDecimal(value: string): boolean {
   return i === value.length;
 }
 
-export interface RsvgConvertLimits { readonly maxInputBytes: number; readonly maxNodes: number; readonly maxPixels: number }
+/** Caller opt-in quotas; omitted values and Infinity impose no quota. */
+export interface RsvgConvertLimits { readonly maxInputBytes: number; readonly maxElementBytes?: number; readonly maxNodes: number; readonly maxPixels: number }
 export interface RsvgConvertCommandsOptions { readonly limits?: Partial<RsvgConvertLimits>; readonly replace?: boolean }
 export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {}): CommandDefinition {
-  const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes ?? 4 * 1024 * 1024);
-  const maxNodes = InputByteBudget.limit(options.limits?.maxNodes ?? 10_000);
-  const maxPixels = InputByteBudget.limit(options.limits?.maxPixels ?? 16_000_000);
+  const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes ?? Infinity);
+  const maxElementBytes = InputByteBudget.limit(options.limits?.maxElementBytes ?? Infinity);
+  const maxNodes = InputByteBudget.limit(options.limits?.maxNodes ?? Infinity);
+  const maxPixels = InputByteBudget.limit(options.limits?.maxPixels ?? Infinity);
   return { name: "rsvg-convert", runtimeIdentity: commandRuntimeIdentity, async execute(context) {
     context.checkBudget?.();
     const operation = createOutputOperation(context, { write: async () => {} });
@@ -125,7 +127,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
         if (context.env.SOURCE_DATE_EPOCH !== undefined) renderOptions.sourceDateEpoch = context.env.SOURCE_DATE_EPOCH;
         if (stylesheet !== undefined) renderOptions.stylesheet = await memory.read({ ...context, fs: inputFs }, stylesheet, maxInputBytes, operation.signal);
         let rendered: Uint8Array;
-        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels, maxInputBytes, onAllocation: bytes => { memory.reserve(bytes); } }); }
+        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels, maxInputBytes, maxElementBytes, onAllocation: bytes => { memory.reserve(bytes); } }); }
         catch (error) { memory.throwIfRefused(); if (budgetFailure) throw budgetFailure.reason; operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
         checkBudget();
         if (output && output !== "-") await writeFileOutput(context, rendered, data => writeFuseFile(context.fs, resolvePath(context.cwd, output!), data, { signal: operation.signal }));

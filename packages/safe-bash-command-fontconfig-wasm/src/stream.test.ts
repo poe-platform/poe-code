@@ -7,7 +7,7 @@ import {
   type FuseFileSystem, type FuseFileHandle,
 } from '@poe-code/safe-fs/core';
 import { toByteSource, type CommandContext } from 'safe-bash-contracts';
-import { createFontconfigCommands, preloadFontconfigWasm } from './index.js';
+import { createFontconfigCommands, preloadFontconfigWasm, type FontconfigLimits } from './index.js';
 
 const mono = gunzipSync(readFileSync(new URL('./fixtures/DejaVuSansMono.ttf.gz', import.meta.url)));
 const sans = readFileSync(new URL('../../safe-bash-command-imagemagick/src/fixtures/DejaVuSans.ttf', import.meta.url));
@@ -17,6 +17,7 @@ async function scan(files: Uint8Array[], options: {
   signal?: AbortSignal;
   onRead?: () => void;
   memoryBudget?: CommandContext['memoryBudget'];
+  limits?: Partial<FontconfigLimits>;
 } = {}) {
   await preloadFontconfigWasm(new URL('../dist/runtime/', import.meta.url));
   const fs = createMemoryFuseFileSystem();
@@ -53,7 +54,7 @@ async function scan(files: Uint8Array[], options: {
       return typeof value === 'function' ? value.bind(target) : value;
     } });
     let stdout = '', stderr = '';
-    const result = await createFontconfigCommands().find(c => c.name === 'fc-scan')!.execute({
+    const result = await createFontconfigCommands(options.limits ? { limits: options.limits } : {}).find(c => c.name === 'fc-scan')!.execute({
       command: 'fc-scan', args: ['--format', '%{family}\\n%{style}\\n', ...paths],
       fs: observed, cwd: '/', env: { FONTCONFIG_FILE: '/fonts.conf' }, stdin: toByteSource(''),
       signal: options.signal ?? AbortSignal.timeout(10000),
@@ -88,8 +89,15 @@ test('streams a valid 160 MiB padded font within the 128 MiB guest ceiling', asy
   assert.ok(result.maxRead <= 65536);
 });
 
-test('buffered reads still charge the entire file against input admission', async () => {
+test('padded fonts have no default input quota', async () => {
   const result = await scan([mono], { size: 257n * 1024n * 1024n });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'DejaVu Sans Mono\nBook\n');
+  assert.equal(result.stderr, '');
+});
+
+test('buffered reads still charge the entire file against caller input admission', async () => {
+  const result = await scan([mono], { limits: { maxInputBytes: mono.length - 1 } });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /Media input limit exceeded/);
 });
@@ -117,15 +125,16 @@ for (const [name, files, stdout, exitCode] of [
   });
 }
 
-test('cancellation releases file handles and the guest memory reservation', async () => {
+for (const memoryBytes of [undefined, 32 * 1024 * 1024, Infinity]) test(`cancellation releases file handles and the guest memory reservation: ${memoryBytes}`, async () => {
   const controller = new AbortController();
   const reason = new Error('stop font scan');
   let reserved = 0, released = 0;
   await assert.rejects(scan([mono], {
     signal: controller.signal,
+    ...(memoryBytes === undefined ? {} : { limits: { memoryBytes } }),
     onRead() { controller.abort(reason); },
     memoryBudget: { reserve(bytes) { reserved += bytes; return () => { released += bytes; }; } },
   }), error => error === reason);
-  assert.equal(reserved, 128 * 1024 * 1024 + 2 * 65536);
+  assert.equal(reserved, Math.min(memoryBytes ?? Infinity, 128 * 1024 * 1024) + 2 * 65536);
   assert.equal(released, reserved);
 });

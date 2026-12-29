@@ -1,8 +1,14 @@
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import {
   commandRuntimeIdentity, loadMediaAssets, mediaWasmLimits, runMediaWasm,
-  type MediaWasmByteLoader, type MediaWasmRuntime,
+  type MediaWasmByteLoader, type MediaWasmRuntime, type MediaWasmLimits,
 } from 'safe-bash-media-wasm';
+
+export type FontconfigLimits = MediaWasmLimits;
+export interface FontconfigCommandsOptions {
+  readonly limits?: Partial<FontconfigLimits>;
+  readonly replace?: boolean;
+}
 
 let runtime: Promise<MediaWasmRuntime> | undefined;
 
@@ -15,11 +21,8 @@ export function preloadFontconfigWasm(
   );
 }
 
-export function createFontconfigCommands(): readonly CommandDefinition[] {
-  const limits = mediaWasmLimits({
-    memoryBytes: 128 * 1024 * 1024,
-    maxInputBytes: 256 * 1024 * 1024,
-  });
+export function createFontconfigCommands(options: FontconfigCommandsOptions = {}): readonly CommandDefinition[] {
+  const limits = mediaWasmLimits(options.limits, 128 * 1024 * 1024);
   return ['fc-list', 'fc-match', 'fc-scan', 'fc-query', 'fc-cache', 'fc-pattern'].map(name => ({
     name,
     runtimeIdentity: commandRuntimeIdentity,
@@ -30,11 +33,11 @@ export function createFontconfigCommands(): readonly CommandDefinition[] {
   }));
 }
 
-export function fontconfigCommands(): VirtualShellPlugin {
+export function fontconfigCommands(options: FontconfigCommandsOptions = {}): VirtualShellPlugin {
   return {
     name: 'fontconfig',
     setup(host) {
-      for (const command of createFontconfigCommands()) host.commands.register(command);
+      for (const command of createFontconfigCommands(options)) host.commands.register(command, { replace: options.replace ?? false });
     },
   };
 }

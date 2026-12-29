@@ -224,7 +224,17 @@ test("converts font-relative geometry with the pinned SVG engine", async () => {
 
 test("rejects oversized single elements without replacing the output file", async () => {
   const source = '<svg width="8" height="8"><text>' + 'x'.repeat(65_537) + '</text></svg>';
-  const result = await run(source, ["-f", "pdf", "-o", "/-drawing.svg"]);
+  const result = await run(source, ["-f", "pdf", "-o", "/-drawing.svg"], { limits: { maxElementBytes: 65_536 } });
   expect(result).toMatchObject({ exitCode: 1, chunks: [], stderr: "rsvg-convert: SVG element byte limit exceeded\n" });
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
+});
+
+
+test.each([undefined, Infinity])("renders deep artwork with long elements and %s limits", async limit => {
+  const source = '<svg width="8" height="8">' + '<g>'.repeat(130) + '<path fill="red" opacity="0.5" d="M0 0H8V8H0Z' + ' '.repeat(65_537) + '"/>' + '</g>'.repeat(130) + '</svg>';
+  const options = limit === undefined ? {} : { limits: { maxInputBytes: limit, maxElementBytes: limit, maxNodes: limit, maxPixels: limit } };
+  const result = await run(source, [], options);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(result.chunks[0]!);
+  expect([image.width, image.height, ...image.data.slice(0, 4)]).toEqual([8, 8, 255, 0, 0, 128]);
 });

@@ -24,7 +24,7 @@ export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.
 }
 
 export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
-  const limits = mediaWasmLimits({ memoryBytes: 512 * 1024 * 1024, ...options.limits });
+  const limits = mediaWasmLimits(options.limits, 512 * 1024 * 1024);
   return { name: 'ffmpeg', runtimeIdentity: commandRuntimeIdentity, description: 'Process media with upstream FFmpeg WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
@@ -42,7 +42,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 }
 
 export function createFfprobeCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
-  const limits = mediaWasmLimits(options.limits);
+  const limits = mediaWasmLimits(options.limits, 512 * 1024 * 1024);
   return { name: 'ffprobe', runtimeIdentity: commandRuntimeIdentity, description: 'Inspect media with upstream FFprobe WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();

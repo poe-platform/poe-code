@@ -103,12 +103,13 @@ it("keeps direct eval in its lexical caller",async()=>{
 });
 
 it("tail-calls a shadowed eval binding",async()=>{
- const source='(function(){function f(n){"use strict";if(n===0)return 7;return eval(n-1)}var eval=f;return f(100)})()';
- expect(await run(source,{script:{strict:false},budget:new Budget({maxCallDepth:16})})).toMatchObject({ok:true,returnValue:7});
+ const body='function f(n){"use strict";if(n===0)return 7;return eval(n-1)}var eval=f;return f(100)';
+ const source=`return Function(${JSON.stringify(body)})();`;
+ expect(await run(source,{budget:new Budget({maxCallDepth:16})})).toMatchObject({ok:true,returnValue:7});
 });
 
-it("retains cleanup in the harness switch-resource extension",async()=>{
- const source='const events=[];function f(n){switch(n){case 0:events.push("base");return 7;case 2:using r={[Symbol.dispose](){events.push("closed")}};default:return f(n-1)}}const result=f(3);return [result,events]';
+it("retains cleanup in a switch case block",async()=>{
+ const source='const events=[];function f(n){switch(n){case 0:events.push("base");return 7;case 2:{using r={[Symbol.dispose](){events.push("closed")}};return f(n-1)}default:return f(n-1)}}const result=f(3);return [result,events]';
  expect(await run(source)).toMatchObject({ok:true,returnValue:[7,["base","closed"]]});
 });
 

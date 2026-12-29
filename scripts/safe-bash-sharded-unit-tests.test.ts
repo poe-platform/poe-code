@@ -364,6 +364,31 @@ describe("safe-bash sharded unit runner", () => {
     expect(calls[0]).not.toContain("--experimental-test-isolation=none");
   });
 
+  it("isolates process-wide promise counts without isolating sibling tests", async () => {
+    const fileSystem = createSafeBashFixture();
+    const root = "/repo/packages/safe-bash";
+    const measured = "tests/shell/case-conversion-batching.test.ts";
+    const sibling = "src/a.test.ts";
+    fileSystem.mkdirSync(`${root}/tests/shell`, { recursive: true });
+    fileSystem.writeFileSync(`${root}/${measured}`, 'import { createHook } from "node:async_hooks";\n');
+    expect(partitionSafeBashTestShards(root, [measured, sibling], { fileSystem })).toEqual([
+      { index: 0, isolate: false, files: [sibling] },
+      { index: 1, isolate: true, files: [measured] }
+    ]);
+    const calls: string[][] = [];
+    expect(await runSafeBashShardedUnitTests({
+      root, repoRoot: "/repo", fileSystem,
+      env: { PATH: "/usr/bin", POE_CHECK_CACHE: "0" },
+      files: [measured, sibling],
+      spawn: (_cmd: string, args: string[]) => { calls.push(args); return { status: 0 }; }
+    })).toBe(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain(sibling);
+    expect(calls[0]).toContain("--experimental-test-isolation=none");
+    expect(calls[1]).toContain(measured);
+    expect(calls[1]).not.toContain("--experimental-test-isolation=none");
+  });
+
   it("isolates tests that replace Node builtin exports", () => {
     const fileSystem = createSafeBashFixture();
     fileSystem.writeFileSync("/repo/packages/safe-bash/src/a.test.ts",

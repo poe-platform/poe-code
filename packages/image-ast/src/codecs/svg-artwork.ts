@@ -1,6 +1,7 @@
 import { rasterizeSvg } from "safe-bash-svg-engine/rasterizer";
 import type { ImageMetadata, SharpInputOptions } from "../ast.js";
 import type { SvgPixel } from "./svg-renderer.js";
+import { parseSvgNumber } from "./svg-number.js";
 
 /** A streaming probe: simple paths and unpositioned text stay caller-backed. */
 export class SvgArtworkProbe {
@@ -37,7 +38,15 @@ export function* svgArtworkPixels(text: string, metadata: ImageMetadata, options
   options?.checkBudget?.();
   // SVG without a namespace is accepted by the image API as well as ImageMagick.
   const root = /<svg\b[^>]*>/i.exec(text);
-  if (root && !/\sxmlns\s*=/.test(root[0])) text = text.slice(0, root.index + 4) + ' xmlns="http://www.w3.org/2000/svg"' + text.slice(root.index + 4);
+  if (root) {
+    let tag = root[0];
+    if (!/\sxmlns\s*=/.test(tag)) tag = tag.slice(0, 4) + ' xmlns="http://www.w3.org/2000/svg"' + tag.slice(4);
+    // Image metadata admits at least one pixel per axis, including subpixel SVGs.
+    tag = tag.replace(/\s(width|height)\s*=\s*(["'])(.*?)\2/g, (attribute, name: "width" | "height", quote: string, value: string) =>
+      metadata[name] === 1 && parseSvgNumber(value, Infinity) * metadata.density / 72 < 0.5
+        ? ` ${name}=${quote}${72 / metadata.density}${quote}` : attribute);
+    text = text.slice(0, root.index) + tag + text.slice(root.index + root[0].length);
+  }
   const image = rasterizeSvg(text, metadata.density / 72);
   options?.checkBudget?.();
   if (image.width !== metadata.width || image.height !== metadata.height) throw new RangeError("SVG raster dimensions do not match metadata");

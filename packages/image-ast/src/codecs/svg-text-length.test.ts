@@ -66,3 +66,21 @@ for (const attribute of ["textLength", "lengthAdjust"]) {
     expect(probe.write(`${attribute.slice(4)}="48">i</text></svg>`)).toBe(true);
   });
 }
+
+for (const dimensions of ['width=".01pt" height=".01pt"', 'width=".01" height="64"']) {
+  test(`constrained text preserves the minimum raster size for ${dimensions}`, async () => {
+    const bytes = new TextEncoder().encode(svg("middle").replace('width="192" height="64"', `${dimensions} viewBox="0 0 192 64"`));
+    const expected = decodeSvgImage(bytes);
+    expect(expected.width).toBe(1);
+    let data = new Uint8Array(0);
+    const storage: ImageByteStorage = {
+      allocate(length) { data = new Uint8Array(length); return 0; },
+      async read(position, length) { return data.slice(position, position + length); },
+      async write(position, chunk) { data.set(chunk, position); }
+    };
+    await decodeSvgToStorage(bytes, storage, new AbortController().signal);
+    expect(data).toEqual(expected.data);
+    await decodeSvgSourceToStorage({ size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } }, storage, new AbortController().signal);
+    expect(data).toEqual(expected.data);
+  });
+}

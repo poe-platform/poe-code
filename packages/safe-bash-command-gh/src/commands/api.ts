@@ -195,7 +195,6 @@ export async function handleApiCommand(
 
   const outputFlags = ["jq", "template", "silent", "verbose"].filter(name => parsed.flags.get(name));
   if (outputFlags.length > 1) throw new Error("only one of --jq, --template, --silent, or --verbose may be used");
-  if (paginate && inputFlag !== undefined) throw new Error("cannot use --paginate with --input");
   const inputFlag = getStringFlag(parsed, "input");
   const paginate = getBoolFlag(parsed, "paginate");
   if (paginate && inputFlag !== undefined) throw new Error("cannot use --paginate with --input");

@@ -47,7 +47,17 @@ export async function createNodeCodec(options: NodeCodecOptions, maximum: number
             const result = await compress(bytes, {mode:params?.['0'] ?? 0,quality:params?.['1'] ?? 11,lgwin:params?.['2'] ?? 22});
             if (!result) throw new Error('Brotli compression failed');
             output = result;
-          } else output = decompress(bytes, maximum);
+          } else {
+            // The decoder expects an allocation size, not a policy ceiling.
+            let capacity = Math.min(maximum, Math.max(bytes.length, 65536));
+            for (;;) {
+              try { output = decompress(bytes, capacity); break; }
+              catch (error) {
+                if (!(error instanceof Error) || error.message !== 'Output buffer is not large enough' || capacity === maximum) throw error;
+                capacity = Math.min(maximum, capacity * 2);
+              }
+            }
+          }
         } catch (error) {
           if (error instanceof Error && error.message === 'Output buffer is not large enough') outputBound(maximum + 1);
           throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), {code:'Z_DATA_ERROR'});

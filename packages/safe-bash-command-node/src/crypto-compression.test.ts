@@ -69,6 +69,8 @@ test('zlib supports dictionaries, window bits, strategies and Brotli buffer/call
     a.equal(z.inflateSync(Buffer.from('GDgIYQI1y0jNyclXyEjNyclXyEjNyckHADouBn0=','base64'),{dictionary,windowBits:9}).toString(),input.toString());
     const compressed = z.brotliCompressSync(input);
     a.equal(z.brotliDecompressSync(compressed).toString(), input.toString());
+    const larger = Buffer.alloc(150000, 65);
+    a.deepEqual(z.brotliDecompressSync(z.brotliCompressSync(larger, {params:{[z.constants.BROTLI_PARAM_QUALITY]:1}})), larger);
     await new Promise((resolve,reject) => z.brotliDecompress(compressed,(error,bytes)=>{if(error)return reject(error);a.equal(bytes.toString(),input.toString());resolve();}));
     const encoder = z.createBrotliCompress(), decoder = z.createBrotliDecompress(), chunks = [];
     decoder.on('data', chunk => chunks.push(chunk));
@@ -120,7 +122,7 @@ test('Web Crypto cannot forge keys, export private material, or hide invocation 
   assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'isolated\n');
   const bounded=await run(`try{const key=await crypto.subtle.importKey('raw',new Uint8Array(1),'PBKDF2',false,['deriveBits']);await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(1),iterations:1},key,129*8);}catch{}`,{limits:{fileBytes:128}});
   assert.equal(bounded.exitCode,1);assert.match(bounded.stderr,/crypto limit exceeded/);
-  const work=await run(`try{const key=await crypto.subtle.importKey('raw',new Uint8Array(1),'PBKDF2',false,['deriveBits']);await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(1),iterations:1000001},key,8);}catch{}`);
+  const work=await run(`try{const key=await crypto.subtle.importKey('raw',new Uint8Array(1),'PBKDF2',false,['deriveBits']);await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(1),iterations:1000001},key,8);}catch{}`,{limits:{operations:1000}});
   assert.equal(work.exitCode,1);assert.match(work.stderr,/crypto work limit exceeded/);
 });
 

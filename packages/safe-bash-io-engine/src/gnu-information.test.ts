@@ -261,6 +261,20 @@ This is the safe-bash virtual implementation; filesystem operations require back
   assert.equal(gnuInformationSync("paste", ["--version"]), "paste (safe-bash virtual implementation)\n");
 });
 
+test("realpath information stops at the first POSIX operand", () => {
+ for (const option of ["--help", "--hel", "--version", "--vers"]) {
+  const information = gnuInformationSync("realpath", [option]);
+  assert.ok(information);
+  for (const operand of [".", "-"]) {
+   assert.equal(gnuInformationSync("realpath", [operand, option], false, true), undefined);
+   assert.equal(gnuInformationSync("realpath", [operand, option]), information);
+   assert.equal(gnuInformationSync("realpath", ["--", operand, option]), undefined);
+  }
+  assert.equal(gnuInformationSync("realpath", ["-z", "--relative-to", "/work", option], false, true), information);
+  assert.equal(gnuInformationSync("realpath", ["--relative-to", option], false, true), undefined);
+ }
+});
+
 test("realpath information recognizes its complete option set and unique prefixes", () => {
  for (const option of ["--help", "--version"]) {
   const expected = gnuInformationSync("realpath", [option]);

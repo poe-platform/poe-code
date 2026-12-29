@@ -53,7 +53,7 @@ it.each([
  ['top-level',`const log=[];await 0;await using r={[Symbol.asyncDispose](){log.push('dispose')}};log.push('body');return log`,['body','dispose']],
  ['for-of',`let log='';const values=[{[Symbol.asyncDispose](){log+='a'}},{[Symbol.asyncDispose](){log+='b'}}];await 0;for(await using r of values){log+='x'}return log`,'xaxb'],
  ['classic for',`let log='',i=0;await 0;for(await using r={[Symbol.asyncDispose](){log+='a'}};i<1;i++){log+='b'}return log`,'ba'],
- ['switch',`let log='';await 0;switch(1){case 1:await using r={[Symbol.asyncDispose](){log+='a'}};log+='b'}return log`,'ba'],
+ ['switch case block',`let log='';await 0;switch(1){case 1:{await using r={[Symbol.asyncDispose](){log+='a'}};log+='b'}}return log`,'ba'],
  ['thenable disposer',`let log='';await 0;{await using r={[Symbol.asyncDispose](){log+='a';return {get then(){log+='t';return resolve=>{log+='r';resolve()}}}}};log+='b'}return log`,'batr'],
  ['mixed synchronous scope resources',`let log='';await 0;{using a={[Symbol.dispose](){log+='a'}};await using b={[Symbol.asyncDispose](){log+='b'}};log+='c'}return log`,'cba'],
  ['suppressed scope errors',`let log='';await 0;try{await using a={[Symbol.asyncDispose](){log+='a';throw 'a'}};using b={[Symbol.dispose](){log+='b';throw 'b'}};throw 'body'}catch(e){return [log,e instanceof SuppressedError,e.error,e.suppressed instanceof SuppressedError,e.suppressed.error,e.suppressed.suppressed]}`,['ba',true,'a',true,'b','body']],

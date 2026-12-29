@@ -28,7 +28,7 @@ it.each([
   ['function', `function f(){using r=resource;events.push('body');return 7}events.push(f());`],
   ['for-of', `for(using r of [resource]){events.push('body');break}`],
   ['for-init', `for(using r=resource;false;){events.push('wrong')}`],
-  ['switch', `switch(1){case 1:using r=resource;events.push('body');break}`],
+  ['switch case block', `switch(1){case 1:{using r=resource;events.push('body');break}}`],
   ['catch', `try{throw 1}catch{using r=resource;events.push('body')}`],
   ['finally', `try{events.push('body')}finally{using r=resource;}`],
   ['throw', `try{{using r=resource;throw 'body'}}catch(e){events.push(e)}`]
@@ -80,11 +80,11 @@ it('resumes nested scopes and preserves the pending throw across successive chec
 });
 
 it.each([false,true].flatMap(async=>['case','default','from-default'].map(clause=>({async,clause}))))(
-  'resumes switch disposal after empty $clause fallthrough (async=$async)',async({async,clause})=>{
-    const source=`const events=[];switch(${clause==='from-default'?3:1}){
-      ${clause==='from-default'?'default:':'case 1:'}
+  'resumes block disposal after empty switch $clause fallthrough (async=$async)',async({async,clause})=>{
+    const source=`const events=[];{
       ${async?'await using':'using'} r={${async?'async ':''}[Symbol.${async?'asyncDispose':'dispose'}](){events.push('dispose');${async?'await 0;':''}mark();events.push('done')}};
-      events.push('body');${clause==='default'?'default:':'case 2:'}}
+      switch(${clause==='from-default'?3:1}){${clause==='from-default'?'default:':'case 1:'}
+      events.push('body');${clause==='default'?'default:':'case 2:'}}}
       events.push('after');return events;`;
     const entered=Promise.withResolvers<void>();
     const execution=run(source,{bindings:{mark:declareHostOperation(()=>entered.resolve(),'re-issue')}});

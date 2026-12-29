@@ -31,7 +31,7 @@ it.each([
 });
 
 it('restores async generator settlement independently and checks its ownership',async()=>{
-  const source='let calls=0;async function* g(){calls++;yield 7}return [(await g().next()).value,calls]';
+  const source="let calls=0;Object.defineProperty(Object.prototype,'then',{configurable:true,get(){if(Object.hasOwn(this,'done')){let a=1;let b=a+1}return undefined}});async function* g(){calls++;yield 7}const result=await g().next();delete Object.prototype.then;return [result.value,calls]";
   let snapshot:RunSnapshot|undefined;
   for(let slice=0;slice<80;slice++){
     const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});

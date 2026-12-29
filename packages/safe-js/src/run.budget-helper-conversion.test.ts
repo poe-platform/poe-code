@@ -21,7 +21,7 @@ it.each([
   expect(result).toMatchObject({ok:true,returnValue:expected});
 });
 
-it.each(["limit", "next", "join", "member"])("does not restart an opaque native failure inside helper %s",async phase=>{
+it.each(["limit", "next", "join", "member"])("resumes JSON parsing inside helper %s without repeating its caller",async phase=>{
   const source=phase==="join"
     ?"let calls=0;const value={toString(){calls++;if(calls===1)JSON.parse('[1,2,3,4,5]');return 'x'}};[value].join();return calls;"
     :phase==="member"
@@ -29,14 +29,15 @@ it.each(["limit", "next", "join", "member"])("does not restart an opaque native 
     :phase==="limit"
     ?"let calls=0;const n={valueOf(){calls++;if(calls===1)JSON.parse('[1,2,3,4,5]');return 1}};const h=[1].values().take(n);return calls;"
     :"let calls=0;const it={get next(){calls++;if(calls===1)JSON.parse('[1,2,3,4,5]');return ()=>({done:true})}};const h=Iterator.prototype.take.call(it,1);return calls;";
-  let snapshot:RunSnapshot|undefined;
+  let snapshot:RunSnapshot|undefined,result;
   for(let slice=0;slice<100;slice++){
     const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
-    await expect(task).rejects.toMatchObject({code:"budgetExceeded",budget:"steps"});
+    try{result=await task;break;}
+    catch(error){expect(error).toMatchObject({code:"budgetExceeded",budget:"steps"});}
     snapshot=JSON.parse(await dump(task,{onFailure:"checkpoint"}));
-    if(snapshot?.execution===undefined)return;
+    expect(snapshot?.execution).toBeDefined();
   }
-  throw new Error("No opaque native failure encountered.");
+  expect(result).toMatchObject({ok:true,returnValue:1});
 });
 
 it("validates saved helper limits and preparation phases",async()=>{

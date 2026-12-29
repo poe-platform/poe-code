@@ -93,6 +93,12 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
     const obj = cursor as Record<string, unknown>;
 
     if (seg === "") {
+      // Bare array markers and typed null reset the terminal field, even if
+      // its previous value was a scalar or map.
+      if (isLast && value === null) {
+        obj[currentKey] = [];
+        return;
+      }
       if (!Object.hasOwn(obj, currentKey)) {
         obj[currentKey] = [];
       } else if (!Array.isArray(obj[currentKey])) {
@@ -189,6 +195,9 @@ export async function handleApiCommand(
 
   const outputFlags = ["jq", "template", "silent", "verbose"].filter(name => parsed.flags.get(name));
   if (outputFlags.length > 1) throw new Error("only one of --jq, --template, --silent, or --verbose may be used");
+  const inputFlag = getStringFlag(parsed, "input");
+  const paginate = getBoolFlag(parsed, "paginate");
+  if (paginate && inputFlag !== undefined) throw new Error("cannot use --paginate with --input");
   const cacheFlag = getStringFlag(parsed, "cache");
   const cacheMs = cacheFlag === undefined ? 0 : cacheDuration(cacheFlag);
   const verbose = getBoolFlag(parsed, "verbose");
@@ -228,7 +237,6 @@ export async function handleApiCommand(
 
   const rawFields = getRawStringArrayFlag(parsed, "raw-field");
   const typedFields = getRawStringArrayFlag(parsed, "field");
-  const inputFlag = getStringFlag(parsed, "input");
   const hasFields = rawFields.length > 0 || typedFields.length > 0 || inputFlag !== undefined;
 
   const isGraphQl = endpoint === "graphql" || endpoint === "/graphql";
@@ -241,7 +249,7 @@ export async function handleApiCommand(
       const eqIdx = item.indexOf("=");
       if (eqIdx === -1) {
         if (!item.endsWith("[]")) throw new Error(`invalid key: ${JSON.stringify(item)}`);
-        setNestedField(payload, item.slice(0, -2), []);
+        setNestedField(payload, item, null);
         continue;
       }
       const key = item.slice(0, eqIdx);
@@ -332,7 +340,6 @@ export async function handleApiCommand(
     headers.accept = previews.map((name, index) => `application/vnd.github.${name}-preview${index === 0 ? "+json" : ""}`).join(", ");
   }
 
-  const paginate = getBoolFlag(parsed, "paginate");
   const slurp = getBoolFlag(parsed, "slurp");
   const includeHeaders = getBoolFlag(parsed, "include");
   const silent = getBoolFlag(parsed, "silent");

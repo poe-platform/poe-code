@@ -100,6 +100,7 @@ import { restoreSandboxArrayIterator } from "../interp/array-iterator.js";
 import { restoreSandboxStringIterator } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
 import { disposableStackStates, type DisposableResource } from "../interp/disposable-stack.js";
+import { textEncoderInstances } from "../interp/globals/text-encoder.js";
 import { asyncDisposableStackStates, asyncCleanupStates, createAsyncCleanupHandler, type AsyncCleanupState, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
@@ -2298,6 +2299,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         setSandboxPrototype(value as object, deserializeValue(objectState.prototype, state) as object | null, valueBudget);
       if (serialized.kind === "guest-object" && serialized.errorType !== undefined)
         sandboxErrorTypes.set(value as object, serialized.errorType);
+      if (serialized.kind === "guest-object" && serialized.textEncoder === true)
+        textEncoderInstances.add(value as object);
       if (serialized.kind !== "module-function" && serialized.kind !== "host-function")
         restorePropertyDescriptors(target, objectState.properties, entry => deserializeValue(entry as SerializedSnapshotValue, state));
       if (objectState.privateElements !== undefined)

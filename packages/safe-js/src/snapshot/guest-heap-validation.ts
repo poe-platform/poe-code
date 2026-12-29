@@ -1623,7 +1623,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-object" || node.kind === "guest-array") {
-    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype"]);
+    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype", "textEncoder"]);
+    if (Object.hasOwn(node, "textEncoder") && node.textEncoder !== true) throw new TypeError("Invalid TextEncoder brand.");
     if (Object.hasOwn(node, "realm") && (node.templateNodeId === undefined || !Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid template realm identity.");
     if (node.dynamicSource !== undefined) {

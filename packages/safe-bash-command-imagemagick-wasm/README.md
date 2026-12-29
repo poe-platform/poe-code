@@ -15,7 +15,7 @@ Bun, browsers and Web Workers. Read and write virtual files or pipe binary pixel
 import { imagemagickCommands, preloadImageMagickWasm } from "safe-bash-command-imagemagick-wasm";
 
 await preloadImageMagickWasm();
-shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
+shell.use(imagemagickCommands());
 ```
 
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
@@ -43,17 +43,19 @@ for file output; `+synchronize` clears it. Unsupported requests fail before
 replacing the destination, and synchronization failures produce a nonzero exit
 status. Memory filesystems synchronize their in-memory state.
 
-The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
-`memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
+The compiled Wasm engine starts with 32 MiB and can grow to 512 MiB.
+Callers can opt into a smaller `memoryBytes` ceiling.
 Cancellation and deadlines interrupt active Wasm computation, including long image filters.
 Memory reservations are released after the worker retires; file, stream, operation,
-and timeout limits bound each invocation. Host worker
+and timeout limits apply only when supplied by the caller. Host worker
 overhead requires a separate process memory limit. `magick` conversions, `convert`, and
 `magick -script` stage filesystem writes and publish them only after successful
 execution, preserving existing images on failed operators, resource limits, or
-cancellation. Scratch files share the staging budget and are never published.
-Other ImageMagick subcommands retain their own write behavior. Staging has its own `memoryBytes` ceiling and memory reservation;
-`maxFileBytes` still bounds file writes. Script bytes and image reads share
+cancellation. Scratch files are never published.
+Other ImageMagick subcommands retain their own write behavior. Staging has no
+default quota; its owned file buffers reserve actual allocations against any
+supplied shell memory budget, independently of the Wasm heap capacity.
+Caller-supplied `maxFileBytes` still bounds file writes. Script bytes and image reads share
 `maxInputBytes`. Upstream rejects nested scripts, preventing recursion and cycles.
 Use explicit `-read` and `-write` operations, for example:
 

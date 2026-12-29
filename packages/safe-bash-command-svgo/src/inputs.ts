@@ -158,42 +158,39 @@ export async function collectInputs(
   return jobs;
 }
 
-// One bounded buffer avoids retaining a separate allocation for every stdin chunk.
+// Decode incrementally so an absent input policy never becomes an allocation size.
 export function inputReader(context: CommandContext, limits: SvgoLimits, reserve: (bytes: number) => void) {
   let total = 0;
   return async (name: string | undefined, literal?: string): Promise<string> => {
     context.signal.throwIfAborted();
     context.checkBudget?.();
     const remaining = limits.maxInputBytes - total;
-    // Input buffer, decoded UTF-16 string, and one filesystem read chunk overlap.
-    reserve(remaining * 3 + 65536);
-    const buffer = new Uint8Array(remaining);
-    let size = 0;
-    if (literal !== undefined) {
-      const encoded = new TextEncoder().encodeInto(literal, buffer);
-      if (encoded.read !== literal.length) throw new UsageError("input byte limit exceeded");
-      size = encoded.written;
-      total += size;
-      context.inputBudget?.check(total);
-    } else {
-      const source = name === undefined ? readBytes(context.stdin, context.signal)
+    if (literal !== undefined && literal.length > remaining)
+      throw new UsageError("input byte limit exceeded");
+    // One filesystem read chunk, or the encoded literal, is owned by this reader.
+    reserve(literal === undefined ? 65536 : literal.length * 3);
+    const source = literal !== undefined ? [new TextEncoder().encode(literal)]
+      : name === undefined ? readBytes(context.stdin, context.signal)
         : readFuseFileStream(context.fs, pathOf(context, name), { signal: context.signal, maxBytes: remaining, chunkSize: 65536 });
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let result = "";
+    try {
       for await (const bytes of source) {
         context.signal.throwIfAborted();
         context.checkBudget?.();
         total += bytes.length;
         context.inputBudget?.check(total);
         if (total > limits.maxInputBytes) throw new UsageError("input byte limit exceeded");
+        // Decoded UTF-16 pieces and the flattened result can overlap.
+        reserve(bytes.length * 4 + 64);
         for (let offset = 0; offset < bytes.length; offset += 65536) {
           context.checkBudget?.();
-          buffer.set(bytes.subarray(offset, offset + 65536), size + offset);
+          result += decoder.decode(bytes.subarray(offset, offset + 65536), { stream: true });
         }
-        size += bytes.length;
       }
-    }
-    context.checkBudget?.();
-    try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size)); }
-    catch (error) {
+      context.checkBudget?.();
+      return result + decoder.decode();
+    } catch (error) {
       if (error instanceof TypeError) throw new UsageError("input is not valid UTF-8");
       throw error;
     }

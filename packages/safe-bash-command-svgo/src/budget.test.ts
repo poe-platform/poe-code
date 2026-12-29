@@ -43,27 +43,31 @@ test.each([new RangeError("owner range"), new SyntaxError("owner syntax"), undef
 
 
 test.each(["out.svg", "in.svg", "-"])("honors a later refusal without publishing to %s", async output => {
-  const accepted = await fixture(output);
-  let total = 0;
-  expect(await createSvgoCommand().execute({ ...accepted.context, checkBudget() { total++; } })).toEqual({ exitCode: 0 });
-  expect(total).toBeGreaterThan(10);
-  expect(accepted.stderr).not.toHaveBeenCalled();
-  const optimized = output === "-"
-    ? accepted.stdout.mock.calls.map(([bytes]) => new TextDecoder().decode(bytes)).join("")
-    : new TextDecoder().decode(await readFuseFile(accepted.fs, "/" + output));
-  expect(optimized).toContain('<path fill="red"');
+  // Compare the same work checkpoints without timing-dependent guest yields.
+  const now = vi.spyOn(performance, "now").mockReturnValue(0);
+  try {
+    const accepted = await fixture(output);
+    let total = 0;
+    expect(await createSvgoCommand().execute({ ...accepted.context, checkBudget() { total++; } })).toEqual({ exitCode: 0 });
+    expect(total).toBeGreaterThan(10);
+    expect(accepted.stderr).not.toHaveBeenCalled();
+    const optimized = output === "-"
+      ? accepted.stdout.mock.calls.map(([bytes]) => new TextDecoder().decode(bytes)).join("")
+      : new TextDecoder().decode(await readFuseFile(accepted.fs, "/" + output));
+    expect(optimized).toContain('<path fill="red"');
 
-  const stopped = await fixture(output);
-  const reason = new RangeError("refused before publication");
-  let checks = 0;
-  await expect(createSvgoCommand().execute({ ...stopped.context, checkBudget() {
-    if (++checks === total) throw reason;
-  } })).rejects.toBe(reason);
-  expect(checks).toBe(total);
-  expect(stopped.stdout).not.toHaveBeenCalled();
-  expect(stopped.stderr).not.toHaveBeenCalled();
-  expect(new TextDecoder().decode(await readFuseFile(stopped.fs, "/out.svg"))).toBe("original");
-  expect(new TextDecoder().decode(await readFuseFile(stopped.fs, "/in.svg"))).toBe(stopped.source);
+    const stopped = await fixture(output);
+    const reason = new RangeError("refused before publication");
+    let checks = 0;
+    await expect(createSvgoCommand().execute({ ...stopped.context, checkBudget() {
+      if (++checks === total) throw reason;
+    } })).rejects.toBe(reason);
+    expect(checks).toBe(total);
+    expect(stopped.stdout).not.toHaveBeenCalled();
+    expect(stopped.stderr).not.toHaveBeenCalled();
+    expect(new TextDecoder().decode(await readFuseFile(stopped.fs, "/out.svg"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(stopped.fs, "/in.svg"))).toBe(stopped.source);
+  } finally { now.mockRestore(); }
 });
 
 test("consults the owner during a nonterminating optimization plugin", async () => {

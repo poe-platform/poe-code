@@ -143,8 +143,27 @@ test('linear memory is bounded and its invocation reservation retires after fail
     });
     assert.equal(result.exitCode, 1);
     assert.ok(Buffer.concat(stderr).toString().toLowerCase().includes('cache') || Buffer.concat(stderr).toString().toLowerCase().includes('memory'));
-    assert.equal(reserved, 2 * 32 * 1024 * 1024 + 3 * 65536);
+    assert.ok(reserved >= 32 * 1024 * 1024 + 2 * 65536);
     assert.equal(released, reserved);
+  } finally { await fs.destroy(); }
+});
+
+for (const reason of [new Error('staging memory refused'), undefined]) test(`staging allocation preserves caller memory refusal and existing output: ${reason}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  let live = 0;
+  try {
+    await writeFuseFile(fs, '/output', new TextEncoder().encode('KEEP'));
+    await assert.rejects(Promise.resolve(createMagickCommand().execute({
+      command: 'magick', args: ['-size', '1x1', 'xc:red', '-depth', '8', 'rgba:/output'],
+      fs, cwd: '/', env: {}, stdin: toByteSource(''), signal: AbortSignal.timeout(5000),
+      stdout: { async write() {} }, stderr: { async write() {} },
+      memoryBudget: { reserve(bytes) {
+        if (bytes !== 65536 && bytes < 32 * 1024 * 1024) throw reason;
+        live += bytes; return () => { live -= bytes; };
+      } },
+    })), error => error === reason);
+    assert.equal(live, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/output')), 'KEEP');
   } finally { await fs.destroy(); }
 });
 

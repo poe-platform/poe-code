@@ -17,7 +17,7 @@ export function preloadImageMagickWasm(directory = new URL('./runtime/', import.
 }
 
 function command(name: string, options: ImageMagickCommandOptions): CommandDefinition {
-  const limits = mediaWasmLimits(options.limits);
+  const limits = mediaWasmLimits(options.limits, 512 * 1024 * 1024);
   return { name, runtimeIdentity: commandRuntimeIdentity, description: `Run upstream ImageMagick ${name} in WebAssembly`,
     async execute(context) {
       context.signal.throwIfAborted();

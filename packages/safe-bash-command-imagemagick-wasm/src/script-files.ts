@@ -4,14 +4,18 @@ import type { CommandContext } from 'safe-bash-contracts';
 import { runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 
 export async function runMagickFiles(context: CommandContext, runtime: MediaWasmRuntime, limits: MediaWasmLimits) {
-  const stagingBytes = limits.memoryBytes;
-  const release = context.memoryBudget?.reserve(stagingBytes + 65536);
-  const upper = createMemoryFuseFileSystem({ maxRetainedBytes: stagingBytes, maxFileBytes: limits.maxFileBytes });
-  // The overlay limit bounds the whole copy-up, not each transferred chunk.
-  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: stagingBytes });
+  const release = context.memoryBudget?.reserve(65536);
+  let budgetFailure: { reason: unknown } | undefined;
+  const upper = createMemoryFuseFileSystem({ maxFileBytes: limits.maxFileBytes }, context.memoryBudget && {
+    reserve(bytes) {
+      try { return context.memoryBudget!.reserve(bytes); }
+      catch (reason) { budgetFailure = { reason }; throw reason; }
+    },
+  });
+  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper });
   try {
     // Exclusive scratch creation cannot be guarded against a remote lower layer.
-    // A private mount shares the staging budget without entering that overlay.
+    // A private mount shares allocation admission without entering that overlay.
     const scratchPath = '/.magick-' + crypto.randomUUID();
     await mkdirFusePath(upper, scratchPath, { signal: context.signal });
     const scratch = await resolveFusePath(upper, scratchPath, { signal: context.signal });
@@ -22,7 +26,12 @@ export async function runMagickFiles(context: CommandContext, runtime: MediaWasm
     // Delegate scratch links cannot cross authority layers; ImageMagick copies.
     delete fs.symlink;
     try {
-      const result = await runMediaWasm({ ...context, fs, env: { ...context.env, MAGICK_TEMPORARY_PATH: scratchPath } }, runtime, limits);
+      const result = await runMediaWasm({ ...context, fs,
+        ...(context.memoryBudget ? { checkBudget() {
+          if (budgetFailure) throw budgetFailure.reason;
+          context.checkBudget?.();
+        } } : {}),
+        env: { ...context.env, MAGICK_TEMPORARY_PATH: scratchPath } }, runtime, limits);
       if (result.exitCode !== 0) return result;
       // Only surviving writes are copied up. Scratch files removed by ImageMagick
       // have already disappeared; failed invocations discard the entire upper layer.

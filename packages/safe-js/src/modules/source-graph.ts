@@ -774,6 +774,7 @@ export class SourceModuleGraph {
         for (;;) {
           const member=this.evaluationStack.pop()!;
           member.onStack=false;
+          member.dependencyIndex=undefined;
           member.cycleRoot=record;
           if (member===record) break;
         }

@@ -12,6 +12,31 @@ const source = `async function createMedia() {
   await new Promise(() => {});
 }`;
 
+for (const reason of [new Error('first refusal'), undefined]) {
+  test(`filesystem dispatch preserves the first owner refusal: ${String(reason)}`, async t => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const fs = createMemoryFuseFileSystem();
+    let checks = 0, reserved = 0;
+    try {
+      await assert.rejects(runMediaWasm({ command: 'media', args: [], cwd: '/', env: {}, fs,
+        stdin: toByteSource(''), signal: new AbortController().signal,
+        stdout: { async write() { assert.fail('unexpected output'); } },
+        stderr: { async write() { assert.fail('unexpected diagnostic'); } },
+        checkBudget() {
+          if (++checks === 2) throw reason;
+          if (checks > 2) throw new Error('later refusal must not replace the first');
+        },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      }, { module, threaded: false, source: `async function createMedia() {
+        require('node:worker_threads').parentPort.postMessage({ op: 'readdir', args: ['/'] });
+        await new Promise(() => {});
+      }` }, mediaWasmLimits()), error => error === reason);
+      assert.equal(checks, 2);
+      assert.equal(reserved, 0);
+    } finally { await fs.destroy(); }
+  });
+}
+
 test('unlimited execution creates no deadline and still respects owner cancellation', async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const reason = new Error('owner cancelled');

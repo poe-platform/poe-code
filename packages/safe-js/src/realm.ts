@@ -837,7 +837,8 @@ class RealmState {
     options: CallbackOptions = {},
     completeSynchronous?: () => void
   ): Promise<unknown> {
-    if (this.disposal === undefined && (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
+    if (this.disposal === undefined && this.active === undefined && this.pendingCallbacks.size === 0 &&
+        (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
       await this.dispose();
     this.assertOpen();
     const closure = readGuestCallback(callback, this);
@@ -1604,7 +1605,8 @@ class RealmState {
   }
 
   async perform<Result>(task: () => Promise<Result>, failed?: (result: Result) => boolean): Promise<Result> {
-    if (this.disposal === undefined && (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
+    if (this.disposal === undefined && this.active === undefined && this.pendingCallbacks.size === 0 &&
+        (this.closed || this.failure !== undefined) && this.options.callbackScheduling !== "after-prefix")
       await this.dispose();
     this.assertOpen();
     if (this.active !== undefined) throw new SandboxError("reentry");

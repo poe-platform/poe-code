@@ -9,7 +9,7 @@ import { isFatalHostError } from "../host-call.js";
 import { createIteratorHelperFrame, iteratorHelperMethods } from "../iterator-helper-frame.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../iterator-helper.js";
 import type { IteratorWrapperState } from "../iterator-wrapper.js";
-import { getSandboxPrototype, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
+import { getSandboxPrototype, materializeFunctionProperties, storePrototype } from "../object-model.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
@@ -31,6 +31,7 @@ export function installJointIteratorHelpers(
       const budget = realmBudget.forExecution(caller?.execution?.budget ?? realmBudget);
       const context = callContext(caller);
       const frame = context.iteratorHelperFrame ?? createIteratorHelperFrame(method, context.thisValue);
+      delete frame.checkpoint;
       if(frame.phase==="init") {
         if(inputs===null || typeof inputs!=="object")throw new TypeError("Joint iteration inputs must be objects.");
         if(options!==undefined && (options===null || typeof options!=="object"))throw new TypeError("Iterator options must be an object.");
@@ -46,7 +47,7 @@ export function installJointIteratorHelpers(
       let originalError:unknown;
       try {
         for(;;) {
-          budget.visitNode();
+          if(!frame.visited){budget.visitNode();frame.visited=true;}
           const joint=creation.joint;
           try {
             switch(frame.phase) {
@@ -152,13 +153,14 @@ export function installJointIteratorHelpers(
                 if(frame.throwing)throw context.iteratorHelperFrame===undefined?originalError:frame.error;
                 const helper:SandboxObject=Object.create(null);
                 iteratorHelperStates.set(helper,{method,status:"start",joint:joint!,creator:closure,callback:undefined,remaining:0,index:0});
-                setSandboxPrototype(helper,prototype,budget);
+                storePrototype(helper,prototype);
                 checkpoint(helper,0,true);return helper;
               }
               default:throw new TypeError("Invalid joint iterator construction phase.");
             }
           } catch(error) {
             if(isFatalSandboxError(error) || isFatalHostError(error) || joint===undefined || frame.phase==="zip-finish")throw error;
+            delete frame.visited;
             delete creation.property;
             if(frame.throwing) {
               if(frame.position!>=0)joint.cursors[frame.position!]=null;
@@ -171,7 +173,11 @@ export function installJointIteratorHelpers(
             }
             frame.closeMethod=undefined;frame.phase="close-method";
           }
+          delete frame.visited;
         }
+      } catch(error){
+        if(isFatalSandboxError(error) && error.budget==="steps" && context.iteratorHelperFrame!==undefined)frame.checkpoint=true;
+        throw error;
       } finally {release();}
     } });
     iteratorHelperMethods.set(closure,method);

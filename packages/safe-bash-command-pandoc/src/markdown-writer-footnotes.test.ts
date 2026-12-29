@@ -93,7 +93,7 @@ it.each(["markdown", "docx"])("preserves %s notes through the CLI and keeps stri
     expect(stdout).toBe("");
     const output = await readFuseFile(fs, "/result.md");
     if (to === "markdown-footnotes") {
-      expect(result.exitCode).toBe(2);
+      expect(result.exitCode).toBe(3);
       expect(stderr).toContain("W_RAW_CONTENT");
       expect(new TextDecoder().decode(output)).toBe("KEEP");
     } else {

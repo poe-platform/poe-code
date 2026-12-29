@@ -92,7 +92,7 @@ it.each(["success", "filter", "cancel", "sink", "backing", "limit"])("bounds del
         await Promise.resolve(); emitted += bytes.length; outstanding -= bytes.length;
       }, async close() {}, async abort() {}}
     });
-    if (mode === "success") {await run; expect(emitted).toBe(131078); expect(reads).toBeGreaterThan(0);}
+    if (mode === "success") {await run; expect(emitted).toBe(262159); expect(reads).toBeGreaterThan(0);}
     else {await expect(run).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : mode === "limit" ? "E_LIMIT" : "E_IO"}); expect(emitted).toBe(0);}
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}

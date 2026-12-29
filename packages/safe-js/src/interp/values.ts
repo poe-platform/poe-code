@@ -1,4 +1,5 @@
 import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
+import {textEncoderInstances} from "./globals/text-encoder.js";
 import {isCapturedException} from "./exceptions.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
@@ -933,6 +934,8 @@ export function* cloneStructuredGraph(
     throw new DOMException("Iterator objects cannot be structured cloned.", "DataCloneError");
   if (disposableStackStates.has(value) || asyncDisposableStackStates.has(value))
     throw new DOMException("Disposable stacks cannot be structured cloned.", "DataCloneError");
+  if (textEncoderInstances.has(value))
+    throw new DOMException("TextEncoder instances cannot be structured cloned.", "DataCloneError");
   if (isLiveCapability(value)) throw new DOMException("Capabilities cannot be structured cloned.", "DataCloneError");
   const existing = state.seen.get(value);
   if (existing !== undefined) return existing;
@@ -2430,7 +2433,7 @@ function* copyToSandboxNode(
     throw new DOMException("Weak state cannot be structured cloned.", "DataCloneError");
   if (state.structuredClone && typeof value === "object" && value !== null &&
       (isSandboxArguments(value) || iteratorHelperStates.has(value) || iteratorWrapperStates.has(value) ||
-       disposableStackStates.has(value) || asyncDisposableStackStates.has(value)))
+       disposableStackStates.has(value) || asyncDisposableStackStates.has(value) || textEncoderInstances.has(value)))
     throw new DOMException("Runtime state cannot be structured cloned.", "DataCloneError");
   if (state.structuredClone && (isSandboxArrayIterator(value) || isSandboxStringIterator(value) ||
       isSandboxCollectionIterator(value) || isSandboxRegExpIterator(value)))

@@ -1,7 +1,7 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { parseSourceModule } from "./parser.js";
 import { CompactSourcePositions } from "./compact-spans.js";
-import { compactTokenReader } from "./compact-tokens.js";
+import { CompactTokens, compactTokenReader } from "./compact-tokens.js";
 import * as tokenizer from "./tokenizer.js";
 
 it.each([
@@ -9,18 +9,11 @@ it.each([
   "export const alpha = ((beta) => beta);",
   "export const alpha = ((beta));"
 ])("reads compiler tokens without converting parser indices to property keys: %s", source => {
-  const tokenizeCompact = tokenizer.tokenizeCompact;
-  let parsing = false;
-  const tokenize = vi.spyOn(tokenizer, "tokenizeCompact").mockImplementation((...args) => {
-    const tokens = tokenizeCompact(...args);
-    parsing = true;
-    return tokens;
-  });
   const NativeNumber = Number;
   let convertedIndices = 0;
   globalThis.Number = new Proxy(NativeNumber, {
     apply(target, receiver, args) {
-      if (parsing) convertedIndices++;
+      convertedIndices++;
       return Reflect.apply(target, receiver, args);
     }
   });
@@ -31,7 +24,6 @@ it.each([
     });
   } finally {
     globalThis.Number = NativeNumber;
-    tokenize.mockRestore();
   }
   expect(result.module.body).toHaveLength(1);
   expect(result.requests).toEqual([]);
@@ -81,4 +73,14 @@ it("does not certify ordinary arrays or foreign proxies by inspecting their prop
   }
   expect(known).toBe(read);
   expect(unknown).toBeUndefined();
+});
+
+it("keeps source-owned coordinates while the parser reads the newest token", () => {
+  const positions = new CompactSourcePositions("alpha;");
+  const lexer = new tokenizer.Lexer("alpha;", {}, new CompactTokens(positions, true));
+  const first = lexer.readToken(0);
+  expect(first.start).toBe(positions.position(0));
+  expect(first.end).toBe(positions.position(5));
+  lexer.readToken(1);
+  expect(lexer.readToken(0).start).toBe(first.start);
 });

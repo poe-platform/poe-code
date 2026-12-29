@@ -2,11 +2,11 @@ import {SnapshotValidationError} from "../error/shape.js";
 import {compilationSyntax, dynamicCompilations, finishDynamicCompilation, type DynamicCompilationProgress, type DynamicCompilationSyntax} from "./dynamic-compilation.js";
 export type {DynamicCompilationProgress} from "./dynamic-compilation.js";
 import { CompactSourcePositions, compactSourceSpan, compactDerivedPosition } from "./compact-spans.js";
-import { compactTokenReader } from "./compact-tokens.js";
+import { CompactTokens } from "./compact-tokens.js";
 import { CompactModuleAst, compilerElements, compilerField } from "./compact-module-ast.js";
 import { boundIdentifiers } from "./bindings.js";
 import { validatePrivateNames } from "./private-names.js";
-import { RESERVED_IDENTIFIER_SPELLINGS, tokenize, tokenizeCompact, type Position, type Token } from "./tokenizer.js";
+import { RESERVED_IDENTIFIER_SPELLINGS, Lexer, type Position, type Token } from "./tokenizer.js";
 import { assignCompactIds, assignIds } from "./assign-ids.js";
 import { evalFunctionDeclarations, functionSources, functionStrictness, templateSources } from "./function-source.js";
 import { formatParseError } from "./format-error.js";
@@ -656,7 +656,7 @@ export function parse(source: string, filename = "<input>", owner?: CompileOwner
   try {
     const result = assignIds(
       new Parser(
-        tokenize(source, { allowRegexLiterals: true, compilation }),
+        new Lexer(source, { allowRegexLiterals: true, compilation }),
         source,
         compilation
       ).parseTopLevel()
@@ -688,7 +688,7 @@ export function parseModule(source: string, filename = "<input>", owner?: Compil
   try {
     const result = assignIds(
       new Parser(
-        tokenize(source, { allowRegexLiterals: true, statementList: true, compilation }),
+        new Lexer(source, { allowRegexLiterals: true, statementList: true, compilation }),
         source,
         compilation
       ).parseModule()
@@ -723,11 +723,11 @@ export function parseSourceModule(
       throw new SandboxError({budget: "stringLength", current: source.length, limit});
     owner?.budget.visitNode(source.length);
     const tokenOptions = {allowRegexLiterals: true, statementList: true, compilation, sharedPositions: options.sharedPositions};
-    const tokens = options.compactAst
-      ? tokenizeCompact(source, tokenOptions, new CompactSourcePositions(source), true)
-      : tokenize(source, tokenOptions);
+    const lexer = options.compactAst
+      ? new Lexer(source, {...tokenOptions, sharedPositions: true}, new CompactTokens(new CompactSourcePositions(source), true))
+      : new Lexer(source, tokenOptions);
     parser = new Parser(
-      tokens,
+      lexer,
       source, compilation, "top-level",
       {...ordinaryFunctionContext, newTarget: false, return: false, requireAsyncAwait: true,
         grammar: {await: true, yield: false, strict: true}}, true, syntax
@@ -771,7 +771,7 @@ export function parseExecutableModule(
   try {
     const result = assignIds(
       new Parser(
-        tokenize(source, { allowRegexLiterals: true, statementList: true, compilation }),
+        new Lexer(source, { allowRegexLiterals: true, statementList: true, compilation }),
         source,
         compilation,
         "top-level",
@@ -895,10 +895,10 @@ export function buildDynamicCompilationSyntax(progress: DynamicCompilationProgre
         allowRegexLiterals: true, statementList: true, allowLegacyNumbers: true, allowLegacyEscapes: true,
         allowHtmlComments: true, compilation
       };
-      const tokens = input.compactAst
-        ? tokenizeCompact(source, tokenOptions, new CompactSourcePositions(source), true)
-        : tokenize(source, tokenOptions);
-      const parser = new Parser(tokens, source, compilation, "normal", {
+      const lexer = input.compactAst
+        ? new Lexer(source, {...tokenOptions, sharedPositions: true}, new CompactTokens(new CompactSourcePositions(source), true))
+        : new Lexer(source, tokenOptions);
+      const parser = new Parser(lexer, source, compilation, "normal", {
         grammar, newTarget: context.newTarget === true,
         superProperty: context.superProperty === true, superCall: context.superCall === true,
         arguments: context.arguments !== false, return: false, await: false, strictAwait: true
@@ -919,7 +919,7 @@ export function buildDynamicCompilationSyntax(progress: DynamicCompilationProgre
       const bodySource = `{\n${body}\n}`;
       const source = `${prefix} anonymous(${parameters}\n) ${bodySource}`;
       const createParser = (text: string, statementList = false) => new Parser(
-        tokenize(text, {allowRegexLiterals: true, statementList, allowLegacyNumbers: true, allowLegacyEscapes: true, allowHtmlComments: true, compilation}), text, compilation,
+        new Lexer(text, {allowRegexLiterals: true, statementList, allowLegacyNumbers: true, allowLegacyEscapes: true, allowHtmlComments: true, compilation}), text, compilation,
         kind, {...ordinaryFunctionContext, grammar: {
           await: kind === "async" || kind === "async-generator",
           yield: kind === "generator" || kind === "async-generator", strict: false
@@ -956,26 +956,26 @@ const ordinaryFunctionContext: LexicalParseContext = {
 };
 
 class Parser {
-  private readonly readToken: (index: number) => Token | undefined;
+  private readonly readToken: (index: number) => Token;
   private index = 0;
-  private readonly closingParentheses = new Map<number, number>();
   private allowIn = true;
   private breakableDepth = 0;
   private readonly conditionalDepths = new WeakMap<object, number>();
   private ifStatementDepth = 0;
   private loopDepth = 0;
   private activeLabels = new Map<string, boolean>();
-  private forInInitializerEnd?: Token;
   private readonly scopes: ParserScope[] = [new Map()];
   private readonly functionScopes = new WeakSet<ParserScope>();
   private readonly parenthesizedNodes = new WeakSet<Expression>();
+  private coverErrors = new Map<object, Error>();
+  private readonly patternTrailingCommas = new WeakMap<object, Token>();
   private readonly varNames = new WeakMap<ParserScope, Set<string>>();
   private readonly sourceExportNames = new Set<string>();
   private readonly sourceLocalExports = new Map<string, Identifier>();
   private astStorage?: CompactModuleAst;
 
   constructor(
-    private readonly tokens: Token[],
+    private readonly lexer: Lexer,
     private readonly source: string,
     private readonly compilation?: CompileScope,
     private functionContext: FunctionParseContext = "top-level",
@@ -985,16 +985,8 @@ class Parser {
     private readonly importSpecifiers?: ReadonlySet<string>,
     private conditionalExpressionDepth = 0
   ) {
-    this.readToken = compactTokenReader(tokens) ?? (index => tokens[index]);
+    this.readToken = lexer.readToken.bind(lexer);
     this.functionScopes.add(this.scopes[0]!);
-    const openings: number[] = [];
-    for (let index = 0; index < tokens.length; index++) {
-      const token = this.readToken(index)!;
-      if (token.type !== "punctuator") continue;
-      if (token.value === "(") openings.push(index);
-      else if (token.value === ")" && openings.length > 0)
-        this.closingParentheses.set(openings.pop()!, index);
-    }
   }
 
   enableCompactAst(): void {
@@ -1006,7 +998,7 @@ class Parser {
     this.astStorage?.finish();
   }
 
-  get position(): Position { return (this.readToken(this.index) ?? this.readToken(this.tokens.length - 1)!).start; }
+  get position(): Position { return this.readToken(this.index).start; }
 
   private withFunctionSource<T extends FunctionNode | ClassNode>(node: T): T {
     if ((node.type === "FunctionDeclaration" || node.type === "FunctionExpression") &&
@@ -1166,16 +1158,18 @@ class Parser {
     };
   }
 
-  private parseExpression(options: ExpressionParseOptions = {}, entry: "expression" | "left" = "expression"): ParsedExpression {
+  private parseExpression(options: ExpressionParseOptions, entry: "for-head"): {node: Expression | ArrayPattern | ObjectPattern; parenthesized: boolean};
+  private parseExpression(options?: ExpressionParseOptions, entry?: "expression" | "left"): ParsedExpression;
+  private parseExpression(options: ExpressionParseOptions = {}, entry: "expression" | "left" | "for-head" = "expression"): {node: Expression | ArrayPattern | ObjectPattern; parenthesized: boolean} {
     type Operator = { left: ParsedExpression; operator: BinaryOperator | LogicalOperator; precedence: number };
     type PropertyHead = {
       start: Position; key?: Expression; token?: Token; computed: boolean;
-      accessor?: "get" | "set"; asyncToken?: Token; generatorToken?: Token;
+      accessor?: "get" | "set"; asyncToken?: Token; generatorToken?: Token; shorthand?: boolean;
     };
     type Frame =
       | { kind: "expression"; options: ExpressionParseOptions; started?: boolean;
           previousAllowIn?: boolean; expressions: Expression[] }
-      | { kind: "assignment"; phase: "start" | "left" | "right";
+      | { kind: "assignment"; phase: "start" | "left" | "right"; startOffset?: number;
           left?: ParsedExpression | { node: ArrayPattern | ObjectPattern; parenthesized: false }; operator?: AssignmentOperator }
       | { kind: "conditional"; phase: "start" | "test" | "consequent" | "alternate";
           token?: Token; test?: ParsedExpression; consequent?: ParsedExpression; previousDepth?: number }
@@ -1186,17 +1180,20 @@ class Parser {
       | { kind: "primary" }
       | { kind: "yield"; token: Token; delegate: boolean }
       | { kind: "import"; token: Token; phase: "source" | "options"; source?: Expression }
-      | { kind: "group"; start: Token; started?: boolean }
+      | { kind: "group"; start: Token; elements: Array<Expression | SpreadElement>;
+          phase: "item" | "value" | "separator"; spread?: Token; comma?: Token }
       | { kind: "array"; start: Token; elements: Array<Expression | SpreadElement>;
-          phase: "item" | "value" | "separator"; spread?: Token }
-      | { kind: "call"; callee: Expression; optional: boolean; continuesOptionalChain: boolean; newToken?: Token;
-          elements: Array<Expression | SpreadElement>; phase: "item" | "value" | "separator"; spread?: Token }
+          phase: "item" | "value" | "separator"; spread?: Token; comma?: Token }
+      | { kind: "call"; open: Token; callee: Expression; optional: boolean; continuesOptionalChain: boolean; newToken?: Token;
+          elements: Array<Expression | SpreadElement>; phase: "item" | "value" | "separator"; spread?: Token; comma?: Token }
       | { kind: "object"; start: Token; properties: Array<Property | SpreadElement>; hasPrototypeSetter: boolean;
-          phase: "item" | "spread" | "key" | "property" | "value" | "separator"; spread?: Token; property?: PropertyHead };
-    const pending: Frame[] = [entry === "expression" ? { kind: "expression", options, expressions: [] }
+          phase: "item" | "spread" | "key" | "property" | "value" | "separator"; spread?: Token; property?: PropertyHead; comma?: Token };
+    const pending: Frame[] = [entry !== "left" ? { kind: "expression", options, expressions: [] }
       : { kind: "left", phase: "start", postfix: false }];
     const previousAllowIn = this.allowIn;
     const previousDepth = this.conditionalExpressionDepth;
+    const previousCoverErrors = this.coverErrors;
+    this.coverErrors = new Map();
     let result: ParsedExpression | undefined;
     const expression = (options: ExpressionParseOptions = {}) => {
       pending.push({ kind: "expression", options, expressions: [] });
@@ -1208,7 +1205,7 @@ class Parser {
           (property.key.type === "Identifier" ? property.key.name === "__proto__" :
             property.key.type === "StringLiteral" && property.key.value === "__proto__")) {
         if (frame.hasPrototypeSetter)
-          throw new Error(`Duplicate __proto__ prototype setter at line ${property.key.span.start.line}, column ${property.key.span.start.column}.`);
+          this.coverErrors.set(property, new Error(`Duplicate __proto__ prototype setter at line ${property.key.span.start.line}, column ${property.key.span.start.column}.`));
         frame.hasPrototypeSetter = true;
       }
       frame.properties.push(property);
@@ -1248,6 +1245,7 @@ class Parser {
           case "assignment": {
             if (frame.phase === "start") {
               const token = this.currentToken();
+              frame.startOffset = token.start.offset;
               if (token.type === "keyword" && token.value === "yield" && !this.isContextualIdentifier(token)) {
                 if (this.functionContext !== "generator" && this.functionContext !== "async-generator")
                   throw new Error(`yield is only valid inside a generator body at line ${token.start.line}, column ${token.start.column}.`);
@@ -1270,15 +1268,6 @@ class Parser {
               }
               const arrow = this.tryParseArrowFunctionExpression();
               if (arrow !== undefined) { result = { node: arrow, parenthesized: false }; pending.pop(); break; }
-              const pattern = this.tryParseAssignmentPatternPrefix();
-              if (pattern !== undefined) {
-                frame.left = { node: pattern, parenthesized: false };
-                frame.operator = "=";
-                frame.phase = "right";
-                pending.push({ kind: "assignment", phase: "start" });
-                result = undefined;
-                break;
-              }
               frame.phase = "left";
               pending.push({ kind: "conditional", phase: "start" });
               result = undefined;
@@ -1357,7 +1346,7 @@ class Parser {
               break;
             }
             const token = this.currentToken();
-            const precedence = token === this.forInInitializerEnd || (!this.allowIn && token.value === "in") ||
+            const precedence = (!this.allowIn && token.value === "in") ||
               (token.type !== "punctuator" && token.type !== "keyword") ? undefined : BINARY_PRECEDENCE.get(token.value);
             while (frame.pending.length > 0 && (precedence === undefined ||
               frame.pending.at(-1)!.precedence > precedence ||
@@ -1451,7 +1440,7 @@ class Parser {
                 if (value.node.type === "Super") throw new DisallowedSyntaxError("new super", frame.newToken.start);
                 pending.pop();
               }
-              pending.push({ kind: "call", callee: value.node, optional, continuesOptionalChain,
+              pending.push({ kind: "call", open: this.previousToken(), callee: value.node, optional, continuesOptionalChain,
                 newToken: frame.newToken, elements: [], phase: "item" });
               result = undefined;
               break;
@@ -1471,7 +1460,7 @@ class Parser {
                 span: createSpan(value.node.span.start, property.span.end) }, parenthesized: false };
               break;
             }
-            if (this.currentToken().type === "template") {
+            if (this.currentToken().type === "template" || this.currentToken().type === "template-head") {
               if (continuesOptionalChain) {
                 const { line, column } = this.currentToken().start;
                 throw new SyntaxError(`Tagged templates are not allowed in optional chains at line ${line}, column ${column}.`);
@@ -1497,10 +1486,12 @@ class Parser {
             break;
           }
           case "primary": {
-            const token = this.currentToken();
+            let token = this.currentToken();
+            if (token.type === "punctuator" && (token.value === "/" || token.value === "/="))
+              token = this.lexer.readRegexToken(this.index);
             if (token.type === "punctuator" && token.value === "(") {
               this.index++;
-              pending[pending.length - 1] = { kind: "group", start: token };
+              pending[pending.length - 1] = { kind: "group", start: token, elements: [], phase: "item" };
             } else if (token.type === "punctuator" && token.value === "[") {
               this.index++;
               pending[pending.length - 1] = { kind: "array", start: token, elements: [], phase: "item" };
@@ -1551,19 +1542,7 @@ class Parser {
             pending.pop();
             break;
           }
-          case "group": {
-            if (!frame.started) {
-              frame.started = true;
-              expression({ allowSequence: true });
-            } else {
-              const end = this.expectPunctuator(")");
-              result!.node.span = createSpan(frame.start.start, end.end);
-              this.parenthesizedNodes.add(result!.node);
-              result = { node: result!.node, parenthesized: true };
-              pending.pop();
-            }
-            break;
-          }
+          case "group":
           case "array":
           case "call": {
             const close = frame.kind === "array" ? "]" : ")";
@@ -1576,21 +1555,62 @@ class Parser {
               result = undefined;
             }
             if (frame.phase === "separator") {
-              if (this.consumePunctuator(",") !== undefined) frame.phase = "item";
+              frame.comma = this.consumePunctuator(",");
+              if (frame.comma !== undefined) frame.phase = "item";
               else this.expectPunctuator(close);
             }
             if (frame.phase === "separator" || this.consumePunctuator(close) !== undefined) {
               const end = this.previousToken();
-              result = { node: frame.kind === "array"
+              const asyncArrow = frame.kind === "call" && frame.callee.type === "Identifier" &&
+                frame.callee.name === "async" && !this.parenthesizedNodes.has(frame.callee) &&
+                this.source.slice(frame.callee.span.start.offset, frame.callee.span.end.offset) === "async" &&
+                !frame.optional && !frame.continuesOptionalChain && frame.newToken === undefined;
+              if ((frame.kind === "group" || asyncArrow) && this.isCurrentPunctuator("=>")) {
+                const start = frame.kind === "group" ? frame.start.start : frame.kind === "call" ? frame.callee.span.start : end.start;
+                let assignmentIndex = pending.length - 1;
+                while (assignmentIndex >= 0 && pending[assignmentIndex].kind !== "assignment") assignmentIndex--;
+                const assignment = pending[assignmentIndex];
+                if (assignment?.kind !== "assignment" || assignment.startOffset !== start.offset)
+                  throw unexpectedTokenError(this.currentToken());
+                if (hasLineBreakBetween(end, this.currentToken())) {
+                  const {line, column} = this.currentToken().start;
+                  throw new Error(`Unexpected line break before '=>' at line ${line}, column ${column}.`);
+                }
+                if (frame.kind === "call" && frame.callee.span.end.line !== frame.open.start.line) {
+                  const {line, column} = frame.open.start;
+                  throw new Error(`Unexpected line break after 'async' at line ${line}, column ${column}.`);
+                }
+                if (frame.comma !== undefined && frame.elements.at(-1)?.type === "SpreadElement")
+                  throw unexpectedTokenError(frame.comma);
+                const params = this.coverArrowParameters(frame.elements, asyncArrow);
+                result = { node: this.finishArrowFunctionExpression(start, asyncArrow, params), parenthesized: false };
+                pending.length = assignmentIndex;
+                break;
+              }
+              if (frame.kind === "group") {
+                if (frame.elements.length === 0 || frame.comma !== undefined || frame.elements.some(element => element.type === "SpreadElement"))
+                  throw unexpectedTokenError(end);
+                const elements = frame.elements as Expression[];
+                const node: Expression = elements.length === 1 ? elements[0] : {
+                  type: "SequenceExpression", expressions: elements,
+                  span: createSpan(frame.start.start, end.end)
+                };
+                node.span = createSpan(frame.start.start, end.end);
+                this.parenthesizedNodes.add(node);
+                result = {node, parenthesized: true};
+              } else result = { node: frame.kind === "array"
                 ? { type: "ArrayExpression", elements: frame.elements, span: createSpan(frame.start.start, end.end) }
                 : frame.newToken !== undefined
                   ? { type: "NewExpression", callee: frame.callee, arguments: frame.elements, span: createSpan(frame.newToken.start, end.end) }
                   : { type: "CallExpression", callee: frame.callee, arguments: frame.elements, optional: frame.optional,
                     ...(frame.continuesOptionalChain ? { continuesOptionalChain: true as const } : {}),
                     span: createSpan(frame.callee.span.start, end.end) }, parenthesized: false };
+              if (frame.comma !== undefined && frame.elements.at(-1)?.type === "SpreadElement")
+                this.patternTrailingCommas.set(result.node, frame.comma);
               pending.pop();
               break;
             }
+            frame.comma = undefined;
             if (frame.kind === "array" && this.consumePunctuator(",") !== undefined) {
               const comma = this.previousToken();
               frame.elements.push({ type: "UndefinedLiteral", raw: "undefined", value: undefined, elision: true,
@@ -1611,8 +1631,16 @@ class Parser {
               result = undefined;
             } else if (frame.phase === "value") {
               const property = frame.property!;
-              appendProperty(frame, { type: "Property", computed: property.computed, shorthand: false,
-                key: property.key!, value: result!.node, span: createSpan(property.start, result!.node.span.end) });
+              const binding = property.shorthand ? createIdentifier(property.token!) : undefined;
+              if (binding !== undefined) this.assertUnrestrictedTarget(binding);
+              const value: Expression = binding !== undefined ? {
+                type: "AssignmentExpression", operator: "=", left: binding, right: result!.node,
+                span: createSpan(property.key!.span.start, result!.node.span.end)
+              } : result!.node;
+              const completed: Property = { type: "Property", computed: property.computed, shorthand: property.shorthand === true,
+                key: property.key!, value, span: createSpan(property.start, result!.node.span.end) };
+              if (property.shorthand) this.coverErrors.set(completed, unexpectedTokenError(property.token!));
+              appendProperty(frame, completed);
             } else if (frame.phase === "key") {
               frame.property!.key = result!.node;
               this.expectPunctuator("]");
@@ -1620,15 +1648,19 @@ class Parser {
               result = undefined;
             }
             if (frame.phase === "separator") {
-              if (this.consumePunctuator(",") !== undefined) frame.phase = "item";
+              frame.comma = this.consumePunctuator(",");
+              if (frame.comma !== undefined) frame.phase = "item";
               else this.expectPunctuator("}");
             }
             if (frame.phase === "separator" || (frame.phase === "item" && this.consumePunctuator("}") !== undefined)) {
               result = { node: { type: "ObjectExpression", properties: frame.properties,
                 span: createSpan(frame.start.start, this.previousToken().end) }, parenthesized: false };
+              if (frame.comma !== undefined && frame.properties.at(-1)?.type === "SpreadElement")
+                this.patternTrailingCommas.set(result.node, frame.comma);
               pending.pop();
               break;
             }
+            frame.comma = undefined;
             if (frame.phase === "item") {
               frame.spread = this.consumePunctuator("...");
               if (frame.spread !== undefined) { frame.phase = "spread"; expression(); break; }
@@ -1677,11 +1709,18 @@ class Parser {
                 computed: property.computed, shorthand: false, key: property.key!, value,
                 span: createSpan(value.span.start, value.span.end) });
             } else {
-              if (property.generatorToken !== undefined) throw unexpectedTokenError(this.currentToken());
+              if (property.generatorToken !== undefined || property.asyncToken !== undefined || property.accessor !== undefined)
+                throw unexpectedTokenError(this.currentToken());
               if (!property.computed && property.token !== undefined && this.consumePunctuator(":") === undefined) {
                 const token = property.token;
                 if (!isIdentifierLikeToken(token) && !this.isContextualIdentifier(token)) throw unexpectedTokenError(token);
                 assertAllowedIdentifierReference(token, this.lexicalContext.grammar?.strict !== false);
+                if (this.consumePunctuator("=") !== undefined) {
+                  property.shorthand = true;
+                  frame.phase = "value";
+                  expression();
+                  break;
+                }
                 appendProperty(frame, { type: "Property", computed: false, shorthand: true, key: property.key!,
                   value: createIdentifier(token), span: property.key!.span });
               } else {
@@ -1694,24 +1733,21 @@ class Parser {
           }
         }
       }
-      return result!;
+      const target = entry === "for-head" && this.currentToken().type === "keyword" &&
+        ["in", "of"].includes(this.currentToken().value) ? this.toAssignmentTarget(result!.node) : undefined;
+      if (target?.type === "MemberExpression" && this.hasOptionalAssignmentChain(target))
+        throw invalidAssignmentTargetError(target.span.start);
+      const error = this.coverErrors.values().next().value;
+      if (error !== undefined) throw error;
+      return target === undefined ? result! : {node: target, parenthesized: result!.parenthesized};
     } finally {
+      this.coverErrors = previousCoverErrors;
       this.allowIn = previousAllowIn;
       this.conditionalExpressionDepth = previousDepth;
     }
   }
 
   private tryParseArrowFunctionExpression(): ArrowFunctionExpression | undefined {
-    if (this.isAsyncArrowWithParenthesizedParams()) {
-      const asyncToken = this.currentToken();
-      this.index += 1;
-      const params = this.withLexicalContext({
-        ...this.lexicalContext,
-        ...(this.lexicalContext.grammar === undefined ? {} : {grammar: {...this.lexicalContext.grammar, await: true}})
-      }, () => this.parseArrowParameters());
-      return this.finishArrowFunctionExpression(asyncToken.start, true, params);
-    }
-
     if (this.isAsyncArrowWithSingleParam()) {
       const asyncToken = this.currentToken();
       this.index += 1;
@@ -1722,18 +1758,66 @@ class Parser {
       return this.finishArrowFunctionExpression(asyncToken.start, true, [param]);
     }
 
-    if (this.isParenthesizedArrowFunction()) {
-      const start = this.currentToken().start;
-      const params = this.parseArrowParameters();
-      return this.finishArrowFunctionExpression(start, false, params);
-    }
-
     if (this.isSingleParamArrowFunction()) {
       const param = this.parseBindingIdentifier();
       return this.finishArrowFunctionExpression(param.span.start, false, [param]);
     }
 
     return undefined;
+  }
+
+  private coverArrowParameters(elements: Array<Expression | SpreadElement>, async: boolean): ArrowFunctionExpression["params"] {
+    const syntax: unknown[] = [...elements];
+    while (syntax.length > 0) {
+      const node = syntax.pop();
+      if (node === null || typeof node !== "object") continue;
+      const type = compilerField(node, "type");
+      if (type === "ArrowFunctionExpression") {
+        syntax.push(compilerField(node, "params"));
+        continue;
+      }
+      if (type === "FunctionExpression" || type === "StaticBlock") continue;
+      if (type === "AwaitExpression" || type === "YieldExpression" ||
+          (async && type === "Identifier" && compilerField(node, "name") === "await"))
+        throw new Error("Await and yield expressions are not valid in arrow parameters.");
+      if (type === "PropertyDefinition") {
+        if (compilerField(node, "computed")) syntax.push(compilerField(node, "key"));
+        syntax.push(compilerField(node, "value"));
+      } else if (type === "Property" || type === "AssignmentProperty" || type === "MethodDefinition") {
+        if (compilerField(node, "computed")) syntax.push(compilerField(node, "key"));
+        syntax.push(compilerField(node, "value"));
+      } else if (type === "MemberExpression") {
+        syntax.push(compilerField(node, "object"));
+        if (compilerField(node, "computed")) syntax.push(compilerField(node, "property"));
+      } else for (const child of compilerElements(node)) syntax.push(child);
+    }
+    const params = elements.map((element, index) => {
+      if (this.parenthesizedNodes.has(element as Expression) ||
+          (element.type === "AssignmentExpression" && element.parenthesizedLeft) ||
+          (element.type === "SpreadElement" && index !== elements.length - 1))
+        throw invalidAssignmentTargetError(element.span.start);
+      return this.toArrayPatternElement(element);
+    });
+    const pending: unknown[] = [...params];
+    while (pending.length > 0) {
+      const node = pending.pop() as PatternTarget | AssignmentPattern | RestElement;
+      if (node === null) continue;
+      if (this.parenthesizedNodes.has(node as Expression)) throw invalidAssignmentTargetError(node.span.start);
+      if (node.type === "Identifier") {
+        this.assertUnrestrictedTarget(node);
+      } else if (node.type === "ArrayPattern") pending.push(...node.elements);
+      else if (node.type === "ObjectPattern") {
+        for (const property of node.properties) {
+          if (property.type === "RestElement") {
+            if (property.argument.type !== "Identifier") throw invalidAssignmentTargetError(property.span.start);
+            pending.push(property.argument);
+          } else pending.push(property.value);
+        }
+      } else if (node.type === "AssignmentPattern") pending.push(node.left);
+      else if (node.type === "RestElement") pending.push(node.argument);
+      else throw invalidAssignmentTargetError(node.span.start);
+    }
+    return params as ArrowFunctionExpression["params"];
   }
 
   private finishArrowFunctionExpression(
@@ -2218,36 +2302,48 @@ class Parser {
             const loopLabels = enclosing?.kind === "label" ? enclosing.labels : undefined;
             this.scopes.push(new Map());
             this.expectPunctuator("(");
-            const iterationOperator = this.findTopLevelForIterationOperator(this.index);
-            if (awaitToken !== undefined && iterationOperator?.value !== "of")
+            const headToken = this.currentToken();
+            const resource = this.resourceDeclarationHint();
+            const resourceHead = resource !== undefined &&
+              !(resource === "sync" && this.peekToken(1).value === "of" && this.peekToken(2).value !== "=");
+            const head = this.isCurrentPunctuator(";") ? undefined : resourceHead ? this.parseResourceDeclaration(false)
+              : this.isVariableDeclarationStart() ? this.parseVariableDeclaration(false)
+              : this.parseExpression({allowSequence: true, allowIn: false}, "for-head").node;
+            const iterationOperator = this.currentToken();
+            const iteration = iterationOperator.type === "keyword" && ["in", "of"].includes(iterationOperator.value);
+            if (awaitToken !== undefined && (!iteration || iterationOperator.value !== "of"))
               throw new Error("for await requires an of loop.");
-            if (iterationOperator?.value === "in") {
-              if (this.resourceDeclarationHint() !== undefined) throw unexpectedTokenError(this.currentToken());
-              const left = this.parseForOfLeft(this.lexicalContext.grammar?.strict === false ? iterationOperator : undefined);
-              this.expectKeyword("in");
-              const right = this.parseExpression({ allowSequence: true }).node;
-              this.expectPunctuator(")");
-              pending.push({ kind: "for-in", token, left, right, labels: loopLabels });
-            } else if (iterationOperator?.value === "of") {
-              if (this.currentToken().type === "keyword" && this.currentToken().value === "let" &&
-                  !this.isVariableDeclarationStart()) throw unexpectedTokenError(this.currentToken());
-              if (awaitToken === undefined && this.currentToken().type === "keyword" &&
-                  this.currentToken().value === "async" && this.peekToken(1).value === "of")
-                throw unexpectedTokenError(this.currentToken());
-              const left = this.parseForOfLeft();
-              this.expectKeyword("of");
-              const right = this.parseExpression().node;
-              this.expectPunctuator(")");
-              pending.push({ kind: "for-of", token, left, right,
-                ...(awaitToken === undefined ? {} : { await: true }), labels: loopLabels });
-            } else {
-              let init: ForStatement["init"];
-              if (this.consumePunctuator(";") === undefined) {
-                init = this.resourceDeclarationHint() !== undefined ? this.parseResourceDeclaration(false, false) :
-                  this.isVariableDeclarationStart() ? this.parseVariableDeclaration(false) :
-                    this.parseExpression({ allowSequence: true, allowIn: false }).node;
-                this.expectPunctuator(";");
+            if (iteration) {
+              if (head === undefined) throw unexpectedTokenError(iterationOperator);
+              const isIn = iterationOperator.value === "in";
+              let left: ForOfStatement["left"];
+              if (head.type === "VariableDeclaration") {
+                if (head.declarations.length !== 1) throw new Error("for...of declarations must include exactly one declarator.");
+                const declaration = head.declarations[0]!;
+                if (head.disposal !== undefined && isIn) throw unexpectedTokenError(iterationOperator);
+                if (declaration.init !== undefined && !(isIn && this.lexicalContext.grammar?.strict === false &&
+                    head.kind === "var" && declaration.id.type === "Identifier"))
+                  throw new Error("for...of declarations cannot include an initializer.");
+                if (head.disposal === "sync" && declaration.id.type === "Identifier" && declaration.id.name === "of")
+                  throw unexpectedTokenError(headToken);
+                left = head;
+              } else {
+                if (!isIn && headToken.type === "keyword" && (headToken.value === "let" ||
+                    (awaitToken === undefined && headToken.value === "async" && head.type === "Identifier")))
+                  throw unexpectedTokenError(headToken);
+                const target = head.type === "ArrayPattern" || head.type === "ObjectPattern" ? head : this.toAssignmentTarget(head);
+                left = target.type === "CallExpression" ? target : this.toPatternTarget(target);
               }
+              this.index++;
+              const right = this.parseExpression({allowSequence: isIn}).node;
+              this.expectPunctuator(")");
+              if (isIn) pending.push({kind: "for-in", token, left, right, labels: loopLabels});
+              else pending.push({kind: "for-of", token, left, right,
+                ...(awaitToken === undefined ? {} : {await: true}), labels: loopLabels});
+            } else {
+              if (head?.type === "ArrayPattern" || head?.type === "ObjectPattern") throw unexpectedTokenError(iterationOperator);
+              const init = head;
+              this.expectPunctuator(";");
               let test: Expression | undefined;
               if (this.consumePunctuator(";") === undefined) {
                 test = this.parseExpression({ allowSequence: true }).node;
@@ -2433,67 +2529,6 @@ class Parser {
   private isCurrentPunctuator(value: string): boolean {
     const token = this.currentToken();
     return token.type === "punctuator" && token.value === value;
-  }
-
-  private parseForOfLeft(legacyInitializerEnd?: Token): PatternTarget | CallExpression | VariableDeclaration {
-    if (this.resourceDeclarationHint() !== undefined && this.peekToken(1).value !== "of") {
-      return this.parseResourceDeclaration(true);
-    }
-    if (this.isVariableDeclarationStart()) {
-      return this.parseForOfDeclaration(legacyInitializerEnd);
-    }
-
-    const target = this.parseAssignmentTarget();
-    return target.type === "CallExpression" ? target : this.toPatternTarget(target);
-  }
-
-  private parseForOfDeclaration(legacyInitializerEnd?: Token): VariableDeclaration {
-    const kindToken = this.currentToken();
-    if (
-      (kindToken.type !== "keyword" && kindToken.type !== "identifier") ||
-      (kindToken.value !== "const" && kindToken.value !== "let" && kindToken.value !== "var")
-    ) {
-      throw unexpectedTokenError(kindToken);
-    }
-
-    this.index += 1;
-    const id = this.parseBindingTarget();
-    if (kindToken.value !== "var") {
-      for (const identifier of boundIdentifiers(id))
-        if (identifier.name === "let") throw unexpectedTokenError(kindToken);
-    }
-    let init: Expression | undefined;
-    if (this.consumePunctuator("=") !== undefined) {
-      if (legacyInitializerEnd === undefined || kindToken.value !== "var" || id.type !== "Identifier") throw new Error(
-        `for...of declarations cannot include an initializer at line ${kindToken.start.line}, column ${kindToken.start.column}.`
-      );
-      const previousEnd = this.forInInitializerEnd;
-      this.forInInitializerEnd = legacyInitializerEnd;
-      try { init = this.parseExpression().node; }
-      finally { this.forInInitializerEnd = previousEnd; }
-    }
-    if (this.currentToken().type === "punctuator" && this.currentToken().value === ",") {
-      throw new Error(
-        `for...of declarations must include exactly one declarator at line ${kindToken.start.line}, column ${kindToken.start.column}.`
-      );
-    }
-
-    const declarator: VariableDeclarator = {
-      type: "VariableDeclarator",
-      id,
-      ...(init === undefined ? {} : {init}),
-      span: createSpan(id.span.start, init?.span.end ?? id.span.end)
-    };
-    if (kindToken.value === "var") {
-      for (const identifier of boundIdentifiers(id)) this.declareVarBinding(identifier);
-    } else this.declarePatternBindings(id);
-
-    return {
-      type: "VariableDeclaration",
-      declarations: [declarator],
-      kind: kindToken.value,
-      span: createSpan(kindToken.start, init?.span.end ?? id.span.end)
-    };
   }
 
   private parseModuleName(): Identifier | StringLiteral {
@@ -2874,6 +2909,7 @@ class Parser {
 
   private resourceDeclarationHint(): "sync" | "async" | undefined {
     const token = this.currentToken();
+    if (token.value !== "await" && token.value !== "using") return undefined;
     const offset = token.type === "keyword" && token.value === "await" && this.peekToken(1).value === "using" ? 1 : 0;
     const using = offset === 0 ? token : this.peekToken(1);
     const binding = this.peekToken(offset + 1);
@@ -2883,7 +2919,7 @@ class Parser {
     return offset === 1 ? "async" : "sync";
   }
 
-  private parseResourceDeclaration(iteration = false, allowIn = true): VariableDeclaration {
+  private parseResourceDeclaration(allowIn = true): VariableDeclaration {
     const start = this.currentToken();
     const disposal = this.resourceDeclarationHint()!;
     if (disposal === "async") {
@@ -2896,12 +2932,12 @@ class Parser {
     const declarations: VariableDeclarator[] = [];
     do {
       const id = this.parseBindingIdentifier();
-      if (id.name === "let" || (disposal === "async" && id.name === "await") ||
-          (iteration && disposal === "sync" && id.name === "of")) throw new Error(`Invalid resource binding '${id.name}'.`);
+      if (id.name === "let" || (disposal === "async" && id.name === "await")) throw new Error(`Invalid resource binding '${id.name}'.`);
       this.declarePatternBindings(id);
-      const init = iteration ? undefined : (this.expectPunctuator("="), this.parseExpression({ allowIn }).node);
+      const init = !allowIn && this.currentToken().value === "of" ? undefined
+        : (this.expectPunctuator("="), this.parseExpression({ allowIn }).node);
       declarations.push({type: "VariableDeclarator", id, ...(init === undefined ? {} : {init}), span: createSpan(id.span.start, init?.span.end ?? id.span.end)});
-    } while (!iteration && this.consumePunctuator(",") !== undefined);
+    } while (this.consumePunctuator(",") !== undefined);
     return {type: "VariableDeclaration", kind: "const", disposal, declarations, span: createSpan(start.start, declarations.at(-1)!.span.end)};
   }
 
@@ -3075,7 +3111,7 @@ class Parser {
         span: createSpan(start.start, value.span.end)
       };
     }
-    if (async || generator) throw unexpectedTokenError(this.currentToken());
+    if (async || generator || accessor !== undefined) throw unexpectedTokenError(this.currentToken());
     if (name === "constructor") throw new Error("A class field cannot be named constructor.");
     const value = this.consumePunctuator("=") === undefined ? undefined : this.withLexicalContext({
       newTarget: true, superProperty: true, superCall: false,
@@ -3096,13 +3132,14 @@ class Parser {
       init = this.parseExpression({ allowIn }).node;
     }
 
-    if (kind === "const" && init === undefined) {
+    const iteration = !allowIn && this.currentToken().type === "keyword" && ["in", "of"].includes(this.currentToken().value);
+    if (!iteration && kind === "const" && init === undefined) {
       throw new Error(
         `Missing initializer in const declaration at line ${id.span.start.line}, column ${id.span.start.column}.`
       );
     }
 
-    if (init === undefined && id.type !== "Identifier") {
+    if (!iteration && init === undefined && id.type !== "Identifier") {
       throw new Error(
         `Destructuring declarations require an initializer at line ${id.span.start.line}, column ${id.span.start.column}.`
       );
@@ -3111,7 +3148,7 @@ class Parser {
     return {
       type: "VariableDeclarator",
       id,
-      init,
+      ...(iteration && init === undefined ? {} : {init}),
       span: createSpan(id.span.start, init?.span.end ?? id.span.end)
     };
   }
@@ -3419,287 +3456,6 @@ class Parser {
     throw unexpectedTokenError(token);
   }
 
-  private tryParseAssignmentPatternPrefix(): ArrayPattern | ObjectPattern | undefined {
-    const token = this.currentToken();
-    const following = this.tokenAfterBalancedGroup(this.index);
-    if (
-      token.type !== "punctuator" ||
-      (token.value !== "[" && token.value !== "{") ||
-      following?.type !== "punctuator" ||
-      following.value !== "="
-    ) {
-      return undefined;
-    }
-
-    const left =
-      token.value === "["
-        ? this.parseAssignmentArrayPattern()
-        : this.parseAssignmentObjectPattern();
-    this.expectPunctuator("=");
-    return left;
-  }
-
-  private parseAssignmentPatternElement():
-    | AssignmentPattern
-    | ArrayPattern
-    | Identifier
-    | MemberExpression
-    | ObjectPattern
-    | RestElement {
-    if (this.consumePunctuator("...") !== undefined) {
-      const start = this.previousToken().start;
-      const argument = this.toPatternTarget(this.parseAssignmentTarget());
-      return {
-        type: "RestElement",
-        argument,
-        span: createSpan(start, argument.span.end)
-      };
-    }
-
-    const left = this.parseAssignmentTarget();
-    if (this.consumePunctuator("=") === undefined) {
-      return this.toPatternTarget(left);
-    }
-
-    const right = this.parseExpression().node;
-    return {
-      type: "AssignmentPattern",
-      left: this.toPatternTarget(left),
-      right,
-      span: createSpan(left.span.start, right.span.end)
-    };
-  }
-
-  private parseAssignmentTarget(): AssignmentTarget {
-    const token = this.currentToken();
-    if (token.type === "punctuator" && (token.value === "[" || token.value === "{")) {
-      const following = this.tokenAfterBalancedGroup(this.index);
-      const literalContinuation =
-        following?.type === "template" ||
-        (following?.type === "punctuator" && [".", "[", "(", "?."].includes(following.value));
-      if (!literalContinuation) {
-        return token.value === "["
-          ? this.parseAssignmentArrayPattern()
-          : this.parseAssignmentObjectPattern();
-      }
-    }
-
-    const expression = this.parseExpression({}, "left").node;
-    if (expression.type === "Identifier") {
-      this.assertUnrestrictedTarget(expression);
-      return expression;
-    }
-
-    if (
-      expression.type === "MetaProperty" ||
-      (expression.type === "MemberExpression" && !this.hasOptionalAssignmentChain(expression))
-    ) {
-      return expression;
-    }
-
-    if (this.isLegacyCallTarget(expression)) return expression;
-    throw invalidAssignmentTargetError(expression.span.start);
-  }
-
-  private parseAssignmentArrayPattern(): ArrayPattern {
-    const start = this.expectPunctuator("[");
-    const elements: ArrayPattern["elements"] = [];
-
-    if (this.consumePunctuator("]") !== undefined) {
-      return {
-        type: "ArrayPattern",
-        elements,
-        span: createSpan(start.start, this.previousToken().end)
-      };
-    }
-
-    while (true) {
-      if (this.currentToken().type === "punctuator" && this.currentToken().value === ",") {
-        this.index += 1;
-        elements.push(null);
-        if (this.currentToken().type === "punctuator" && this.currentToken().value === "]") {
-          break;
-        }
-        continue;
-      }
-
-      const element = this.parseAssignmentPatternElement();
-      elements.push(element);
-
-      const comma = this.consumePunctuator(",");
-      if (comma === undefined) {
-        break;
-      }
-
-      if (element.type === "RestElement") {
-        if (this.currentToken().type === "punctuator" && this.currentToken().value === "]") {
-          throw unexpectedTokenError(comma);
-        }
-        throw new Error(
-          `Rest element must be the last element in an array pattern at line ${comma.start.line}, column ${comma.start.column}.`
-        );
-      }
-
-      if (this.currentToken().type === "punctuator" && this.currentToken().value === "]") {
-        break;
-      }
-    }
-
-    const end = this.expectPunctuator("]");
-    return {
-      type: "ArrayPattern",
-      elements,
-      span: createSpan(start.start, end.end)
-    };
-  }
-
-  private parseAssignmentObjectPattern(): ObjectPattern {
-    const start = this.expectPunctuator("{");
-    const properties: ObjectPattern["properties"] = [];
-
-    if (this.consumePunctuator("}") !== undefined) {
-      return {
-        type: "ObjectPattern",
-        properties,
-        span: createSpan(start.start, this.previousToken().end)
-      };
-    }
-
-    while (true) {
-      const property = this.parseAssignmentObjectPatternProperty();
-      properties.push(property);
-
-      const comma = this.consumePunctuator(",");
-      if (comma === undefined) {
-        break;
-      }
-
-      if (property.type === "RestElement") {
-        if (this.currentToken().type === "punctuator" && this.currentToken().value === "...") {
-          throw new Error(
-            `Object pattern can contain only one rest element at line ${this.currentToken().start.line}, column ${this.currentToken().start.column}.`
-          );
-        }
-        if (this.currentToken().type === "punctuator" && this.currentToken().value === "}") {
-          throw unexpectedTokenError(comma);
-        }
-        throw new Error(
-          `Rest element must be the last property in an object pattern at line ${comma.start.line}, column ${comma.start.column}.`
-        );
-      }
-
-      if (this.currentToken().type === "punctuator" && this.currentToken().value === "}") {
-        break;
-      }
-    }
-
-    const end = this.expectPunctuator("}");
-    return {
-      type: "ObjectPattern",
-      properties,
-      span: createSpan(start.start, end.end)
-    };
-  }
-
-  private parseAssignmentObjectPatternProperty(): AssignmentProperty | RestElement {
-    if (this.consumePunctuator("...") !== undefined) {
-      const start = this.previousToken().start;
-      const argument = this.parseAssignmentTarget();
-      if (argument.type !== "Identifier" &&
-          (argument.type !== "MemberExpression" || this.hasOptionalAssignmentChain(argument))) {
-        throw new Error(
-          `Object rest assignment requires an identifier or member target at line ${argument.span.start.line}, column ${argument.span.start.column}.`
-        );
-      }
-      return {
-        type: "RestElement",
-        argument,
-        span: createSpan(start, argument.span.end)
-      };
-    }
-
-    if (this.consumePunctuator("[") !== undefined) {
-      const start = this.previousToken().start;
-      const key = this.parsePatternComputedKey();
-      this.expectPunctuator(":");
-      const value = this.parseAssignmentPatternElement();
-      if (value.type === "RestElement") {
-        throw unexpectedTokenError(this.previousToken());
-      }
-      return {
-        type: "AssignmentProperty",
-        computed: true,
-        shorthand: false,
-        key,
-        value,
-        span: createSpan(start, value.span.end)
-      };
-    }
-
-    const token = this.currentToken();
-    if (token.type === "identifier" || token.type === "keyword" || token.type === "escaped-keyword") {
-      this.index += 1;
-      const key = createIdentifierName(token);
-      if (this.consumePunctuator(":") !== undefined) {
-        const value = this.parseAssignmentPatternElement();
-        if (value.type === "RestElement") {
-          throw unexpectedTokenError(this.previousToken());
-        }
-        return {
-          type: "AssignmentProperty",
-          computed: false,
-          shorthand: false,
-          key,
-          value,
-          span: createSpan(key.span.start, value.span.end)
-        };
-      }
-
-      if (!isIdentifierLikeToken(token) && !this.isContextualIdentifier(token)) throw unexpectedTokenError(token);
-      assertAllowedIdentifierReference(token, this.lexicalContext.grammar?.strict !== false);
-      let value: AssignmentPattern | ArrayPattern | Identifier | MemberExpression | ObjectPattern =
-        key;
-      this.assertUnrestrictedTarget(key);
-      if (this.consumePunctuator("=") !== undefined) {
-        const right = this.parseExpression().node;
-        value = {
-          type: "AssignmentPattern",
-          left: createIdentifier(token),
-          right,
-          span: createSpan(key.span.start, right.span.end)
-        };
-      }
-      return {
-        type: "AssignmentProperty",
-        computed: false,
-        shorthand: true,
-        key,
-        value,
-        span: createSpan(key.span.start, value.span.end)
-      };
-    }
-
-    if (isLiteralPropertyKey(token)) {
-      this.index += 1;
-      const key = createLiteralFromToken(token);
-      this.expectPunctuator(":");
-      const value = this.parseAssignmentPatternElement();
-      if (value.type === "RestElement") {
-        throw unexpectedTokenError(this.previousToken());
-      }
-      return {
-        type: "AssignmentProperty",
-        computed: false,
-        shorthand: false,
-        key,
-        value,
-        span: createSpan(key.span.start, value.span.end)
-      };
-    }
-
-    throw unexpectedTokenError(token);
-  }
-
   private parsePatternComputedKey(): Expression {
     const key = this.parseExpression({ allowSequence: true }).node;
     this.expectPunctuator("]");
@@ -3776,24 +3532,8 @@ class Parser {
       };
     }
 
-    if (token.type === "template") {
-      this.index += 1;
-      return {
-        node: createTemplateLiteral(
-          token,
-          {
-            allowMalformedEscapes: false,
-            functionContext: this.functionContext,
-            lexicalContext: this.lexicalContext,
-            allowImportMeta: this.allowImportMeta,
-            importSpecifiers: this.importSpecifiers,
-            conditionalExpressionDepth: this.conditionalExpressionDepth,
-            source: this.source
-          },
-          this.compilation
-        ),
-        parenthesized: false
-      };
+    if (token.type === "template" || token.type === "template-head") {
+      return {node: this.parseTemplateLiteral(false), parenthesized: false};
     }
 
     if (token.type === "keyword") {
@@ -3814,21 +3554,27 @@ class Parser {
     throw unexpectedTokenError(token);
   }
 
+  private parseTemplateLiteral(allowMalformedEscapes: boolean): TemplateLiteral {
+    const start = this.currentToken().start;
+    const expressions: Expression[] = [];
+    const quasis: TemplateElement[] = [];
+    let token = this.currentToken();
+    for (;;) {
+      const tail = token.type === "template" || token.type === "template-tail";
+      quasis.push(createTemplateElement(token.start, token.value, 1, token.value.length - (tail ? 1 : 2), tail, {allowMalformedEscapes}));
+      this.index++;
+      if (tail) break;
+      expressions.push(this.parseExpression({allowSequence: true}).node);
+      if (!this.isCurrentPunctuator("}")) throw unexpectedTokenError(this.currentToken());
+      token = this.lexer.readTemplateContinuation(this.index);
+    }
+    const node: TemplateLiteral = {type: "TemplateLiteral", expressions, quasis, span: createSpan(start, token.end)};
+    templateSources.set(node, this.source);
+    return node;
+  }
+
   private parseTaggedTemplate(tag: Expression): TaggedTemplateExpression {
-    const quasi = createTemplateLiteral(
-      this.currentToken(),
-      {
-        allowMalformedEscapes: true,
-        functionContext: this.functionContext,
-        lexicalContext: this.lexicalContext,
-        allowImportMeta: this.allowImportMeta,
-        importSpecifiers: this.importSpecifiers,
-        conditionalExpressionDepth: this.conditionalExpressionDepth,
-        source: this.source
-      },
-      this.compilation
-    );
-    this.index += 1;
+    const quasi = this.parseTemplateLiteral(true);
     return {
       type: "TaggedTemplateExpression",
       tag,
@@ -3865,24 +3611,7 @@ class Parser {
   private isObjectMethodStart(): boolean {
     const propertyToken = this.peekToken(1);
     if (propertyToken.type === "punctuator" && propertyToken.value === "[") {
-      let depth = 0;
-      let offset = 1;
-      while (true) {
-        const token = this.peekToken(offset);
-        if (token.type === "eof") {
-          return false;
-        }
-        if (token.type === "punctuator" && token.value === "[") {
-          depth += 1;
-        } else if (token.type === "punctuator" && token.value === "]") {
-          depth -= 1;
-          if (depth === 0) {
-            const next = this.peekToken(offset + 1);
-            return next.type === "punctuator" && next.value === "(";
-          }
-        }
-        offset += 1;
-      }
+      return true;
     }
     return (
       (propertyToken.type === "identifier" ||
@@ -4002,6 +3731,8 @@ class Parser {
   }
 
   private arrayExpressionToPattern(node: ArrayExpression): ArrayPattern {
+    const comma = this.patternTrailingCommas.get(node);
+    if (comma !== undefined) throw unexpectedTokenError(comma);
     const elements = node.elements.map((element, index) => {
       if (element.type === "UndefinedLiteral" && element.elision === true) {
         return null;
@@ -4042,6 +3773,7 @@ class Parser {
     }
 
     if (element.type === "AssignmentExpression" && element.operator === "=") {
+      if (this.parenthesizedNodes.has(element)) throw invalidAssignmentTargetError(element.span.start);
       return {
         type: "AssignmentPattern",
         left: this.toPatternTarget(element.left),
@@ -4054,6 +3786,8 @@ class Parser {
   }
 
   private objectExpressionToPattern(node: ObjectExpression): ObjectPattern {
+    const comma = this.patternTrailingCommas.get(node);
+    if (comma !== undefined) throw unexpectedTokenError(comma);
     const properties: ObjectPattern["properties"] = [];
     let restElement: RestElement | undefined;
 
@@ -4084,6 +3818,7 @@ class Parser {
   private toObjectPatternProperty(
     property: Property | SpreadElement
   ): AssignmentProperty | RestElement {
+    this.coverErrors.delete(property);
     if (property.type === "SpreadElement") {
       if (property.argument.type !== "Identifier" &&
           (property.argument.type !== "MemberExpression" || this.hasOptionalAssignmentChain(property.argument))) {
@@ -4125,6 +3860,7 @@ class Parser {
     value: Expression
   ): AssignmentPattern | ArrayPattern | Identifier | MemberExpression | ObjectPattern {
     if (value.type === "AssignmentExpression" && value.operator === "=") {
+      if (this.parenthesizedNodes.has(value)) throw invalidAssignmentTargetError(value.span.start);
       return {
         type: "AssignmentPattern",
         left: this.toPatternTarget(value.left),
@@ -4134,42 +3870,6 @@ class Parser {
     }
 
     return this.toPatternTarget(this.toAssignmentTarget(value));
-  }
-
-  private tokenAfterBalancedGroup(startIndex: number): Token | undefined {
-    const startToken = this.readToken(startIndex);
-    if (
-      startToken?.type !== "punctuator" ||
-      (startToken.value !== "[" && startToken.value !== "{")
-    ) {
-      return undefined;
-    }
-
-    const stack: string[] = [];
-    for (let index = startIndex; index < this.tokens.length; index += 1) {
-      const token = this.readToken(index)!;
-      if (token.type !== "punctuator") {
-        continue;
-      }
-
-      if (token.value === "(" || token.value === "[" || token.value === "{") {
-        stack.push(token.value);
-        continue;
-      }
-
-      if (token.value === ")" || token.value === "]" || token.value === "}") {
-        const expected = matchingOpeningPunctuator(token.value);
-        if (stack[stack.length - 1] === expected) {
-          stack.pop();
-        }
-
-        if (stack.length === 0) {
-          return this.readToken(index + 1);
-        }
-      }
-    }
-
-    return undefined;
   }
 
   private isSingleParamArrowFunction(): boolean {
@@ -4214,95 +3914,6 @@ class Parser {
     return true;
   }
 
-  private isParenthesizedArrowFunction(): boolean {
-    return this.findArrowFromParenthesizedParams(this.index) !== undefined;
-  }
-
-  private isAsyncArrowWithParenthesizedParams(): boolean {
-    const token = this.currentToken();
-    if (token.type !== "keyword" || token.value !== "async") {
-      return false;
-    }
-
-    const nextToken = this.peekToken(1);
-    const arrowIndex = this.findArrowFromParenthesizedParams(this.index + 1);
-    if (arrowIndex === undefined) {
-      return false;
-    }
-
-    if (hasLineBreakBetween(token, nextToken)) {
-      throw new Error(
-        `Unexpected line break after 'async' at line ${nextToken.start.line}, column ${nextToken.start.column}.`
-      );
-    }
-
-    return true;
-  }
-
-  private findArrowFromParenthesizedParams(startIndex: number): number | undefined {
-    const startToken = this.readToken(startIndex);
-    if (startToken?.type !== "punctuator" || startToken.value !== "(") {
-      return undefined;
-    }
-
-    const closingIndex = this.closingParentheses.get(startIndex);
-    if (closingIndex === undefined) return undefined;
-    const arrowToken = this.readToken(closingIndex + 1);
-    if (arrowToken?.value !== "=>") return undefined;
-    const closeToken = this.readToken(closingIndex)!;
-    if (hasLineBreakBetween(closeToken, arrowToken)) {
-      throw new Error(
-        `Unexpected line break before '=>' at line ${arrowToken.start.line}, column ${arrowToken.start.column}.`
-      );
-    }
-    return closingIndex + 1;
-  }
-
-  private findTopLevelForIterationOperator(startIndex: number): Token | undefined {
-    let operator: Token | undefined;
-    let depth = 0;
-    let conditionalDepth = 0;
-    let previousToken: Token | undefined;
-
-    for (let index = startIndex; index < this.tokens.length; index += 1) {
-      const token = this.readToken(index)!;
-      if (token.type === "punctuator") {
-        if (token.value === "(" || token.value === "[" || token.value === "{") {
-          depth += 1;
-        } else if (token.value === ")" || token.value === "]" || token.value === "}") {
-          if (depth === 0 && token.value === ")") {
-            return operator;
-          }
-          depth -= 1;
-        } else if (depth === 0 && token.value === ";") {
-          return undefined;
-        } else if (depth === 0 && token.value === "?") {
-          conditionalDepth++;
-        } else if (depth === 0 && token.value === ":" && conditionalDepth > 0) {
-          conditionalDepth--;
-        }
-      }
-
-      if (
-        depth === 0 && conditionalDepth === 0 &&
-        token.type === "keyword" &&
-        (token.value === "of" || token.value === "in") &&
-        index !== startIndex &&
-        !(token.value === "of" && index === startIndex + 1 &&
-          previousToken?.type !== "escaped-keyword" &&
-          ["const", "let", "var"].includes(previousToken?.value ?? "")) &&
-        previousToken?.value !== "." &&
-        previousToken?.value !== "?."
-      ) {
-        operator ??= token;
-      }
-
-      previousToken = token;
-    }
-
-    return undefined;
-  }
-
   private shouldParseTopLevelStatement(): boolean {
     const token = this.currentToken();
     if (this.resourceDeclarationHint() !== undefined) return true;
@@ -4327,10 +3938,9 @@ class Parser {
 
   private isAsyncFunctionDeclarationStart(): boolean {
     const token = this.currentToken();
+    if (token.type !== "keyword" || token.value !== "async") return false;
     const next = this.peekToken(1);
     return (
-      token.type === "keyword" &&
-      token.value === "async" &&
       next.type === "keyword" &&
       next.value === "function" &&
       !hasLineBreakBetween(token, next)
@@ -4532,7 +4142,7 @@ class Parser {
   }
 
   private currentToken(): Token {
-    const token = this.readToken(this.index) ?? this.readToken(this.tokens.length - 1)!;
+    const token = this.readToken(this.index);
     if (this.lexicalContext.grammar?.strict !== false && token.legacyEscape)
       throw new Error("Legacy escape sequences are not supported in strict mode.");
     if (this.lexicalContext.grammar?.strict !== false && token.type === "numeric" &&
@@ -4542,11 +4152,11 @@ class Parser {
   }
 
   private peekToken(offset: number): Token {
-    return this.readToken(this.index + offset) ?? this.readToken(this.tokens.length - 1)!;
+    return this.readToken(this.index + offset);
   }
 
   private previousToken(): Token {
-    return this.readToken(this.index - 1) ?? this.readToken(0)!;
+    return this.readToken(Math.max(0, this.index - 1));
   }
 
   private isExportToken(token: Token): boolean {
@@ -4554,7 +4164,9 @@ class Parser {
   }
 
   private isImportMetaStart(): boolean {
-    return isImportMetaTokenSequence(this.currentToken(), this.peekToken(1), this.peekToken(2), this.lexicalContext.grammar !== undefined);
+    const token = this.currentToken();
+    return token.type === "keyword" && token.value === "import" && this.peekToken(1).value === "." &&
+      isImportMetaTokenSequence(token, this.peekToken(1), this.peekToken(2), this.lexicalContext.grammar !== undefined);
   }
 
   private parseImportMeta(): MetaProperty {
@@ -4878,54 +4490,6 @@ function createLiteralFromToken(
   }
 
   return createKeywordLiteral(token);
-}
-
-function createTemplateLiteral(
-  token: Token,
-  options: {
-    allowMalformedEscapes: boolean;
-    functionContext: FunctionParseContext;
-    lexicalContext: LexicalParseContext;
-    allowImportMeta: boolean;
-    importSpecifiers?: ReadonlySet<string>;
-    conditionalExpressionDepth: number;
-    source: string;
-  },
-  compilation?: CompileScope
-): TemplateLiteral {
-  const raw = token.value;
-  const expressions: Expression[] = [];
-  const quasis: TemplateElement[] = [];
-  let quasiStart = 1;
-
-  for (const { start: expressionStart, end: expressionEnd } of token.templateExpressions ?? []) {
-    quasis.push(createTemplateElement(token.start, raw, quasiStart, expressionStart - 2, false, options));
-    expressions.push(
-      parseEmbeddedExpression(
-        raw.slice(expressionStart, expressionEnd),
-        positionWithinRaw(token.start, raw, expressionStart),
-        options.functionContext,
-        options.lexicalContext,
-        options.source,
-        compilation,
-        options.allowImportMeta,
-        options.importSpecifiers,
-        options.conditionalExpressionDepth
-      )
-    );
-    quasiStart = expressionEnd + 1;
-  }
-
-  quasis.push(createTemplateElement(token.start, raw, quasiStart, raw.length - 1, true, options));
-
-  const node: TemplateLiteral = {
-    type: "TemplateLiteral",
-    expressions,
-    quasis,
-    span: createTokenSpan(token)
-  };
-  templateSources.set(node, options.source);
-  return node;
 }
 
 function assertBareImportSpecifier(specifier: StringLiteral): void {
@@ -5259,32 +4823,6 @@ function decodeHexEscape(value: string, start: number): { value: string; end: nu
   };
 }
 
-function parseEmbeddedExpression(
-  source: string,
-  base: Position,
-  functionContext: FunctionParseContext,
-  lexicalContext: LexicalParseContext,
-  fullSource: string,
-  compilation: CompileScope | undefined,
-  allowImportMeta: boolean,
-  importSpecifiers: ReadonlySet<string> | undefined,
-  conditionalExpressionDepth: number
-): Expression {
-  const tokens = tokenize(source, {
-    allowRegexLiterals: true, allowLegacyNumbers: lexicalContext.grammar?.strict === false,
-    allowLegacyEscapes: lexicalContext.grammar?.strict === false,
-    allowHtmlComments: lexicalContext.grammar !== undefined, compilation
-  }).map((token) => ({
-    ...token,
-    start: rebasePosition(token.start, base),
-    end: rebasePosition(token.end, base)
-  }));
-  return new Parser(
-    tokens, fullSource, compilation, functionContext, lexicalContext,
-    allowImportMeta, undefined, importSpecifiers, conditionalExpressionDepth
-  ).parseExpressionOnly();
-}
-
 export function findRegexLiteral(node: unknown): RegexLiteral | undefined {
   if (node === null || node === undefined) {
     return undefined;
@@ -5378,15 +4916,6 @@ function positionWithinRaw(base: Position, raw: string, index: number): Position
   return compactDerivedPosition(base, position) ?? position;
 }
 
-function rebasePosition(position: Position, base: Position): Position {
-  const rebased = {
-    line: base.line + position.line - 1,
-    column: position.line === 1 ? base.column + position.column - 1 : position.column,
-    offset: base.offset + position.offset
-  };
-  return compactDerivedPosition(base, rebased) ?? rebased;
-}
-
 function isLiteralPropertyKey(token: Token): boolean {
   return token.type === "numeric" || token.type === "string";
 }
@@ -5438,16 +4967,4 @@ function invalidAssignmentTargetError(position: Position): Error {
   return new Error(
     `Invalid assignment target at line ${position.line}, column ${position.column}.`
   );
-}
-
-function matchingOpeningPunctuator(value: ")" | "]" | "}"): "(" | "[" | "{" {
-  if (value === ")") {
-    return "(";
-  }
-
-  if (value === "]") {
-    return "[";
-  }
-
-  return "{";
 }

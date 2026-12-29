@@ -1,4 +1,4 @@
-import { CompactTokens } from "./compact-tokens.js";
+import { CompactTokens, compactTokenReader } from "./compact-tokens.js";
 import type { CompactSourcePositions } from "./compact-spans.js";
 import { RegexCompileGuard, type CompileScope } from "../interp/regex/compile-guard.js";
 
@@ -17,6 +17,9 @@ export type TokenType =
   | "regex"
   | "string"
   | "template"
+  | "template-head"
+  | "template-middle"
+  | "template-tail"
   | "punctuator"
   | "eof";
 
@@ -195,7 +198,7 @@ type GroupingState = {
   functionBody?: boolean;
 };
 
-class Lexer {
+export class Lexer {
   private index = 0;
   private line = 1;
   private column = 1;
@@ -205,69 +208,105 @@ class Lexer {
   private lineHasToken = false;
   private lastPosition?: Position;
 
+  private readonly tokens: Token[];
+  private readonly compact?: CompactTokens;
+  private readonly readStoredToken: (index: number) => Token | undefined;
+  private parserDirected = false;
+
   constructor(
     private readonly source: string,
     private readonly options: TokenizeOptions,
-    private readonly tokens: Token[] = []
-  ) {}
+    tokens: Token[] | CompactTokens = []
+  ) {
+    this.compact = tokens instanceof CompactTokens ? tokens : undefined;
+    this.tokens = tokens instanceof CompactTokens ? tokens.indexed : tokens;
+    this.readStoredToken = compactTokenReader(this.tokens) ?? (index => this.tokens[index]);
+  }
 
   tokenize(): Token[] {
-    while (!this.isAtEnd()) {
-      this.skipTrivia();
-
-      if (this.isAtEnd()) {
-        break;
-      }
-
-      const start = this.position();
-      const char = this.currentChar();
-      const codePointChar = this.currentCodePointChar();
-
-      if (!this.options.allowHtmlComments && this.isHtmlStyleCommentDelimiter()) {
-        this.syntaxError("HTML-style comments are not supported in Agent Script", start);
-      }
-
-      if (char === "*" && this.peekChar(1) === "/") {
-        this.syntaxError("Unexpected block comment terminator", start);
-      }
-
-      if (char === "#") {
-        this.advance();
-        this.readIdentifierOrKeyword(start, true);
-        continue;
-      }
-
-      if (isIdentifierStart(codePointChar) || this.startsUnicodeEscape()) {
-        this.readIdentifierOrKeyword(start);
-        continue;
-      }
-
-      if (char === "'" || char === '"') {
-        this.readString(start, char);
-        continue;
-      }
-
-      if (char === "`") {
-        this.readTemplate(start);
-        continue;
-      }
-
-      if (isDecimalDigit(char) || (char === "." && isDecimalDigit(this.peekChar(1)))) {
-        this.readNumber(start);
-        continue;
-      }
-
-      this.readSlashOrPunctuator(start);
-    }
-
-    const end = this.position();
-    this.tokens.push({
-      type: "eof",
-      value: "",
-      start: end,
-      end
-    });
+    do { this.readNextToken(); } while (this.readStoredToken(this.tokens.length - 1)?.type !== "eof");
     return this.tokens;
+  }
+
+  readToken(index: number): Token {
+    this.parserDirected = true;
+    while (index >= this.tokens.length) {
+      const last = this.readStoredToken(this.tokens.length - 1);
+      if (last?.type === "eof") return last;
+      this.readNextToken();
+    }
+    return this.readStoredToken(index)!;
+  }
+
+  readRegexToken(index: number): Token {
+    const start = this.rewindToken(index);
+    if (!this.options.allowRegexLiterals) this.syntaxError("Regular expression literals are not supported", start);
+    this.pushToken("regex", start, this.scanRegexLiteral(start));
+    return this.readToken(index);
+  }
+
+  readTemplateContinuation(index: number): Token {
+    const start = this.rewindToken(index);
+    this.readTemplatePart(start, true);
+    return this.readToken(index);
+  }
+
+  private rewindToken(index: number): Position {
+    const {start} = this.readToken(index);
+    this.index = start.offset;
+    this.line = start.line;
+    this.column = start.column;
+    this.lastPosition = undefined;
+    this.lineHasToken = true;
+    if (this.compact) this.compact.truncate(index);
+    else this.tokens.length = index;
+    return start;
+  }
+
+  private readNextToken(): void {
+    this.skipTrivia();
+    const start = this.position();
+    if (this.isAtEnd()) {
+      this.tokens.push({type: "eof", value: "", start, end: start});
+      return;
+    }
+    const char = this.currentChar();
+    const codePointChar = this.currentCodePointChar();
+    if (!this.options.allowHtmlComments && this.isHtmlStyleCommentDelimiter())
+      this.syntaxError("HTML-style comments are not supported in Agent Script", start);
+    if (char === "*" && this.peekChar(1) === "/")
+      this.syntaxError("Unexpected block comment terminator", start);
+    if (char === "#") {
+      this.advance();
+      this.readIdentifierOrKeyword(start, true);
+    } else if (isIdentifierStart(codePointChar) || this.startsUnicodeEscape()) this.readIdentifierOrKeyword(start);
+    else if (char === "'" || char === '"') this.readString(start, char);
+    else if (char === "`") {
+      if (this.parserDirected) this.readTemplatePart(start, false);
+      else this.readTemplate(start);
+    } else if (isDecimalDigit(char) || (char === "." && isDecimalDigit(this.peekChar(1)))) this.readNumber(start);
+    else this.readSlashOrPunctuator(start);
+  }
+
+  private readTemplatePart(start: Position, continuation: boolean): void {
+    this.advance();
+    while (!this.isAtEnd()) {
+      const char = this.currentChar();
+      if (char === "`") {
+        this.advance();
+        this.pushToken(continuation ? "template-tail" : "template", start, this.source.slice(start.offset, this.index));
+        return;
+      }
+      if (char === "$" && this.peekChar(1) === "{") {
+        this.advance();
+        this.advance();
+        this.pushToken(continuation ? "template-middle" : "template-head", start, this.source.slice(start.offset, this.index));
+        return;
+      }
+      if (char === "\\") this.skipEscapedTemplateCharacter();
+      else this.advance();
+    }
+    this.syntaxError("Unterminated template literal", start);
   }
 
   private skipTrivia(): void {
@@ -365,7 +404,7 @@ class Lexer {
       if (char === quote) {
         this.advance();
         this.pushToken("string", start, this.source.slice(start.offset, this.index));
-        if (this.legacyStringEscape) this.tokens[this.tokens.length - 1]!.legacyEscape = true;
+        if (this.legacyStringEscape) this.readStoredToken(this.tokens.length - 1)!.legacyEscape = true;
         return;
       }
 
@@ -893,7 +932,7 @@ class Lexer {
 
   private readSlashOrPunctuator(start: Position): void {
     if (
-      this.currentChar() === "/" &&
+      !this.parserDirected && this.currentChar() === "/" &&
       shouldRejectRegexLiteral(this.lastSignificantToken(), this.lastClosedStatementBoundary, this.tokens)
     ) {
       if (!this.options.allowRegexLiterals) {
@@ -916,7 +955,7 @@ class Lexer {
 
   private lastSignificantToken(): Token | undefined {
     for (let index = this.tokens.length - 1; index >= 0; index -= 1) {
-      const token = this.tokens[index];
+      const token = this.readStoredToken(index)!;
       if (token.type !== "eof") {
         return token;
       }
@@ -991,6 +1030,7 @@ class Lexer {
     };
 
     this.tokens.push(token);
+    if (this.parserDirected) return;
 
     if (type === "punctuator") {
       this.lastClosedStatementBoundary = updateGroupingState(
@@ -1166,6 +1206,7 @@ class Lexer {
   }
 
   private position(): Position {
+    if (this.compact) return this.compact.sourcePositions.position(this.index);
     if (this.options.sharedPositions && this.lastPosition?.offset === this.index)
       return this.lastPosition;
     const position = {

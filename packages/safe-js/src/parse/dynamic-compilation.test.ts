@@ -15,12 +15,13 @@ it.each(["eval", "Function"])("preserves %s syntax nesting limits with deferred 
 });
 
 it.each(["/abc/gi", "`x${/a/u}${`y${/b/g}`}`", "/a/; /b/; function f(){return /c/}"])("retains every paid compiler step: %s", source => {
-  const tokenizations = vi.spyOn(tokenizer, "tokenize");
+  const scans = vi.spyOn(tokenizer.Lexer.prototype, "readRegexToken");
   const reference = new Budget();
   const initial = reference.acquireCompileOwner(false);
   try {parseEvalScript(source, {}, initial.owner);} finally {initial.release();}
-  const expectedTokenizations = tokenizations.mock.calls.length;
-  tokenizations.mockClear();
+  const expectedScans = scans.mock.calls.length;
+  expect(expectedScans).toBeGreaterThan(0);
+  scans.mockClear();
   const progress: DynamicCompilationProgress = {index: 0};
   let completed = false, total = 0;
   for (let slice = 0; slice < reference.stepsUsed + 1; slice++) {
@@ -33,16 +34,16 @@ it.each(["/abc/gi", "`x${/a/u}${`y${/b/g}`}`", "/a/; /b/; function f(){return /c
   }
   expect(completed).toBe(true);
   expect(total).toBe(reference.stepsUsed);
-  expect(tokenizations).toHaveBeenCalledTimes(expectedTokenizations);
-  tokenizations.mockRestore();
+  expect(scans).toHaveBeenCalledTimes(expectedScans);
+  scans.mockRestore();
 });
 
 it.each([
   {source: "/abc/gi", steps: [87, 193], peak: [56, 63]},
-  {source: "`x${/a/u}${`y${/b/g}`}`", steps: [155, 313], peak: [51, 71]},
+  {source: "`x${/a/u}${`y${/b/g}`}`", steps: [119, 241], peak: [39, 47]},
   {source: "/a/; /b/; function f(){return /c/}", steps: [157, 306], peak: [39, 48]}
 ])("preserves compiler work and peak scratch charges: $source", ({source, steps, peak}) => {
-  // Recorded from the synchronous compiler before introducing retained syntax.
+  // Recorded compiler costs; template substitutions scan each RegExp once.
   for (const [index, kind] of ["eval", "Function"].entries()) {
     const budget = new Budget();
     const operation = budget.acquireCompileOwner(false);

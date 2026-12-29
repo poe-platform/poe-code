@@ -12,7 +12,10 @@ const types: readonly TokenType[] = [
   "string",
   "template",
   "punctuator",
-  "eof"
+  "eof",
+  "template-head",
+  "template-middle",
+  "template-tail"
 ];
 const stride = 3;
 const legacyEscape = 256;
@@ -34,7 +37,7 @@ export class CompactTokens {
   private last?: Token;
   private readonly parserToken?: (type: TokenType, value: string, start: number, end: number) => Token;
 
-  constructor(private readonly sourcePositions: CompactSourcePositions, lazyPositions = false) {
+  constructor(readonly sourcePositions: CompactSourcePositions, lazyPositions = false) {
     registerReader(this.indexed, index => this.get(index));
     if (!lazyPositions) return;
     // Compiler lookahead usually reads only type/value. These private tokens
@@ -81,6 +84,13 @@ export class CompactTokens {
       this.last.end = this.sourcePositions.position(this.last.end.offset);
     }
     return this.indexed;
+  }
+
+  truncate(length: number): void {
+    this.last = this.get(length - 1);
+    this.values.length = length;
+    for (const index of this.tokens.keys()) if (index >= length) this.tokens.delete(index);
+    for (const index of this.templates.keys()) if (index >= length) this.templates.delete(index);
   }
 
   private push = (token: Token): number => {

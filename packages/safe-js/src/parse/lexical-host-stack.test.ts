@@ -17,7 +17,7 @@ it("scrubs unlocated lexical failures in SDK and lint while accepting deep group
   expect(await run(source, { filename: "guest.ajs" })).toMatchObject({ ok: true });
   expect(lint(source, { filename: "guest.ajs" }).filter(item => item.severity === "error")).toEqual([]);
   const failures = [new RangeError("parser capacity exhausted"), new RangeError("lexer capacity exhausted")];
-  const tokenize = vi.spyOn(tokenizer, "tokenize").mockImplementation(() => { throw failures[0]; });
+  const tokenize = vi.spyOn(tokenizer.Lexer.prototype, "readToken").mockImplementation(() => { throw failures[0]; });
   const comments = vi.spyOn(tokenizer, "collectComments").mockImplementation(() => { throw failures[1]; });
   const errors: unknown[] = [];
   try {

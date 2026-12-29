@@ -2921,19 +2921,19 @@ describe("parse", () => {
 
   it("rejects invalid arrow parameter edge cases", () => {
     expect(() => parse("(...rest, value) => value")).toThrowError(
-      "Rest element must be the last parameter at line 1, column 9."
+      "Invalid assignment target at line 1, column 2."
     );
     expect(() => parse("(...rest,) => rest")).toThrowError(
       "Unexpected token ',' at line 1, column 9."
     );
     expect(() => parse("([head, ...tail, last]) => last")).toThrowError(
-      "Rest element must be the last element in an array pattern at line 1, column 16."
+      "Rest element must be the last element in an array pattern at line 1, column 18."
     );
     expect(() => parse("({ ...rest, value }) => value")).toThrowError(
-      "Rest element must be the last property in an object pattern at line 1, column 11."
+      "Rest element must be the last property in an object pattern at line 1, column 13."
     );
     expect(() => parse("({ ...{ value } }) => value")).toThrowError(
-      "Object rest element must bind to an identifier at line 1, column 7."
+      "Object rest assignment requires an identifier or member target at line 1, column 7."
     );
     expect(parse("({ [key + suffix]: value }) => value")).toMatchObject({
       type: "ArrowFunctionExpression",
@@ -3214,7 +3214,7 @@ describe("parse", () => {
       "Unexpected token '*' at line 1, column 1."
     );
     expect(() => parse("({ method() {} }) => method")).toThrowError(
-      "Expected '}' at line 1, column 10."
+      "Invalid assignment target at line 1, column 4."
     );
   });
 

@@ -8,13 +8,14 @@ const legacyRegex = {
 const descriptorRegex = () => ({
   bindings: { regex: { kind: "ref", id: 2 }, alias: { kind: "ref", id: 2 } },
   heap: {
-    2: { kind: "guest-regex", source: "a", flags: "g", state: {
+    2: { kind: "guest-regex", source: "a", flags: "g", pattern: { kind: "ref", id: 4 }, state: {
       prototype: { kind: "ref", id: 3 },
       properties: { extensible: true, properties: [
         ["lastIndex", { kind: "data", value: 1, writable: true, enumerable: false, configurable: false }]
       ] as Array<[string, {kind: string; value: number; writable: boolean; enumerable: boolean; configurable: boolean}]> }
     } },
-    3: { kind: "intrinsic", id: '["RegExp","prototype"]' }
+    3: { kind: "intrinsic", id: '["RegExp","prototype"]' },
+    4: { kind: "object", entries: { source: "a" } }
   }
 });
 
@@ -22,13 +23,15 @@ it("compares descriptor-backed regex values with legacy regex records", () => {
   expectLegacyDumpGraph(descriptorRegex(), legacyRegex);
 });
 
-it.each(["source", "flags", "lastIndex", "prototype", "writable", "enumerable", "configurable", "extensible", "extra", "alias"])(
+it.each(["source", "flags", "pattern", "patternSource", "lastIndex", "prototype", "writable", "enumerable", "configurable", "extensible", "extra", "alias"])(
   "rejects corrupted descriptor-backed regex %s", corruption => {
     const snapshot = descriptorRegex();
     const node = snapshot.heap[2];
     const descriptor = node.state.properties.properties[0][1];
     if (corruption === "source") node.source = "b";
     if (corruption === "flags") node.flags = "i";
+    if (corruption === "pattern") node.pattern.id = 5;
+    if (corruption === "patternSource") snapshot.heap[4].entries.source = "b";
     if (corruption === "lastIndex") descriptor.value = 2;
     if (corruption === "prototype") snapshot.heap[3].id = '["Object","prototype"]';
     if (corruption === "writable") descriptor.writable = false;

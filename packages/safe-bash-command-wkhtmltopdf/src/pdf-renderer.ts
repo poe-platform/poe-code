@@ -581,15 +581,16 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
           if (!allowedAttributes || child.attrs.some(attr => !allowedAttributes.includes(attr.name))) {
             throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG supports only plain rect and text elements without paint, transforms or other attributes");
           }
+          // Initial SVG user units are CSS pixels; layout uses points before zoom.
           if (child.tagName === "rect") {
-            const w = Number(attribute(child, "width"));
-            const h = Number(attribute(child, "height"));
-            if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")), y: Number(attribute(child, "y")), w, h });
+            const w = Number(attribute(child, "width")) * 72 / 96;
+            const h = Number(attribute(child, "height")) * 72 / 96;
+            if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, w, h });
           }
-          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) || 8, y: Number(attribute(child, "y")) || 16, text: nodeText(child).trim() });
+          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: (Number(attribute(child, "x")) || 8) * 72 / 96, y: (Number(attribute(child, "y")) || 16) * 72 / 96, text: nodeText(child).trim() });
           queue.push(...children(child).slice().reverse());
         }
-        blocks.push({ kind: "svg", textStyle, displayWidth: Number(attribute(node, "width")) || 200, displayHeight: Number(attribute(node, "height")) || 100, svgPrimitives });
+        blocks.push({ kind: "svg", textStyle, displayWidth: (Number(attribute(node, "width")) || 200) * 72 / 96, displayHeight: (Number(attribute(node, "height")) || 100) * 72 / 96, svgPrimitives });
       } else yield* visit(children(node), depth, textStyle);
       if (css) blocks.push({ kind: "box-end" });
       if (css?.breakAfter) blocks.push({ kind: "pagebreak" });

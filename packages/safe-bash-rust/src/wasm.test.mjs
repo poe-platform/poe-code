@@ -2335,8 +2335,8 @@ test("checksum verification uses the last reporting option and validates records
     for (const cmd of ["md5sum", "cksum -a md5"]) {
       const name = cmd.split(" ")[0];
       const r = await bash.exec(cmd + " -c --status --warn /m 2>&1");
-      assert.deepEqual([r.exitCode,r.stdout],[0,name + ": /m: 1: improperly formatted md5 checksum line\n/f: OK\n" +
-        name + ": WARNING: 1 improperly formatted checksum line(s)\n"]);
+      assert.deepEqual([r.exitCode,r.stdout],[0,name + ": /m: 1: improperly formatted MD5 checksum line\n/f: OK\n" +
+        name + ": WARNING: 1 line is improperly formatted\n"]);
     }
   } finally { await bash.dispose(); }
 });

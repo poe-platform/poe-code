@@ -45,6 +45,40 @@ cases.push(
   ["(?i-u)[s]", "ſ", false],
 );
 
+// Ranges must include every simple-fold equivalent, in both directions.
+for (const equivalents of ["kKK", "sSſ", "ωΩΩ", "åÅÅ", "ßẞ", "θΘϑϴ", "σΣς", "Ǆǅǆ", "𐐀𐐨"]) {
+  for (const member of equivalents) {
+    for (const input of equivalents + "!") {
+      cases.push(
+        [`(?i)[${member}-${member}]`, input, equivalents.includes(input)],
+        [`(?i)[^${member}-${member}]`, input, !equivalents.includes(input)],
+        [`[${member}-${member}]`, input, input === member],
+      );
+    }
+  }
+}
+for (const input of "kKKsSſ") {
+  cases.push(
+    ["(?i)[A-Z]", input, true],
+    ["(?i)[[:upper:]]", input, true],
+    ["(?i)[[:^upper:]]", input, false],
+    ["(?i)[^[:upper:]]", input, false],
+    ["(?i)[a-z&&A-Z]", input, true],
+    ["(?i)[a-z--A-Z]", input, false],
+    ["(?i)[a-z~~A-Z]", input, false],
+    ["(?i)[[A-Z]&&[:lower:]]", input, true],
+    ["(?i-u)[A-Z]", input, input !== "K" && input !== "ſ"],
+    ["(?i-u)[[:upper:]]", input, input !== "K" && input !== "ſ"],
+  );
+}
+cases.push(
+  ["(?i)[I-I]", "ı", false],
+  ["(?i)[i-i]", "İ", false],
+  ["(?i)[ẞ-ẞ]", "ss", false],
+  [String.raw`(?i)[\x{212A}-\x{212B}]`, "K", true],
+  [String.raw`(?i)[\x{5B}-\x{5D}]`, "\\", true],
+);
+
 for (const [source, input, expected] of cases) {
   test(`Rust bracket folding ${source} on ${JSON.stringify(input)}`, async () => {
     const pattern = new Pattern(source, true, false, "rust-regex");
@@ -71,4 +105,23 @@ for (const [source, input, expected] of cases) {
       }
     });
   }
+}
+
+for (const externalFlag of [false, true]) {
+  test(`Rust range folding selects the first label (${externalFlag ? "case option" : "inline"})`, async context => {
+    const input = "😀 K-42 K-7";
+    const source = String.raw`([A-Z]+)-(\d+)`;
+    const pattern = new Pattern(externalFlag ? source : "(?i)" + source, true, externalFlag, "rust-regex");
+    const match = await pattern.find(input, { maxBufferBytes: 65536, step() {}, checkpoint() {} });
+    assert.deepEqual(match && { groups: Array.from(match.groups), start: match.start, end: match.end },
+      { groups: ["K-42", "K", "42"], start: 3, end: 7 });
+
+    const executor = new RegexExecutor(createBoundedRegexProvider());
+    const session = executor.open(new AbortController().signal);
+    context.after(async () => { await session.close(); await executor.close(); });
+    assert.deepEqual(await session.run({
+      kind: "rg", patterns: [externalFlag ? source : "(?i)" + source], fixed: false,
+      case: externalFlag ? "insensitive" : "sensitive", whole: false, word: false, nullData: false,
+    }, [{ bytes: new TextEncoder().encode(input), all: false, terminated: true }]), [[{ start: 5, end: 11 }]]);
+  });
 }

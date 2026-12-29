@@ -173,17 +173,20 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       if (source[at] === "[") {
         if (source[at + 1] === ":") {
           const end = source.indexOf(":]", at + 2), name = source.slice(at + 2, end);
-          const classes: Record<string, (char: string) => boolean> = {
-            alnum: c => /^[A-Za-z0-9]$/u.test(c), alpha: c => /^[A-Za-z]$/u.test(c), ascii: c => c.codePointAt(0)! <= 127,
-            blank: c => c === " " || c === "\t", cntrl: c => c.codePointAt(0)! <= 31 || c === "\x7f", digit: c => /^[0-9]$/u.test(c),
-            graph: c => /^[!-~]$/u.test(c), lower: c => /^[a-z]$/u.test(c), print: c => /^[ -~]$/u.test(c),
-            punct: c => /^[!-/:-@[-`{-~]$/u.test(c), space: c => " \t\n\r\f\v".includes(c), upper: c => /^[A-Z]$/u.test(c), word: asciiWord, xdigit: c => /^[A-Fa-f0-9]$/u.test(c)
+          const classes: Record<string, RegExp> = {
+            alnum: /^[A-Za-z0-9]$/u, alpha: /^[A-Za-z]$/u, ascii: /^[\x00-\x7f]$/u,
+            blank: /^[ \t]$/u, cntrl: /^[\x00-\x1f\x7f]$/u, digit: /^[0-9]$/u,
+            graph: /^[!-~]$/u, lower: /^[a-z]$/u, print: /^[ -~]$/u,
+            punct: /^[!-/:-@[-`{-~]$/u, space: /^[ \t\n\r\f\v]$/u, upper: /^[A-Z]$/u, word: /^[A-Za-z0-9_]$/u, xdigit: /^[A-Fa-f0-9]$/u
           };
-          const negative = name.startsWith("^"), accepts = classes[negative ? name.slice(1) : name];
-          if (end < 0 || !accepts) throw new ProgramError("invalid ASCII character class");
+          const negative = name.startsWith("^"), pattern = classes[negative ? name.slice(1) : name];
+          if (end < 0 || !pattern) throw new ProgramError("invalid ASCII character class");
           if (!unicode && negative) fail("pattern can match invalid UTF-8");
-          const folded = dialect === "rust-regex" ? fold(accepts)
-            : dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
+          // Only a fixed ASCII class reaches the host matcher, on one scalar.
+          // Unicode ignore-case closes the whole class before its complement.
+          const matcher = dialect === "rust-regex" && insensitive ? new RegExp(pattern, unicode ? "iu" : "i") : pattern;
+          const accepts = (char: string): boolean => matcher.test(char);
+          const folded = dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
           at = end + 2; return { accepts: negative ? c => !folded(c) : folded };
         }
         at++; const nested = bracket() as Extract<Node, { type: "character" }>; return { accepts: nested.accepts };
@@ -212,8 +215,15 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           at++; const end = token();
           if (end.scalar === undefined || start.scalar.codePointAt(0)! > end.scalar.codePointAt(0)!) fail("Regex error: error parsing pattern 0", at, true);
           const low = start.scalar.codePointAt(0)!, high = end.scalar.codePointAt(0)!;
+          if (dialect === "rust-regex" && insensitive) {
+            // Numeric endpoints produce exactly one range, never user regex
+            // syntax or repetition. The host supplies complete simple folding.
+            const range = new RegExp(`^[\\u{${low.toString(16)}}-\\u{${high.toString(16)}}]$`, "iu");
+            terms.push(char => range.test(char));
+            continue;
+          }
           const accepts = (char: string): boolean => [...char].length === 1 && char.codePointAt(0)! >= low && char.codePointAt(0)! <= high;
-          terms.push(dialect === "rust-regex" ? fold(accepts) : accepts);
+          terms.push(accepts);
         } else terms.push(dialect === "rust-regex" && start.scalar !== undefined ? fold(start.accepts) : start.accepts);
       }
       return char => terms.some(accepts => accepts(char));

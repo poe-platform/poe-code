@@ -1,3 +1,4 @@
+import {retainValues} from "../resources.js";
 import type { Budget, CompileOwner } from "../budget.js";
 import {stringifyJson} from "./json-stringify.js";
 import { parseJson } from "./json-parse.js";
@@ -6,7 +7,7 @@ import { createRawJson, isRawJson } from "../raw-json.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { hostFunctionMetadata } from "../host-function-metadata.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxString } from "../string-coercion.js";
+import { sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { CompileScope } from "../regex/compile-guard.js";
 import type { HostCallJournal } from "../host-call.js";
 import { wrapCallerInjectedBindings } from "../host-bridge.js";
@@ -69,9 +70,20 @@ export function createConsoleJsonGlobals(
         length: 1,
         call: async ([value], context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-          const text = await sandboxString(value, budget, context);
-          budget.visitNode(text.length);
-          return createRawJson(budget.allocateString(text));
+          const initial = {phase: "text", index: 0};
+          const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+            phase: string; index: number; text?: string; conversion?: PrimitiveConversionState;
+          };
+          const release = retainValues(budget, () => [value, state as unknown as SandboxValue]);
+          try {
+            if (state.phase === "text") {
+              state.text = await sandboxString(value, budget, context, new Set(), state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+              delete state.conversion;
+              state.phase = "scan";
+            }
+            while (state.index < state.text!.length) {budget.visitNode(); state.index++;}
+            return createRawJson(budget.allocateString(state.text!));
+          } finally {release();}
         }
       }),
       isRawJSON: createSandboxClosure({
@@ -153,6 +165,7 @@ export function createConsoleJsonGlobals(
   }
   reflectionMethods.set(globals.JSON.parse as SandboxClosure, "JSON.parse");
   reflectionMethods.set(globals.JSON.stringify as SandboxClosure, "JSON.stringify");
+  reflectionMethods.set(globals.JSON.rawJSON as SandboxClosure, "JSON.rawJSON");
   const jsonMethods = Object.entries(globals.JSON);
   for (const [name] of jsonMethods) {
     Object.defineProperty(globals.JSON, name, { enumerable: false });

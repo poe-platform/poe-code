@@ -3516,6 +3516,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (["init", "list-next", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected JSON stringify call.");
     }
+    if (node.operation === "JSON.rawJSON") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid raw JSON frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index"], ["text", "conversion"]);
+      const index = integer(progress.index);
+      if (progress.phase === "text") {
+        if (index !== 0 || progress.text !== undefined) throw new TypeError("Unexpected raw JSON text.");
+        if (progress.conversion !== undefined) {
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.visited !== undefined && conversion.visited !== true ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && !["string", "value"].includes(String(conversion.fallback)))
+            throw new TypeError("Invalid raw JSON conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      } else if (progress.phase === "scan") {
+        if (typeof progress.text !== "string" || index > progress.text.length || progress.conversion !== undefined || node.call !== undefined)
+          throw new TypeError("Invalid raw JSON admission.");
+      } else throw new TypeError("Invalid raw JSON phase.");
+    }
     if (node.operation === "JSON.parse") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON parse frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

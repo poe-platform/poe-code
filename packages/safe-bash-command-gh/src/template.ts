@@ -8,9 +8,9 @@ import { templateTimeAgo, templateTimeFormat } from "./template-time.js";
 import stringWidth from "fast-string-width";
 type YqInput = Parameters<ReturnType<typeof createYqQuerySession>["run"]>[0];
 
-export class TemplateIndexError extends Error {
-  constructor(message: string, readonly output: string) {
-    super(`error calling index: ${message}`);
+export class TemplateExecutionError extends Error {
+  constructor(fn: string, message: string, readonly output: string) {
+    super(`error calling ${fn}: ${message}`);
   }
 }
 
@@ -90,7 +90,7 @@ function resolvePathValue(ctx: unknown, path: string): unknown {
 }
 
 function isTruthy(val: unknown): boolean {
-  if (val === null || val === undefined || val === false || val === 0 || val === "") return false;
+  if (val === null || val === undefined || val === false || val === 0 || val === 0n || val === "") return false;
   if (Array.isArray(val)) return val.length > 0;
   if (typeof val === "object") return Object.keys(val as object).length > 0;
   return true;
@@ -132,7 +132,9 @@ function* evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string
   if (token === "true") return true;
   if (token === "false") return false;
   if (token === "nil" || token === "null") return null;
-  if (/^-?\d+(\.\d+)?$/u.test(token)) return Number(token);
+  // JSON numbers are Go float64 values; template integer constants retain their kind.
+  if (/^-?\d+$/u.test(token)) return BigInt(token);
+  if (/^-?\d+\.\d+$/u.test(token)) return Number(token);
   if (token.startsWith("$")) {
     const varPath = token.slice(1);
     const dotIdx = varPath.indexOf(".");
@@ -249,7 +251,7 @@ function* evalSingleCall(
       if (args.length !== 2) throw new Error("timefmt expects two arguments");
       return yield* templateTimeFormat(args[0], args[1], output.remaining, output.signal);
     case "printf":
-      return yield* templatePrintf(args[0], args.slice(1), output.remaining, output.signal);
+      return yield* templatePrintf(args[0], args.slice(1).map(value => typeof value === "bigint" ? Number(value) : value), output.remaining, output.signal);
     case "print":
     case "println": {
       const printed = new FormatOutput(output.remaining, output.signal);
@@ -270,15 +272,15 @@ function* evalSingleCall(
       let value = args[0];
       for (const key of args.slice(1)) {
         if (typeof value === "string" || Array.isArray(value)) {
-          if (typeof key !== "number" || !Number.isInteger(key)) {
-            throw new TemplateIndexError(`cannot index slice/array with type ${typeof key}`, output.text);
+          if (typeof key !== "bigint") {
+            throw new TemplateExecutionError("index", `cannot index slice/array with type ${typeof key}`, output.text);
           }
           const indexed = typeof value === "string" ? encodeUtf8(value) : value;
-          if (key < 0 || key > indexed.length) throw new TemplateIndexError(`index out of range: ${key}`, output.text);
-          if (key === indexed.length) throw new TemplateIndexError(`reflect: ${typeof value === "string" ? "string" : "slice"} index out of range`, output.text);
-          value = indexed[key];
+          if (key < 0n || key > BigInt(indexed.length)) throw new TemplateExecutionError("index", `index out of range: ${key}`, output.text);
+          if (key === BigInt(indexed.length)) throw new TemplateExecutionError("index", `reflect: ${typeof value === "string" ? "string" : "slice"} index out of range`, output.text);
+          value = typeof value === "string" ? BigInt(indexed[Number(key)] as number) : indexed[Number(key)];
         } else {
-          if (value === null || typeof value !== "object") throw new TemplateIndexError("cannot index template value", output.text);
+          if (value === null || typeof value !== "object") throw new TemplateExecutionError("index", "cannot index template value", output.text);
           value = Object.hasOwn(value, String(key)) ? (value as Record<string, unknown>)[String(key)] : undefined;
         }
       }
@@ -291,21 +293,34 @@ function* evalSingleCall(
       return String(args[1] ?? args[0] ?? "");
     case "json": {
       const json = new FormatOutput(output.remaining, output.signal);
-      yield* formatJson(args[0] ?? ctx, json);
+      const value = args[0] ?? ctx;
+      if (typeof value === "bigint") json.append(String(value));
+      else yield* formatJson(value, json);
       return json.text;
     }
     case "len":
     case "length": {
       const v = args[0];
-      if (typeof v === "string") return shellValueByteLength(v);
-      if (Array.isArray(v)) return v.length;
-      if (v && typeof v === "object") return Object.keys(v as object).length;
-      return 0;
+      if (typeof v === "string") return BigInt(shellValueByteLength(v));
+      if (Array.isArray(v)) return BigInt(v.length);
+      if (v && typeof v === "object") return BigInt(Object.keys(v as object).length);
+      return 0n;
     }
     case "eq":
-      return args.slice(1).some(value => args[0] === value);
-    case "ne":
-      return args[0] !== args[1];
+    case "ne": {
+      const fail = (message: string): never => {
+        throw new TemplateExecutionError(head, message, output.text);
+      };
+      if (args.length < 2 || (head === "ne" && args.length !== 2)) fail("wrong number of arguments");
+      const first = args[0];
+      const equal = args.slice(1).some(value => {
+        if (first == null || value == null) return first == null && value == null;
+        if (typeof first !== typeof value) fail("incompatible types for comparison");
+        if (typeof first === "object") fail("non-comparable type in comparison");
+        return first === value;
+      });
+      return head === "eq" ? equal : !equal;
+    }
     case "not":
       return !isTruthy(args[0]);
     default: {
@@ -458,7 +473,7 @@ function* renderTemplateBlock(
           const idx = keys ? keys[index]! : index;
           const item = (listVal as Record<string | number, unknown>)[idx];
           const childVars = { ...vars };
-          if (idxVar) childVars[idxVar] = idx;
+          if (idxVar) childVars[idxVar] = typeof idx === "number" ? BigInt(idx) : idx;
           if (valVar) childVars[valVar] = item;
           yield* renderTemplateBlock(bodySlice, item, childVars, tableRows, output);
         }

@@ -1,0 +1,78 @@
+{
+  "nativeVersion": "2.67.0",
+  "response": "{\"items\": [{\"name\": \"one\"}, {\"name\": \"two\"}], \"empty\": [], \"map\": {\"name\": \"value\"}, \"word\": \"\u00e9\ud83d\ude00\", \"number\": 2, \"other\": 2, \"text\": \"2\", \"nil\": null, \"zero\": 0, \"bool\": true}",
+  "cases": [
+    {
+      "template": "{{eq .number 2}}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "template: :1:2: executing \"\" at <eq .number 2>: error calling eq: incompatible types for comparison\n"
+    },
+    {
+      "template": "{{eq .number 2.0}}",
+      "exitCode": 0,
+      "stdout": "true",
+      "stderr": ""
+    },
+    {
+      "template": "{{ne .number 2}}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "template: :1:2: executing \"\" at <ne .number 2>: error calling ne: incompatible types for comparison\n"
+    },
+    {
+      "template": "{{ne .number 2.0}}",
+      "exitCode": 0,
+      "stdout": "false",
+      "stderr": ""
+    },
+    {
+      "template": "{{eq .number .other}}",
+      "exitCode": 0,
+      "stdout": "true",
+      "stderr": ""
+    },
+    {
+      "template": "{{eq .number .text}}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "template: :1:2: executing \"\" at <eq .number .text>: error calling eq: incompatible types for comparison\n"
+    },
+    {
+      "template": "{{eq .number .bool}}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "template: :1:2: executing \"\" at <eq .number .bool>: error calling eq: incompatible types for comparison\n"
+    },
+    {
+      "template": "{{eq .nil .zero}}",
+      "exitCode": 0,
+      "stdout": "false",
+      "stderr": ""
+    },
+    {
+      "template": "{{eq .text \"2\"}}",
+      "exitCode": 0,
+      "stdout": "true",
+      "stderr": ""
+    },
+    {
+      "template": "{{eq .bool true}}",
+      "exitCode": 0,
+      "stdout": "true",
+      "stderr": ""
+    },
+    {
+      "template": "before{{eq .number 2}}after",
+      "exitCode": 1,
+      "stdout": "before",
+      "stderr": "template: :1:8: executing \"\" at <eq .number 2>: error calling eq: incompatible types for comparison\n"
+    },
+    {
+      "template": "{{if eq .number 2}}yes{{else}}no{{end}}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "template: :1:5: executing \"\" at <eq .number 2>: error calling eq: incompatible types for comparison\n"
+    }
+  ]
+}

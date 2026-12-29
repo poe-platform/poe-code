@@ -2400,6 +2400,33 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
+    if (["Intl.Segmenter.segment", "Segments.containing", "Segments.iterator", "SegmentIterator.next"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Segmenter method frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      const segment = node.operation === "Intl.Segmenter.segment", containing = node.operation === "Segments.containing";
+      fields(progress, ["index", ...(segment || containing ? ["phase"] : []), ...(segment ? [] : ["source"])], segment ? ["text"] : containing ? ["offset"] : []);
+      let length = 0;
+      if (!segment) {
+        const source = reference(progress.source, ["guest-segments"]);
+        if ((source.index !== undefined) !== (node.operation === "SegmentIterator.next") || typeof source.input !== "string")
+          throw new TypeError("Invalid Segmenter method receiver.");
+        length = source.input.length + (node.operation === "Segments.iterator" ? 0 : 1);
+      }
+      if (segment || containing) {
+        if (progress.phase !== "input" && progress.phase !== "cost") throw new TypeError("Invalid Segmenter method phase.");
+        if (progress.phase === "input") {
+          if (index !== 0 || progress.text !== undefined || progress.offset !== undefined || node.conversion === undefined)
+            throw new TypeError("Invalid Segmenter input conversion.");
+        } else if (segment) {
+          if (typeof progress.text !== "string") throw new TypeError("Missing Segmenter input string.");
+          length = progress.text.length;
+        } else if (!(typeof progress.offset === "number" && Number.isInteger(progress.offset)) &&
+            !(progress.offset !== null && typeof progress.offset === "object" && record(progress.offset).kind === "number" && ["Infinity", "-Infinity", "-0"].includes(String(record(progress.offset).value))))
+          throw new TypeError("Invalid Segmenter containing offset.");
+      }
+      if (progress.phase !== "input" && (index > length || node.conversion !== undefined || node.call !== undefined))
+        throw new TypeError("Invalid Segmenter work position.");
+    }
     if (node.operation === "Intl.RelativeTimeFormat.format" || node.operation === "Intl.RelativeTimeFormat.formatToParts") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid relative time frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);

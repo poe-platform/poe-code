@@ -49,10 +49,13 @@ export function segmentState(value: unknown, iterator?: boolean) {
   return segments.get(value)!;
 }
 
-export function containingSegment(value: unknown, index: number, iterator: boolean, budget: Budget): { segment: string; index: number; input: string; isWordLike?: boolean } | undefined {
+export function containingSegment(value: unknown, index: number, iterator: boolean, budget: Budget, progress: {index: number}): { segment: string; index: number; input: string; isWordLike?: boolean } | undefined {
   const state = segmentState(value, iterator);
   // Native boundary search can inspect the input on either side of the offset.
-  budget.visitNode(state.input.length + 1);
+  while (progress.index < state.input.length + 1) {
+    const cost = Math.min(state.input.length + 1 - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+    budget.visitNode(cost); progress.index += cost;
+  }
   const result = findContainingSegment(state.native, state.input.length, index);
   if (iterator && result !== undefined) state.index = result.index + result.segment.length;
   return result === undefined ? undefined : { ...result };

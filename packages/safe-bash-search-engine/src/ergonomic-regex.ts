@@ -271,19 +271,20 @@ function parsePattern(
     return esc.codePointAt(0)!;
   }
 
-  function readHexEscape(): number {
+  function readHexEscape(esc: string): number {
+    const width = esc === "u" ? 4 : esc === "U" ? 8 : 2;
     const braced = pattern[pos] === "{";
     let digits = "";
     if (braced) pos++;
     while (pos < pattern.length) {
       skipIgnored();
-      if (braced ? pattern[pos] === "}" : digits.length === 2) break;
+      if (braced ? pattern[pos] === "}" : digits.length === width) break;
       if (pos === pattern.length) break;
       digits += pattern[pos++]!;
     }
-    if (digits.length === 0 || (braced ? pattern[pos++] !== "}" : digits.length !== 2)
+    if (digits.length === 0 || (braced ? pattern[pos++] !== "}" : digits.length !== width)
       || [...digits].some(ch => !"0123456789abcdefABCDEF".includes(ch))) {
-      throw new SearchError("invalid hexadecimal escape: expected two hex digits or {hex digits}");
+      throw new SearchError(`invalid hexadecimal escape: expected ${width} hex digits or {hex digits}`);
     }
     const cp = Number.parseInt(digits, 16);
     if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
@@ -374,8 +375,8 @@ function parsePattern(
         if (pos >= pattern.length) throw new SearchError("invalid ERE: trailing backslash in bracket expression");
         const esc = pattern[pos++]!;
         if (kind === "rg" && "dDwWsS".includes(esc)) needsVm = true;
-        if ((kind === "rg" || perl) && esc === "x") {
-          const cp = readHexEscape();
+        if ((kind === "rg" || perl) && (esc === "x" || !perl && (esc === "u" || esc === "U"))) {
+          const cp = readHexEscape(esc);
           return { item: { kind: "char", cp }, ereText: "", isSingleChar: true, cp };
         }
         if ((kind === "rg" || perl) && (esc === "p" || esc === "P")) {
@@ -780,8 +781,8 @@ function parsePattern(
           atomNode = { type: "reset" };
           atomEre = "";
           quantifiable = false;
-        } else if ((kind === "rg" || perl) && esc === "x") {
-          atomNode = { type: "literal", unicode, cp: readHexEscape(), insensitive };
+        } else if ((kind === "rg" || perl) && (esc === "x" || !perl && (esc === "u" || esc === "U"))) {
+          atomNode = { type: "literal", unicode, cp: readHexEscape(esc), insensitive };
           atomEre = "";
         } else if ((kind === "rg" || perl) && (esc === "p" || esc === "P")) {
           atomNode = { type: "class", negated: false, items: [readUnicodeProperty(esc === "P")], insensitive, multiline, unicode };
@@ -883,6 +884,14 @@ function parsePattern(
       }
 
       if (atomNode.type === "literal") hasLiteral = true;
+
+      // NUL record splitting must not hide consumed bytes or invent LF anchors.
+      if (nullData && (atomNode.type === "dot"
+        || atomNode.type === "literal" && atomNode.cp === 0
+        || atomNode.type === "class" && evalClassNode(atomNode, 0)
+        || atomNode.type === "assert" && (atomNode.kind === "bol" || atomNode.kind === "eol"))) {
+        hasCrossLinePotential = true;
+      }
 
       while (pos < pattern.length) {
         skipIgnored();

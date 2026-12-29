@@ -1711,7 +1711,8 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     });
     return core;
   }
-constructor(options: MemoryFileSystemOptions = {}, borrowedFiles?: Readonly<Record<string, Uint8Array>>) {
+constructor(options: MemoryFileSystemOptions = {}, borrowedFiles?: Readonly<Record<string, Uint8Array>>,
+  private readonly memoryBudget?: { reserve(bytes: number): () => void }) {
  this.ledger = new MemoryLedger(normalizeMemoryFileSystemLimits(options));
  this.locks = new MemoryFileLocks(this.ledger);
  if(this.ledger.hasInfiniteRetained && this.ledger.hasInfiniteFileBytes) replenishSharedMemoryPools();
@@ -1974,11 +1975,15 @@ private allocate(length: number, syscall: string, path: string, usedLength = len
     if (length === 0) {
       return DUMMY_POOL_ALLOCATION;
     }
+    let release: (() => void) | undefined;
+    try { release = this.memoryBudget?.reserve(length); }
+    catch (error) { this.ledger.release(length, 0); throw error; }
     // Views can outlive files: never recycle their backing buffers across owners.
     try {
-      return new MemoryAllocation(new Uint8Array(length), this.ledger, usedLength);
+      return new MemoryAllocation(new Uint8Array(length), this.ledger, usedLength, false, release);
     } catch (cause) {
       this.ledger.release(length, 0);
+      release?.();
       throw new FsError("EFBIG", { syscall, path, cause });
     }
   }

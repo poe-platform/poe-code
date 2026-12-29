@@ -5,7 +5,11 @@ import { MemoryStore } from "./store.js";
 
 export { defaultMemoryFileSystemLimits, type MemoryFileSystemLimits, type MemoryFileSystemOptions } from "./limits.js";
 
-export function createMemoryFuseFileSystem(options: MemoryFileSystemOptions = {}): FuseFileSystem { return new MemoryStore(options).createFuseFileSystem(); }
+/** Optional host admission covers owned file buffers, including retained snapshots.
+ * Metadata and caller-owned read results are outside this allocation budget. */
+export function createMemoryFuseFileSystem(options: MemoryFileSystemOptions = {}, memoryBudget?: { reserve(bytes: number): () => void }): FuseFileSystem {
+  return new MemoryStore(options, undefined, memoryBudget).createFuseFileSystem();
+}
 
 /** Borrow trusted immutable buffers without copying or reading their contents.
  * The caller must keep every buffer unchanged for the filesystem's lifetime.

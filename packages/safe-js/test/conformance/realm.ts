@@ -68,7 +68,7 @@ export function createTest262Realm(options: BudgetOptions = {}, onPrint?: (messa
   const graph = new SourceModuleGraph({scope,budget,jobs,compileOwner:operation.owner,signal:controller.signal,modules,
     resolver:async (specifier,referrer,context) => {
       const resolved = await sources?.resolver?.(specifier,referrer,context);
-      if (resolved === undefined) realm.unsupportedCapabilities.add("source-resolution");
+      if (sources?.resolver === undefined) realm.unsupportedCapabilities.add("source-resolution");
       return resolved;
     }});
   const realm: Test262Realm = {

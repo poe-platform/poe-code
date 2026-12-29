@@ -148,6 +148,31 @@ it("does not qualify an errored fixture import through an absent loader's matchi
     ] });
 });
 
+it.each([
+  ['try { await import("foo"); } catch {}', "passed"],
+  ['await import("foo");', "failed"],
+  ['try { await import("foo"); } catch { throw new Error("wrong result"); }', "failed"]
+])("classifies a missing module reported by an available loader: %s", async (body, status) => {
+  const sourceResolver = vi.fn(() => undefined);
+  const source = `/*---\nflags: [module]\nfeatures: [top-level-await, dynamic-import]\n---*/\n${body}`;
+  expect(await executeTest262("import-missing.js", source, { harness, sourceResolver, timeoutMs: 1000 }))
+    .toMatchObject({ results: [{ mode: "module", status }] });
+  expect(sourceResolver).toHaveBeenCalledOnce();
+});
+
+it("keeps caught imports without an available loader unqualified", async () => {
+  const source = '/*---\nflags: [module]\n---*/\ntry { await import("foo"); } catch {}';
+  expect(await executeTest262("no-loader.js", source, { harness, timeoutMs: 1000 }))
+    .toMatchObject({ results: [{ mode: "module", status: "unsupported", reason: "module" }] });
+});
+
+it("keeps imports started by later jobs without a loader unqualified", async () => {
+  const source = '/*---\nflags: [async, onlyStrict]\n---*/\n' +
+    'Promise.resolve().then(() => Promise.resolve()).then(() => import("foo")).then(() => $DONE("loaded"), () => $DONE());';
+  expect(await executeTest262("late-import.js", source, { harness, timeoutMs: 1000 }))
+    .toMatchObject({ results: [{ mode: "strict", status: "unsupported", reason: "module" }] });
+});
+
 it.each(["dynamic-import", "import-defer", "source-phase-imports", "source-phase-imports-module-source"])(
   "keeps %s runtime requirements unqualified while preserving parse-negative evidence", async feature => {
     expect(await executeTest262("import.js", `/*---\nfeatures: [${feature}]\nflags: [raw]\n---*/\n0`, { harness, timeoutMs: 1000 }))

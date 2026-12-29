@@ -67,7 +67,7 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
         canonicalize: "E", "canonicalize-existing": "e", "canonicalize-missing": "m",
         "relative-to": "relative-to:", "relative-base": "relative-base:",
         logical: "L", physical: "P", quiet: "q", strip: "s", "no-symlinks": "s", zero: "z",
-      }, false, index => operands.push(arguments_.bytes(index)!), (key, index, offset) => {
+      }, context.env.POSIXLY_CORRECT !== undefined, index => operands.push(arguments_.bytes(index)!), (key, index, offset) => {
         relative.set(key, arguments_.bytes(index)!.subarray(offset));
       }, key => {
         if (key === "E" || key === "e" || key === "m") mode = key;

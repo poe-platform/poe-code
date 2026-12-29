@@ -309,31 +309,55 @@
     "@poe-code/process-runner-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/process-runner/{src,test,tests}/**"
       ]
     },
     "terminal-pilot-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/terminal-pilot/{src,test,tests}/**"
       ]
     },
     "tiny-http-mcp-oauth-test-server-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-http-mcp-oauth-test-server/{src,test,tests}/**"
       ]
     },
     "tiny-http-mcp-server-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-http-mcp-server/{src,test,tests}/**"
       ]
     },
     "tiny-oauth-test-server-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-oauth-test-server/{src,test,tests}/**"
       ]
     },
     "tiny-stdio-mcp-test-server-rust#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-stdio-mcp-test-server/{src,test,tests}/**"
       ]
     },
     "@poe-code/process-launcher#test:unit": {
@@ -344,16 +368,30 @@
     "@poe-code/agent-harness-tools-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-harness-tools/{src,test,tests}/**"
       ]
     },
     "@poe-code/agent-spawn-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-spawn/{src,test,tests}/**"
       ]
     },
     "@poe-code/poe-agent-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/poe-agent/{src,test,tests}/**",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts",
+        "$TURBO_ROOT$/src/skills.ts"
       ]
     },
     "safe-bash-command-fold#test:unit": {
@@ -795,11 +833,19 @@
     "terminal-png-mcp-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/terminal-png-mcp/{src,test,tests}/**"
       ]
     },
     "mcp-oauth-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/mcp-oauth/{src,test,tests}/**"
       ]
     },
     "mcp-protocol-rust#test:unit": {
@@ -2152,6 +2198,10 @@
     "@poe-code/poe-code-config-rust#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/poe-code-config/{src,test,tests}/**"
       ]
     },
     "safe-bash-command-python#build": {
@@ -2170,6 +2220,134 @@
         "!**/*.spec.ts",
         "!**/*.schema-test.ts",
         "$TURBO_ROOT$/scripts/strip-wasm-debug.mjs"
+      ]
+    },
+    "@poe-code/agent-defs-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-defs/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/agent-human-in-loop-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-human-in-loop/{src,test,tests}/**"
+      ]
+    },
+    "auth-store-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/auth-store/{src,test,tests}/**"
+      ]
+    },
+    "mcp-oauth-server-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/mcp-oauth-server/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/providers-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/providers/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/task-list-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/task-list/{src,test,tests}/**"
+      ]
+    },
+    "tiny-mcp-client-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-mcp-client/{src,test,tests}/**"
+      ]
+    },
+    "toolcraft-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/toolcraft/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/auth-store/{src,test,tests}/**",
+        "$TURBO_ROOT$/tests/helpers/fuse-filesystem.ts",
+        "$TURBO_ROOT$/packages/auth-store-rust/tests/lock-entry.mjs",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts"
+      ]
+    },
+    "toolcraft-schema-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/toolcraft-schema/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/user-error-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/user-error/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/agent-hook-config-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-hook-config/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/agent-mcp-config-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-mcp-config/{src,test,tests}/**",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts"
+      ]
+    },
+    "@poe-code/agent-skill-config-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-skill-config/{src,test,tests}/**",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts"
+      ]
+    },
+    "@poe-code/config-extends-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config-extends/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/config-mutations-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config-mutations/{src,test,tests}/**",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts"
+      ]
+    },
+    "@poe-code/frontmatter-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/frontmatter/{src,test,tests}/**"
+      ]
+    },
+    "@poe-code/poe-acp-client-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/poe-acp-client/{src,test,tests}/**"
+      ]
+    },
+    "terminal-pilot-mcp-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/terminal-pilot-mcp/{src,test,tests}/**"
+      ]
+    },
+    "terminal-png-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/terminal-png/{src,test,tests}/**"
+      ]
+    },
+    "toolcraft-design-rust#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/toolcraft-design/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/terminal-pilot/src/toolcraft-design/explorer/runtime.test-helpers.ts"
       ]
     }
   }

@@ -56,6 +56,7 @@ void streamSignatures;
 
 const command = native.defineCommand({
   name: "read-item",
+  _meta: { ui: { resourceUri: "ui://preview" } },
   params: S.Object({ value: S.String() }),
   secrets: { required: { env: "TOKEN" }, optional: { env: "OTHER", optional: true } },
   scope: ["sdk"] as const,
@@ -68,6 +69,8 @@ const command = native.defineCommand({
   }
 });
 const root = native.defineGroup({ name: "root", children: [command] as const });
+const commandMetadata: Record<string, unknown> | undefined = command._meta;
+void commandMetadata;
 const sdk = createSDK(native.cloneCommandNode(root));
 const result: Promise<{ length: number }> = sdk.readItem({ value: "test" });
 void result;

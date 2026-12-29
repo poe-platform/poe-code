@@ -18,12 +18,12 @@ const operations={
   schema:(definition,casing)=>applySchemaCasing(definition.event,casing),compile:compileJsonSchema,
   secrets:state=>resolveCommandSecrets(state.tool.command,state.options.env),
   services:state=>state.runtime.requestServices?.(state.runtime.getRequestContext?.()),
-  context(state,requestServices){const {services,humanInLoop,root,secrets,runtimeFetch,options,diagnostics}=state;state.baseContext={...services,...requestServices,humanInLoop,root,secrets,fetch:runtimeFetch,fs:createFs(options.fs),env:createEnv(options.env),diagnostics,progress(message){diagnostics.emit({level:"info",message,category:"progress"});}};},
+  context(state,requestServices){const {services,humanInLoop,root,secrets,runtimeFetch,options,diagnostics,fs}=state;state.baseContext={...services,...requestServices,humanInLoop,root,secrets,fetch:runtimeFetch,fs,env:createEnv(options.env),diagnostics,progress(message){diagnostics.emit({level:"info",message,category:"progress"});}};},
   requirements:state=>assertCommandRequirements(state.tool.command,{...state.baseContext,params:undefined},{apiVersion:state.options.apiVersion,env:state.options.env}),
   params:state=>validateToolArguments(state.tool.paramsSchema,state.argumentsValue,state.casing),
   next:shared=>`stream-${++shared.nextSubscriptionId}`,
   managed:state=>createManagedStream({eventSchema:state.streamDefinition.event,signal:state.session.signal,onStatus(event){void state.notify({subscriptionId:state.subscriptionId,type:"status",status:event});},async create(signal,status){return await state.tool.command.handler({...state.baseContext,params:state.params,signal,status,async refreshSecrets(){return resolveCommandSecrets(state.tool.command,state.options.env);}});}}),
-  remember:state=>state.shared.subscriptions.set(state.subscriptionId,{signal:state.session.signal,stream:state.stream}),
+  remember(state){if(!state.stream.signal.aborted){state.shared.subscriptions.set(state.subscriptionId,{signal:state.session.signal,stream:state.stream});state.stream.signal.addEventListener("abort",()=>state.shared.subscriptions.delete(state.subscriptionId),{once:true});}},
   aborted:state=>!!state.session.signal.aborted,notify:(state,params)=>state.session.notify(MCP_STREAM_METHODS.notification,params),
   forget:state=>state.shared.subscriptions.delete(state.subscriptionId),cancelFailed:(state,error)=>{void state.stream.cancel(error).catch(()=>undefined);},
   deliveryDiagnostic:(state,params)=>state.diagnostics.emit({level:"error",category:"runtime",message:"MCP stream notification delivery failed.",data:{subscriptionId:state.subscriptionId,notificationType:params.type}}),
@@ -45,6 +45,9 @@ export function registerMCPStreams(server,streamTools,environment){
   server.method(MCP_STREAM_METHODS.subscribe,withToolErrorMapping(async(request,session)=>{
     const state={...environment,shared,streamTools,request,session};
     const requestServices=await invoke("services",[state]);
+    const {runtime,options}=state;
+    state.fs=runtime.requestFs===undefined?createFs(options.fs):await runtime.requestFs(runtime.getRequestContext?.());
+    if(state.fs===undefined||state.fs===null)throw new Error("requestFs must return a filesystem adapter.");
     await invoke("requirements",[state,requestServices]);
     invoke("params",[state]);
     let notificationQueue=Promise.resolve();state.notificationFailed=false;

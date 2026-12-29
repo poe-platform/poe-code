@@ -8,6 +8,20 @@ import * as reference from "../../toolcraft/src/runtime/io.js";
 
 beforeEach(() => { vol.reset(); });
 
+it("default filesystem supports binary files and recursive directory removal", async () => {
+  for (const lib of [native, reference]) {
+    vol.reset();
+    const fs = lib.createFs();
+    const bytes = new Uint8Array([0, 255, 128, 10]);
+    await expect(fs.mkdir("/output/nested", { recursive: true })).resolves.toBeUndefined();
+    await fs.writeFile("/output/nested/input", bytes);
+    expect(await fs.readBytes("/output/nested/input")).toEqual(Buffer.from(bytes));
+    await fs.rm("/output", { recursive: true });
+    expect(await fs.exists("/output")).toBe(false);
+    await expect(fs.rm("/missing", { force: true })).resolves.toBeUndefined();
+  }
+});
+
 it("default filesystem capabilities preserve encoding, stat, writes, rename and removal", async () => {
   const run = async (lib: typeof reference) => {
     vol.reset();

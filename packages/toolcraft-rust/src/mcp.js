@@ -25,10 +25,10 @@ const operations={
   unsupported(tools){throw new UserError("MCP streams require a transport with session-scoped notifications. "+`Unsupported streams: ${tools.map(tool=>JSON.stringify(tool.name)).join(", ")}. `+"Use stateful HTTP or stdio, or exclude these streams with the tools option.");},
   entryVersion:()=>findEntrypointPackageMetadata(process.argv[1])?.version,
   missingVersion(){throw new Error('MCP server version is required. Pass version: "x.y.z" to createMCPServer / runMCP, or run toolcraft from a project whose package.json defines "version".');},
-  customServer:(state,version)=>state.runtime.createServer?.({name:state.options.name,version,validateToolArguments:false}),
-  defaultServer:(state,version)=>createServer({name:state.options.name,version,validateToolArguments:false}),
+  customServer:(state,version)=>state.runtime.createServer?.({name:state.options.name,version,instructions:state.options.instructions,validateToolArguments:false}),
+  defaultServer:(state,version)=>createServer({name:state.options.name,version,instructions:state.options.instructions,validateToolArguments:false}),
   streams:state=>registerMCPStreams(state.server,state.streamTools,state),
-  tools(state){for(const tool of state.tools.filter(candidate=>!invoke("isStream",[candidate])))state.server.registerTool({name:tool.name,...(tool.title===undefined?{}:{title:tool.title}),description:tool.description,inputSchema:tool.inputSchema,...(tool.outputSchema===undefined?{}:{outputSchema:tool.outputSchema}),...(tool.annotations===undefined?{}:{annotations:tool.annotations})},createMCPToolHandler(tool,state));},
+  tools(state){for(const tool of state.tools.filter(candidate=>!invoke("isStream",[candidate])))state.server.registerTool({name:tool.name,...(tool.title===undefined?{}:{title:tool.title}),description:tool.description,inputSchema:tool.inputSchema,...(tool.outputSchema===undefined?{}:{outputSchema:tool.outputSchema}),...(tool.annotations===undefined?{}:{annotations:tool.annotations}),...(tool._meta===undefined?{}:{_meta:tool._meta})},createMCPToolHandler(tool,state));},
   exposed:state=>{const server=state.server;return {...server,connect(transport){return server.connectSDK(transport);}};},
   resolved:(root,options)=>invoke("resolved",[root,options,{}]),
   deferred(root,options){

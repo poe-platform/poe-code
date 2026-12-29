@@ -16,8 +16,8 @@ const operations={
   secrets:state=>resolveCommandSecrets(state.tool.command,state.options.env),
   services:state=>state.runtime.requestServices?.(state.transportContext),
   context(state,requestServices){
-    const {services,humanInLoop,root,secrets,runtimeFetch,options,diagnostics,transportContext}=state;
-    state.baseContext={...services,...requestServices,humanInLoop,root,secrets,fetch:runtimeFetch,fs:createFs(options.fs),env:createEnv(options.env),diagnostics,signal:transportContext?.signal,progress(message){diagnostics.emit({level:"info",message,category:"progress"});}};
+    const {services,humanInLoop,root,secrets,runtimeFetch,fs,options,diagnostics,transportContext}=state;
+    state.baseContext={...services,...requestServices,humanInLoop,root,secrets,fetch:runtimeFetch,fs,env:createEnv(options.env),diagnostics,signal:transportContext?.signal,progress(message){diagnostics.emit({level:"info",message,category:"progress"});}};
   },
   requirements:state=>assertCommandRequirements(state.tool.command,{...state.baseContext,params:undefined},{apiVersion:state.options.apiVersion,env:state.options.env}),
   params:state=>validateToolArguments(state.tool.paramsSchema,state.argumentsValue,state.casing),
@@ -39,6 +39,8 @@ export function createMCPToolHandler(tool,{options,runtime,services,humanInLoop,
     const state={tool,options,runtime,services,humanInLoop,root,runtimeFetch,diagnostics,casing,argumentsValue,transportContext,params:undefined,secrets:undefined};
     try{
       const requestServices=await invoke("services",[state]);
+      state.fs=runtime.requestFs===undefined?createFs(options.fs):await runtime.requestFs(transportContext);
+      if(state.fs===undefined||state.fs===null)throw new Error("requestFs must return a filesystem adapter.");
       await invoke("requirements",[state,requestServices]);
       const result=await invoke("handler",[state]);
       return invoke("result",[state,result]);

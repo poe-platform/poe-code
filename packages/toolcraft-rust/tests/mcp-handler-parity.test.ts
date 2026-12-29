@@ -26,6 +26,18 @@ it("Native MCP handlers compose services, secrets, validation, progress and wire
   }
   const actual=await inspect(api.createMCPToolHandler,definitions);assert.deepEqual(actual,await inspect(reference,originals));assert.deepEqual(actual.value.structuredContent,{display_name:"hello"});
 });
+it("Native MCP handlers await request filesystems and retain adapter identity",async()=>{
+  const api=await native();
+  for(const adapter of [{readFile(){}},undefined,null]){
+    async function inspect(factory,defs){
+      const trace=[],request={signal:new AbortController().signal};
+      const runtime={async requestFs(context){trace.push([this===runtime,context===request]);return adapter;}};
+      const test=fixture(factory,defs,context=>{trace.push(context.fs===adapter);return "ok";},{environment:{runtime}});
+      return {result:await outcome(test.handler,{},request),trace};
+    }
+    assert.deepEqual(await inspect(api.createMCPToolHandler,definitions),await inspect(reference,originals));
+  }
+});
 it("Native MCP handlers preserve pending approvals and explicit MCP result identities",async()=>{
   const api=await native();
   for(const [factory,defs] of [[api.createMCPToolHandler,definitions],[reference,originals]]){

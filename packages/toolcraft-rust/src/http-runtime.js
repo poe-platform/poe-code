@@ -19,7 +19,7 @@ const operations={
   authorization:(options,issuer,resource,requiredScopes,scopesSupported)=>({resource,authorizationServers:[issuer],requiredScopes,scopesSupported,verifier:{async verify(input){invoke("verify",[input,issuer,resource]);const verified=await options.authorizationServer.verifyAccessToken(input.token,resource);return invoke("verified",[input.token,issuer,verified]);}}}),
   verified:(token,issuer,resource,scopes,expiresAt,sub,client_id,aud,jti,subject,clientId)=>({token,issuer,audience:[resource],scopes,expiresAt,claims:{sub,client_id,aud,jti},subject,clientId}),
   hosted:isHostedOAuthConfiguration,
-  resolved:(options,runtime,applicationServices,path,sessionIdGenerator,enableJsonResponse)=>({path,options:{...options,oauth:runtime.oauth,sessionIdGenerator,enableJsonResponse,requestServices:async context=>{const identity=invoke("subject",[context]);const application={...(invoke("hasApplication",[applicationServices])?await applicationServices(context):{})};return {...application,...await runtime.requestServices(invoke("identity",[identity]))};},requestHandler:runtime.requestHandler}}),
+  resolved:(options,runtime,applicationServices,path,enableJsonResponse)=>({path,options:{...options,oauth:runtime.oauth,...invoke("hostedSession",[options]),enableJsonResponse,requestServices:async context=>{const identity=invoke("subject",[context]);const application={...(invoke("hasApplication",[applicationServices])?await applicationServices(context):{})};return {...application,...await runtime.requestServices(invoke("identity",[identity]))};},requestHandler:async(request,response)=>await runtime.requestHandler(request,response)||await options.requestHandler?.(request,response)||false}}),
   subject:(auth,subject)=>({auth,subject}),identity:(issuer,subject,clientId,scopes,resource)=>({issuer,subject,clientId,scopes,resource}),
   wrap:(server,path)=>{const listenHttp=server.listenHttp.bind(server);server.listenHttp=async(listenOptions={})=>listenHttp(invoke("hostedListen",[listenOptions,path]));},
   startsSlash:listenOptions=>!!listenOptions.path.startsWith("/"),prefix:value=>`/${value}`,
@@ -41,7 +41,8 @@ export async function createHTTPMCPServer(roots,options){
     supportsStreaming:invoke("streaming",[resolvedOptions]),
     createServer(serverOptions){server=createHttpServer(createTransportOptions(resolvedOptions,serverOptions));return server;},
     getRequestContext(){return server?.getRequestContext();},
-    requestServices:resolvedOptions.requestServices
+    requestServices:resolvedOptions.requestServices,
+    requestFs:resolvedOptions.requestFs
   });
   return invoke("finish",[server,hostedMcpPath]);
 }

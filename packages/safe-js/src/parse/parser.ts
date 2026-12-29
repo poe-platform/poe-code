@@ -775,7 +775,8 @@ export function parseExecutableModule(
         source,
         compilation,
         "top-level",
-        { ...ordinaryFunctionContext, newTarget: false, requireAsyncAwait: true },
+        { ...ordinaryFunctionContext, newTarget: false, requireAsyncAwait: true,
+          grammar: {await: true, yield: false, strict: true} },
         true,
         undefined,
         new Set(importSpecifiers)
@@ -1121,11 +1122,23 @@ class Parser {
     }
 
     if (this.isExportToken(this.currentToken())) {
-      return this.parseExportDeclaration();
+      const declaration = this.parseExportDeclaration();
+      if (this.lexicalContext.grammar !== undefined &&
+          (declaration.type === "ExportNamedDeclaration" ||
+           (declaration.declaration.type !== "FunctionDeclaration" && declaration.declaration.type !== "ClassDeclaration" &&
+            (declaration.declaration.type !== "ClassExpression" || this.parenthesizedNodes.has(declaration.declaration)))))
+        this.finishModuleDeclaration();
+      return declaration;
     }
 
     const token = this.currentToken();
-    if (this.moduleSyntax !== undefined && !this.shouldParseTopLevelStatement() && token.value !== "{") {
+    if (this.importSpecifiers !== undefined && token.type === "keyword" && token.value === "import" &&
+        !this.isImportMetaStart() && this.peekToken(1).value !== "(") {
+      const declaration = this.parseImportDeclaration();
+      this.finishModuleDeclaration();
+      return declaration;
+    }
+    if (this.lexicalContext.grammar !== undefined) {
       return this.parseStatement();
     }
     if (
@@ -1994,7 +2007,7 @@ class Parser {
 
     if (token.type === "keyword" && token.value === "import" && !this.isImportMetaStart() && this.peekToken(1).value !== "(") {
       if (this.lexicalContext.grammar !== undefined)
-        throw new SyntaxError("Static import declarations are not allowed in dynamic functions.");
+        throw new SyntaxError("Static import declarations are only allowed at module top level.");
       return this.parseImportDeclaration();
     }
 
@@ -2636,7 +2649,7 @@ class Parser {
       const statement = this.parseExportDefaultDeclaration(start);
       this.recordSourceExport({exported: "default", local: "default"}, createTokenSpan(start));
       if (statement.declaration.type === "FunctionDeclaration" || statement.declaration.type === "ClassDeclaration" ||
-          statement.declaration.type === "ClassExpression") this.consumePunctuator(";");
+          (statement.declaration.type === "ClassExpression" && !this.parenthesizedNodes.has(statement.declaration))) this.consumePunctuator(";");
       else this.finishModuleDeclaration();
       return statement;
     }
@@ -2737,6 +2750,8 @@ class Parser {
     this.index += 1;
     const source = createStringLiteral(sourceToken);
     if (!this.importSpecifiers?.has(source.value)) assertBareImportSpecifier(source);
+    if (this.lexicalContext.grammar !== undefined)
+      for (const specifier of specifiers) this.declareBinding(specifier.local);
 
     return {
       type: "ImportDeclaration",
@@ -2756,6 +2771,10 @@ class Parser {
 
       if (this.consumeKeyword("as") !== undefined) {
         local = this.parseBindingIdentifier();
+      } else if (this.lexicalContext.grammar !== undefined) {
+        // Keep the shared imported/local node identity used by saved AST IDs.
+        this.index--;
+        this.parseBindingIdentifier();
       }
 
       specifiers.push({
@@ -2785,13 +2804,17 @@ class Parser {
 
   private parseExportDeclaration(): ExportDefaultDeclaration | ExportNamedDeclaration {
     const exportToken = this.currentToken();
-    if (!this.isExportToken(exportToken)) {
+    if (!this.isExportToken(exportToken) || (this.lexicalContext.grammar !== undefined &&
+        exportToken.end.offset - exportToken.start.offset !== exportToken.value.length)) {
       throw unexpectedTokenError(exportToken);
     }
 
     this.index += 1;
 
     if (this.currentToken().value === "default") {
+      const token = this.currentToken();
+      if (this.lexicalContext.grammar !== undefined && token.end.offset - token.start.offset !== token.value.length)
+        throw unexpectedTokenError(token);
       return this.parseExportDefaultDeclaration(exportToken);
     }
 
@@ -4622,7 +4645,7 @@ class Parser {
   }
 
   private isImportMetaStart(): boolean {
-    return isImportMetaTokenSequence(this.currentToken(), this.peekToken(1), this.peekToken(2), this.moduleSyntax !== undefined);
+    return isImportMetaTokenSequence(this.currentToken(), this.peekToken(1), this.peekToken(2), this.lexicalContext.grammar !== undefined);
   }
 
   private parseImportMeta(): MetaProperty {

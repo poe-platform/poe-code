@@ -6,7 +6,7 @@ import { SnapshotValidationError, validateDumpEnvelope, validateRuntimeSnapshotD
 import { inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { assertSnapshotInactive } from "./interp/running-state.js";
 import { validateSnapshotMigration, type SnapshotMigration } from "./snapshot/migration.js";
-import { parseSourceModule, parseExecutableModule, parseModule } from "./parse/parser.js";
+import { parseSourceModule, parseExecutableModule } from "./parse/parser.js";
 
 export type SafeJSSnapshot = {
   version?: number;
@@ -73,8 +73,6 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
     if (snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
       try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
         ? parseSourceModule(options.source, "<input>", owner).module
-        : options.importSpecifiers === undefined
-        ? parseModule(options.source, "<input>", owner)
         : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }
       catch (error) {
         if (error instanceof SnapshotValidationError || error instanceof SandboxError) throw error;

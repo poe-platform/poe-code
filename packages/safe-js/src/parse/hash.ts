@@ -1,5 +1,5 @@
 import type {ParsedSourceModule} from "./module-syntax.js";
-import { parse, parseModule, parseSourceModule, type FunctionNode, type Module, type ParseResult } from "./parser.js";
+import { parse, parseExecutableModule, parseModule, parseSourceModule, type FunctionNode, type Module, type ParseResult } from "./parser.js";
 import { SandboxError, type CompileOwner } from "../interp/budget.js";
 import { functionSources, type FunctionSource } from "./function-source.js";
 
@@ -19,7 +19,14 @@ export function hashSource(
     return hashParsedAst(parse(source, "<input>", owner), includeFunctionSource);
   } catch (error) {
     if (error instanceof SandboxError) throw error;
-    return hashParsedAst(parseModule(source, "<input>", owner), includeFunctionSource);
+    try {
+      return hashParsedAst(parseModule(source, "<input>", owner), includeFunctionSource);
+    } catch (error) {
+      if (error instanceof SandboxError) throw error;
+      // Preserve existing hashes, including the single-expression representation,
+      // while admitting executable syntax such as a bare return followed by ASI.
+      return hashParsedAst(parseExecutableModule(source, "<input>", owner), includeFunctionSource);
+    }
   }
 }
 

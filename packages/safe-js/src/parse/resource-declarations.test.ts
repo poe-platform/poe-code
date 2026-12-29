@@ -51,10 +51,10 @@ it("accepts async function resources and ordinary names using and of", () => {
 });
 
 
-it("preserves harness switch resources while enforcing standard source grammar", () => {
+it("keeps diagnostic switch resource parsing while enforcing executable grammar", () => {
   const source = "switch(0){case 0:using value=null;}";
   expect(() => parseModule(source)).not.toThrow();
-  expect(() => parseExecutableModule(source)).not.toThrow();
+  expect(() => parseExecutableModule(source)).toThrow();
   expect(() => parseSourceModule(source)).toThrow(SyntaxError);
   expect(() => parseEvalScript(source)).toThrow(SyntaxError);
 });

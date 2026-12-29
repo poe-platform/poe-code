@@ -147,7 +147,7 @@ export class Evaluator {
     };
   }
 
-  async toEntries(input: Candidate): Promise<YAMLSeq> {
+  async toEntries(input: Candidate): Promise<Candidate> {
     const yaml = this.yaml;
     const base = dereference(input, yaml, this.work);
     if (!yaml.isCollection(base.node)) throw new MikeError(`to_entries only supports maps and arrays, got ${nodeTag(base.node, yaml)}`);
@@ -171,7 +171,13 @@ export class Evaluator {
       entry.items.push(new yaml.Pair(scalar(yaml, this.work, "value"), await cloneNode(member, yaml, this.work)));
       result.items.push(entry);
     }
-    return result;
+    const candidate = this.child(result, input);
+    // A replacement inherits its parent's origin, but a root replacement has none.
+    if (!candidate.ancestry) {
+      candidate.document = { ...input.document, filename: "", fileIndex: 0, documentIndex: 0 };
+      candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+    }
+    return candidate;
   }
 
   async fromEntries(input: Candidate): Promise<YAMLMap> {
@@ -1822,11 +1828,11 @@ export class Evaluator {
       }
       if (name === "to_entries" || name === "from_entries") {
         if (name === "to_entries" && nodeTag(base.node, yaml) === "!!null") continue;
-        output.push(this.child(name === "to_entries" ? await this.toEntries(base) : await this.fromEntries(base), input)); continue;
+        output.push(name === "to_entries" ? await this.toEntries(input) : this.child(await this.fromEntries(base), input)); continue;
       }
       if (name === "with_entries") {
         if (nodeTag(base.node, yaml) === "!!null") continue;
-        const entries = this.child(await this.toEntries(base), input);
+        const entries = await this.toEntries(input);
         const transformed = new yaml.YAMLSeq(); this.work.node();
         if (entries.node.commentBefore !== undefined) transformed.commentBefore = entries.node.commentBefore;
         if (entries.node.comment !== undefined) transformed.comment = entries.node.comment;
@@ -1834,7 +1840,12 @@ export class Evaluator {
           for (const candidate of await next(expression.args[0]!, [entry], false)) transformed.items.push(await cloneNode(candidate.node, yaml, this.work));
         }
         const node = await this.fromEntries(this.child(transformed, input));
-        output.push(this.child(node, input));
+        const candidate = this.child(node, input);
+        // Collecting the transformed entries creates a new root, even for nested input.
+        candidate.document = { ...input.document, filename: "", fileIndex: 0, documentIndex: 0 };
+        candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+        delete candidate.ancestry;
+        output.push(candidate);
         continue;
       }
       if (name === "pick") {

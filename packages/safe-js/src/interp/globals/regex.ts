@@ -116,6 +116,8 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       if (state.phase === "prototype") {
         if (construct && context?.newTarget !== undefined && context.newTarget !== constructor)
           state.prototype = await read(context.newTarget, "prototype");
+        if (typeof state.prototype !== "object" || state.prototype === null)
+          state.prototype = getFunctionRealmPrototype(construct ? context?.newTarget : undefined, "RegExp", prototype);
         state.phase = "source-string";
       }
       if (state.phase === "source-string") {

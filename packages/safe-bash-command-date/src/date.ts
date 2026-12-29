@@ -232,10 +232,11 @@ export function createDateWithSettings(configuration: Settings) {
         const bytes = nul < 0 ? line.bytes : line.bytes.subarray(0, nul);
         // Each input byte needs at most one UTF-16 code unit, including replacement characters.
         const release = context.memoryBudget?.reserve(bytes.byteLength * 2);
+        let input = "";
         try {
           context.signal.throwIfAborted();
           context.checkBudget?.();
-          const input = new TextDecoder().decode(bytes);
+          input = new TextDecoder().decode(bytes);
           if (parsed.debug) await diagnostic(`input: ${JSON.stringify(input)}`);
           instant = parseDate(input, zone, now, context.checkBudget);
         }
@@ -243,7 +244,8 @@ export function createDateWithSettings(configuration: Settings) {
           context.signal.throwIfAborted();
           context.checkBudget?.();
           if (!(error instanceof CommandFailure)) throw error;
-          await writeDiagnostic(context.stderr, `date: ${error.message}\n`, context.signal);
+          const message = error.message.includes(input.trim()) ? error.message : `${error.message}: ${input}`;
+          await writeDiagnostic(context.stderr, `date: ${message}\n`, context.signal);
           exitCode = 1;
           continue;
         } finally { release?.(); }

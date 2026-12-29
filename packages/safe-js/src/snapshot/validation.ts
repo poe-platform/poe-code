@@ -431,7 +431,8 @@ export function validateInterpreterSnapshot(
   dynamicSources: Map<number, DynamicSource> = new Map(),
   owner?: CompileOwner
 ): asserts snapshot is Record<string, unknown> {
-  const limits = limitsFromBudget(budget);
+  // Wire nesting describes object and frame metadata, not active guest calls.
+  const limits = {...limitsFromBudget(budget), maxDepth: Infinity};
   const state: ValidationState = {
     allowFunctions: false,
     allowUndefined: false,
@@ -477,7 +478,14 @@ export function validateInterpreterSnapshot(
     if (scope.parentId !== undefined) {
       parentById.set(id, requireSnapshotId(scope.parentId, `${path}.parentId`));
     }
-    validateGenericValue(requireRecord(scope.bindings, `${path}.bindings`), `${path}.bindings`, 1, state, true);
+    const bindings = requireRecord(scope.bindings, `${path}.bindings`);
+    validateGenericValue(bindings, `${path}.bindings`, 1, state, true);
+    // Older snapshots can embed caller data directly instead of using heap references.
+    // Keep their data-nesting limit separate from encoded frame and property metadata.
+    for (const [name, binding] of Object.entries(bindings)) {
+      if (binding !== null && typeof binding === "object" && !isTaggedValueShape(binding as Record<string, unknown>))
+        validateGenericValue(binding, `${path}.bindings${formatKey(name)}`, 2, {...state, dataSize: 0, limits: limitsFromBudget(budget)});
+    }
   });
   for (const [id, parentId] of parentById) {
     if (!scopeIds.has(parentId))

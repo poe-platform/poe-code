@@ -47,6 +47,15 @@ describe("retained attachment discovery", () => {
     expect(names).toEqual(["file-0", "file-1", "file-2"]); expect(decode).not.toHaveBeenCalled(); await f.close();
   });
 
+  it("exposes original name-tree key bytes separately from filenames", async () => {
+    const f = await fixture();
+    try {
+      const keys = [];
+      for await (const attachment of f.document.attachments()) keys.push(attachment.keyBytes);
+      expect(keys).toEqual([new TextEncoder().encode("key-0"), undefined, undefined]);
+    } finally { await f.close(); }
+  });
+
   it("excludes associated files without shifting annotation indices", async () => {
     const f = await fixture();
     const files = [];

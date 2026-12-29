@@ -160,14 +160,18 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         const budget = options.budget.forExecution(executionContext?.execution?.budget ?? options.budget);
         const input = args[0];
         if (typeof input !== "string") throw new TypeError("RegExp.escape requires a string.");
+        const frame = executionContext?.reflectionFrame?.operation === "RegExp.escape" ? executionContext.reflectionFrame : undefined;
+        const state = frame?.state as {index: number; text: string} | undefined ?? {index: 0, text: ""};
+        if (frame !== undefined) frame.state = state;
         const allocation = {};
-        let escaped = "";
+        const initialLength = state.text.length;
         try {
-          for (const character of input) {
+          while (state.index < input.length) {
             budget.visitNode();
-            const point = character.codePointAt(0)!;
+            const point = input.codePointAt(state.index)!;
+            const character = String.fromCodePoint(point);
             let part = character;
-            if (escaped.length === 0 && ((point >= 48 && point <= 57) ||
+            if (state.index === 0 && ((point >= 48 && point <= 57) ||
                 (point >= 65 && point <= 90) || (point >= 97 && point <= 122))) {
               part = `\\x${point.toString(16)}`;
             } else if ("^$\\.*+?()[]{}|/".includes(character)) {
@@ -181,14 +185,17 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
                   : `\\u${point.toString(16).padStart(4, "0")}`;
               }
             }
-            budget.setRetainedDataUsage(allocation, escaped.length + part.length);
-            escaped = budget.allocateString(escaped + part);
+            // Restored text already belongs to the saved frame's measured heap.
+            budget.setRetainedDataUsage(allocation, state.text.length + part.length - initialLength);
+            state.text = budget.allocateString(state.text + part);
+            state.index += character.length;
           }
-          return escaped;
+          return state.text;
         } finally { budget.setRetainedDataUsage(allocation, 0); }
       }
     }), writable: true, configurable: true
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(materializeFunctionProperties(constructor), "escape")!.value, "RegExp.escape");
   const prototype = createIntrinsicObject();
   Object.defineProperty(prototype, "compile", {
     value: createSandboxClosure({

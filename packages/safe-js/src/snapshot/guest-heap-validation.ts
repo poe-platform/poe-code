@@ -1666,10 +1666,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
-    if (["RegExp.create", "RegExp.source", "RegExp.flags"].includes(String(node.operation))) {
+    if (["RegExp.create", "RegExp.source", "RegExp.flags", "RegExp.escape"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid RegExp frame.");
       const progress = record(reference(node.state, ["object"]).entries);
-      if (node.operation === "RegExp.source") {
+      if (node.operation === "RegExp.escape") {
+        fields(progress, ["index", "text"]);
+        integer(progress.index);
+        if (typeof progress.text !== "string" || node.call !== undefined) throw new TypeError("Invalid RegExp escaping progress.");
+      } else if (node.operation === "RegExp.source") {
         fields(progress, ["index", "text", "escaped", "inClass"]);
         integer(progress.index);
         if (typeof progress.text !== "string" || typeof progress.escaped !== "boolean" || typeof progress.inClass !== "boolean" || node.call !== undefined)

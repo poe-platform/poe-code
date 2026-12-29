@@ -924,7 +924,7 @@ pub fn checkout(
             let remote_ref = format!("{rem}/{r}");
             let remote_oid = GitRefManager::resolve(fs, &gdir, &remote_ref, None)?;
             if track {
-                let mut cfg = GitConfigManager::get(fs, &gdir);
+                let mut cfg = GitConfigManager::get_stored(fs, &gdir);
                 cfg.set(&format!("branch.{r}.remote"), Some(rem));
                 cfg.set(&format!("branch.{r}.merge"), Some(&format!("refs/heads/{r}")));
                 GitConfigManager::save(fs, &gdir, &cfg);

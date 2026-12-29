@@ -498,6 +498,11 @@ pub struct GitConfigManager;
 
 impl GitConfigManager {
     pub fn get(fs: &MemoryFs, raw_gitdir: &str) -> GitConfig {
+        Self::get_stored(fs, raw_gitdir).with_overrides()
+    }
+
+    // Configuration edits must never copy invocation overrides into the file.
+    pub(crate) fn get_stored(fs: &MemoryFs, raw_gitdir: &str) -> GitConfig {
         let gitdir = discover_gitdir(fs, raw_gitdir);
         let path = join(&[&gitdir, "config"]);
         let text = fs.read_str(&path).unwrap_or_default();

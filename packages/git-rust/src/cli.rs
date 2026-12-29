@@ -121,6 +121,7 @@ pub fn execute_git_cli_with_input(
     let mut current_cwd = cwd.to_string();
     let mut aliases = std::collections::HashSet::new();
     let stdin_text = String::from_utf8_lossy(stdin);
+    let config_scope = crate::models::git_config::ConfigScope::new();
     loop {
     crate::execution::reserve(0);
     #[cfg(test)]
@@ -132,7 +133,6 @@ pub fn execute_git_cli_with_input(
     let mut effective_cwd = cwd.to_string();
     let mut explicit_worktree = crate::environment::get("GIT_WORK_TREE").map(|p| absolute_path(cwd, &p));
     let mut explicit_gitdir = crate::environment::get("GIT_DIR").map(|p| absolute_path(cwd, &p));
-    let mut inline_configs: Vec<(String, String)> = Vec::new();
     let mut idx = 0;
     while idx < args.len() {
         if filtered.is_empty() && matches!(args[idx], "--no-pager" | "-p" | "--paginate" | "--no-replace-objects") {
@@ -141,7 +141,7 @@ pub fn execute_git_cli_with_input(
         }
         if filtered.is_empty() && args[idx] == "-c" && idx + 1 < args.len() {
             if let Some((k, v)) = args[idx + 1].split_once('=') {
-                inline_configs.push((k.trim().to_string(), v.trim().to_string()));
+                config_scope.add(k.trim(), v.trim());
             }
             idx += 2;
             continue;
@@ -150,7 +150,7 @@ pub fn execute_git_cli_with_input(
             && let Some(kv) = args[idx].strip_prefix("-c")
             && let Some((k, v)) = kv.split_once('=')
         {
-            inline_configs.push((k.trim().to_string(), v.trim().to_string()));
+            config_scope.add(k.trim(), v.trim());
             idx += 1;
             continue;
         }
@@ -303,10 +303,6 @@ pub fn execute_git_cli_with_input(
             }
         }
     };
-    for (k, v) in &inline_configs {
-        let _ = set_config(fs, &gitdir, k, Some(v), false);
-    }
-
     if crate::cli_rerere::enabled(fs, &gitdir) {
         let action = if subcmd == "commit" { Some(&[][..]) }
             else if matches!(subcmd, "merge" | "rebase" | "cherry-pick" | "revert") && sub_args.iter().any(|a| matches!(*a, "--abort" | "--skip" | "--quit")) || subcmd == "reset" && sub_args.contains(&"--hard") { Some(&["clear"][..]) }
@@ -1050,9 +1046,8 @@ pub fn execute_git_cli_with_input(
                 }
             }
             // Apply command-local signing options to the SDK's commit path.
-            let config_path = join(&[&gitdir, "config"]);
             let signing_config = gpg_sign_flag.as_ref().map(|(enabled, key_override)| {
-                let original = fs.read(&config_path);
+                let scope = crate::models::git_config::ConfigScope::new();
                 let format = get_config(fs, &gitdir, "gpg.format")
                     .map(|value| value.as_str().to_string()).unwrap_or_else(|| "openpgp".into());
                 let key = key_override.clone().or_else(|| get_config(fs, &gitdir, "user.signingkey")
@@ -1061,12 +1056,10 @@ pub fn execute_git_cli_with_input(
                         let absolute = join(&[&repo_root, &key]);
                         if fs.exists(&absolute) { absolute } else { key }
                     });
-                let mut config = crate::GitConfigManager::get(fs, &gitdir);
-                config.set("commit.gpgsign", Some(if *enabled { "true" } else { "false" }));
-                config.set("gpg.format", Some(&format));
-                if let Some(key) = key { config.set("user.signingkey", Some(&key)); }
-                crate::GitConfigManager::save(fs, &gitdir, &config);
-                original
+                scope.add("commit.gpgsign", if *enabled { "true" } else { "false" });
+                scope.add("gpg.format", &format);
+                if let Some(key) = key { scope.add("user.signingkey", &key); }
+                scope
             });
             let result = commit(
                 fs,
@@ -1082,10 +1075,7 @@ pub fn execute_git_cli_with_input(
                 merge_parents.as_deref(),
                 commit_tree.as_deref(),
             );
-            if let Some(original) = signing_config {
-                if let Some(bytes) = original { fs.write(&config_path, &bytes); }
-                else { let _ = fs.rm(&config_path); }
-            }
+            drop(signing_config);
             if !commit_paths.is_empty() {
                 if let Some(bytes) = &original_index { fs.write(&index_path, bytes); } else { let _ = fs.rm(&index_path); }
                 if result.is_ok() {
@@ -3001,8 +2991,8 @@ pub fn execute_git_cli_with_input(
                 .skip_while(|a| a.starts_with('-')).collect();
             if unset_mode {
                 if let Some(&key) = non_flags.first() {
-                    if crate::GitConfigManager::get(fs, &gitdir).get(key).is_none() { return CliResult::err(5, ""); }
-                    while crate::GitConfigManager::get(fs, &gitdir).get(key).is_some() {
+                    if crate::GitConfigManager::get_stored(fs, &gitdir).get(key).is_none() { return CliResult::err(5, ""); }
+                    while crate::GitConfigManager::get_stored(fs, &gitdir).get(key).is_some() {
                         let _ = set_config(fs, &gitdir, key, None, false);
                     }
                     return CliResult::ok("");
@@ -4491,7 +4481,7 @@ pub fn execute_git_cli_with_input(
                         let modules = crate::models::GitConfig::from(
                             &fs.read_str(&join(&[&repo_root, ".gitmodules"])).unwrap_or_default(),
                         );
-                        let mut config = crate::GitConfigManager::get(fs, &gitdir);
+                        let mut config = crate::GitConfigManager::get_stored(fs, &gitdir);
                         let mut changed = false;
                         for name in modules.get_subsections("submodule").into_iter().flatten() {
                             let Some(path) = modules.get_str(&format!("submodule.{name}.path")) else {

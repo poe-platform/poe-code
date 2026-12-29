@@ -129,7 +129,7 @@ pub fn set_config(
     append: bool,
 ) -> Result<(), GitError> {
     let gdir = discover_gitdir(fs, gitdir);
-    let mut config = GitConfigManager::get(fs, &gdir);
+    let mut config = GitConfigManager::get_stored(fs, &gdir);
     if append {
         config.append(path, value);
     } else {
@@ -442,7 +442,7 @@ pub fn delete_branch(fs: &MemoryFs, gitdir: &str, ref_name: &str) -> Result<(), 
     }
     GitRefManager::delete_ref(fs, &gdir, &full_ref)?;
     let abbrev = full_ref.trim_start_matches("refs/heads/");
-    let mut cfg = GitConfigManager::get(fs, &gdir);
+    let mut cfg = GitConfigManager::get_stored(fs, &gdir);
     cfg.delete_section("branch", Some(abbrev));
     GitConfigManager::save(fs, &gdir, &cfg);
     Ok(())
@@ -497,7 +497,7 @@ pub fn add_remote(
     if !is_valid_ref(remote, true) {
         return Err(GitError::invalid_ref_name(remote, &clean_git_ref(remote)));
     }
-    let mut cfg = GitConfigManager::get(fs, &gdir);
+    let mut cfg = GitConfigManager::get_stored(fs, &gdir);
     if !force {
         let remotes: Vec<String> = cfg
             .get_subsections("remote")
@@ -525,7 +525,7 @@ pub fn add_remote(
 
 pub fn delete_remote(fs: &MemoryFs, gitdir: &str, remote: &str) -> Result<(), GitError> {
     let gdir = discover_gitdir(fs, gitdir);
-    let mut cfg = GitConfigManager::get(fs, &gdir);
+    let mut cfg = GitConfigManager::get_stored(fs, &gdir);
     cfg.delete_section("remote", Some(remote));
     GitConfigManager::save(fs, &gdir, &cfg);
     Ok(())

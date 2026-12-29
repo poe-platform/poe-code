@@ -52,7 +52,38 @@ pub struct GitConfig {
     parsed_config: Vec<ParsedConfigLine>,
 }
 
+thread_local! {
+    static OVERRIDES: std::cell::RefCell<GitConfig> = const {
+        std::cell::RefCell::new(GitConfig { parsed_config: Vec::new() })
+    };
+}
+
+pub(crate) struct ConfigScope(usize);
+
+impl ConfigScope {
+    pub(crate) fn new() -> Self {
+        Self(OVERRIDES.with(|config| config.borrow().parsed_config.len()))
+    }
+
+    pub(crate) fn add(&self, key: &str, value: &str) {
+        let mut entry = GitConfig::default();
+        entry.append(key, Some(value));
+        OVERRIDES.with(|config| config.borrow_mut().parsed_config.extend(entry.parsed_config));
+    }
+}
+
+impl Drop for ConfigScope {
+    fn drop(&mut self) {
+        OVERRIDES.with(|config| config.borrow_mut().parsed_config.truncate(self.0));
+    }
+}
+
 impl GitConfig {
+    pub(crate) fn with_overrides(mut self) -> Self {
+        OVERRIDES.with(|config| self.parsed_config.extend_from_slice(&config.borrow().parsed_config));
+        self
+    }
+
     pub fn from(text: &str) -> Self {
         if text.is_empty() {
             return Self {

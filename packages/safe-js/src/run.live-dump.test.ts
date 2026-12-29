@@ -1,8 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { run } from "./run.js";
 import { dump, dumpCurrent } from "./dump.js";
 
-it.each([dump, dumpCurrent])("rejects an unsupported live dump before the host operation settles (%#)", async capture => {
+it.each([dump, dumpCurrent])("captures and restores a live extension run before its host operation settles (%#)", async capture => {
   let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; });
   const controller = new AbortController();
@@ -14,26 +14,29 @@ it.each([dump, dumpCurrent])("rejects an unsupported live dump before the host o
   const completion = execution.catch(error => error);
   try {
     await ready;
-    const captured = capture(execution).then(
-      () => ({ status: "fulfilled" }),
-      (error: unknown) => ({ status: "rejected", error })
-    );
+    const captured = capture(execution);
     // A turn boundary detects a stuck request without a timeout or wall-clock race.
-    const result = await Promise.race([
-      captured,
-      new Promise(resolve => setImmediate(() => resolve({ status: "pending" })))
+    const captureReady = await Promise.race([
+      captured.then(() => true),
+      new Promise(resolve => setImmediate(() => resolve(false)))
     ]);
-    expect(result).toMatchObject({
-      status: "rejected",
-      error: { name: "TypeError", message: "Cannot serialize host reference without a durable capability or promise continuation." }
-    });
+    expect(captureReady).toBe(true);
+    const snapshot = JSON.parse(await captured);
+    expect(snapshot).toMatchObject({version: 2});
+    expect(snapshot.execution).toBeDefined();
+    const wait = vi.fn(() => Promise.resolve());
+    expect(await run("import {wait} from 'cap'; await wait();", {
+      extensions: [], snapshot,
+      modules: {cap: {wait}}
+    })).toMatchObject({ok: true});
+    expect(wait).toHaveBeenCalledTimes(1);
   } finally {
     controller.abort(new Error("cancel pending host operation"));
     expect(await completion).toMatchObject({ message: "cancel pending host operation" });
   }
 });
 
-it("does not interrupt a live run when its unsupported dump is requested", async () => {
+it("does not interrupt a live run when its durable dump is requested", async () => {
   let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; });
   let finish!: (value: number) => void;
@@ -43,9 +46,14 @@ it("does not interrupt a live run when its unsupported dump is requested", async
     modules: { cap: { wait: () => { started(); return pending; } } }
   });
   await ready;
-  const captured = dump(execution).catch(error => error);
-  expect(await captured).toBeInstanceOf(TypeError);
+  const snapshot = JSON.parse(await dump(execution));
+  expect(snapshot).toMatchObject({version: 2});
+  expect(snapshot.execution).toBeDefined();
   finish(7);
   expect(await execution).toMatchObject({ ok: true, returnValue: 7 });
   expect(JSON.parse(await dump(execution))).toMatchObject({version: 2});
+  expect(await run("import {wait} from 'cap'; return await wait();", {
+    extensions: [], snapshot,
+    modules: {cap: {wait: () => Promise.resolve(9)}}
+  })).toMatchObject({ok: true, returnValue: 9});
 });

@@ -3408,6 +3408,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid ListFormat iterator snapshot.");
       } else if (phase !== "acquire") throw new TypeError("Missing ListFormat iterator.");
     }
+    if (node.operation === "Map.forEach" || node.operation === "Set.forEach") {
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "pending"], ["key", "value"]);
+      const map = node.operation === "Map.forEach";
+      const pending = reference(progress.pending, ["set"]);
+      if (pending.prototype !== undefined || pending.propertyState !== undefined || pending.privateElements !== undefined)
+        throw new TypeError("Invalid internal callback cursor.");
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined ||
+          !["init", "next", "call"].includes(String(progress.phase)) ||
+          (progress.phase === "call") !== Object.hasOwn(progress, "value") ||
+          (map && progress.phase === "call") !== Object.hasOwn(progress, "key") ||
+          (progress.phase === "call") !== (node.call !== undefined))
+        throw new TypeError("Invalid collection callback progress.");
+    }
     if (node.operation === "Map.getOrInsertComputed" || node.operation === "WeakMap.getOrInsertComputed") {
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", "value"]);

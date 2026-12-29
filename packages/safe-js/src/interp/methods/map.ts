@@ -2,18 +2,17 @@ import type { ReflectionFrame } from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import {
   createSandboxClosure,
+  createSandboxSet,
   isSandboxClosure,
   isSandboxMap,
   type SandboxClosure,
   type SandboxMap,
+  type SandboxSet,
   type SandboxValue
 } from "../values.js";
 import { assertCollectionMutable } from "../running-state.js";
-import {
-  enterKeyedCollectionCallback,
-  updateKeyedCollectionCallbacks
-} from "./collection-callback.js";
 import { createSandboxCollectionIterator } from "../collection-iterator.js";
+import { enterKeyedCollectionCallback, updateKeyedCollectionCallbacks } from "./collection-callback.js";
 import { retainValues } from "../resources.js";
 
 export type MapMethodName =
@@ -144,17 +143,29 @@ export async function callMapMethod(
       if (!isSandboxClosure(callback)) {
         throw new TypeError("Map.prototype.forEach requires a callback function.");
       }
-      const cursor = enterKeyedCollectionCallback(target, target.entries.keys(), options.budget);
+      const callbackFrame = frame?.operation === "Map.forEach" ? frame : undefined;
+      const state = (callbackFrame?.state ?? {phase: "init", pending: createSandboxSet()}) as {
+        phase: "init" | "next" | "call"; pending: SandboxSet; key?: SandboxValue; value?: SandboxValue;
+      };
+      if (callbackFrame !== undefined) callbackFrame.state = state;
+      const cursor = enterKeyedCollectionCallback(target, state.phase === "init" ? target.entries.keys() : [], options.budget, state.pending);
+      if (state.phase === "init") state.phase = "next";
+      const release = retainValues(options.budget, () => [target, ...args, state]);
       try {
-        for (let entry = cursor.next(); !entry.done; entry = cursor.next()) {
-          const key = entry.value;
-          const value = target.entries.get(key);
-          await options.callClosure(callback, [value, key, target], stack, args[1]);
+        while (true) {
+          if (state.phase === "next") {
+            const entry = cursor.next();
+            if (entry.done) return undefined;
+            state.key = entry.value;
+            state.value = target.entries.get(entry.value);
+            state.phase = "call";
+          }
+          await options.callClosure(callback, [state.value, state.key, target], stack, args[1]);
+          state.phase = "next";
+          delete state.key;
+          delete state.value;
         }
-      } finally {
-        cursor.leave();
-      }
-      return undefined;
+      } finally { release(); cursor.leave(); }
     }
     case "keys":
     case "values":

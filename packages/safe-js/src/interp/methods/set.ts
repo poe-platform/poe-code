@@ -1,6 +1,8 @@
 import type { Budget } from "../budget.js";
+import type { ReflectionFrame } from "../reflection-frame.js";
 import {
   createSandboxClosure,
+  createSandboxSet,
   isSandboxClosure,
   isSandboxSet,
   type SandboxClosure,
@@ -13,6 +15,7 @@ import {
   updateKeyedCollectionCallbacks
 } from "./collection-callback.js";
 import { createSandboxCollectionIterator } from "../collection-iterator.js";
+import { retainValues } from "../resources.js";
 
 export type SetMethodName =
   | "add"
@@ -67,7 +70,7 @@ export function getSetMember(
     call: (args, context) => {
       const receiver = context?.thisValue;
       if (!isSandboxSet(receiver)) throw new TypeError(`Set#${property} requires a Set receiver.`);
-      return callSetMethod(receiver, property, args, options, context?.stack ?? []);
+      return callSetMethod(receiver, property, args, options, context?.stack ?? [], context?.reflectionFrame);
     },
     name: property
   });
@@ -78,7 +81,8 @@ export async function callSetMethod(
   methodName: SetMethodName,
   args: readonly SandboxValue[],
   options: SetMethodOptions,
-  stack: readonly string[] = []
+  stack: readonly string[] = [],
+  frame?: ReflectionFrame
 ): Promise<SandboxValue> {
   switch (methodName) {
     case "add": {
@@ -108,16 +112,27 @@ export async function callSetMethod(
       if (!isSandboxClosure(callback)) {
         throw new TypeError("Set.prototype.forEach requires a callback function.");
       }
-      const cursor = enterKeyedCollectionCallback(target, target.values, options.budget);
+      const callbackFrame = frame?.operation === "Set.forEach" ? frame : undefined;
+      const state = (callbackFrame?.state ?? {phase: "init", pending: createSandboxSet()}) as {
+        phase: "init" | "next" | "call"; pending: SandboxSet; value?: SandboxValue;
+      };
+      if (callbackFrame !== undefined) callbackFrame.state = state;
+      const cursor = enterKeyedCollectionCallback(target, state.phase === "init" ? target.values : [], options.budget, state.pending);
+      if (state.phase === "init") state.phase = "next";
+      const release = retainValues(options.budget, () => [target, ...args, state]);
       try {
-        for (let entry = cursor.next(); !entry.done; entry = cursor.next()) {
-          const value = entry.value;
-          await options.callClosure(callback, [value, value, target], stack, args[1]);
+        while (true) {
+          if (state.phase === "next") {
+            const entry = cursor.next();
+            if (entry.done) return undefined;
+            state.value = entry.value;
+            state.phase = "call";
+          }
+          await options.callClosure(callback, [state.value, state.value, target], stack, args[1]);
+          state.phase = "next";
+          delete state.value;
         }
-      } finally {
-        cursor.leave();
-      }
-      return undefined;
+      } finally { release(); cursor.leave(); }
     }
     case "keys":
     case "values":

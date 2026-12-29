@@ -25,6 +25,7 @@ export function installCollectionPrototypes(realmBudget: Budget, mapConstructor:
     }
   })]));
   reflectionMethods.set(mapMethods.getOrInsertComputed, "Map.getOrInsertComputed");
+  reflectionMethods.set(mapMethods.forEach, "Map.forEach");
   const setMethods = Object.fromEntries([...setMethodNames].filter(name => name !== "keys").map(name => [name, createSandboxClosure({
     guest: true, sandbox: true, name, length: Set.prototype[name].length,
     call: (args, context) => {
@@ -34,10 +35,11 @@ export function installCollectionPrototypes(realmBudget: Budget, mapConstructor:
       return callSetMethod(receiver, name, args, {
         budget,
         callClosure: (closure, values, _stack, thisValue) => invokeBuiltinClosure(closure, values, budget, context, thisValue)
-      }, context?.stack ?? []);
+      }, context?.stack ?? [], context?.reflectionFrame);
     }
   })]));
   setMethods.keys = setMethods.values;
+  reflectionMethods.set(setMethods.forEach, "Set.forEach");
   for (const name of setOperationNames) setMethods[name] = createSetOperation(name, realmBudget);
   const mapSize = createSandboxClosure({ guest: true, sandbox: true, name: "get size", length: 0,
     call: (_args, context) => {

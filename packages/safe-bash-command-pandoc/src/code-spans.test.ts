@@ -8,7 +8,8 @@ import fixtures from "./fixtures/code-spans.json" with {type: "json"};
 for (const mode of ["standalone", "command"] as const) {
   async function run(source: string, to = "json") {
     const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.md", new TextEncoder().encode(source));
-    const args = ["-f", "markdown", "-t", to, "/input.md"];
+    // These recorded spans use CommonMark padding and delimiter matching.
+    const args = ["-f", "commonmark", "-t", to, "/input.md"];
     let stdout = "", stderr = "";
     const context = {cwd: "/", fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},

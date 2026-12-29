@@ -33,6 +33,8 @@ it.each(cases)("renders raw %s inlines with format attributes through all public
     })).toEqual({exitCode: 0});
     expect(stdout).toBe(expected); expect(stderr).toBe("");
     const roundtrip = await convert([{bytes: new TextEncoder().encode(stdout)}], {from: to, to: "json"}, {});
-    expect(roundtrip.kind === "text" && JSON.parse(roundtrip.text).blocks).toEqual([{t: "Para", c: inlines}]);
+    // Native Pandoc markdown trims raw-code padding when it reads it back.
+    const reread = _format === "spaces" && to !== "gfm+raw_attribute" ? [{t: "RawInline", c: ["html", "hi"]}] : inlines;
+    expect(roundtrip.kind === "text" && JSON.parse(roundtrip.text).blocks).toEqual([{t: "Para", c: reread}]);
   }
 });

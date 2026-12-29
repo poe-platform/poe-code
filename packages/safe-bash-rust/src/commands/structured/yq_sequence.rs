@@ -4158,7 +4158,7 @@ fn evaluate_operator(
         }
         return Ok(ControlFlow::Continue(MatchingList::Input));
     }
-    if matches!(name, ".." | "recurse") && argument.is_none() {
+    if matches!(name, ".." | "..." | "recurse") && argument.is_none() {
         for input in inputs {
             if emit(input.clone())?.is_break() {
                 return Ok(ControlFlow::Break(()));
@@ -4170,7 +4170,22 @@ fn evaluate_operator(
             {
                 continue;
             }
-            if matches!(&*input.value, JVal::Array(_) | JVal::Object(_))
+            if name == "..." {
+                if !matches!(&*input.value, JVal::Array(_) | JVal::Object(_)) {
+                    continue;
+                }
+                let children = collect(".[]", std::slice::from_ref(input), vars, bindings)?.0;
+                for child in children {
+                    if matches!(&*input.value, JVal::Object(_))
+                        && evaluate("key", std::slice::from_ref(&child), vars, bindings, emit)?.is_break()
+                    {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                    if evaluate("...", std::slice::from_ref(&child), vars, bindings, emit)?.is_break() {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                }
+            } else if matches!(&*input.value, JVal::Array(_) | JVal::Object(_))
                 && evaluate(
                     ".[] | ..",
                     std::slice::from_ref(input),

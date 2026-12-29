@@ -1,5 +1,5 @@
 // Compiled patterns use the same object/array heap records as continuation data.
-export function validateRegexPattern(value: unknown, source: string, flags: string, heap: Record<string, unknown>): void {
+export function validateRegexPattern(value: unknown, source: string, flags: string, heap: Record<string, unknown>): Map<object, "node" | "set" | "item"> {
   const fail = (): never => { throw new TypeError("Invalid compiled RegExp pattern."); };
   const record = (value: unknown): Record<string, unknown> => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return fail();
@@ -69,11 +69,11 @@ export function validateRegexPattern(value: unknown, source: string, flags: stri
   const namedReferences: string[] = [];
   type Entry = {value: unknown; kind: "node" | "set" | "item"};
   const pending: Entry[] = [{value: pattern.body, kind: "node"}];
-  const seen = new Set<object>();
+  const seen = new Map<object, Entry["kind"]>();
   while (pending.length > 0) {
     const entry = pending.pop()!, node = object(entry.value);
     if (seen.has(node)) fail();
-    seen.add(node);
+    seen.set(node, entry.kind);
     const child = (value: unknown, kind: Entry["kind"] = "node") => pending.push({value, kind});
     if (entry.kind === "set" || (entry.kind === "node" && node.type === "characterClass")) {
       fields(node, [...(entry.kind === "node" ? ["type"] : []), "negated", "items"], ["operation", "strings"]);
@@ -161,4 +161,5 @@ export function validateRegexPattern(value: unknown, source: string, flags: stri
     const saved = list(groups[name]); indices.sort((a, b) => a - b);
     if (saved.length !== indices.length || saved.some((value, index) => value !== indices[index])) fail();
   }
+  return seen;
 }

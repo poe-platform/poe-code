@@ -1815,6 +1815,188 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (node.operation !== "RegExp.compile" && progress.flags !== undefined || progress.parser !== undefined) throw new TypeError("Unexpected RegExp parser.");
       }
     }
+    if (node.operation === "RegExp.exec" || node.operation === "RegExp.test") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid RegExp execution frame.");
+      const states = [node.state];
+      const executionStates = new Set<unknown>();
+      while (states.length > 0) {
+        const progress = record(reference(states.pop(), ["object"]).entries);
+        if (executionStates.has(progress)) throw new TypeError("Cyclic RegExp execution progress.");
+        executionStates.add(progress);
+        fields(progress, ["phase"], ["input", "cursor", "conversion", "exec", "lastIndex", "matcher"]);
+        if (!["input", "exec", "cursor", "match"].includes(String(progress.phase)) || progress.input !== undefined && typeof progress.input !== "string")
+          throw new TypeError("Invalid RegExp execution phase.");
+        if (progress.conversion !== undefined) {
+          if (progress.phase !== "input" && progress.phase !== "cursor") throw new TypeError("Unexpected RegExp execution conversion.");
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1)
+            throw new TypeError("Invalid RegExp execution conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+        if (progress.exec !== undefined) {
+          if (progress.phase !== "exec") throw new TypeError("Unexpected RegExp exec lookup.");
+          const exec = record(reference(progress.exec, ["object"]).entries);
+          fields(exec, ["phase", "property"], ["method", "builtin"]);
+          if (!["read", "call", "builtin"].includes(String(exec.phase))) throw new TypeError("Invalid RegExp exec lookup.");
+          reference(exec.property, ["object"]);
+          if (exec.phase === "call") callable(exec.method);
+          if (exec.builtin !== undefined) {
+            if (exec.phase !== "builtin") throw new TypeError("Unexpected builtin RegExp fallback.");
+            states.push(exec.builtin);
+          }
+        }
+        if (progress.phase !== "match") {
+          if (progress.matcher !== undefined || progress.lastIndex !== undefined) throw new TypeError("Unexpected RegExp matcher.");
+          continue;
+        }
+        if (progress.cursor !== undefined || progress.conversion !== undefined || progress.exec !== undefined) throw new TypeError("Unexpected RegExp matching preparation.");
+        if (typeof progress.lastIndex !== "number") {
+          const number = record(progress.lastIndex);
+          fields(number, ["kind", "value"]);
+          if (number.kind !== "number" || !["Infinity", "-Infinity", "NaN", "-0"].includes(String(number.value))) throw new TypeError("Invalid RegExp starting index.");
+        }
+        const matcher = record(reference(progress.matcher, ["object"]).entries);
+        fields(matcher, ["phase", "attempt", "active", "pattern"], ["outcome", "match"]);
+        if (matcher.phase !== "start" && matcher.phase !== "match" || matcher.match !== undefined) throw new TypeError("Invalid pending RegExp matcher.");
+        const pattern = record(reference(matcher.pattern, ["object"]).entries);
+        const owner = Object.values(heap).map(record).find(candidate =>
+          (candidate.kind === "guest-regex" || candidate.kind === "regex-object") && candidate.pattern !== undefined &&
+          record(candidate.pattern).id === record(matcher.pattern).id);
+        if (owner === undefined || typeof owner.source !== "string" || typeof owner.flags !== "string")
+          throw new TypeError("Missing RegExp matcher pattern owner.");
+        const astNodes = validateRegexPattern(matcher.pattern, owner.source, owner.flags, heap);
+        integer(matcher.attempt);
+        const active = array(reference(matcher.active, ["array"]).items), frames = [...active], visited = new Set<unknown>();
+        const frameLinks = new Map<object, object[]>();
+        const matchState = (value: unknown) => {
+          const state = record(reference(value, ["object"]).entries);
+          fields(state, ["position", "captures"]); integer(state.position);
+          const captures = reference(state.captures, ["array"]);
+          for (const value of captures.items === undefined ? Object.values(record(captures.entries)) : array(captures.items)) {
+            if (absent(value)) continue;
+            const capture = record(reference(value, ["object"]).entries);
+            fields(capture, ["start", "end"]);
+            if (integer(capture.start) > integer(capture.end)) throw new TypeError("Invalid RegExp capture interval.");
+          }
+        };
+        if (matcher.outcome !== undefined) {
+          const outcome = record(reference(matcher.outcome, ["object"]).entries);
+          fields(outcome, ["done"], ["value"]);
+          if (typeof outcome.done !== "boolean" || outcome.done !== (outcome.value === undefined)) throw new TypeError("Invalid RegExp child outcome.");
+          if (outcome.value !== undefined) matchState(outcome.value);
+        }
+        const lengthSet = (value: unknown) => {
+          const lengths = record(reference(value, ["object"]).entries);
+          fields(lengths, ["values", "members"]);
+          const values = array(reference(lengths.values, ["array"]).items), members = record(reference(lengths.members, ["object"]).entries);
+          if (values.length !== Object.keys(members).length || values.some(value => members[String(integer(value))] !== true)) throw new TypeError("Invalid Unicode match lengths.");
+        };
+        while (frames.length > 0) {
+          const frame = record(reference(frames.pop(), ["object"]).entries);
+          if (visited.has(frame)) continue;
+          visited.add(frame);
+          const links: object[] = [];
+          frameLinks.set(frame, links);
+          fields(frame, ["node", "state", "flags", "direction", "phase", "index", "done"],
+            ["groups", "child", "continuation", "pending", "position", "reference", "end", "capture", "lengths", "unicodeSet"]);
+          const ast = record(reference(frame.node, ["object"]).entries);
+          if (astNodes.get(ast) !== "node") throw new TypeError("Invalid RegExp matcher node.");
+          const phase = integer(frame.phase);
+          const lastPhase = ast.type === "sequence" ? 5
+            : ["group", "alternation", "backreference", "namedBackreference"].includes(String(ast.type)) ? 3
+            : ["lookahead", "lookbehind", "characterClass"].includes(String(ast.type)) ? 2 : 1;
+          if (phase > lastPhase && phase !== 99 || frame.direction !== 1 && frame.direction !== -1 || typeof frame.done !== "boolean") throw new TypeError("Invalid RegExp backtracking position.");
+          if ((["sequence", "group", "alternation"].includes(String(ast.type)) && (phase === 2 || phase === 3) ||
+              ["lookahead", "lookbehind"].includes(String(ast.type)) && phase === 2) && frame.child === undefined ||
+              ast.type === "sequence" && (phase === 4 || phase === 5) && frame.continuation === undefined)
+            throw new TypeError("Missing RegExp child frame.");
+          const childPhase = ast.type === "sequence" ? phase === 3 || phase === 5
+            : ast.type === "group" || ast.type === "alternation" ? phase === 3
+            : ast.type === "lookahead" || ast.type === "lookbehind" ? phase === 2 : false;
+          const activeFrame = active.length > 0 && reference(active[active.length - 1], ["object"]).entries === frame;
+          if (activeFrame && childPhase && matcher.outcome === undefined)
+            throw new TypeError("Missing RegExp child outcome.");
+          integer(frame.index); matchState(frame.state);
+          const flags = record(reference(frame.flags, ["object"]).entries);
+          fields(flags, ["hasIndices", "global", "sticky", "unicode", "unicodeSets", "ignoreCase", "multiline", "dotAll"]);
+          if (Object.values(flags).some(value => typeof value !== "boolean")) throw new TypeError("Invalid RegExp matching flags.");
+          if (ast.type === "characterClass" && flags.unicodeSets === true && phase === 2 && frame.lengths === undefined)
+            throw new TypeError("Missing Unicode class match lengths.");
+          if (frame.groups !== undefined && !absent(frame.groups)
+            ? pattern.groups === undefined || record(frame.groups).id !== record(pattern.groups).id
+            : pattern.groups !== undefined) throw new TypeError("Invalid RegExp named capture table.");
+          for (const key of ["position", "reference", "end"]) if (frame[key] !== undefined) integer(frame[key]);
+          if (frame.capture !== undefined && !absent(frame.capture)) {
+            const capture = record(reference(frame.capture, ["object"]).entries);
+            fields(capture, ["start", "end"]);
+            if (integer(capture.start) > integer(capture.end)) throw new TypeError("Invalid saved RegExp backreference.");
+          }
+          if (frame.lengths !== undefined) for (const length of array(reference(frame.lengths, ["array"]).items)) integer(length);
+          for (const key of ["child", "continuation"]) if (frame[key] !== undefined) {
+            frames.push(frame[key]); links.push(record(reference(frame[key], ["object"]).entries));
+          }
+          if (frame.pending !== undefined) {
+            if (ast.type !== "quantifier") throw new TypeError("Unexpected RegExp repetition stack.");
+            const repetitions = array(reference(frame.pending, ["array"]).items);
+            for (const value of repetitions) {
+              const pending = record(reference(value, ["object"]).entries);
+              fields(pending, ["state", "count", "phase"], ["child"]);
+              matchState(pending.state); integer(pending.count);
+              if (integer(pending.phase) > 5) throw new TypeError("Invalid RegExp repetition phase.");
+              if ((pending.phase === 3 || pending.phase === 4) && pending.child === undefined)
+                throw new TypeError("Missing RegExp repetition child.");
+              if (activeFrame && value === repetitions[repetitions.length - 1] && pending.phase === 4 && matcher.outcome === undefined)
+                throw new TypeError("Missing RegExp repetition outcome.");
+              if (pending.child !== undefined) {
+                frames.push(pending.child); links.push(record(reference(pending.child, ["object"]).entries));
+              }
+            }
+          }
+          if (frame.unicodeSet !== undefined) {
+            if (ast.type !== "characterClass" || flags.unicodeSets !== true || frame.phase !== 1) throw new TypeError("Unexpected Unicode set matcher.");
+            const set = record(reference(frame.unicodeSet, ["object"]).entries);
+            fields(set, ["frames"], ["value"]);
+            if (set.value !== undefined) lengthSet(set.value);
+            const pending = array(reference(set.frames, ["array"]).items);
+            if (pending.length === 0) throw new TypeError("Empty Unicode set continuation.");
+            for (const value of pending) {
+              const entry = record(reference(value, ["object"]).entries);
+              if (value === pending[pending.length - 1] && entry.phase === 2 && set.value === undefined)
+                throw new TypeError("Missing Unicode set child outcome.");
+              if (entry.kind === "set") {
+                fields(entry, ["kind", "set", "phase", "index", "mergeIndex", "lengths"], ["next", "kept"]);
+                const setNode = record(reference(entry.set, ["object"]).entries);
+                if (astNodes.get(setNode) !== "set" && !(astNodes.get(setNode) === "node" && setNode.type === "characterClass"))
+                  throw new TypeError("Invalid Unicode set node.");
+                integer(entry.mergeIndex);
+                for (const key of ["next", "kept"]) if (entry[key] !== undefined) lengthSet(entry[key]);
+                if (integer(entry.phase) > 3) throw new TypeError("Invalid Unicode set phase.");
+              } else if (entry.kind === "item") {
+                fields(entry, ["kind", "item", "phase", "index", "reference", "cursor", "end", "consumed", "lengths"], ["longest"]);
+                if (astNodes.get(record(reference(entry.item, ["object"]).entries)) !== "item") throw new TypeError("Invalid Unicode set item.");
+                for (const key of ["reference", "cursor", "end", "consumed"]) integer(entry[key]);
+                if (integer(entry.phase) > 5 || entry.longest !== undefined && typeof entry.longest !== "string") throw new TypeError("Invalid Unicode set item phase.");
+                if (entry.phase === 5 && entry.longest === undefined) throw new TypeError("Missing Unicode property match.");
+              } else throw new TypeError("Invalid Unicode set frame.");
+              integer(entry.index); lengthSet(entry.lengths);
+            }
+          }
+        }
+        const ancestors = new Set<object>(), complete = new Set<object>();
+        for (const root of frameLinks.keys()) {
+          const pending = [{frame: root, exit: false}];
+          while (pending.length > 0) {
+            const {frame, exit} = pending.pop()!;
+            if (exit) { ancestors.delete(frame); complete.add(frame); continue; }
+            if (ancestors.has(frame)) throw new TypeError("Cyclic RegExp backtracking frames.");
+            if (complete.has(frame)) continue;
+            ancestors.add(frame); pending.push({frame, exit: true});
+            for (const child of frameLinks.get(frame)!) pending.push({frame: child, exit: false});
+          }
+        }
+      }
+    }
     if (node.operation === "Class.key" || node.operation === "Class.heritage") {
       if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
           (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined

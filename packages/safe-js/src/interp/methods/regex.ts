@@ -11,7 +11,7 @@ import {
   type SandboxRegex,
   type SandboxValue
 } from "../values.js";
-import { matchRegex, type RegexMatch } from "../regex/engine.js";
+import { createRegexMatchProgress, matchRegex, type RegexMatchProgress, type RegexMatch } from "../regex/engine.js";
 import type { Budget } from "../budget.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, setSandboxPrototype } from "../object-model.js";
@@ -177,7 +177,8 @@ export function setRegexMember(
 }
 
 type RegexExecutionState = {
-  phase: "input" | "exec" | "cursor";
+  phase: "input" | "exec" | "cursor" | "match";
+  lastIndex?: number; matcher?: RegexMatchProgress;
   input?: string; cursor?: SandboxValue; conversion?: PrimitiveConversionState; exec?: RegexExecState;
 };
 export type RegexExecState = {
@@ -200,7 +201,7 @@ export async function callRegexMethod(
   const frame = context?.reflectionFrame?.operation === `RegExp.${methodName}` ? context.reflectionFrame : undefined;
   const state: RegexExecutionState = progress ?? frame?.state as unknown as RegexExecutionState | undefined ?? {phase: "input"};
   if (frame !== undefined && progress === undefined) frame.state = state as unknown as SandboxValue;
-  const release = retainValues(budget, () => [target, ...args, state.cursor, state.input, state.conversion?.hook]);
+  const release = retainValues(budget, () => [target, ...args, state]);
   try {
     if (state.phase === "input") {
       const input = await sandboxString(args[0], budget, context, undefined,
@@ -215,9 +216,13 @@ export async function callRegexMethod(
     }
     if (!isSandboxRegex(target)) throw new TypeError("RegExp execution requires a regex receiver.");
     if (state.phase === "exec") {state.cursor = target.lastIndex; state.phase = "cursor";}
-    const lastIndex = await sandboxNumber(state.cursor, budget, context, false,
-      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    const match = executeRegex(target, input, lastIndex, budget);
+    if (state.phase === "cursor") {
+      state.lastIndex = await sandboxNumber(state.cursor, budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.cursor; delete state.conversion;
+      state.matcher = createRegexMatchProgress(); state.phase = "match";
+    }
+    const match = executeRegex(target, input, state.lastIndex!, budget, state.matcher);
     return toMatchArray(match, input, budget);
   } finally { release(); }
 }
@@ -288,9 +293,9 @@ export async function regexToString(
   } finally {release();}
 }
 
-export function executeRegex(target: SandboxRegex, input: string, lastIndex: number, budget?: Budget): RegexMatch | null {
+export function executeRegex(target: SandboxRegex, input: string, lastIndex: number, budget?: Budget, progress?: RegexMatchProgress): RegexMatch | null {
   const pattern = getSandboxRegexPattern(target);
-  const match = matchRegex(pattern, input, lastIndex, budget);
+  const match = matchRegex(pattern, input, lastIndex, budget, progress);
   if (pattern.flags.global || pattern.flags.sticky) {
     target.lastIndex = match === null ? 0 : match.index + match.text.length;
   }

@@ -1,4 +1,5 @@
 import { parseEd, applyEd } from "./patch-ed.js";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { IndexedDocument, closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TargetDocuments, equalTargetLines, targetBytes } from "./stored-target.js";
@@ -542,8 +543,8 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       let mtimeNs: bigint | undefined;
       let timeMessage = "";
       if (options.setTime) {
-        const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime);
-        const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime);
+        const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime, context.env.TZ);
+        const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime, context.env.TZ);
         if (newTime !== undefined) {
           if (!options.force && stat && oldTime !== undefined && stat.mtimeNs !== undefined && oldTime !== stat.mtimeNs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
           else if (!options.force && mismatch) timeMessage = `Not setting time of file ${name} (contents mismatch)\n`;
@@ -649,13 +650,12 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 
 export function patchCommand(options: DiffPatchOptions = {}) { return definition("patch", options, run); }
 
-function patchTimestamp(header: string | undefined, zone: "local" | "utc"): bigint | undefined {
+function patchTimestamp(header: string | undefined, zone: "local" | "utc", timezone: string | undefined): bigint | undefined {
   const separator = header?.indexOf("\t") ?? -1;
   if (separator < 0) return undefined;
   let text = header!.slice(separator + 1).trim();
-  // Default every accepted date format to UTC, retaining explicit zones.
-  const explicitZone = /\b(?:UT|UTC|GMT|[ECMP][SD]T)\b|Z$|(?:[+-]\d{2}:?\d{2}|\s[+-]\d{1,2})(?:\s|$)/iu.test(text);
-  if (zone === "utc" && !explicitZone) text += /^\d{4}-\d{2}-\d{2}T/iu.test(text) ? "Z" : " UTC";
+  const parts = text.split(" ").filter(Boolean);
+  if (zone === "utc" && parts.length === 2) text += " +0000";
   // Parse only whole seconds as a number; retain the fraction as nanoseconds.
   const fraction = /(:\d{2})\.(\d+)/u.exec(text);
   let nanos = 0n;
@@ -663,7 +663,17 @@ function patchTimestamp(header: string | undefined, zone: "local" | "utc"): bigi
     nanos = BigInt(fraction[2]!.slice(0, 9).padEnd(9, "0"));
     text = text.slice(0, fraction.index) + fraction[1] + text.slice(fraction.index + fraction[0].length);
   }
-  const time = Date.parse(text);
+  // Only timezone-less ISO and traditional diff headers use virtual local
+  // time. An explicit offset or zone in the header always takes precedence.
+  const local = zone === "local" && /^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}|(?:[A-Za-z]{3}\s+)?[A-Za-z]{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/u.test(text);
+  const time = Date.parse(local ? text.replace(/(\d)T(\d)/u, "$1 $2") + " UTC" : text);
+  if (local && Number.isFinite(time)) {
+    const date = new Date(time);
+    return new TimeZone(timezone ?? "UTC").instant({
+      year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+      hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(),
+    }, nanos);
+  }
   return Number.isFinite(time) ? BigInt(time) * 1000000n + nanos : undefined;
 }
 

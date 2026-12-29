@@ -3563,6 +3563,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.property !== undefined) reference(conversion.property, ["object"]);
       }
     }
+    if (["TypedArray.at", "TypedArray.includes", "TypedArray.indexOf", "TypedArray.lastIndexOf"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array search frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index"], ["conversion"]);
+      const length = integer(progress.length);
+      const backwards = node.operation === "TypedArray.lastIndexOf";
+      if (length > maxArrayLength || !["convert", "scan"].includes(phase) ||
+          typeof progress.index !== "number" || !Number.isSafeInteger(progress.index) ||
+          phase === "convert" && progress.index !== 0 ||
+          phase === "scan" && (node.operation === "TypedArray.at" || length === 0 ||
+            (backwards ? progress.index < -1 || progress.index >= length : progress.index < 0 || progress.index > length) ||
+            node.call !== undefined || progress.conversion !== undefined)) throw new TypeError("Invalid typed array search progress.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array search conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+    }
     if (["TypedArray.reduce", "TypedArray.reduceRight", "TypedArray.forEach", "TypedArray.every", "TypedArray.some", "TypedArray.find", "TypedArray.findIndex", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array callback frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

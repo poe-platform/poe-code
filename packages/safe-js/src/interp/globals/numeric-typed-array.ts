@@ -37,6 +37,7 @@ import { float16BackingViews } from "../float16-array.js";
 const constructors = new WeakMap<SandboxClosure, NumericTypedArrayConstructor>();
 const callbackMethods = new Set(["reduce", "reduceRight", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex"]);
 const speciesMethods = new Set(["map", "filter", "slice", "subarray"]);
+const searchMethods = new Set(["at", "includes", "indexOf", "lastIndexOf"]);
 
 function hasBigIntContent(Native: NumericTypedArrayConstructor): boolean {
   return Native === BigInt64Array || Native === BigUint64Array;
@@ -698,7 +699,7 @@ export function getTypedArrayMember(
       const receiver = context?.thisValue;
       if (!isNumericTypedArray(receiver))
         throw new TypeError(`Float32Array#${key} requires a Float32Array receiver.`);
-      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting) && context?.reflectionFrame?.state !== undefined;
+      const resumingCallback = (callbackMethods.has(key) || speciesMethods.has(key) || sorting || searchMethods.has(key)) && context?.reflectionFrame?.state !== undefined;
       const storage = typedArrayStorage(receiver, !resumingCallback && (key === "sort" || key === "toSorted" || key === "with" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "slice" || key === "fill" || key === "copyWithin" || key === "reverse" || key === "toReversed" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" || key === "toLocaleString"));
       const elementPrototype = hasBigIntContent(storage.Native) ? bigintPrototype : numberPrototype;
       const defaultConstructor = bindings?.[storage.Native.name as keyof typeof bindings];
@@ -915,26 +916,36 @@ export function getTypedArrayMember(
           } finally {release();}
         })();
       }
-      if (key === "includes" || key === "indexOf" || key === "lastIndexOf") {
+      if (searchMethods.has(key)) {
+        const initial = {phase: "convert", length: storage.length, index: 0};
+        const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          phase: string; length: number; index: number; conversion?: PrimitiveConversionState;
+        };
         const notFound = key === "includes" ? false : -1;
-        if (storage.length === 0) return notFound;
+        if (key !== "at" && state.length === 0) return notFound;
         return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
+          const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           try {
             const backwards = key === "lastIndexOf";
-            const numeric = backwards && args.length < 2 ? storage.length - 1
-              : await sandboxNumber(args[1], budget, bridge);
-            let start = relativeIndex(numeric, storage.length);
-            if (backwards) {
+            if (state.phase === "convert") {
+              const numeric = backwards && args.length < 2 ? state.length - 1
+                : await sandboxNumber(args[key === "at" ? 0 : 1], budget, bridge, false,
+                  state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+              delete state.conversion;
               const integer = Number.isNaN(numeric) ? 0 : Math.trunc(numeric);
-              start = integer < 0 ? storage.length + integer : Math.min(integer, storage.length - 1);
+              const index = integer < 0 ? state.length + integer : integer;
+              if (key === "at") return index < 0 || index >= state.length ? undefined : receiver[index];
+              state.index = backwards ? Math.max(-1, Math.min(index, state.length - 1)) : Math.max(0, Math.min(index, state.length));
+              state.phase = "scan";
             }
-            for (let index = start; backwards ? index >= 0 : index < storage.length; index += backwards ? -1 : 1) {
+            while (backwards ? state.index >= 0 : state.index < state.length) {
               budget.visitNode();
-              if (key !== "includes" && !(index in receiver)) continue;
-              const element = receiver[index];
-              if (element === args[0] || (key === "includes" && Number.isNaN(element) && Number.isNaN(args[0])))
-                return key === "includes" ? true : index + 0;
+              if (key === "includes" || state.index in receiver) {
+                const element = receiver[state.index];
+                if (element === args[0] || (key === "includes" && Number.isNaN(element) && Number.isNaN(args[0])))
+                  return key === "includes" ? true : state.index + 0;
+              }
+              state.index += backwards ? -1 : 1;
             }
             return notFound;
           } finally { release(); }
@@ -960,17 +971,6 @@ export function getTypedArrayMember(
               result[offset] = offset === index ? replacement : receiver[offset]!;
             }
             return result;
-          } finally { release(); }
-        })();
-      }
-      if (key === "at") {
-        return (async () => {
-          const release = retainValues(budget, () => [receiver, ...args]);
-          try {
-            const number = await sandboxNumber(args[0], budget, bridge);
-            const relative = Number.isNaN(number) ? 0 : Math.trunc(number);
-            const index = relative < 0 ? storage.length + relative : relative;
-            return index < 0 || index >= storage.length ? undefined : receiver[index];
           } finally { release(); }
         })();
       }
@@ -1208,7 +1208,7 @@ export function getTypedArrayMember(
       })();
     }
   });
-  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
+  if (callbackMethods.has(key) || speciesMethods.has(key) || sorting || searchMethods.has(key)) reflectionMethods.set(method, `TypedArray.${key}` as ReflectionOperation);
   return method;
 }
 

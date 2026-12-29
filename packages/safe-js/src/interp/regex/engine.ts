@@ -152,7 +152,7 @@ class RegexMatcher {
         }
         if (character === undefined) { this.finish(frame); return; }
         if (frame.index < node.items.length) {
-          if (flags.unicode) this.budget?.visitNode();
+          this.budget?.visitNode();
           const matched = matchesCharacterClassItem(character, node.items[frame.index++], flags.ignoreCase, flags.unicode);
           if (!matched) return;
           if (node.negated) this.finish(frame); else emit({...state, position: state.position + frame.direction * character.length});

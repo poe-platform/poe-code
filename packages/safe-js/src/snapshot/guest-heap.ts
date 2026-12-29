@@ -59,6 +59,7 @@ import { arrayIteratorState, isSandboxArrayIterator } from "../interp/array-iter
 import { isSandboxStringIterator, stringIteratorState } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
 import { disposableStackStates } from "../interp/disposable-stack.js";
+import { textEncoderInstances } from "../interp/globals/text-encoder.js";
 import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterator-helper.js";
 import { Scope, type ScopeFrame } from "../interp/scope.js";
@@ -206,7 +207,7 @@ export type GuestHeapNode<T> =
       expressionStates?: Record<string, GeneratorExpressionState<T, T, IteratorSnapshot<T>>>;
       sent: Array<{ type: "normal" | "return" | "throw"; value: T }>;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true }; objectState?: GuestObjectState<T> }
-  | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName }
+  | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName; textEncoder?: true }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
   | { kind: "symbol-registry"; entries: Array<[string, T]> }
   | { kind: "intrinsic"; id: string; realm?: number; globalScope?: T; state?: GuestObjectState<T>; symbolRegistry?: T | Array<[string, T]> }
@@ -979,11 +980,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const prototype = Object.getPrototypeOf(value);
     // Null prototypes already have a lossless marker in the plain-data format.
     if ((prototype === null || prototype === Object.prototype) &&
-        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value))) {
+        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value) || textEncoderInstances.has(value))) {
       const errorType = sandboxErrorTypes.get(value);
       return { kind: "guest-object", state: captureObjectState(value, encode)!,
         ...(prototype === Object.prototype ? { nullPrototype: false as const } : {}),
-        ...(errorType === undefined ? {} : { errorType }) };
+        ...(errorType === undefined ? {} : { errorType }),
+        ...(textEncoderInstances.has(value) ? {textEncoder: true as const} : {}) };
     }
     return undefined;
   }

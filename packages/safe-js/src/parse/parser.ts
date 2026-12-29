@@ -1957,7 +1957,7 @@ class Parser {
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
     if ((token.type === "punctuator" && token.value === "{") ||
-        (token.type === "keyword" && ["if", "while", "do", "try", "for"].includes(token.value)) ||
+        (token.type === "keyword" && ["if", "while", "do", "try", "for", "with"].includes(token.value)) ||
         (token.type === "identifier" && token.value === "switch")) {
       return this.parseStructuredStatement();
     }
@@ -1967,16 +1967,6 @@ class Parser {
       this.isAsyncFunctionDeclarationStart()
     ) {
       return this.parseFunctionDeclaration();
-    }
-
-    if (token.type === "keyword" && token.value === "with") {
-      if (this.lexicalContext.grammar?.strict !== false) throw new DisallowedSyntaxError("with", token.start);
-      this.index++;
-      this.expectPunctuator("(");
-      const object = this.parseExpression({allowSequence: true}).node;
-      this.expectPunctuator(")");
-      const body = this.parseStatement(false);
-      return {type: "WithStatement", object, body, span: createSpan(token.start, body.span.end)};
     }
 
     if (token.type === "keyword" && token.value === "import" && !this.isImportMetaStart() && this.peekToken(1).value !== "(") {
@@ -2091,6 +2081,7 @@ class Parser {
     type Frame =
       | { kind: "label"; token: Token; labels: string[]; iteration: boolean; allowDeclarations: boolean }
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
+      | { kind: "with"; token: Token; object: Expression }
       | { kind: "block"; token: Token; body: Statement[] }
       | { kind: "while"; token: Token; test: Expression; labels?: string[] }
       | { kind: "do"; token: Token; labels?: string[] }
@@ -2176,6 +2167,15 @@ class Parser {
             this.scopes.push(new Map());
             this.breakableDepth++;
             pending.push({ kind: "switch", token, discriminant, openBrace, cases: [], hasDefault: false });
+            continue;
+          }
+          if (token.type === "keyword" && token.value === "with") {
+            if (this.lexicalContext.grammar?.strict !== false) throw new DisallowedSyntaxError("with", token.start);
+            this.index++;
+            this.expectPunctuator("(");
+            const object = this.parseExpression({allowSequence: true}).node;
+            this.expectPunctuator(")");
+            pending.push({kind: "with", token, object});
             continue;
           }
           if (token.type === "keyword" && token.value === "try") {
@@ -2287,6 +2287,12 @@ class Parser {
           if (statement.type === "FunctionDeclaration") statement.labels = frame.labels;
           else if (!frame.iteration) result = {...statement, labels: frame.labels,
             span: statement.type === "BlockStatement" ? statement.span : createSpan(frame.token.start, statement.span.end)};
+          continue;
+        }
+        if (frame.kind === "with") {
+          pending.pop();
+          result = {type: "WithStatement", object: frame.object, body: result!,
+            span: createSpan(frame.token.start, result!.span.end)};
           continue;
         }
         if (frame.kind === "switch") {

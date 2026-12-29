@@ -36,12 +36,16 @@ export function fixture(input: string, argv: readonly string[], overrides: Parti
   return { context, result: () => ({ stdout, stderr }), cleanups };
 }
 
-test.each(["csvlook", "csvjson", "csvsort", "csvstat"] as const)("%s rejects empty input without spill storage", async command => {
-  const f = fixture("", [], { sniffing: { suppressWarnings: true } });
-  try {
-    assert.equal(await execute(command, f.context), 1);
-    assert.deepEqual(f.result(), { stdout: "", stderr: "StopIteration: \n" });
-  } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
+test.each([
+  ["csvlook", "||\n|  |\n"], ["csvjson", "[]"], ["csvsort", "\n"], ["csvstat", "Row count: 0\n"]
+] as const)("%s accepts empty input without spill storage", async (command, stdout) => {
+  for (const input of ["", "\ufeff"]) {
+    const f = fixture(input, [], { sniffing: { suppressWarnings: true } });
+    try {
+      assert.equal(await execute(command, f.context), 0);
+      assert.deepEqual(f.result(), { stdout, stderr: "" });
+    } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
+  }
 });
 
 test("csvsort explicit temporal formats preserve Python whitespace and subminute offsets", async () => {

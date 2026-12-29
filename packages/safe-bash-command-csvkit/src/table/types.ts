@@ -183,7 +183,6 @@ export class TableInference {
     this.#hypotheses = headers.map(() => new Set(this.#order));
   }
   observe(row: readonly TableInputValue[]): void {
-    if (!this.headers.length) throw new CsvkitBlocked("Agate duplicate/unnamed column warning provenance");
     if (this.options.limit !== undefined && this.options.limit >= 0 && this.#observed++ >= this.options.limit) return;
     for (const [index, candidates] of this.#hypotheses.entries()) {
       this.step();

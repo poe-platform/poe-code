@@ -15,7 +15,7 @@ const dates = [
 
 test('jq local dates use each command TZ independently of the host and concurrent commands', async () => {
   const command = createJqCommand();
-  await Promise.all(['UTC', 'JST-9', 'EST5', 'Asia/Tokyo', 'America/New_York'].map(async TZ => {
+  await Promise.all(['UTC', 'JST-9', 'EST5', 'Asia/Tokyo', 'America/New_York', 'EST5EDT,M3.2.0/2,M11.1.0/2'].map(async TZ => {
     const fs = createMemoryFuseFileSystem();
     let reserved = 0;
     try {
@@ -31,9 +31,9 @@ test('jq local dates use each command TZ independently of the host and concurren
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, '');
         assert.equal(reserved, 0);
-        const local = TZ === 'UTC' ? date.utc : TZ === 'EST5' ? date.west : TZ === 'America/New_York' ? date.ny : date.east;
+        const local = TZ === 'UTC' ? date.utc : TZ === 'EST5' ? date.west : (TZ === 'America/New_York' || TZ.startsWith('EST5EDT,')) ? date.ny : date.east;
         const formatted = TZ === 'UTC' ? '00:00 +0000' : TZ === 'EST5' ? '19:00 -0500'
-          : TZ === 'America/New_York' ? (date.time === 1719792000 ? '20:00 -0400' : '19:00 -0500') : '09:00 +0900';
+          : (TZ === 'America/New_York' || TZ.startsWith('EST5EDT,')) ? (date.time === 1719792000 ? '20:00 -0400' : '19:00 -0500') : '09:00 +0900';
         assert.deepEqual(JSON.parse(stdout), [local, formatted, formatted, date.utc, '00:00 +0000', date.time, TZ], `${TZ} at ${date.time}`);
       }
     } finally { await fs.destroy(); }

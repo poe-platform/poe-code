@@ -27,9 +27,11 @@ library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 The build uses the Oniguruma sources distributed in the official jq release. Filters, modules, and input files use SafeFS.
 
 `localtime` and `strflocaltime` honor the command's `TZ`: fixed POSIX offsets
-such as `JST-9` and `EST5`, and IANA zones such as `Asia/Tokyo` and
-`America/New_York` (including daylight saving time). Named zones use the host's
-Intl timezone database. UTC date functions remain independent of `TZ`.
+such as `JST-9` and `EST5`, POSIX daylight-saving rules such as
+`EST5EDT,M3.2.0/2,M11.1.0/2`, and IANA zones such as `Asia/Tokyo` and
+`America/New_York`. POSIX rules support month/week/day and Julian day forms,
+explicit DST offsets, and transition times. Named zones use the host's Intl
+timezone database. UTC date functions remain independent of `TZ`.
 Numeric `strflocaltime` inputs retain their instant and offset during repeated
 local hours. Ambiguous calendar arrays continue to select the earlier occurrence.
 

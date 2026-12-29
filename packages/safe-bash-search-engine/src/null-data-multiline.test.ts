@@ -13,4 +13,3 @@ for (const pattern of ["a.b", String.raw`a\x00b`, String.raw`a[\x00]b`, "a\0b", 
     assert.deepEqual(prepared.vm.matchBytes(Buffer.from("a\0b\0"), true), [{ start: 0, end: 3 }]);
   });
 }
-

@@ -4652,7 +4652,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.value, ["object", "guest-object"]);
         } else if (expression.kind === "array") {
-          fields(expression, ["kind", "values", "index"]);
+          fields(expression, ["kind", "values", "index"], ["phase", "current"]);
+          if (expression.phase !== undefined && expression.phase !== "admit") throw new TypeError("Invalid array admission phase.");
+          if ((expression.phase === "admit") !== Object.hasOwn(expression, "current")) throw new TypeError("Invalid array admission value.");
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {

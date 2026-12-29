@@ -58,7 +58,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "object"; value: T; index: number; key?: T; current?: T; lookup?: {value?: T; depth?: number} }
   | { kind: "call" | "new" | "tagged"; callee: T; thisValue: T; args: T; index: number; sourceReference?: T; frame?: T; consumer?: T; tail?: true; constructThis?: T; construction?: T; fieldYield?: number }
   | { kind: "array-call"; target: T; method: string; args: T; index: number; frame?: T }
-  | { kind: "array"; values: T; index: number };
+  | { kind: "array"; values: T; index: number; phase?: "admit"; current?: T };
 
 export function mapUpdateExpression<T, U, S, R>(state: Extract<GeneratorExpressionState<T, S>, {kind: "update"}>,
   map: (value: T, field?: "construction") => U, scope: (value: S) => R): Extract<GeneratorExpressionState<U, R>, {kind: "update"}> {

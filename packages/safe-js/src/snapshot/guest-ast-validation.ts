@@ -127,7 +127,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "iterator-acquire"; async: boolean }
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; conversion?: true; superReceiver: boolean; key: boolean; privateName?: string }
-    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
+    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; phase?: "admit"; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean; accessor?: number; prototype?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
@@ -221,6 +221,22 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "bigint-literal", length: (node.value as string).length}]]);
       if (node.type === "RegexLiteral" && (record.expressionStates as Record<string, {kind: string}> | undefined)?.[String(node.nodeId)]?.kind === "regex-literal")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "regex-literal", raw: node.raw as string}]]);
+      if (node.type === "ArrayExpression") {
+        const saved = (record.expressionStates as Record<string, {kind: string; phase?: string; index: number; current?: unknown}> | undefined)?.[String(node.nodeId)];
+        if (saved?.kind === "array" && saved.phase === "admit") {
+          if (saved.index >= (node.elements as unknown[]).length) throw new TypeError("Invalid array admission index.");
+          const element = (node.elements as Record<string, unknown>[])[saved.index];
+          const current = saved.current as {kind?: unknown; id?: unknown} | null;
+          if (element.type === "SpreadElement" && (current === null || typeof current !== "object" || Array.isArray(current) ||
+              current.kind !== "ref" || Object.keys(current).length !== 2 || !Number.isSafeInteger(current.id) ||
+              !["array", "guest-array"].includes(String((heap[String(current.id)] as {kind?: string} | undefined)?.kind))))
+            throw new TypeError("Invalid saved array spread.");
+          if (element.type === "UndefinedLiteral" && element.elision === true && (current === null || typeof current !== "object" ||
+              Array.isArray(current) || current.kind !== "undefined" || Object.keys(current).length !== 1))
+            throw new TypeError("Invalid saved array elision.");
+          yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "array", index: saved.index, phase: "admit"}]]);
+        }
+      }
       if (node.type === "SpreadElement") yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "spread"}]]);
       const acquiring = (iteratorCall || checkpointBoundary) && (record.expressionStates as Record<string, {kind: string}>)[String(node.nodeId)]?.kind === "iterator-acquire";
       if (acquiring) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
@@ -745,6 +761,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
+        (expected.kind === "array" && expression.phase !== expected.phase) ||
         (expected.kind === "bigint-literal" && (expression.index as number) >= expected.length) ||
         (expected.kind === "await" && expected.phase !== (expression.phase ?? "await")) ||
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||

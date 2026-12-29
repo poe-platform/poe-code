@@ -815,6 +815,7 @@ export async function evaluateNode(
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
+    resumedExpression.kind === "array" && resumedExpression.phase === "admit" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
@@ -1063,39 +1064,48 @@ async function evaluateArrayExpression(
     const prototype = getSandboxPrototype(values, context.budget);
     if (prototype !== null) setSandboxPrototype(values, prototype, context.budget);
   }
-  const expressionState = { kind: "array" as const, values, index: restored?.kind === "array" ? restored.index : 0 };
+  const expressionState = { kind: "array" as const, values, index: restored?.index ?? 0, phase: restored?.phase, current: restored?.current };
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, expressionState]])
   };
-  const release = retainValues(context.budget, () => [values]);
+  const release = retainValues(context.budget, () => [values, expressionState.current]);
   try {
+    if (expressionState.phase === "admit" && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
+    }
     for (let index = expressionState.index; index < node.elements.length; index++) {
       expressionState.index = index;
       const element = node.elements[index];
-      if (element.type === "UndefinedLiteral" && element.elision === true) {
-        values.length += 1;
-        context.budget.allocateArrayLength(values.length);
-        continue;
-      }
-
-      if (element.type === "SpreadElement") {
-        const spreadValues = await evaluateSpreadElement(element, context);
-        if (!spreadValues.ok) {
-          return spreadValues.result;
+      if (expressionState.phase !== "admit") {
+        if (element.type === "UndefinedLiteral" && element.elision === true) {
+          expressionState.current = undefined;
+        } else if (element.type === "SpreadElement") {
+          const spreadValues = await evaluateSpreadElement(element, context);
+          if (!spreadValues.ok) return spreadValues.result;
+          expressionState.current = spreadValues.value;
+        } else {
+          const result = await evaluateNode(element, context);
+          if (result.kind !== "normal") return result;
+          expressionState.current = result.value;
         }
-
-        appendArrayValues(values, spreadValues.value);
-        context.budget.allocateArrayLength(values.length);
-        continue;
+        expressionState.phase = "admit";
       }
-
-      const result = await evaluateNode(element, context);
-      if (result.kind !== "normal") {
-        return result;
+      const count = element.type === "SpreadElement" ? (expressionState.current as SandboxArray).length : 1;
+      try { context.budget.allocateArrayLength(values.length + count); }
+      catch (error) {
+        if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, context);
       }
-
-      values.push(result.value);
-      context.budget.allocateArrayLength(values.length);
+      if (element.type === "SpreadElement") appendArrayValues(values, expressionState.current as SandboxArray);
+      else if (element.type === "UndefinedLiteral" && element.elision === true) values.length++;
+      else values.push(expressionState.current);
+      delete expressionState.current;
+      delete expressionState.phase;
     }
 
     return {

@@ -1958,12 +1958,9 @@ class Parser {
       throw new DisallowedSyntaxError("return in a static block", token.start);
 
     if ((token.type === "punctuator" && token.value === "{") ||
-        (token.type === "keyword" && ["if", "while", "do", "try"].includes(token.value))) {
+        (token.type === "keyword" && ["if", "while", "do", "try"].includes(token.value)) ||
+        (token.type === "identifier" && token.value === "switch")) {
       return this.parseStructuredStatement();
-    }
-
-    if (token.type === "identifier" && token.value === "switch") {
-      return this.parseSwitchStatement();
     }
 
     if (
@@ -2138,14 +2135,15 @@ class Parser {
     return {type: "BlockStatement", body: [statement], span: statement.span};
   }
 
-  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement {
+  private parseStructuredStatement(labels?: string[]): IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement {
     type Frame =
       | { kind: "if"; token: Token; test: Expression; consequent?: Statement }
       | { kind: "block"; token: Token; body: Statement[] }
       | { kind: "while"; token: Token; test: Expression; labels?: string[] }
       | { kind: "do"; token: Token; labels?: string[] }
       | { kind: "try"; token: Token; phase: "block" | "catch" | "finally"; block?: BlockStatement;
-          handler?: CatchClause; catchToken?: Token; param?: CatchClause["param"] };
+          handler?: CatchClause; catchToken?: Token; param?: CatchClause["param"] }
+      | { kind: "switch"; token: Token; discriminant: Expression; openBrace: Token; cases: SwitchCase[]; hasDefault: boolean };
     const pending: Frame[] = [];
     const initialDepth = this.ifStatementDepth;
     const initialScopes = this.scopes.length;
@@ -2157,7 +2155,45 @@ class Parser {
         if (result === undefined) {
           const token = this.currentToken();
           const enclosing = pending.at(-1);
+          if (enclosing?.kind === "switch") {
+            if (this.consumePunctuator("}") !== undefined) {
+              pending.pop();
+              this.scopes.pop();
+              this.breakableDepth--;
+              result = { type: "SwitchStatement", discriminant: enclosing.discriminant, cases: enclosing.cases,
+                span: createSpan(enclosing.token.start, this.previousToken().end) };
+              continue;
+            }
+            if (token.type === "eof")
+              throw new Error(`Unterminated switch statement at line ${enclosing.openBrace.start.line}, column ${enclosing.openBrace.start.column}.`);
+            if (enclosing.cases.length === 0 || this.isSwitchClauseStart()) {
+              let test: Expression | undefined;
+              if (token.type === "identifier" && token.value === "case") {
+                this.index++;
+                test = this.parseExpression({ allowSequence: true }).node;
+              } else if (token.type === "identifier" && token.value === "default") {
+                if (enclosing.hasDefault)
+                  throw new Error(`Duplicate default clause at line ${token.start.line}, column ${token.start.column}.`);
+                enclosing.hasDefault = true;
+                this.index++;
+              } else throw unexpectedTokenError(token);
+              const colon = this.expectPunctuator(":");
+              enclosing.cases.push({ type: "SwitchCase", test, consequent: [], span: createSpan(token.start, colon.end) });
+              continue;
+            }
+          }
           if (enclosing?.kind === "try" && !this.isCurrentPunctuator("{")) throw unexpectedTokenError(token);
+          if (token.type === "identifier" && token.value === "switch") {
+            this.index++;
+            this.expectPunctuator("(");
+            const discriminant = this.parseExpression({ allowSequence: true }).node;
+            this.expectPunctuator(")");
+            const openBrace = this.expectPunctuator("{");
+            this.scopes.push(new Map());
+            this.breakableDepth++;
+            pending.push({ kind: "switch", token, discriminant, openBrace, cases: [], hasDefault: false });
+            continue;
+          }
           if (token.type === "keyword" && token.value === "try") {
             this.index++;
             pending.push({ kind: "try", token, phase: "block" });
@@ -2198,12 +2234,23 @@ class Parser {
             }
             pending.push({ kind: "block", token, body: [] });
           } else {
-            result = pending.at(-1)?.kind === "block" ? this.parseStatement()
+            result = enclosing?.kind === "block" || enclosing?.kind === "switch" ? this.parseStatement()
               : pending.at(-1)?.kind === "if" ? this.parseIfClause() : this.parseStatement(false);
           }
         }
         const frame = pending.at(-1);
-        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement;
+        if (frame === undefined) return result as IfStatement | BlockStatement | WhileStatement | DoWhileStatement | TryStatement | SwitchStatement;
+        if (frame.kind === "switch") {
+          const statement = result!;
+          if (this.lexicalContext.grammar !== undefined && statement.type === "VariableDeclaration" && statement.disposal !== undefined)
+            throw new Error(`Resource declarations require a block in switch clauses at line ${statement.span.start.line}, column ${statement.span.start.column}.`);
+          const clause = frame.cases.at(-1)!;
+          clause.consequent.push(statement);
+          clause.span = createSpan(clause.span.start, statement.span.end);
+          while (statement.type !== "EmptyStatement" && this.consumePunctuator(";") !== undefined) { /* statement separators */ }
+          result = undefined;
+          continue;
+        }
         if (frame.kind === "block") {
           if (result !== undefined) {
             frame.body.push(result);
@@ -2292,76 +2339,6 @@ class Parser {
       this.loopDepth = initialLoops;
       this.breakableDepth = initialBreakable;
     }
-  }
-
-  private parseSwitchStatement(): SwitchStatement {
-    const switchToken = this.currentToken();
-    this.index += 1;
-    this.expectPunctuator("(");
-    const discriminant = this.parseExpression({ allowSequence: true }).node;
-    this.expectPunctuator(")");
-    const openBrace = this.expectPunctuator("{");
-
-    return this.withScope(() =>
-      this.withBreakableContext(() => {
-        const cases: SwitchCase[] = [];
-        let hasDefault = false;
-
-        while (this.consumePunctuator("}") === undefined) {
-          if (this.currentToken().type === "eof") {
-            throw new Error(
-              `Unterminated switch statement at line ${openBrace.start.line}, column ${openBrace.start.column}.`
-            );
-          }
-
-          const clauseToken = this.currentToken();
-          let test: Expression | undefined;
-          if (clauseToken.type === "identifier" && clauseToken.value === "case") {
-            this.index += 1;
-            test = this.parseExpression({ allowSequence: true }).node;
-          } else if (clauseToken.type === "identifier" && clauseToken.value === "default") {
-            if (hasDefault) {
-              throw new Error(
-                `Duplicate default clause at line ${clauseToken.start.line}, column ${clauseToken.start.column}.`
-              );
-            }
-            hasDefault = true;
-            this.index += 1;
-          } else {
-            throw unexpectedTokenError(clauseToken);
-          }
-
-          const colon = this.expectPunctuator(":");
-          const consequent: Statement[] = [];
-          while (!this.isSwitchClauseStart() && !this.isCurrentPunctuator("}")) {
-            const statement = this.parseStatement();
-            if (this.lexicalContext.grammar !== undefined && statement.type === "VariableDeclaration" && statement.disposal !== undefined)
-              throw new Error(`Resource declarations require a block in switch clauses at line ${statement.span.start.line}, column ${statement.span.start.column}.`);
-            consequent.push(statement);
-            while (
-              statement.type !== "EmptyStatement" &&
-              this.consumePunctuator(";") !== undefined
-            ) {
-              continue;
-            }
-          }
-
-          cases.push({
-            type: "SwitchCase",
-            test,
-            consequent,
-            span: createSpan(clauseToken.start, consequent.at(-1)?.span.end ?? colon.end)
-          });
-        }
-
-        return {
-          type: "SwitchStatement",
-          discriminant,
-          cases,
-          span: createSpan(switchToken.start, this.previousToken().end)
-        };
-      })
-    );
   }
 
   private isSwitchClauseStart(): boolean {
@@ -4475,15 +4452,6 @@ class Parser {
     } finally {
       this.breakableDepth -= 1;
       this.loopDepth -= 1;
-    }
-  }
-
-  private withBreakableContext<T>(callback: () => T): T {
-    this.breakableDepth += 1;
-    try {
-      return callback();
-    } finally {
-      this.breakableDepth -= 1;
     }
   }
 

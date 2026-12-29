@@ -1223,7 +1223,11 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
         } as never);
       }
     });
-    subscriptions.set(subscriptionId, { signal: session.signal, stream });
+    if (!stream.signal.aborted) {
+      subscriptions.set(subscriptionId, { signal: session.signal, stream });
+      // A producer's pending next/return may never settle after cancellation.
+      stream.signal.addEventListener("abort", () => subscriptions.delete(subscriptionId), { once: true });
+    }
     void (async () => {
       try {
         for await (const event of stream) {

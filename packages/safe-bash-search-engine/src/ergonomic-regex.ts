@@ -395,7 +395,7 @@ function parsePattern(
         if (esc === "t") return { item: { kind: "char", cp: 9 }, ereText: "\t", isSingleChar: true, cp: 9 };
         if (esc === "r") return { item: { kind: "char", cp: 13 }, ereText: "\r", isSingleChar: true, cp: 13 };
         if (esc === "n") {
-          if (!multiline && !(kind === "grep" && perl)) throw new SearchError("unsupported ERE '\\n' escape without --multiline (-U)");
+          if (!multiline && !(kind === "rg" && nullData) && !(kind === "grep" && perl)) throw new SearchError("unsupported ERE '\\n' escape without --multiline (-U)");
           needsVm = true;
           hasCrossLinePotential = true;
           return { item: { kind: "char", cp: 10 }, ereText: "", isSingleChar: true, cp: 10 };
@@ -423,7 +423,8 @@ function parsePattern(
         pos++;
         finishOperand();
         return {
-          node: { type: "class", negated, items, insensitive, multiline, unicode },
+          // LF is data inside a NUL record, independently of dotall and -U.
+          node: { type: "class", negated, items, insensitive, multiline: multiline || nullData, unicode },
           ere: `[${ereInner}]`,
         };
       }
@@ -855,7 +856,7 @@ function parsePattern(
           atomNode = { type: "literal", unicode, cp: 13, insensitive: false };
           atomEre = "\r";
         } else if (esc === "n") {
-          if (!multiline && !(kind === "grep" && perl)) throw new SearchError("unsupported ERE '\\n' escape without --multiline (-U)");
+          if (!multiline && !(kind === "rg" && nullData) && !(kind === "grep" && perl)) throw new SearchError("unsupported ERE '\\n' escape without --multiline (-U)");
           needsVm = true;
           hasCrossLinePotential = true;
           atomNode = { type: "literal", unicode, cp: 10, insensitive: false };

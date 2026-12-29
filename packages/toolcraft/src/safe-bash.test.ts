@@ -1,7 +1,7 @@
 import { createFs, readText } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
-import { writeFuseFile } from "@poe-code/safe-fs/core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { S, defineCommand, defineGroup, defineStreamCommand } from "./index.js";
 import { createToolcraftCommandExecutor, toolcraftCommands, type ToolcraftInvocation } from "toolcraft/safe-bash";
 import { createHumanInLoop } from "./human-in-loop/index.js";
@@ -46,6 +46,32 @@ describe("native toolcraft commands", () => {
       expect(call.errors.join("")).not.toContain("secret");
       expect(hostOutput).not.toHaveBeenCalled();
     } finally { hostOutput.mockRestore(); }
+  });
+
+  it("keeps binary files and directory operations inside the invocation filesystem", async () => {
+    const storage = await createFs();
+    const bytes = new Uint8Array([0, 255, 128, 10, 13]);
+    await writeFuseFile(storage, "/input.bin", bytes);
+    const root = defineGroup({ name: "binary", children: [defineCommand({
+      name: "copy", params: S.Object({}), handler: async ({ fs }) => {
+        await fs.mkdir!("output");
+        await fs.writeFile("output/copy.bin", await fs.readBytes!("input.bin"), { flag: "wx" });
+        await expect(fs.writeFile("output/copy.bin", new Uint8Array([1]), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
+        return { bytes: [...await fs.readBytes!("output/copy.bin")] };
+      }
+    }), defineCommand({ name: "clean", params: S.Object({}), handler: async ({ fs }) => {
+      await fs.rm!("output", { recursive: true });
+      return fs.exists("output");
+    } })] });
+    const shell = new Shell({ fs: storage, cwd: "/", env: {} }).use(toolcraftCommands(root));
+    try {
+      const result = await shell.exec("binary copy --output json");
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({ bytes: [...bytes] });
+      expect(await readFuseFile(storage, "/output/copy.bin")).toEqual(bytes);
+      expect((await shell.exec("binary clean --output json")).stdout).toBe("false\n");
+      await expect(readFuseFile(storage, "/output/copy.bin")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally { await shell.dispose(); }
   });
 
   it("registers the whole library and preserves quoted argv through a pipeline", async () => {

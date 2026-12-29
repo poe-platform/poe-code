@@ -44,6 +44,11 @@ export function createMemoryFs(files: Record<string, string> = {}): MemoryFs {
   const changeLog: FsChange[] = [];
 
   return {
+    async readBytes(path) {
+      const value = contents.get(path);
+      if (value === undefined) throw missingFileError("open", path);
+      return Uint8Array.from(value);
+    },
     async readFile(path, encoding = "utf8") {
       const value = contents.get(path);
       if (value === undefined) {
@@ -52,7 +57,7 @@ export function createMemoryFs(files: Record<string, string> = {}): MemoryFs {
       return value.toString(encoding);
     },
     async writeFile(path, value, options) {
-      const bytes = Buffer.from(value, options?.encoding ?? "utf8");
+      const bytes = typeof value === "string" ? Buffer.from(value, options?.encoding ?? "utf8") : Buffer.from(value);
       const flag = options?.flag || "w";
       const mode = writeModes.get(flag);
       if (mode === undefined) {

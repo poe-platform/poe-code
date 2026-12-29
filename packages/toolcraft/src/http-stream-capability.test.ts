@@ -25,6 +25,21 @@ const root = defineGroup({ name: "audit", children: [watch, check] });
 const options = { name: "audit", version: "1", errorReports: false as const };
 const unsupportedMessage = "MCP streams require a transport with session-scoped notifications.";
 
+it("allows hosted OAuth to opt into authenticated stateful sessions", async () => {
+  const factory = vi.spyOn(httpTransport, "createHttpServer");
+  const generator = () => "authenticated-session";
+  const oauth = hostedOAuth({
+    publicUrl: "https://audit.example/mcp",
+    storage: createInMemoryHostedOAuthStorage({ development: true }),
+    provider: { name: "Audit", login: { fields: ["token"] }, connect: vi.fn(), services: vi.fn() },
+    advanced: { stateful: true }
+  });
+  const server = await createHTTPMCPServer(root, { ...options, oauth, sessionIdGenerator: generator, instructions: "Keep files in this session." });
+  const handle = await server.listenHttp({ port: 0 });
+  cleanups.push(handle.close);
+  expect(factory).toHaveBeenCalledWith(expect.objectContaining({ sessionIdGenerator: generator, instructions: "Keep files in this session." }));
+});
+
 describe.each(["create", "run"] as const)("%s rejects unsupported stream transports", (entrypoint) => {
   const create = entrypoint === "create" ? createHTTPMCPServer : runHTTPMCP;
 

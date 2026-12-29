@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ByteSink, ByteSource, CommandContext, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
-import { FsError, readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+import { FsError, readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { cloneDefaultValue, toJsonSchema, validate, type AnySchema, type Static } from "toolcraft-schema";
 import type { Command, CommandNode, Group, HandlerFs } from "./index.js";
 import type { HumanInLoopRuntime } from "./human-in-loop/types.js";
@@ -112,11 +112,14 @@ function handlerFileSystem(invocation: ToolcraftInvocation<object>): HandlerFs {
     return path.posix.resolve(cwd, value);
   };
   return {
+    readBytes: (value) => readFuseFile(fs, resolve(value), { signal }),
+    async mkdir(value, options) { await mkdirFusePath(fs, resolve(value), { ...options, signal }); },
+    rm: (value, options) => removeFusePath(fs, resolve(value), { ...options, signal }),
     async readFile(value, encoding = "utf8") {
       return Buffer.from(await readFuseFile(fs, resolve(value), { signal })).toString(encoding);
     },
     async writeFile(value, contents, options = {}) {
-      const bytes = Buffer.from(contents, options.encoding ?? "utf8");
+      const bytes = typeof contents === "string" ? Buffer.from(contents, options.encoding ?? "utf8") : contents;
       const target = resolve(value);
       const flag = options.flag ?? "w";
       if (flag === "a" || flag === "w" || flag === "wx") await writeFuseFile(fs, target, bytes, { signal, mode: options.mode, flag });

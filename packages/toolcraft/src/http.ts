@@ -8,7 +8,7 @@ import {
   type HttpTransportOptions,
   type TinyHttpMcpServerOAuthOptions
 } from "tiny-http-mcp-server/server";
-import type { Group } from "./index.js";
+import type { Group, HandlerFs } from "./index.js";
 import type { OAuthAuthorizationServer, VerifiedAuthorizationServerToken } from "mcp-oauth-server";
 import { createMCPServerForTransport, type RunMCPOptions } from "./mcp.js";
 import { enableSourceMaps } from "./stack-trim.js";
@@ -33,7 +33,10 @@ export interface RunHTTPMCPOptions<TServices extends object = Record<string, unk
   hostname?: string;
   port?: number;
   path?: string;
+  /** Additional application routes. These must perform their own authorization. */
+  requestHandler?: HttpTransportOptions["requestHandler"];
   requestServices?(context: ToolcraftHTTPContext): Partial<TServices> | Promise<Partial<TServices>>;
+  requestFs?(context: ToolcraftHTTPContext): HandlerFs | Promise<HandlerFs>;
   oauth?: TinyHttpMcpServerOAuthOptions | HostedOAuthConfiguration<unknown, TServices>;
 }
 
@@ -93,7 +96,7 @@ export function createHTTPMCPAuthorization(
 
 function createTransportOptions<TServices extends object>(
   options: RunHTTPMCPOptions<TServices>,
-  serverOptions: { name: string; version: string; validateToolArguments: false }
+  serverOptions: { name: string; version: string; instructions?: string; validateToolArguments: false }
 ): HttpTransportOptions {
   return {
     ...serverOptions,
@@ -121,9 +124,7 @@ function createTransportOptions<TServices extends object>(
     observability: options.observability,
     trustedProxy: options.trustedProxy,
     oauth: options.oauth as TinyHttpMcpServerOAuthOptions | undefined,
-    requestHandler: (
-      options as RunHTTPMCPOptions<TServices> & Pick<HttpTransportOptions, "requestHandler">
-    ).requestHandler
+    requestHandler: options.requestHandler
   };
 }
 
@@ -156,7 +157,7 @@ export async function createHTTPMCPServer<TServices extends object = Record<stri
     resolvedOptions = {
       ...options,
       oauth: runtime.oauth,
-      sessionIdGenerator: undefined,
+      ...(options.oauth.advanced?.stateful === true ? {} : { sessionIdGenerator: undefined }),
       enableJsonResponse: true,
       requestServices: async (context) => {
         const auth = context.auth;
@@ -174,7 +175,9 @@ export async function createHTTPMCPServer<TServices extends object = Record<stri
           }))
         } as Partial<TServices>;
       },
-      requestHandler: runtime.requestHandler
+      requestHandler: async (request, response) =>
+        await runtime.requestHandler(request, response) ||
+        await options.requestHandler?.(request, response) || false
     } as RunHTTPMCPOptions<TServices>;
   }
   let server: ToolcraftHTTPServer | undefined;
@@ -190,7 +193,8 @@ export async function createHTTPMCPServer<TServices extends object = Record<stri
     },
     requestServices: resolvedOptions.requestServices as
       | ((context: unknown) => Partial<TServices> | Promise<Partial<TServices>>)
-      | undefined
+      | undefined,
+    requestFs: resolvedOptions.requestFs as ((context: unknown) => HandlerFs | Promise<HandlerFs>) | undefined
   });
   if (server === undefined) {
     throw new Error("Toolcraft HTTP MCP server was not created.");

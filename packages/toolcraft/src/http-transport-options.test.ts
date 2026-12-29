@@ -4,6 +4,7 @@ import { installInMemoryHttp, nodeFetch } from "tiny-http-mcp-server/test-suppor
 import { S } from "toolcraft-schema";
 import { defineCommand, defineGroup, defineStreamCommand } from "./index.js";
 import { MCP_STREAM_METHODS } from "./mcp.js";
+import { createMemoryFs } from "./testing/memory-fs.js";
 import {
   createHTTPMCPServer,
   runHTTPMCP,
@@ -12,6 +13,63 @@ import {
 } from "./http.js";
 
 installInMemoryHttp();
+
+it("serves application routes without consuming MCP requests", async () => {
+  const handle = await openServer("create", { requestHandler(request, response) {
+    if (request.url !== "/artifact") return false;
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end("artifact");
+    return true;
+  } });
+  expect(await (await nodeFetch(new URL("/artifact", handle.url))).text()).toBe("artifact");
+  expect((await initialize(handle)).status).toBe(200);
+});
+
+it("resolves a filesystem per HTTP session and retains it across calls", async () => {
+  const filesystems = new Map<string, ReturnType<typeof createMemoryFs>>();
+  const commands = defineGroup({ name: "files", children: [defineCommand({
+    name: "note", scope: ["mcp"], params: S.Object({ value: S.Optional(S.String()) }),
+    handler: async ({ params, fs }) => {
+      if (params.value !== undefined) await fs.writeFile("note", params.value);
+      return await fs.exists("note") ? fs.readFile("note") : "empty";
+    }
+  })] });
+  const server = await createHTTPMCPServer(commands, {
+    name: "files", version: "1", enableJsonResponse: true, errorReports: false,
+    fs: createMemoryFs(),
+    requestFs(context) {
+      if (!context.sessionId) throw new Error("A session is required");
+      let fs = filesystems.get(context.sessionId);
+      if (!fs) { fs = createMemoryFs(); filesystems.set(context.sessionId, fs); }
+      return fs;
+    },
+    observability: { onEvent(event) { if (event.type === "session.deleted") filesystems.delete(event.sessionId); } }
+  });
+  const handle = await server.listenHttp({ port: 0 });
+  cleanups.push(handle.close);
+  const first = (await initialize(handle)).headers.get("mcp-session-id")!;
+  const second = (await initialize(handle)).headers.get("mcp-session-id")!;
+  for (const session of [first, second]) {
+    const ready = await nodeFetch(handle.url, {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-session-id": session },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })
+    });
+    await ready.text();
+  }
+  const call = async (session: string, value?: string) => {
+    const response = await nodeFetch(handle.url, {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-session-id": session },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "files__note", arguments: value === undefined ? {} : { value } } })
+    });
+    return response.json();
+  };
+  expect(await call(first, "one")).toMatchObject({ result: { content: [{ text: "one" }] } });
+  expect(await call(first)).toMatchObject({ result: { content: [{ text: "one" }] } });
+  expect(await call(second)).toMatchObject({ result: { content: [{ text: "empty" }] } });
+  expect(filesystems.size).toBe(2);
+  await handle.close();
+  expect(filesystems.size).toBe(0);
+});
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { await Promise.all(cleanups.splice(0).map((cleanup) => cleanup())); });

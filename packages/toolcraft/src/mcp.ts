@@ -65,10 +65,12 @@ interface MCPServerRuntime<TServices extends object> {
   createServer?(options: {
     name: string;
     version: string;
+    instructions?: string;
     validateToolArguments: false;
   }): TinyServer;
   getRequestContext?(): unknown;
   requestServices?: InvocationServicesResolver<TServices>;
+  requestFs?(context: unknown): HandlerFs | Promise<HandlerFs>;
 }
 type ToolContent = ContentItem;
 
@@ -81,6 +83,7 @@ export const MCP_STREAM_METHODS = {
 
 interface ToolDefinition<TServices extends object> {
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   command: Command<TServices, any, any, any>;
   commandPath: string;
   description: string;
@@ -93,6 +96,7 @@ interface ToolDefinition<TServices extends object> {
 }
 
 export interface RunMCPOptions<TServices extends object = Record<string, unknown>> {
+  instructions?: string;
   apiVersion?: string;
   approvals?: boolean;
   env?: Record<string, string>;
@@ -437,6 +441,7 @@ function enumerateTools<TServices extends object>(
 
       tools.push({
         ...(node.annotations === undefined ? {} : { annotations: { ...node.annotations } }),
+        ...(node._meta === undefined ? {} : { _meta: cloneDefaultValue(node._meta) }),
         command: node,
         commandPath: resolvedCommandPath,
         name,
@@ -1110,11 +1115,13 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
     runtime.createServer?.({
       name: options.name,
       version,
+      instructions: options.instructions,
       validateToolArguments: false
     }) ??
     createServer({
       name: options.name,
       version,
+      instructions: options.instructions,
       validateToolArguments: false
     });
   const subscriptions = new Map<
@@ -1148,6 +1155,8 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
     const argumentsValue = isObjectRecord(request?.arguments) ? request.arguments : {};
     const secrets = resolveCommandSecrets(tool.command, options.env);
     const requestServices = await runtime.requestServices?.(runtime.getRequestContext?.());
+    const fs = runtime.requestFs === undefined ? createFs(options.fs) : await runtime.requestFs(runtime.getRequestContext?.());
+    if (fs === undefined || fs === null) throw new Error("requestFs must return a filesystem adapter.");
     const baseContext = {
       ...services,
       ...requestServices,
@@ -1155,7 +1164,7 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
       root,
       secrets,
       fetch: runtimeFetch,
-      fs: createFs(options.fs),
+      fs,
       env: createEnv(options.env),
       diagnostics,
       progress(message: string): void {
@@ -1284,6 +1293,8 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
         transportContext?.signal.throwIfAborted();
         secrets = resolveCommandSecrets(tool.command, options.env);
         const requestServices = await runtime.requestServices?.(transportContext);
+        const fs = runtime.requestFs === undefined ? createFs(options.fs) : await runtime.requestFs(transportContext);
+        if (fs === undefined || fs === null) throw new Error("requestFs must return a filesystem adapter.");
         transportContext?.signal.throwIfAborted();
         const baseContext = {
           ...services,
@@ -1292,7 +1303,7 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
           root,
           secrets,
           fetch: runtimeFetch,
-          fs: createFs(options.fs),
+          fs,
           env: createEnv(options.env),
           diagnostics,
           signal: transportContext?.signal,
@@ -1383,7 +1394,8 @@ function createResolvedMCPServer<TServices extends object = Record<string, unkno
           : {
               outputSchema: tool.outputSchema as TypedOutputSchema<unknown>
             }),
-        ...(tool.annotations === undefined ? {} : { annotations: tool.annotations })
+        ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
+        ...(tool._meta === undefined ? {} : { _meta: tool._meta })
       },
       handler as ToolHandler<Record<string, unknown>, unknown>
     );

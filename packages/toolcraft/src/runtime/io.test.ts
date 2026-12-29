@@ -15,6 +15,7 @@ describe("createFs", () => {
     const packageJsonPath = fileURLToPath(new URL("../../package.json", import.meta.url));
 
     await expect(fs.readFile(packageJsonPath)).resolves.toContain('"name": "toolcraft"');
+    expect(Buffer.from(await fs.readBytes!(packageJsonPath)).toString()).toBe(await fs.readFile(packageJsonPath));
     await expect(fs.exists(packageJsonPath)).resolves.toBe(true);
     await expect(fs.exists(`${packageJsonPath}.missing`)).resolves.toBe(false);
   });

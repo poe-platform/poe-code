@@ -109,6 +109,10 @@
     "./runtime": {
       "types": "./dist/runtime.d.ts",
       "import": "./dist/runtime.js"
+    },
+    "./http/sqlite": {
+      "types": "./dist/http-sqlite.d.ts",
+      "import": "./dist/http-sqlite.js"
     }
   },
   "scripts": {
@@ -186,7 +190,7 @@
     "mcp-oauth-server": "*",
     "tiny-http-mcp-server": "*",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
-    "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.38.tgz",
+    "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.39.tgz",
     "auth-store": "npm:@poe-platform/auth-store@0.0.41",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
   },

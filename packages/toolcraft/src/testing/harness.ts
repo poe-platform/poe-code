@@ -495,6 +495,9 @@ export function createCommandTestHarness<TServices extends object = EmptyHarness
           logger: (event) => logs.push(event)
         });
         const instrumentedFs: HandlerFs = {
+          readBytes: memoryFs.readBytes?.bind(memoryFs),
+          mkdir: memoryFs.mkdir?.bind(memoryFs),
+          rm: memoryFs.rm?.bind(memoryFs),
           readFile: (path, encoding) => memoryFs.readFile(path, encoding),
           exists: (path) => memoryFs.exists(path),
           lstat: (path) => memoryFs.lstat(path),

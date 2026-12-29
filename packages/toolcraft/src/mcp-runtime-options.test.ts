@@ -12,6 +12,31 @@ import { createMCPServer } from "./mcp.js";
 import { createSDK } from "./sdk.js";
 import { McpClient, createSdkTestPair } from "tiny-mcp-client";
 
+it("preserves MCP extension metadata through grouped tool registration", async () => {
+  const metadata = {
+    "openai/fileParams": ["artwork"],
+    securitySchemes: [{ type: "oauth2", scopes: ["cricut"] }],
+    ui: { resourceUri: "ui://preview" }
+  };
+  const command = defineCommand({
+    name: "upload", scope: ["mcp"], _meta: metadata,
+    params: S.Object({ artwork: S.Json() }), handler: () => ({ ok: true })
+  });
+  const root = defineGroup({ name: "art", children: [command] });
+  metadata["openai/fileParams"].push("changed-after-definition");
+  const server = createMCPServer(root, { name: "metadata", version: "1", instructions: "Use the artwork workspace." });
+  const session = server.createMessageSession(() => {});
+  try {
+    expect(await session.handleMessage("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } })).toMatchObject({ result: { instructions: "Use the artwork workspace." } });
+    await session.handleMessage("notifications/initialized");
+    expect(await session.handleMessage("tools/list")).toMatchObject({ result: { tools: [{
+      name: "art__upload", _meta: {
+        "openai/fileParams": ["artwork"], securitySchemes: [{ type: "oauth2", scopes: ["cricut"] }], ui: { resourceUri: "ui://preview" }
+      }
+    }] } });
+  } finally { session.close(); }
+});
+
 describe("createMCPServer stream lifecycle", () => {
   it("lists typed streams, emits notifications, and cleans up on disconnect", async () => {
     const cleanup = vi.fn();

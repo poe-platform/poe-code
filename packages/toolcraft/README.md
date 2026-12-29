@@ -114,6 +114,10 @@ const { message } = await sdk.greet({ name: "world", loud: true });
 
 The same `root` flows into all three. No duplication.
 
+For a hosted MCP, use `createHTTPMCPServer` from `toolcraft/http`. Pass server `instructions` and command `_meta` such as `openai/fileParams` without writing transport adapters. `requestServices(context)` and `requestFs(context)` resolve authenticated services and filesystems per request. Key application state by the verified `context.auth.subject` when it should survive HTTP reconnects. A configured `requestFs` never falls back to disk. Application code owns state limits and disposal. Additional `requestHandler` routes run after hosted OAuth routes and must enforce their own authorization.
+
+`hostedOAuth` from `toolcraft/http/hosted-oauth` uses stateless HTTP by default. Set `advanced: { stateful: true }` for session-scoped notifications. Application state can persist across requests with either transport mode. `SQLiteHostedOAuthStorage` from `toolcraft/http/sqlite` provides durable OAuth records, encrypted provider credentials, serialized credential updates and stable signing keys for one Node 22.13+ process. Supply a persistent `filename` and a 32-byte `key` from your secret store, retain that key across restarts, and call `close()` on shutdown. It is not shared storage for multiple processes.
+
 ## Secrets
 
 Declare env-backed secrets on a command or group. Toolcraft reads `process.env` at command-run time and passes the values to the handler:
@@ -174,6 +178,8 @@ default commands, positional arguments, schema defaults, scalar/enum/array/objec
 record/union inputs and CLI scope filtering reuse Toolcraft's CLI parser. Hidden
 commands are excluded from this surface. Standalone CLI behavior remains unchanged.
 No CLI subprocess or per-tool adapter is needed.
+
+Handlers use disk by default, or an injected `HandlerFs`. Text `readFile` is unchanged and `writeFile` accepts text or bytes. Optional `readBytes`, `mkdir`, and `rm` capabilities support binary files and directories in disk and safe-bash adapters. Check a capability before using it with a custom text-only adapter. The shell bridge uses the invocation's virtual filesystem and cwd, without mounting the host disk.
 
 Configure services or declared parameter defaults once for the library:
 

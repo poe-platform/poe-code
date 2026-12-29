@@ -1,4 +1,4 @@
-import { access, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import type { HandlerEnv, HandlerFs } from "../index.js";
 
 export const RESERVED_SERVICE_NAMES = new Set([
@@ -32,9 +32,12 @@ export function createFs(fs?: HandlerFs): HandlerFs {
 
   return {
     readFile: async (path: string, encoding = "utf8") => readFile(path, { encoding }),
+    readBytes: (path) => readFile(path),
+    mkdir: async (path, options) => { await mkdir(path, options); },
+    rm,
     writeFile: async (
       path: string,
-      contents: string,
+      contents: string | Uint8Array,
       options?: { encoding?: BufferEncoding; flag?: string; mode?: number }
     ) => {
       await writeFile(path, contents, options);

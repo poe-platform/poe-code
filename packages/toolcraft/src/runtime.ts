@@ -1,6 +1,7 @@
 import { fileURLToPath, defaultEnvironment } from "#toolcraft-runtime-platform";
 import type { McpServerConfig } from "@poe-code/agent-mcp-config";
 import type { AnySchema, ObjectSchema, Static } from "toolcraft-schema";
+import { cloneDefaultValue } from "toolcraft-schema";
 import type { LoggerOutput, RenderTableOptions, ThemePalette } from "toolcraft-design";
 import { ApprovalDeclinedError } from "./human-in-loop/types.js";
 import type {
@@ -72,9 +73,13 @@ export type InferSecrets<TSecrets extends SecretDeclarations | undefined> =
 
 export interface HandlerFs {
   readFile(path: string, encoding?: BufferEncoding): Promise<string>;
+  /** Binary and directory capabilities supplied by the disk and Safe Bash adapters. */
+  readBytes?(path: string): Promise<Uint8Array>;
+  mkdir?(path: string, options?: { recursive?: boolean; mode?: number }): Promise<void>;
+  rm?(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
   writeFile(
     path: string,
-    contents: string,
+    contents: string | Uint8Array,
     options?: { encoding?: BufferEncoding; flag?: string; mode?: number }
   ): Promise<void>;
   exists(path: string): Promise<boolean>;
@@ -180,6 +185,7 @@ export interface CommandConfig<
   title?: string;
   description?: string;
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   hidden?: boolean;
   examples?: CommandExample[];
   aliases?: string[];
@@ -238,6 +244,7 @@ export interface Command<
   title?: string;
   description?: string;
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   hidden: boolean;
   examples: CommandExample[];
   aliases: string[];
@@ -349,6 +356,7 @@ type TypedGroupMetadata<
 interface InternalCommandConfig {
   title?: string;
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   scope?: Scope[];
   hidden: boolean;
   examples: CommandExample[];
@@ -820,6 +828,7 @@ function createBaseCommand<
     title: config.title,
     description: config.description,
     annotations: cloneToolAnnotations(config.annotations),
+    _meta: cloneDefaultValue(config._meta),
     hidden: config.hidden ?? false,
     examples: cloneCommandExamples(config.examples),
     aliases: [...(config.aliases ?? [])],
@@ -841,6 +850,7 @@ function createBaseCommand<
     value: {
       title: config.title,
       annotations: cloneToolAnnotations(config.annotations),
+      _meta: cloneDefaultValue(config._meta),
       scope: cloneScope(config.scope),
       hidden: config.hidden ?? false,
       examples: cloneCommandExamples(config.examples),
@@ -922,6 +932,7 @@ function materializeCommand<
     title: internal.title,
     description: command.description,
     annotations: cloneToolAnnotations(internal.annotations),
+    _meta: cloneDefaultValue(internal._meta),
     hidden: internal.hidden,
     examples: cloneCommandExamples(internal.examples),
     aliases: [...command.aliases],
@@ -945,6 +956,7 @@ function materializeCommand<
     value: {
       title: internal.title,
       annotations: cloneToolAnnotations(internal.annotations),
+      _meta: cloneDefaultValue(internal._meta),
       scope: cloneScope(internal.scope),
       hidden: internal.hidden,
       examples: cloneCommandExamples(internal.examples),

@@ -106,6 +106,8 @@ export interface HostedOAuthInteractionAdapter<TCredential = unknown> {
 }
 
 export interface HostedOAuthAdvancedOptions<TCredential = unknown> {
+  /** Opt into authenticated HTTP sessions. The default remains stateless. */
+  stateful?: boolean;
   scopes?: readonly string[];
   branding?: {
     title?: string;

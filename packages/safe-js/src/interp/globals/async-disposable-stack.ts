@@ -26,11 +26,12 @@ export function createAsyncDisposableStackGlobal(realmBudget: Budget): SandboxCl
         : getFunctionRealmPrototype(target, "AsyncDisposableStack", prototype);
       const instance: SandboxObject = Object.create(null);
       asyncDisposableStackStates.set(instance, {disposed: false, resources: []});
-      setSandboxPrototype(instance, parent !== null && typeof parent === "object" ? parent : prototype, budget);
+      storePrototype(instance, parent !== null && typeof parent === "object" ? parent : prototype);
       createDataCheckpoint(budget, context)(instance, 0, true);
       return instance;
     }
   });
+  reflectionMethods.set(constructor, "AsyncDisposableStack.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", {value: prototype, writable: false});
   Object.defineProperties(prototype, {
     constructor: {value: constructor, writable: true, configurable: true},

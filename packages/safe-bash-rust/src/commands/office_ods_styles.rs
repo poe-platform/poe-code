@@ -119,7 +119,9 @@ impl<'a> Styles<'a> {
         let hidden = attr(node, "table:visibility").is_some_and(|v| v != "visible");
         Ok((resolved.is_some() || hidden || level > 0).then(|| Axis {
             size: resolved.as_ref().and_then(|r| r.size),
-            style: resolved.map(|r| r.style),
+            style: resolved
+                .filter(|_| family == "table-column")
+                .map(|r| r.style),
             hidden,
             level,
         }))
@@ -509,6 +511,20 @@ mod tests {
                 .as_deref(),
             Some(LIMIT)
         );
+    }
+
+    #[test]
+    fn row_axis_style_does_not_become_cell_formatting() {
+        let root = root(
+            r#"<style:style style:name="R" style:family="table-row"><style:table-row-properties style:row-height="0.5in"/></style:style><style:style style:name="C" style:family="table-column"><style:table-column-properties style:column-width="2in"/></style:style>"#,
+        );
+        let mut styles = Styles::read(&[&root], false, 4096).unwrap();
+        for (family, name, size) in [("table-row", "R", 36.), ("table-column", "C", 144.)] {
+            let node = super::super::document(&format!(r#"<table:{family} xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" table:style-name="{name}"/>"#), false, "", &mut String::new()).unwrap();
+            let axis = styles.axis(&node, family, 0).unwrap().unwrap();
+            assert_eq!(axis.size, Some(size));
+            assert_eq!(axis.style.is_some(), family == "table-column");
+        }
     }
 
     #[test]

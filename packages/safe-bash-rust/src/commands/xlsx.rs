@@ -614,12 +614,17 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
                 write!(rows, r#"<c r="{}{}""#, xlsx_idx_to_col_ref(j), i + 1).ok()?;
                 let style =
                     *format_ids.get(&styles::key(cell.style_key(formats[column_default])))?;
-                let inherited = axis
-                    .and_then(|a| a.style.as_deref())
-                    .or_else(|| sh.columns.get(&j).and_then(|a| a.style.as_deref()))
-                    .and_then(|s| format_ids.get(&styles::key((s.number_format(), Some(s)))))
-                    .copied()
-                    .unwrap_or(column_default);
+                // ODF resolves default cell styles when importing each cell;
+                // axis appearance is separate from that cell formatting.
+                let inherited = if workbook.odf.is_some() {
+                    column_default
+                } else {
+                    axis.and_then(|a| a.style.as_deref())
+                        .or_else(|| sh.columns.get(&j).and_then(|a| a.style.as_deref()))
+                        .and_then(|s| format_ids.get(&styles::key((s.number_format(), Some(s)))))
+                        .copied()
+                        .unwrap_or(column_default)
+                };
                 // Gnumeric's sparse axes apply to unallocated blanks. Keep an
                 // explicit XF on populated cells, including default overrides.
                 if style != inherited || (workbook.gnumeric.is_some() && style != 0) {

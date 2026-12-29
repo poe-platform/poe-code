@@ -30,6 +30,10 @@ matching names; omit it when those names are not registered. Use `createPopplerC
 The runtime is built from the official Poppler 26.12.0 source release with pinned
 checksums. It runs on Node.js, Bun, browsers and browser Web Workers through the Safe Bash Wasm worker runtime.
 Cairo PostScript output uses temporary files in the virtual `TMPDIR` (the working directory by default).
+Default `pdfinfo` dates use the command's `TZ`, including daylight saving and
+fractional-hour offsets, with portable `UTC±HHMM` zone labels. `-isodates` and
+`-rawdates` retain the dates recorded in the PDF. An unset `TZ` uses the host zone;
+setting it affects only that invocation.
 All utilities share one compiled module and one copy of the bundled font and character-map data.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.

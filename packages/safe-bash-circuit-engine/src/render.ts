@@ -323,9 +323,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       else emit(`<path d="M${f(center - 10)} -4V4M${f(center + 10)} -4V4M${f(center + 6)} 0h8"/>`);
     } else if (element.kind === "ground") {
       emit(`<path d="M0 0H12M12 -10V10M17 -6V6M22 -2V2"/>`);
-    } else if (element.kind === "am-source") {
+    } else if (element.kind === "am-source" || element.kind === "fm-source") {
       emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/><circle cx="${f(length)}" cy="0" r="18" fill="${palette.surface}"/>`);
-      emit(uprightText(length, 0, "AM", 12));
+      emit(uprightText(length, 0, element.kind === "am-source" ? "AM" : "FM", 12));
     } else if (element.kind === "sweep") {
       emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/><circle cx="${f(length)}" cy="0" r="18" fill="${palette.surface}"/>`);
       emit(`<path d="M${f(length - 12)} 0q6 -14 12 0t12 0M${f(length - 10)} 12l20 -24m-6 1l6 -1l1 6"/>`);
@@ -373,7 +373,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
     if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
-      const phase = ((measurement.charge * (element.kind === "am-source" ? -50_000 : 50_000)) % 1 + 1) % 1;
+      const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
     emit("</g>");
@@ -396,7 +396,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       ? element.params[2]! + element.params[3]! : element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
     if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = element.params[0] === 6 ? "Noise" : formatQuantity(element.params[1]!, "Hz");
-    if (element.kind === "am-source") label = formatQuantity(element.params[0]!, "Hz");
+    if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
@@ -413,7 +413,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
-      const clearance = element.kind === "led" || element.kind === "am-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
+      const clearance = element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
       const candidates = element.kind === "mosfet" || element.kind === "jfet"
         ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
         : vertical
@@ -430,8 +430,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
         let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
         for (const other of circuit.elements) {
-          if (["voltage", "current", "sweep", "am-source"].includes(other.kind) || (other.kind === "rail" && other.params[0]! > 0)) {
-            const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source";
+          if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.params[0]! > 0)) {
+            const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source" || other.kind === "fm-source";
             const cx = terminal ? other.end[0] : (other.start[0] + other.end[0]) / 2;
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;

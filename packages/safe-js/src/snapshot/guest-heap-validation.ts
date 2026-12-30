@@ -3120,6 +3120,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && phase !== "receiver") throw new TypeError("Unexpected string transform child call.");
     }
+    validateStringWellFormed();
+    function validateStringWellFormed(): void {
+      if (node.operation !== "String.isWellFormed" && node.operation !== "String.toWellFormed") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid well-formed string frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], apply: ["text"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid well-formed string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid well-formed string receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid well-formed string primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver") throw new TypeError("Unexpected well-formed string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid well-formed string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver") throw new TypeError("Unexpected well-formed string child call.");
+    }
     if (["String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt"].includes(String(node.operation))) validateIndexedString();
     function validateIndexedString(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid indexed string frame.");

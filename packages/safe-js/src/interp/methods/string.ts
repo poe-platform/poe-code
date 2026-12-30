@@ -32,6 +32,7 @@ import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js"
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
 import { callStringSearch } from "./string-search.js";
 import { callStringTransform } from "./string-transform.js";
+import { callStringWellFormed } from "./string-well-formed.js";
 import { callStringRange } from "./string-range.js";
 import { callStringPadding } from "./string-padding.js";
 
@@ -175,6 +176,7 @@ export function callStringMethod(
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
   if (methodName === "toLowerCase" || methodName === "toUpperCase" || methodName === "trim" || methodName === "trimStart" || methodName === "trimEnd")
     return callStringTransform(value, methodName, budget, context);
+  if (methodName === "isWellFormed" || methodName === "toWellFormed") return callStringWellFormed(value, methodName, budget, context);
   if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt")
     return callStringIndexed(value, methodName, args, budget, context);
   if (methodName === "slice" || methodName === "substring" || methodName === "substr")
@@ -345,42 +347,6 @@ function callStringMethodBody(
 
 
 
-  if (methodName === "isWellFormed") {
-    for (let index = 0; index < value.length; index++) {
-      const codeUnit = value.charCodeAt(index);
-      if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-        const nextCodeUnit = value.charCodeAt(index + 1);
-        if (!(nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff)) {
-          return false;
-        }
-        index++;
-      } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  if (methodName === "toWellFormed") {
-    budget.allocateString(value);
-    let result = "";
-    let spanStart = 0;
-    for (let index = 0; index < value.length; index++) {
-      const codeUnit = value.charCodeAt(index);
-      if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-        const nextCodeUnit = value.charCodeAt(index + 1);
-        if (nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff) {
-          index++;
-          continue;
-        }
-      } else if (codeUnit < 0xdc00 || codeUnit > 0xdfff) {
-        continue;
-      }
-      result += value.slice(spanStart, index) + "\ufffd";
-      spanStart = index + 1;
-    }
-    return budget.allocateString(result + value.slice(spanStart));
-  }
 
   const regex = args[0];
   if (methodName === "search" && isSandboxRegex(regex) &&

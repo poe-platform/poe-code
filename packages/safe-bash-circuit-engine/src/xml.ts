@@ -103,6 +103,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       }
       params = [saved];
     } else if (name === "AM") params = [get("cf", "1000"), get("sf", "40"), get("mv", "5")];
+    else if (name === "FM") params = [get("cf", "800"), get("sf", "40"), get("mv", "5"), get("dv", "200")];
     else if (name === "aout") params = [get("du", "1"), get("sa", "8000"), get("la", "1")];
     else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
     else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];

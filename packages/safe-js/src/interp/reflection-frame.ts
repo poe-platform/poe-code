@@ -8,6 +8,8 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "Temporal.PlainTime.from": ["PlainTime", "from"],
   "Temporal.PlainTime.with": ["PlainTime", "prototype", "with"],
+  "Temporal.Duration.from": ["Duration", "from"],
+  "Temporal.Duration.with": ["Duration", "prototype", "with"],
   "Temporal.PlainDate.from": ["PlainDate", "from"],
   "Temporal.PlainDate.with": ["PlainDate", "prototype", "with"],
   "Temporal.PlainDateTime.from": ["PlainDateTime", "from"],
@@ -362,6 +364,7 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "P
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Temporal.PlainTime.from", "Temporal.PlainTime.with",
+  "Temporal.Duration.from", "Temporal.Duration.with",
   "Temporal.PlainDate.from", "Temporal.PlainDate.with",
   "Temporal.PlainDateTime.from", "Temporal.PlainDateTime.with",
   "Temporal.PlainMonthDay.from", "Temporal.PlainMonthDay.with",

@@ -3767,7 +3767,46 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         callable(progress.method);
       } else throw new TypeError("Invalid object locale phase.");
     }
-    if (String(node.operation).startsWith("Temporal.")) {
+    if (node.operation === "Temporal.Duration.from" || node.operation === "Temporal.Duration.with") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "cursor", "fields"], ["source", "current", "property", "conversion", "result", "lookup"]);
+      const keys = ["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
+      const index = integer(progress.index), cursor = integer(progress.cursor);
+      if (!["input", "fields", "done"].includes(phase) || index > keys.length ||
+          phase === "input" && (index !== 0 || node.operation !== "Temporal.Duration.from"))
+        throw new TypeError("Invalid Duration input position.");
+      if (progress.source !== undefined ? typeof progress.source !== "string" || cursor > progress.source.length ||
+          phase === "fields" || node.operation !== "Temporal.Duration.from" : cursor !== 0) throw new TypeError("Invalid Duration input string.");
+      const values = record(reference(progress.fields, ["object"]).entries);
+      fields(values, [], keys.slice(0, index));
+      if (Object.values(values).some(value => typeof value !== "number" || !Number.isInteger(value))) throw new TypeError("Invalid Duration input field.");
+      if (progress.current !== undefined || progress.property !== undefined || progress.conversion !== undefined || node.call !== undefined) {
+        if (phase !== "fields" || index >= keys.length) throw new TypeError("Unexpected Duration field operation.");
+      }
+      if (progress.property !== undefined) {
+        if (Object.hasOwn(progress, "current") || progress.conversion !== undefined) throw new TypeError("Invalid Duration field lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!Object.hasOwn(progress, "current")) throw new TypeError("Missing Duration field value.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Duration field conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (phase === "done") reference(progress.result, ["guest-temporal-duration"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected Duration result.");
+      if (progress.lookup !== undefined) {
+        if (phase !== "done") throw new TypeError("Unexpected Duration prototype lookup.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+    } else if (String(node.operation).startsWith("Temporal.")) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
@@ -3827,12 +3866,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (!["partial", "fields", "options"].includes(phase)) throw new TypeError("Unexpected Temporal field read.");
         const field = record(reference(progress.field, ["object"]).entries);
         fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
-        if (!["get", "convert", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
+        if (!["get", "convert", "string", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
           throw new TypeError("Invalid Temporal field phase.");
         integer(field.cursor);
         const key = (phase === "options" ? optionKeys : phase === "partial" ? ["calendar", "timeZone"] : inputKeys)[Number(progress.index)];
-        if (key === undefined || node.call !== undefined && (field.phase === "text" || field.phase === "done"))
+        if (key === undefined || node.call !== undefined && (field.phase === "string" || field.phase === "text" || field.phase === "done"))
           throw new TypeError("Invalid active Temporal field.");
+        if (field.phase === "string" && (phase !== "options" && key !== "era" || field.cursor !== 0 || !Object.hasOwn(field, "current") ||
+            field.current !== null && typeof field.current === "object" && !["undefined", "bigint", "number"].includes(String(record(field.current).kind))))
+          throw new TypeError("Invalid Temporal string primitive.");
         if (field.phase === "text" && (phase !== "fields" || !["monthCode", "offset", "timeZone"].includes(key)))
           throw new TypeError("Unexpected Temporal field text phase.");
         if (field.phase === "done" && !absent(field.current)) {

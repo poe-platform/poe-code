@@ -3774,12 +3774,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
       const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
       const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
+      const time = String(node.operation).startsWith("Temporal.PlainTime.");
       const partial = String(node.operation).endsWith(".with");
-      const inputKeys = [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
+      const inputKeys = time ? ["hour", "microsecond", "millisecond", "minute", "nanosecond", "second"] : [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
         ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
         ...(zoned || dateTime ? ["nanosecond", ...(zoned ? ["offset"] : []), "second"] : []),
         ...(zoned && !partial ? ["timeZone"] : []), "year"];
       if (!["init", "partial", "input", "calendar", "fields", "options", "compute", "done"].includes(phase) ||
+          time && (phase === "calendar" || progress.hasEra !== undefined || progress.calendar !== undefined) ||
           phase === "partial" && !partial || progress.hasEra !== undefined && typeof progress.hasEra !== "boolean" ||
           integer(progress.index) > (phase === "partial" ? 2 : phase === "fields" ? inputKeys.length : zoned && ["options", "compute", "done"].includes(phase) ? 3 : 0))
         throw new TypeError("Invalid Temporal input position.");
@@ -3788,7 +3790,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected Temporal input child call.");
       if (progress.source !== undefined && typeof progress.source !== "string") throw new TypeError("Invalid Temporal input string.");
       const normalized = record(reference(progress.normalized, ["object"]).entries);
-      fields(normalized, [], [...inputKeys, ...(!partial ? ["calendar"] : [])]);
+      fields(normalized, [], [...inputKeys, ...(!partial && !time ? ["calendar"] : [])]);
       for (const [key, value] of Object.entries(normalized)) {
         if (["calendar", "era", "monthCode", "offset", "timeZone"].includes(key) ? typeof value !== "string"
           : typeof value !== "number" || !Number.isInteger(value) || (key === "day" || key === "month") && value <= 0)
@@ -3857,17 +3859,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.fields !== undefined) {
         if (!["options", "compute", "done"].includes(phase)) throw new TypeError("Unexpected Temporal slots.");
         const slots = record(reference(progress.fields, ["object"]).entries);
-        const numeric = zoned ? [] : ["isoYear", "isoMonth", "isoDay", ...(dateTime ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : [])];
+        const numeric = zoned ? [] : [...(time ? [] : ["isoYear", "isoMonth", "isoDay"]), ...(dateTime || time ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : [])];
         // PlainDate may carry the time fields of a PlainDateTime input until construction.
-        fields(slots, ["calendar", ...numeric, ...(zoned ? ["epochNanoseconds", "timeZone"] : [])],
+        fields(slots, [...(time ? [] : ["calendar"]), ...numeric, ...(zoned ? ["epochNanoseconds", "timeZone"] : [])],
           String(node.operation).startsWith("Temporal.PlainDate.") ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : []);
-        if (typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
+        if (!time && typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
           .some(key => typeof slots[key] !== "number" || !Number.isInteger(slots[key])))
           throw new TypeError("Invalid Temporal input slots.");
         if (zoned && (typeof slots.timeZone !== "string" || record(slots.epochNanoseconds).kind !== "bigint")) throw new TypeError("Invalid zoned Temporal input slots.");
       }
       if (phase === "done") {
-        const kind = zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
+        const kind = time ? "guest-temporal-plain-time" : zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
           : String(node.operation).startsWith("Temporal.PlainMonthDay.") ? "guest-temporal-plain-month-day"
           : String(node.operation).startsWith("Temporal.PlainYearMonth.") ? "guest-temporal-plain-year-month" : "guest-temporal-plain-date";
         reference(progress.result, [kind]);

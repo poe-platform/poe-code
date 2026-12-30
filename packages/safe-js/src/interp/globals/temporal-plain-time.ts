@@ -1,4 +1,6 @@
 import type { Budget } from "../budget.js";
+import {reflectionMethods} from "../reflection-frame.js";
+import type {TemporalInputState} from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -93,12 +95,16 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainTimeFields(context?.thisValue);
       const updated = await readTemporalPlainTime(input, options, budget, context, fields);
-      const result = createSandboxTemporalPlainTime(updated);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainTime.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      const result = (state?.result ?? createSandboxTemporalPlainTime(updated)) as ReturnType<typeof createSandboxTemporalPlainTime>;
+      if (state !== undefined) state.result = result;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withMethod, "Temporal.PlainTime.with");
   Object.defineProperty(prototype, "with", { value: withMethod, writable: true, configurable: true });
   const arithmetic: SandboxClosure[] = [];
   for (const name of ["until", "since"] as const) {
@@ -146,12 +152,16 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = await readTemporalPlainTime(input, options, budget, context);
-      const result = createSandboxTemporalPlainTime(fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainTime.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      const result = (state?.result ?? createSandboxTemporalPlainTime(fields)) as ReturnType<typeof createSandboxTemporalPlainTime>;
+      if (state !== undefined) state.result = result;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.PlainTime.from");
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

@@ -97,7 +97,12 @@ export function createMkdirCommand(configuration: MkdirCommandsOptions = {}): Co
         await mkdirFusePath(context.fs, parentPath(path), { recursive: true, mode: (0o777 & ~umask) | 0o300, signal: context.signal });
       }
       await mkdirFusePath(context.fs, path, { recursive, mode: directoryMode ?? (0o777 & ~umask), signal: context.signal });
-      for (const directory of created) await output(context, `mkdir: created directory '${escapeText(shellValueText(directory), "display")}'\n`);
+      for (const directory of created) {
+        const name = shellValueText(directory);
+        // A missing child can hide an existing ancestor during the pre-creation stat.
+        if (/(?:^|\/)\.\.\/*$/u.test(name)) continue;
+        await output(context, `mkdir: created directory '${escapeText(name, "display")}'\n`);
+      }
     };
     let exitCode = 0;
     for (const preflight of [true, false]) for (const operand of operands) {

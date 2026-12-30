@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BytePath, createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
-import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { createMkdirCommand, type MkdirCommandsOptions } from "./index.js";
@@ -31,6 +31,44 @@ async function run(fs: FuseFileSystem, args: readonly (string | Uint8Array)[], c
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
   });
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+}
+
+// Recorded GNU mkdir output: traversal through .. never creates an ancestor.
+for (const [operand, created, root, children] of [
+  ["a/../b", ["a", "a/../b"], ["a", "b"], []],
+  ["a/..", ["a"], ["a"], []],
+  ["a/..//", ["a"], ["a"], []],
+  ["a/b/../../c", ["a", "a/b", "a/b/../../c"], ["a", "c"], ["b"]],
+  ["a/b/../..", ["a", "a/b"], ["a"], ["b"]],
+  ["a/b", ["a", "a/b"], ["a"], ["b"]],
+  ["a/./b", ["a", "a/./b"], ["a"], ["b"]],
+  ["a//b/", ["a", "a//b/"], ["a"], ["b"]],
+] as const) {
+  for (const flags of [["-pv"], ["--parents", "--verbose"]]) {
+    for (const existingParent of [false, true]) {
+      test(`mkdir verbose ${operand} with ${flags.join(" ")} and existing parent=${existingParent}`, async t => {
+        const fs = createMemoryFuseFileSystem();
+        t.after(() => fs.destroy());
+        await mkdirFusePath(fs, "/work", { mode: 0o711 });
+        if (existingParent) await mkdirFusePath(fs, "/work/a", { mode: 0o700 });
+        const args = [...flags, operand];
+        assert.deepEqual(await run(fs, args, "/work"), {
+          exitCode: 0, stderr: "",
+          stdout: created.filter(path => !existingParent || path !== "a")
+            .map(path => `mkdir: created directory '${path}'\n`).join(""),
+        });
+        assert.deepEqual(await run(fs, args, "/work"), { exitCode: 0, stdout: "", stderr: "" });
+        assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), root);
+        assert.deepEqual((await readFuseDirectory(fs, "/work/a")).map(entry => Buffer.from(entry.name).toString()).sort(), children);
+        for (const path of ["", ...root, ...children.map(child => `a/${child}`)]) {
+          const stat = await statFusePath(fs, `/work/${path}`);
+          assert.equal(stat.type, "directory");
+          assert.equal(stat.mode! & 0o7777, path === "" ? 0o711 : existingParent && path === "a" ? 0o700 : 0o755);
+          if (path !== "" && path !== "a") assert.deepEqual(await readFuseDirectory(fs, `/work/${path}`), []);
+        }
+      });
+    }
+  }
 }
 
 test("mkdir bounds original argument bytes before creating any operand", async t => {

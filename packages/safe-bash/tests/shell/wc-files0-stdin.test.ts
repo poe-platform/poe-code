@@ -5,6 +5,21 @@ import test from 'node:test';
 import { setup } from './helpers.js';
 import { streamCommands } from '../../src/commands/streams.js';
 
+for (const command of ['wc -c --files0-from=/list0 a', 'pass | wc a -c --files0-from=-']) {
+  test(`wc rejects conflicting filename sources through the shell: ${command}`, async context => {
+    const { fs, shell, commands } = setup();
+    context.after(() => shell.dispose());
+    for (const command of streamCommands()) commands.register(command);
+    await writeFuseFile(fs, '/a', new TextEncoder().encode('AAA'));
+    await writeFuseFile(fs, '/b', new TextEncoder().encode('BB'));
+    await writeFuseFile(fs, '/list0', new TextEncoder().encode('/b\0'));
+    const result = await shell.exec(command, { stdin: '/b\0' });
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
+      1, '', "wc: extra operand 'a'\nfile operands cannot be combined with --files0-from\nTry 'wc --help' for more information.\n",
+    ]);
+  });
+}
+
 test('wc reads NUL-delimited filenames from asynchronous stdin', async context => {
   const { fs, shell, commands } = setup();
   context.after(() => shell.dispose());

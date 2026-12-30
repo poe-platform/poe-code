@@ -1182,8 +1182,11 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       if (!["l", "w", "m", "c", "L"].some(flag => parsed.flags.has(flag))) for (const flag of ["l", "w", "c"]) parsed.flags.add(flag);
       const selected = ["l", "w", "m", "c", "L"].filter(flag => parsed.flags.has(flag));
       const files0From = value(parsed, "files0");
-      const files0Start = names.length;
       if (files0From !== undefined) {
+        if (names.length) {
+          await diagnostic(context, new UsageError(`extra operand '${streamName(names[0]!)}'\nfile operands cannot be combined with --files0-from\nTry 'wc --help' for more information.`));
+          return { exitCode: 1 };
+        }
         const fBytes = files0From === "-" ? await collectBytes(context.stdin, { signal: context.signal }) : await readFuseFile(context.fs, pathOf(context, files0From), { signal: context.signal, maxBytes: Number.MAX_SAFE_INTEGER });
         const fText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(fBytes);
         const fParts = fText.endsWith("\0") ? fText.slice(0, -1).split("\0") : (fText.length === 0 ? [] : fText.split("\0"));
@@ -1224,8 +1227,8 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           exitCode = 1;
           continue;
         }
-        if (files0From !== undefined && index >= files0Start && shellValueText(name) === "") {
-          await diagnostic(context, new UsageError(`${files0From}:${index - files0Start + 1}: invalid zero-length file name`));
+        if (files0From !== undefined && shellValueText(name) === "") {
+          await diagnostic(context, new UsageError(`${files0From}:${index + 1}: invalid zero-length file name`));
           exitCode = 1;
           continue;
         }

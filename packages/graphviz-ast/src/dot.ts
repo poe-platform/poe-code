@@ -69,7 +69,9 @@ interface Token {
 }
 const escapedAttributes = new Set([
   "label", "xlabel", "headlabel", "taillabel",
-  "tooltip", "headtooltip", "tailtooltip", "labeltooltip", "edgetooltip"
+  "tooltip", "headtooltip", "tailtooltip", "labeltooltip", "edgetooltip",
+  "URL", "href", "url", "edgeURL", "edgehref", "headURL", "headhref",
+  "tailURL", "tailhref", "labelURL", "labelhref"
 ]);
 const reserved = new Set(["graph", "node", "edge", "subgraph", "strict", "digraph"]);
 const compass = new Set(["n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"]);

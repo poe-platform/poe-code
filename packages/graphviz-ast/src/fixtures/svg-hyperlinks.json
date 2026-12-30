@@ -1,0 +1,240 @@
+[
+  {
+    "id": "original-URL-graph",
+    "source": "digraph \"G\" {URL=\"/graph/\\G\";\"a\"[label=\"Alpha\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "original-URL-node",
+    "source": "digraph \"G\" {\"a\"[URL=\"/node/\\G/\\N/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/node/G/a/Alpha"
+    ]
+  },
+  {
+    "id": "original-URL-edge",
+    "source": "digraph \"G\" {\"a\"->b[URL=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/Alpha"
+    ]
+  },
+  {
+    "id": "original-URL-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {URL=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "original-href-graph",
+    "source": "digraph \"G\" {href=\"/graph/\\G\";\"a\"[label=\"Alpha\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "original-href-node",
+    "source": "digraph \"G\" {\"a\"[href=\"/node/\\G/\\N/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/node/G/a/Alpha"
+    ]
+  },
+  {
+    "id": "original-href-edge",
+    "source": "digraph \"G\" {\"a\"->b[href=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/Alpha"
+    ]
+  },
+  {
+    "id": "original-href-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {href=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "changed-URL-graph",
+    "source": "digraph \"工程\" {URL=\"/graph/\\G\";\"é\"[label=\"雪\"];}",
+    "hrefs": [
+      "/graph/工程"
+    ]
+  },
+  {
+    "id": "changed-URL-node",
+    "source": "digraph \"工程\" {\"é\"[URL=\"/node/\\G/\\N/\\L\",label=\"雪\"];}",
+    "hrefs": [
+      "/node/工程/é/雪"
+    ]
+  },
+  {
+    "id": "changed-URL-edge",
+    "source": "digraph \"工程\" {\"é\"->b[URL=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"雪\"];}",
+    "hrefs": [
+      "/edge/工程/é/b/é->b/雪"
+    ]
+  },
+  {
+    "id": "changed-URL-cluster",
+    "source": "digraph \"工程\" {subgraph cluster_one {URL=\"/cluster/\\G\";label=\"Group\";\"é\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "changed-href-graph",
+    "source": "digraph \"工程\" {href=\"/graph/\\G\";\"é\"[label=\"雪\"];}",
+    "hrefs": [
+      "/graph/工程"
+    ]
+  },
+  {
+    "id": "changed-href-node",
+    "source": "digraph \"工程\" {\"é\"[href=\"/node/\\G/\\N/\\L\",label=\"雪\"];}",
+    "hrefs": [
+      "/node/工程/é/雪"
+    ]
+  },
+  {
+    "id": "changed-href-edge",
+    "source": "digraph \"工程\" {\"é\"->b[href=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"雪\"];}",
+    "hrefs": [
+      "/edge/工程/é/b/é->b/雪"
+    ]
+  },
+  {
+    "id": "changed-href-cluster",
+    "source": "digraph \"工程\" {subgraph cluster_one {href=\"/cluster/\\G\";label=\"Group\";\"é\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "empty-URL-graph",
+    "source": "digraph \"G\" {URL=\"/graph/\\G\";\"a\"[label=\"\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "empty-URL-node",
+    "source": "digraph \"G\" {\"a\"[URL=\"/node/\\G/\\N/\\L\",label=\"\"];}",
+    "hrefs": [
+      "/node/G/a/"
+    ]
+  },
+  {
+    "id": "empty-URL-edge",
+    "source": "digraph \"G\" {\"a\"->b[URL=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/\\L"
+    ]
+  },
+  {
+    "id": "empty-URL-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {URL=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "empty-href-graph",
+    "source": "digraph \"G\" {href=\"/graph/\\G\";\"a\"[label=\"\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "empty-href-node",
+    "source": "digraph \"G\" {\"a\"[href=\"/node/\\G/\\N/\\L\",label=\"\"];}",
+    "hrefs": [
+      "/node/G/a/"
+    ]
+  },
+  {
+    "id": "empty-href-edge",
+    "source": "digraph \"G\" {\"a\"->b[href=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/\\L"
+    ]
+  },
+  {
+    "id": "empty-href-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {href=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "restored-URL-graph",
+    "source": "digraph \"G\" {URL=\"/graph/\\G\";\"a\"[label=\"Alpha\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "restored-URL-node",
+    "source": "digraph \"G\" {\"a\"[URL=\"/node/\\G/\\N/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/node/G/a/Alpha"
+    ]
+  },
+  {
+    "id": "restored-URL-edge",
+    "source": "digraph \"G\" {\"a\"->b[URL=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/Alpha"
+    ]
+  },
+  {
+    "id": "restored-URL-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {URL=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "restored-href-graph",
+    "source": "digraph \"G\" {href=\"/graph/\\G\";\"a\"[label=\"Alpha\"];}",
+    "hrefs": [
+      "/graph/G"
+    ]
+  },
+  {
+    "id": "restored-href-node",
+    "source": "digraph \"G\" {\"a\"[href=\"/node/\\G/\\N/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/node/G/a/Alpha"
+    ]
+  },
+  {
+    "id": "restored-href-edge",
+    "source": "digraph \"G\" {\"a\"->b[href=\"/edge/\\G/\\T/\\H/\\E/\\L\",label=\"Alpha\"];}",
+    "hrefs": [
+      "/edge/G/a/b/a->b/Alpha"
+    ]
+  },
+  {
+    "id": "restored-href-cluster",
+    "source": "digraph \"G\" {subgraph cluster_one {href=\"/cluster/\\G\";label=\"Group\";\"a\";}}",
+    "hrefs": [
+      "/cluster/cluster_one"
+    ]
+  },
+  {
+    "id": "literal-url",
+    "source": "digraph G {a[URL=\"/plain/a?x=1&y=2\"]}",
+    "hrefs": [
+      "/plain/a?x=1&y=2"
+    ]
+  },
+  {
+    "id": "literal-backslash",
+    "source": "digraph G {a[URL=\"/literal/\\\\N\"]}",
+    "hrefs": [
+      "/literal/\\N"
+    ]
+  }
+]

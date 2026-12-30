@@ -218,6 +218,27 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
   const content: string[] = [];
   let bytes = 0;
   const encoder = new TextEncoder();
+  const links = (attributes: Attributes, names: Record<string, string>): string | undefined => {
+    const href = attributes.href ?? attributes.URL ?? attributes.url;
+    if (!href?.includes("\\")) return href;
+    let expanded = "";
+    let start = 0;
+    for (const match of href.matchAll(/\\(\\|[GNTHEL])/g)) {
+      checkBudget?.();
+      const key = match[1]!;
+      const value = key === "\\" ? "\\" : names[key] ?? match[0];
+      // Bound each replacement before allocating an amplified destination.
+      if (expanded.length + match.index - start + value.length > maxOutputBytes)
+        throw new RangeError("output byte limit exceeded");
+      expanded += href.slice(start, match.index) + value;
+      start = match.index + match[0].length;
+    }
+    if (expanded.length + href.length - start > maxOutputBytes)
+      throw new RangeError("output byte limit exceeded");
+    return expanded + href.slice(start);
+  };
+  const G = layout.id ?? "G";
+  const graphLinks = links(layout.attributes, { G, L: layout.attributes.label ?? "" });
   const append = (fragment: string) => {
     checkBudget?.();
     bytes += encoder.encode(fragment).length;
@@ -231,18 +252,23 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     append(
       hyperlink(
         `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor, layout.attributes.colorscheme))}"/>`,
-        layout.attributes
+        layout.attributes,
+        graphLinks
       )
     );
   for (const c of [...layout.clusters].reverse()) {
     checkBudget?.();
+    const clusterLinks = links(c.attributes, { G: c.id, L: c.attributes.label ?? "" });
     append(
-      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + labelSize(c.attributes).height / 2 + 6, c.attributes) : ""}`, c.attributes)}</g>`
+      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + labelSize(c.attributes).height / 2 + 6, c.attributes) : ""}`, c.attributes, clusterLinks)}</g>`
     );
   }
   for (const e of layout.edges) {
     checkBudget?.();
     if (!e.points.length || e.attributes.style?.includes("invis")) continue;
+    const T = e.tail.id;
+    const H = e.head.id;
+    const edgeLinks = links(e.attributes, { G, T, H, E: T + (layout.directed ? "->" : "--") + H, L: e.attributes.label || String.raw`\L` });
     append(
       `<g class="edge"><title>${escape(e.tail.id)}${layout.directed ? "-&gt;" : "--"}${escape(e.head.id)}</title>`
     );
@@ -250,7 +276,8 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
       append(
         hyperlink(
           `<path ${style({ ...e.attributes, fillcolor: "none" })} d="${e.path}"/>`,
-          e.attributes
+          e.attributes,
+          edgeLinks
         )
       );
       const head =
@@ -269,18 +296,18 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
             const kind = isHead ? "arrowhead" : "arrowtail";
             const previous = isHead ? spline.points.at(-1)! : spline.points[0]!;
             append(
-              `<g class="${kind}">${hyperlink(arrow(marker.point, previous, e.attributes, e.attributes[kind]), e.attributes)}</g>`
+              `<g class="${kind}">${hyperlink(arrow(marker.point, previous, e.attributes, e.attributes[kind]), e.attributes, edgeLinks)}</g>`
             );
           }
         }
       } else {
         if (head)
           append(
-            `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes)}</g>`
+            `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes, edgeLinks)}</g>`
           );
         if (tail)
           append(
-            `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes)}</g>`
+            `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes, edgeLinks)}</g>`
           );
       }
     }
@@ -288,27 +315,29 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     if (connector.length)
       append(hyperlink(
         `<polyline fill="none" stroke="${escape(graphvizColor(e.attributes.color ?? "black", e.attributes.colorscheme))}" points="${connector.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`,
-        e.attributes
+        e.attributes,
+        edgeLinks
       ));
     if (e.attributes.label)
       append(
-        hyperlink(text(e.attributes.label, e.label.x, e.label.y, e.attributes), e.attributes)
+        hyperlink(text(e.attributes.label, e.label.x, e.label.y, e.attributes), e.attributes, edgeLinks)
       );
     if (e.xlabel)
-      append(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes));
+      append(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes, edgeLinks));
     for (const label of e.endpointLabels ?? [])
-      append(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes));
+      append(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes, edgeLinks));
     append("</g>");
   }
   for (const [index, n] of layout.nodes.entries()) {
     checkBudget?.();
     if (n.attributes.style?.includes("invis")) continue;
+    const nodeLinks = links(n.attributes, { G, N: n.id, L: n.attributes.label ?? n.id });
     const id = `node-gradient-${index}`;
     const gradient = radialGradient(n, id) ?? linearGradient(n, id);
     if (gradient) append(gradient);
     const painted = gradient ? { ...n, attributes: { ...n.attributes, fillcolor: `url(#${id})` } } : n;
     append(
-      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n, layout.attributes.rankdir !== "LR" && layout.attributes.rankdir !== "RL") : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes, nodeLinks)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n, layout.attributes.rankdir !== "LR" && layout.attributes.rankdir !== "RL") : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes, nodeLinks)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes, nodeLinks) : ""}</g>`
     );
   }
   if (layout.attributes.label)
@@ -323,7 +352,8 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
               : 12),
           layout.attributes
         ),
-        layout.attributes
+        layout.attributes,
+        graphLinks
       )
     );
   append("</g></svg>");

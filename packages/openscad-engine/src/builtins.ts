@@ -82,7 +82,7 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       const matches: number[] = [];
       for (let i = 0; i < source.length; i++) {
         const item = source[i];
-        if (equal(sought, Array.isArray(item) && typeof column === "number" ? item[column] : item)) {
+        if (equal(sought, item) || equal(sought, Array.isArray(item) && typeof column === "number" ? item[column] : item)) {
           allocate(1); matches.push(i);
           if (typeof maximum === "number" && maximum > 0 && matches.length >= maximum) break;
         }

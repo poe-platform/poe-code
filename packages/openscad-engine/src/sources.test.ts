@@ -27,7 +27,8 @@ test("only searches explicitly supplied paths and preserves non-ENOENT failures"
 test("bounds aggregate source bytes, source count and recursive includes", async () => {
   await expect(evaluateScad('include <a.scad>',{maxSourceBytes:20,readFile:async()=>new Uint8Array(10)})).rejects.toThrow("source byte limit");
   await expect(evaluateScad('include <a.scad>',{maxFiles:1,readFile:async()=>new Uint8Array()})).rejects.toThrow("source file limit");
-  await expect(evaluateScad('include <a.scad>',{filename:"main.scad",readFile:async()=>new TextEncoder().encode('include <main.scad>')})).rejects.toThrow("cyclic source include");
+  const recursive = await evaluateScad('include <a.scad>',{filename:"main.scad",readFile:async()=>new TextEncoder().encode('include <main.scad>')});
+  expect(recursive.diagnostics[0]?.message).toContain("recursive include");
 });
 
 test("cancels a pending source read without waiting for the file provider", async () => {
@@ -36,4 +37,15 @@ test("cancels a pending source read without waiting for the file provider", asyn
   const result = evaluateScad('include <waiting.scad>', {signal:controller.signal,readFile:()=>new Promise(()=>{})});
   controller.abort(reason);
   await expect(result).rejects.toBe(reason);
+});
+
+test("loads mutually used libraries with functions declared after their use statements", async () => {
+  const files: Record<string,string> = {
+    "/a.scad": "use <b.scad> function a(n)=n==0?10:b(n-1); module ma(){mb();}",
+    "/b.scad": "use <a.scad> function b(n)=n==0?20:a(n-1); module mb(){cube(a(2));}"
+  };
+  const result = await evaluateScad('use <a.scad> echo(a(2)); ma();', {filename:"/main.scad",readFile:async path=>new TextEncoder().encode(files[path])});
+  expect(result.echoes[0]?.text).toBe("ECHO: 10");
+  expect(result.scene[0]?.parameters.size).toBe(10);
+  expect(result.diagnostics).toEqual([]);
 });

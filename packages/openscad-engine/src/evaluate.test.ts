@@ -138,3 +138,14 @@ test("preserves native special-angle math, invalid operands and fragment setting
   `);
   expect(result.echoes.map(echo=>echo.text)).toEqual(["ECHO: true, true, true, -2, 10", "ECHO: undef, undef, undef", "ECHO: 8, 7"]);
 });
+
+test("search matches whole vector values as well as table columns", async () => {
+  const result = await evaluateScad('echo(search([[0,0,1]],[[0,0,1],[1,0,0],[0,1,0]],1,undef),search([[0,0,1]],[[0,0,1],[1,0,0],[0,1,0]]),search([1],[[1,2],[2,1]]));');
+  expect(result.echoes[0]?.text).toBe("ECHO: [0], [0], [0]");
+});
+
+test("is_undef suppresses an unknown bare variable but retains expression diagnostics", async () => {
+  const result = await evaluateScad('echo(is_undef(noexist),is_undef(noexist+1));');
+  expect(result.echoes[0]?.text).toBe("ECHO: true, true");
+  expect(result.diagnostics.map(d=>d.message)).toEqual(['Ignoring unknown variable "noexist"','undefined operation (undefined + number)']);
+});

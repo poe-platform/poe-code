@@ -31,12 +31,19 @@ function newScope(parent?: Scope, dynamic = parent): Scope {
   return { ...(parent ? { parent } : {}), ...(dynamic ? { dynamic } : {}), values: new Map(), functions: new Map(), modules: new Map() };
 }
 
-function* flattened(statements: readonly Statement[], imports: ReadonlyMap<Statement, Statement[]>): Generator<Statement> {
-  for (const statement of statements) {
-    if (statement.kind === "block") yield* flattened(statement.statements, imports);
-    else if (statement.kind === "include") yield* flattened(imports.get(statement) ?? [], imports);
-    else yield statement;
-  }
+function* flattened(statements: readonly Statement[], imports: ReadonlyMap<Statement, Statement[]>, diagnostic: (diagnostic: Diagnostic) => void, active = new Set<readonly Statement[]>()): Generator<Statement> {
+  active.add(statements);
+  try {
+    for (const statement of statements) {
+      if (statement.kind === "block") yield* flattened(statement.statements, imports, diagnostic, active);
+      else if (statement.kind === "include") {
+        const included = imports.get(statement);
+        if (!included) continue;
+        if (active.has(included)) diagnostic({ severity: "warning", message: `Ignoring recursive include '${statement.path}'`, location: statement.location });
+        else yield* flattened(included, imports, diagnostic, active);
+      } else yield statement;
+    }
+  } finally { active.delete(statements); }
 }
 
 function lookup(scope: Scope, name: string): { value: ScadValue } | undefined {
@@ -124,8 +131,19 @@ class Evaluator {
   }
 
   private *prepare(statements: readonly Statement[], scope: Scope, root = false): Generator<void, Statement[]> {
-    const flat = [...flattened(statements, this.imports)];
+    const flat: Statement[] = [];
+    for (const statement of flattened(statements, this.imports, this.diagnostic)) {
+      if (this.tick(statement.location)) yield;
+      this.allocate(1); flat.push(statement);
+    }
     const assignments = new Map<string, Extract<Statement, { kind: "assignment" }>>();
+    // Publish local declarations before following use edges. A pair of libraries
+    // may refer to one another without recursively evaluating either one's body.
+    for (const statement of flat) {
+      if (this.tick(statement.location)) yield;
+      if (statement.kind === "function") scope.functions.set(statement.name, { kind: "function", parameters: statement.parameters, body: statement.body, scope });
+      else if (statement.kind === "module") scope.modules.set(statement.name, { parameters: statement.parameters, body: statement.body, scope });
+    }
     for (const statement of flat) {
       if (this.tick(statement.location)) yield;
       if (statement.kind === "use") {
@@ -246,6 +264,10 @@ class Evaluator {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
       if (fn.kind === "builtin") {
         const builtin = builtins[fn.name]!;
+        if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier" && (arguments_[0]!.name === undefined || arguments_[0]!.name === "v")) {
+          const name = arguments_[0]!.value.name;
+          return lookup(scope, name)?.value === undefined && !Object.hasOwn(builtins, name);
+        }
         const args = yield* this.arguments(arguments_, scope);
         if (builtin.variadic) return builtin.evaluate(args.map(argument => argument.value), this.allocate);
         const values: ScadValue[] = []; let position = 0;
@@ -469,7 +491,12 @@ class Evaluator {
       try {
         const local = yield* this.parameters(module.parameters, statement.arguments, scope, module.scope);
         local.children = { statements: statement.children, scope };
-        local.values.set("$children", [...flattened(statement.children, this.imports)].filter(child => !["assignment", "module", "function", "empty"].includes(child.kind)).length);
+        let count = 0;
+        for (const child of flattened(statement.children, this.imports, this.diagnostic)) {
+          if (this.tick(child.location)) yield;
+          if (!["assignment", "module", "function", "empty"].includes(child.kind)) count++;
+        }
+        local.values.set("$children", count);
         const children = yield* this.scope([module.body], local, local);
         if (statement.modifiers.length) return [this.scene("union", {}, children, statement)];
         return children;

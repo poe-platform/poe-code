@@ -61,7 +61,6 @@ export async function loadSources(source: string, options: SourceOptions): Promi
         const candidates = [...new Set([resolve(directory, statement.path), ...(options.libraryPaths ?? []).map(path => resolve(path, statement.path))])];
         let found = false;
         for (const path of candidates) {
-          if (stack.includes(path)) throw new ScadSyntaxError(`cyclic source include '${path}'`, statement.location);
           let document = cache.get(path);
           if (!document && options.readFile) {
             if (cache.size >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", statement.location);

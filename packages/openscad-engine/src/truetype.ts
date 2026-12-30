@@ -1,0 +1,200 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+
+export interface FontPoint { x: number; y: number; on: boolean }
+
+/** Read SFNT tables directly. Glyph instructions are skipped, never executed. */
+export class TrueTypeFont {
+  private readonly view: DataView;
+  private readonly tables = new Map<string, { offset: number; length: number }>();
+  readonly unitsPerEm: number;
+  readonly glyphCount: number;
+  private readonly longLocations: boolean;
+  private readonly metricsCount: number;
+  private readonly cmap: number;
+  private readonly cmapFormat: number;
+  private readonly cmapEnd: number;
+
+  constructor(readonly bytes: Uint8Array) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (bytes.length < 12 || this.view.getUint32(0) !== 0x00010000) throw new TypeError("font must contain TrueType outlines");
+    const count = this.view.getUint16(4);
+    if (12 + count * 16 > bytes.length) throw new TypeError("truncated font directory");
+    for (let i = 0; i < count; i++) {
+      const record = 12 + i * 16, tag = String.fromCharCode(...bytes.subarray(record, record + 4));
+      const offset = this.view.getUint32(record + 8), length = this.view.getUint32(record + 12);
+      if (offset + length > bytes.length) throw new TypeError("font table exceeds input bytes");
+      this.tables.set(tag, { offset, length });
+    }
+    const head = this.table("head", 54), hhea = this.table("hhea", 36);
+    this.unitsPerEm = this.view.getUint16(head + 18);
+    if (!this.unitsPerEm) throw new TypeError("font units per em must be nonzero");
+    this.longLocations = this.view.getInt16(head + 50) === 1;
+    this.metricsCount = this.view.getUint16(hhea + 34);
+    this.glyphCount = this.view.getUint16(this.table("maxp", 6) + 4);
+    if (!this.metricsCount || this.metricsCount > this.glyphCount) throw new TypeError("invalid font metric count");
+    this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2); this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0);
+    const cmap = this.table("cmap", 4), maps = this.view.getUint16(cmap + 2);
+    if (4 + maps * 8 > this.tables.get("cmap")!.length) throw new TypeError("truncated cmap directory");
+    let selected = 0, format = 0, priority = -1;
+    for (let i = 0; i < maps; i++) {
+      const record = cmap + 4 + i * 8, platform = this.view.getUint16(record), encoding = this.view.getUint16(record + 2), offset = cmap + this.view.getUint32(record + 4);
+      if (offset + 2 > cmap + this.tables.get("cmap")!.length) throw new TypeError("invalid cmap offset");
+      const kind = this.view.getUint16(offset);
+      const rank = (kind === 12 ? 10 : kind === 4 ? 0 : -100) + (platform === 3 && (encoding === 1 || encoding === 10) ? 2 : platform === 0 ? 1 : -100);
+      if (rank > priority) { selected = offset; format = kind; priority = rank; }
+    }
+    if (!selected) throw new TypeError("font has no Unicode character map");
+    this.cmap = selected; this.cmapFormat = format;
+    const tableEnd = cmap + this.tables.get("cmap")!.length;
+    if (selected + 16 > tableEnd) throw new TypeError("truncated character map");
+    const length = format === 12 ? this.view.getUint32(selected + 4) : this.view.getUint16(selected + 2);
+    this.cmapEnd = selected + length;
+    if (length < 16 || this.cmapEnd > tableEnd) throw new TypeError("invalid character map length");
+    if (format === 12) {
+      const groups = this.view.getUint32(selected + 12);
+      if (16 + groups * 12 > length) throw new TypeError("truncated character map groups");
+      let previous = -1;
+      for (let i = 0; i < groups; i++) {
+        const record = selected + 16 + i * 12, start = this.view.getUint32(record), end = this.view.getUint32(record + 4);
+        if (start <= previous || end < start || end > 0x10ffff) throw new TypeError("unordered character map groups");
+        previous = end;
+      }
+    } else {
+      const twiceCount = this.view.getUint16(selected + 6), count = twiceCount / 2;
+      if (!count || twiceCount % 2 || 16 + count * 8 > length) throw new TypeError("invalid character map segments");
+      let previous = -1;
+      for (let i = 0; i < count; i++) {
+        const end = this.view.getUint16(selected + 14 + i * 2), start = this.view.getUint16(selected + 16 + count * 2 + i * 2);
+        if (end < start || start <= previous) throw new TypeError("unordered character map segments");
+        previous = end;
+      }
+    }
+  }
+
+  private table(name: string, minimum: number): number {
+    const table = this.tables.get(name);
+    if (!table || table.length < minimum) throw new TypeError(`missing or truncated font table '${name}'`);
+    return table.offset;
+  }
+
+  glyphId(code: number): number {
+    const v = this.view, offset = this.cmap;
+    if (this.cmapFormat === 12) {
+      let lower = 0, upper = v.getUint32(offset + 12);
+      while (lower < upper) {
+        const mid = Math.floor((lower + upper) / 2), record = offset + 16 + mid * 12, start = v.getUint32(record), end = v.getUint32(record + 4);
+        if (code < start) upper = mid;
+        else if (code > end) lower = mid + 1;
+        else return v.getUint32(record + 8) + code - start;
+      }
+      return 0;
+    }
+    if (code > 0xffff) return 0;
+    const count = v.getUint16(offset + 6) / 2, ends = offset + 14, starts = ends + count * 2 + 2, deltas = starts + count * 2, ranges = deltas + count * 2;
+    let lower = 0, upper = count;
+    while (lower < upper) { const mid = (lower + upper) >>> 1; if (v.getUint16(ends + mid * 2) < code) lower = mid + 1; else upper = mid; }
+    if (lower === count || code < v.getUint16(starts + lower * 2)) return 0;
+    const delta = v.getInt16(deltas + lower * 2), range = v.getUint16(ranges + lower * 2);
+    if (!range) return (code + delta) & 0xffff;
+    const address = ranges + lower * 2 + range + (code - v.getUint16(starts + lower * 2)) * 2;
+    if (address + 2 > this.cmapEnd) throw new TypeError("character map glyph exceeds subtable");
+    const glyph = v.getUint16(address);
+    return glyph === 0 ? 0 : (glyph + delta) & 0xffff;
+  }
+
+  advance(glyph: number): number {
+    if (glyph >= this.glyphCount || !this.metricsCount) return 0;
+    return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
+  }
+
+  kerning(left: number, right: number): number {
+    const table = this.tables.get("kern");
+    if (!table || table.length < 4 || this.view.getUint16(table.offset) !== 0) return 0;
+    const v = this.view, count = v.getUint16(table.offset + 2); let offset = table.offset + 4, result = 0;
+    for (let i = 0; i < count; i++) {
+      if (offset + 6 > table.offset + table.length) throw new TypeError("truncated kerning table");
+      const length = v.getUint16(offset + 2), coverage = v.getUint16(offset + 4);
+      if (length < 6 || offset + length > table.offset + table.length) throw new TypeError("invalid kerning subtable length");
+      if (coverage === 1) {
+        if (length < 14 || 14 + v.getUint16(offset + 6) * 6 > length) throw new TypeError("truncated kerning pairs");
+        let lower = 0, upper = v.getUint16(offset + 6); const sought = left * 65536 + right;
+        while (lower < upper) {
+          const mid = (lower + upper) >>> 1, record = offset + 14 + mid * 6, pair = v.getUint32(record);
+          if (sought < pair) upper = mid;
+          else if (sought > pair) lower = mid + 1;
+          else { result += v.getInt16(record + 4); break; }
+        }
+      }
+      offset += length;
+    }
+    return result;
+  }
+
+  *outline(glyph: number, budget: GeometryBudget, depth = 0): Generator<void, FontPoint[][]> {
+    if (depth > 32) throw new RangeError("composite font glyph depth limit exceeded");
+    if (glyph >= this.glyphCount) return [];
+    const v = this.view, locations = this.table("loca", 0), glyf = this.table("glyf", 0);
+    const location = (index: number): number => this.longLocations ? v.getUint32(locations + index * 4) : v.getUint16(locations + index * 2) * 2;
+    const start = location(glyph), end = location(glyph + 1);
+    if (start === end) return [];
+    if (end < start || end > this.tables.get("glyf")!.length || end - start < 10) throw new TypeError("invalid glyph location");
+    const view = new DataView(this.bytes.buffer, this.bytes.byteOffset + glyf + start, end - start);
+    const count = view.getInt16(0), contours: FontPoint[][] = [];
+    let cursor = 10;
+    if (count >= 0) {
+      const ends: number[] = [];
+      for (let i = 0; i < count; i++) { ends.push(view.getUint16(cursor)); cursor += 2; }
+      const instructionBytes = view.getUint16(cursor); cursor += 2 + instructionBytes;
+      const pointCount = (ends.at(-1) ?? -1) + 1;
+      budget.allocate(pointCount, 0);
+      const flags: number[] = [];
+      while (flags.length < pointCount) {
+        if (budget.step()) yield;
+        const flag = view.getUint8(cursor++), repeat = flag & 8 ? view.getUint8(cursor++) + 1 : 1;
+        if (flags.length + repeat > pointCount) throw new TypeError("glyph flag repeat exceeds point count");
+        for (let i = 0; i < repeat; i++) flags.push(flag);
+      }
+      const points: FontPoint[] = flags.map(flag => ({ x: 0, y: 0, on: (flag & 1) !== 0 }));
+      for (const axis of ["x", "y"] as const) {
+        let coordinate = 0;
+        const short = axis === "x" ? 2 : 4, same = axis === "x" ? 16 : 32;
+        for (let i = 0; i < pointCount; i++) {
+          if (budget.step()) yield;
+          const flag = flags[i]!;
+          if (flag & short) coordinate += view.getUint8(cursor++) * (flag & same ? 1 : -1);
+          else if (!(flag & same)) { coordinate += view.getInt16(cursor); cursor += 2; }
+          points[i]![axis] = coordinate;
+        }
+      }
+      let first = 0;
+      for (const end of ends) { if (end < first) throw new TypeError("glyph contour indices are unordered"); contours.push(points.slice(first, end + 1)); first = end + 1; }
+    } else {
+      let flags: number;
+      do {
+        if (budget.step()) yield;
+        flags = view.getUint16(cursor); const component = view.getUint16(cursor + 2); cursor += 4;
+        let first: number, second: number;
+        if (flags & 1) { first = flags & 2 ? view.getInt16(cursor) : view.getUint16(cursor); second = flags & 2 ? view.getInt16(cursor + 2) : view.getUint16(cursor + 2); cursor += 4; }
+        else { first = flags & 2 ? view.getInt8(cursor) : view.getUint8(cursor); second = flags & 2 ? view.getInt8(cursor + 1) : view.getUint8(cursor + 1); cursor += 2; }
+        let a = 1, b = 0, c = 0, d = 1;
+        const fraction = (): number => { const value = view.getInt16(cursor) / 16384; cursor += 2; return value; };
+        if (flags & 8) a = d = fraction();
+        else if (flags & 64) { a = fraction(); d = fraction(); }
+        else if (flags & 128) { a = fraction(); b = fraction(); c = fraction(); d = fraction(); }
+        const child = yield* this.outline(component, budget, depth + 1);
+        for (const contour of child) for (const point of contour) { const { x, y } = point; point.x = a * x + c * y; point.y = b * x + d * y; }
+        let dx = first, dy = second;
+        if (!(flags & 2)) {
+          const parentPoint = contours.flat()[first], childPoint = child.flat()[second];
+          if (!parentPoint || !childPoint) throw new TypeError("invalid composite glyph attachment point");
+          dx = parentPoint.x - childPoint.x; dy = parentPoint.y - childPoint.y;
+        } else if (flags & 2048) { dx = a * first + c * second; dy = b * first + d * second; }
+        for (const contour of child) {
+          for (const point of contour) { if (budget.step()) yield; point.x += dx; point.y += dy; }
+          contours.push(contour);
+        }
+      } while (flags & 32);
+    }
+    return contours;
+  }
+}

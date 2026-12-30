@@ -27,6 +27,8 @@ const geometry = await buildGeometry(scene);
   transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
   profiles; offsets, projection, cross sections and concave Minkowski sums.
 - STL, OFF and OBJ assets read through your supplied filesystem callback.
+- Text outlines with a bundled Liberation Sans Regular font, kerning,
+  horizontal/vertical alignment and extrusion of curved letters and counters.
 - PNG images with model colors, depth testing and configurable cameras.
 - STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
@@ -60,6 +62,9 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+Text currently uses the bundled regular font for every font name; selecting
+other fonts and complex-script shaping are not supported yet. The bundled
+font is distributed under the SIL Open Font License in `OFL.txt`.
 For `import()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 Relative asset paths resolve from the SCAD file that contains the import.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure

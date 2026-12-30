@@ -435,11 +435,13 @@ async function copy(
     }
     if (value(settings, "reflink") === "always") throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: "reflink copies are unavailable" });
     if (value(settings, "sparse") === "always") throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: "sparse extent creation is unavailable" });
-    const exclusive = !targetEntry || removeDestination || backup !== undefined;
-    const replace = removeDestination || flags.has("f") && targetStat !== undefined && targetStat.type !== "character";
+    // Preserving links must not overwrite unrelated aliases of the old destination.
+    const removeFileDestination = removeDestination || !backup && preserve.has("links") && (targetStat?.nlink ?? 0n) > 1n;
+    const exclusive = !targetEntry || removeFileDestination || backup !== undefined;
+    const replace = removeFileDestination || flags.has("f") && targetStat !== undefined && targetStat.type !== "character";
     if (!backup || !targetStat) await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
-    if (removeDestination && targetStat) {
+    if (removeFileDestination && targetStat) {
       const identity = targetStat.type === "symlink" ? await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal })
         : await compareObservedEntries(context.fs, source, context.fs, target, { signal: context.signal });
       if (identity === "same") throw sameFile();
@@ -448,7 +450,7 @@ async function copy(
     if (backup && await maybeStat(context, target, false)) displacement = await prepareBackup("backup");
     if (!preflight) {
       try {
-        if (removeDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
+        if (removeFileDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
         await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode, displacement);
       }
       catch (error) {
@@ -457,7 +459,7 @@ async function copy(
           if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
           if (flags.has("n") || settings.update === "none") return 0;
         }
-        if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
+        if (backup || removeFileDestination || !replace || codeOf(error) !== "EACCES") throw error;
         const existing = await maybeStat(context, target, false);
         if (existing) {
           const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });

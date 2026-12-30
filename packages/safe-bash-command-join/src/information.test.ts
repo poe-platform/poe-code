@@ -1,22 +1,44 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createJoinCommand } from "./index.js";
 
 async function run(args: string[], locale = "C") {
  let stdout = "", stderr = "";
+ const fs = createMemoryFuseFileSystem();
+ const lookup = mock.method(fs, "lookup", () => assert.fail("information must not open files"));
  const result = await createJoinCommand().execute({
-  command: "join", args, cwd: "/", env: { LC_ALL: locale }, fs: createMemoryFuseFileSystem(),
+  command: "join", args, cwd: "/", env: { LC_ALL: locale }, fs,
   stdin: (async function* () { yield assert.fail("information must not read stdin"); })(),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
  });
+ assert.equal(lookup.mock.callCount(), 0);
  return { ...result, stdout, stderr };
 }
 
 // Recorded GNU join ordering: values are checked when their options are parsed.
 for (const information of ["--help", "--version", "--hel", "--v"]) {
+ // Recorded GNU join 9.12, LC_ALL=C: the third genuine operand fails immediately.
+ for (const preceding of [[], ["-i"], ["--header"], ["-1", "1"]]) {
+  test(`join rejects a third operand before ${information} after ${preceding.join(" ")}`, async () => {
+   assert.deepEqual(await run([...preceding, "left", "right", "third", information]), {
+    exitCode: 1, stdout: "",
+    stderr: "join: extra operand 'third'\nTry 'join --help' for more information.\n",
+   });
+   assert.deepEqual(await run([information, ...preceding, "left", "right", "third"]), await run([information]));
+  });
+ }
+ for (const operands of [
+  ["left", "right"], ["left", "-"],
+  ["-j1", "2", "left", "right"], ["-j2", "2", "left", "right"],
+  ["-o", "0", "1.2", "left", "right"], ["-o0", "1.2", "2.2", "left", "right"],
+ ]) {
+  test(`join preserves operand continuations before ${information}: ${operands.join(" ")}`, async () => {
+   assert.deepEqual(await run([...operands, information]), await run([information]));
+  });
+ }
  for (const [args, diagnostic] of [
   [["-1", "bad"], "invalid field number"],
   [["-20"], "invalid field number"],

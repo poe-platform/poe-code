@@ -285,7 +285,8 @@ export async function applyHunks(original: string, patch: FilePatch, fuzz: numbe
       }
       const retained = oldLines.length - Math.max(0, prefixFuzz) - suffixFuzz;
       if (retained === 0) {
-        if (await matches(expected, Math.max(0, prefixFuzz), suffixFuzz)) { found = expected; matchedPrefixFuzz = Math.max(0, prefixFuzz); matchedSuffixFuzz = suffixFuzz; break; }
+        const position = hunk.oldCount === 0 ? Math.min(expected, source.length) : expected;
+        if (await matches(position, Math.max(0, prefixFuzz), suffixFuzz)) { found = position; matchedPrefixFuzz = Math.max(0, prefixFuzz); matchedSuffixFuzz = suffixFuzz; break; }
         continue;
       }
       const maximum = source.length - hunk.oldCount + suffixFuzz;

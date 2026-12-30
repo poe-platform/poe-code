@@ -1228,7 +1228,7 @@
           "portable": true
         },
         "safe-bash-command-comm": {
-          "version": "0.0.46",
+          "version": "0.0.47",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.53"
@@ -4942,7 +4942,7 @@
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.53",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.36",
     "safe-bash-command-htmlq": "npm:@poe-platform/safe-bash-command-htmlq@0.0.55",
-    "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.46",
+    "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.47",
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.40",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.45",
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.47",

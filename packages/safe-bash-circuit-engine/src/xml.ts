@@ -14,8 +14,28 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const aliases: Readonly<Record<string, string>> = {
     And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162", VarRail: "172", sw: "170"
   };
+  const mosModels = new Map<string, { flags: number; params: string[] }>();
   for (const element of root.children) {
     const name = element.name;
+    if (name === "mm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported MOSFET model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      const name = model.get("nm");
+      if (!name || mosModels.has(name)) throw new Error("missing or duplicate MOSFET model name");
+      for (const key of model.keys()) {
+        if (!["nm", "f", "vt", "be", "sb", "dsy", "bd", "bt", "sbd"].includes(key)) throw new Error(`unsupported MOSFET model attribute '${key}'`);
+        if (["sb", "dsy", "bd", "bt", "sbd"].includes(key) && !["0", "1"].includes(model.get(key)!)) throw new Error(`invalid MOSFET model '${key}'`);
+      }
+      if (Number(model.get("f") ?? 0) !== 0) throw new Error("unsupported MOSFET model flags");
+      const threshold = model.get("vt") ?? "1.5", beta = model.get("be") ?? "0.02";
+      if (!Number.isFinite(Number(threshold)) || !Number.isFinite(Number(beta)) || Number(beta) <= 0) throw new Error("invalid MOSFET model channel parameters");
+      const bulk = model.get("sb") !== "0", diode = bulk && model.get("bd") !== "0";
+      mosModels.set(name, {
+        flags: (!bulk && model.get("dsy") === "1" ? 4 : 0) | (diode ? 32 : 0) | (diode && model.get("bt") === "1" ? 64 : 0),
+        params: [threshold, beta, model.get("sb") ?? "1", diode ? model.get("sbd") ?? "0" : "0"]
+      });
+      continue;
+    }
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
     if (["o", "adj"].includes(name)) continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
@@ -74,10 +94,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       const model = get("mo");
       params = [get("vt", "1.5"), get("be", "0.02")];
       if (model) {
-        if (!["default", "default-body", "default-nodiode", "default-digital"].includes(model)) throw new Error(`unsupported MOSFET model '${model}'`);
+        const custom = mosModels.get(model);
+        if (!custom && !["default", "default-body", "default-nodiode", "default-digital"].includes(model)) throw new Error(`unsupported MOSFET model '${model}'`);
         // Named models supersede the numeric parameters and old model bits.
-        flags = String((flagValue & ~100) | (model === "default-digital" ? 4 : model === "default-body" ? 96 : model === "default" ? 32 : 0));
-        params = ["1.5", "0.02"];
+        flags = String((flagValue & ~100) | (custom?.flags ?? (model === "default-digital" ? 4 : model === "default-body" ? 96 : model === "default" ? 32 : 0)));
+        params = custom?.params ?? ["1.5", "0.02"];
       }
       get("vG"); get("vS"); get("vD");
     }

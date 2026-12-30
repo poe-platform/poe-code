@@ -149,15 +149,23 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M0 0H${f(gate - (digital && pChannel ? 6 : 0))}M${f(gate)} -18V18"/>`);
       if (digital && pChannel) emit(`<circle cx="${f(gate - 3)}" cy="0" r="3" fill="${palette.surface}"/>`);
       emit(`<path d="M${f(length)} ${sourceY}H${f(channel)}V${sourceY / 2}M${f(channel)} ${-sourceY / 2}V${-sourceY}H${f(length)}" stroke="${palette.muted}"/>`);
-      emit(`<path d="M${f(channel)} ${digital ? -18 : -6}V${digital ? 18 : 6}" stroke="${palette.muted}"/>`);
+      const bulk = element.params[2] !== 0;
+      emit(`<path d="M${f(channel)} ${digital || !bulk ? -18 : -6}V${digital || !bulk ? 18 : 6}" stroke="${palette.muted}"/>`);
       for (const [pin, offset] of [[1, sourceY], [2, -sourceY]])
         emit(`<path d="M${f(channel)} ${offset}H${f(length)}" stroke="${voltageColor(measurement.voltages[pin!]!)}"/>`);
-      if (!digital) {
+      if (!digital && bulk) {
         const tip = channel + (pChannel ? 9 : 2), back = channel + (pChannel ? 2 : 9);
         const separateBody = (element.flags & 96) === 96;
         if (separateBody) emit(`<path d="M${f(channel)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
         else emit(`<path d="M${f(channel)} 0H${f(channel + 13)}V${element.flags & 32 && pChannel ? -sourceY : sourceY}" stroke="${palette.muted}"/>`);
         emit(`<path d="M${f(tip)} 0L${f(back)} -3V3Z" stroke="${palette.muted}"/>`);
+      } else if (!digital) {
+        const tip = channel + (pChannel ? 2 : 10), back = channel + (pChannel ? 10 : 2);
+        emit(`<path d="M${f(tip)} ${sourceY}L${f(back)} ${sourceY - 3}V${sourceY + 3}Z" stroke="${palette.muted}"/>`);
+      }
+      if (element.params[3] === 1) {
+        const diodeX = channel + 22;
+        emit(`<path data-body-diode="true" d="M${f(channel + 13)} ${sourceY}H${f(diodeX)}V${-sourceY}H${f(channel + 13)}M${f(diodeX - 5)} ${5 * orientation}L${f(diodeX)} ${-5 * orientation}L${f(diodeX + 5)} ${5 * orientation}ZM${f(diodeX - 6)} ${-5 * orientation}H${f(diodeX + 6)}" stroke="${palette.muted}"/>`);
       }
     } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;

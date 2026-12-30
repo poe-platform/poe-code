@@ -4140,6 +4140,58 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Unexpected Date locale option state.");
       }
     }
+    validateDateConstructor();
+    function validateDateConstructor(): void {
+      if(node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create")return;
+      const dateTime=node.operation==="Temporal.PlainDateTime.create";
+      const names=dateTime?temporalPlainDateTimeNumericFields:temporalPlainDateNumericFields;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal date constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index),cursor=integer(progress.cursor);
+      fields(progress,["phase","index","cursor","fields"],["calendar","conversion","result","prototype","property","lookup"]);
+      if(!["fields","calendar","prototype","install"].includes(phase) || (phase==="fields"?index>=names.length:index!==names.length))
+        throw new TypeError("Invalid Temporal date constructor position.");
+      const values=resolve(progress.fields);fields(values,names.slice(0,index));
+      if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid Temporal date constructor fields.");
+      if(phase==="fields") {
+        if(cursor!==0 || progress.calendar!==undefined || progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+          throw new TypeError("Unexpected Temporal date constructor result.");
+        if(node.call!==undefined && progress.conversion===undefined)throw new TypeError("Missing Temporal date argument conversion.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal date constructor conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else {
+        if(typeof progress.calendar!=="string" || cursor>progress.calendar.length || phase!=="calendar" && cursor!==progress.calendar.length || progress.conversion!==undefined)
+          throw new TypeError("Invalid Temporal date calendar position.");
+        if(phase==="calendar") {
+          if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined || node.call!==undefined)
+            throw new TypeError("Unexpected Temporal date calendar operation.");
+          return;
+        }
+        reference(progress.result,[dateTime?"guest-temporal-plain-date-time":"guest-temporal-plain-date"]);
+        if(dateTime)createSandboxTemporalPlainDateTime({...values,calendar:progress.calendar} as TemporalPlainDateTimeFields);
+        else createSandboxTemporalPlainDate({...values,calendar:progress.calendar} as TemporalPlainDateFields);
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined || node.call!==undefined && progress.property===undefined)
+            throw new TypeError("Invalid Temporal date prototype lookup.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined || node.call!==undefined)throw new TypeError("Unexpected Temporal date constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      }
+    }
     validateDurationFrame();
     function validateDurationFrame(): void {
       if (!durationConstructor && !durationLocale && !durationMethod) return;
@@ -4450,7 +4502,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

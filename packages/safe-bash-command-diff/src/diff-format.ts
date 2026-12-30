@@ -20,7 +20,7 @@ function outputLine(prefix: string, line: string, options?: DisplayOptions, colo
   const repeatPrefix = prefix.length === 2;
   if (options?.initialTab) prefix = (prefix.length === 2 ? prefix.slice(0, -1) : prefix.trimEnd()) + "\t";
   if (options?.suppressBlankEmpty && line === "\n") prefix = prefix.trimEnd();
-  if (options?.expand) line = expandTabs(line, repeatPrefix ? prefix : "", options.tabsize, maxLength);
+  if (options?.expand) line = expandTabs(line, repeatPrefix ? prefix : "", options.tabsize, maxLength, options.cLocale);
   const text = `${prefix}${line.endsWith("\n") ? line : line + "\n"}`;
   return (color === undefined ? text : colorText(text, color, options))
     + (line.endsWith("\n") ? "" : "\\ No newline at end of file\n");

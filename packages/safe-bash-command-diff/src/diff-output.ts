@@ -10,6 +10,7 @@ export interface DisplayOptions {
   colors?: DiffColors;
   width: number;
   tabsize?: number;
+  cLocale?: boolean;
   suppressBlankEmpty?: boolean;
   expand: boolean;
   initialTab: boolean;
@@ -55,7 +56,7 @@ export function quoteDiffArgument(argument: string): string {
   return `'${argument.replaceAll("'", "'\\''")}'`;
 }
 
-export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = Infinity): string {
+export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = Infinity, cLocale = false): string {
   let column = 0;
   let result = "";
   let afterCr = false;
@@ -71,7 +72,7 @@ export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = I
       result += character;
       if (character === "\r") column = 0;
       else if (character === "\b") column = Math.max(0, column - 1);
-      else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
     }
   }
   return result;

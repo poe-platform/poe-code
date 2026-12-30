@@ -5,7 +5,7 @@ import { run } from "./helpers.test-support.js";
 for (const buffered of [false, true]) {
   test(`tab expansion uses display cells (buffered=${buffered})`, async () => {
     const result = await run("diff", ["-I", "NEVER_MATCH", "-t", "old", "new"], {
-      buffered, files: { old: "日本語\tA\n", new: "価格表\tB\n" },
+      buffered, env: { LC_ALL: "C.UTF-8" }, files: { old: "日本語\tA\n", new: "価格表\tB\n" },
     });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "1c1\n< 日本語  A\n---\n> 価格表  B\n");
@@ -13,7 +13,7 @@ for (const buffered of [false, true]) {
 
   test(`ignore-tab-expansion uses the same display cells (buffered=${buffered})`, async () => {
     const result = await run("diff", ["-I", "NEVER_MATCH", "-E", "old", "new"], {
-      buffered, files: { old: "日本語\tA\ncafe\u0301\tB\n", new: "日本語  A\ncafe\u0301    B\n" },
+      buffered, env: { LC_ALL: "C.UTF-8" }, files: { old: "日本語\tA\ncafe\u0301\tB\n", new: "日本語  A\ncafe\u0301    B\n" },
     });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");

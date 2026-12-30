@@ -2713,16 +2713,33 @@ fn evaluate_operator(
         }
         return Ok(ControlFlow::Continue(MatchingList::Input));
     }
-    if matches!(expression, "style" | "anchor" | "alias") {
+    if matches!(expression, "style" | "anchor" | "alias" | "head_comment") {
         for input in inputs {
-            let style = input.style.as_ref().map_or("", |style| match expression {
-                "anchor" => style.anchor.as_deref().unwrap_or(""),
-                "alias" => style.alias.as_ref().map_or("", |alias| alias.name.as_str()),
-                _ => style.name(),
-            });
+            let text = if expression == "head_comment" {
+                if input.root {
+                    // The first document's leading comments belong to the root,
+                    // not its first mapping key.
+                    input.document
+                        .and_then(|index| vars.yq?.docs.get(index))
+                        .map_or_else(String::new, |document| document.head_comment.clone())
+                } else {
+                    input.style.as_ref().map_or_else(String::new, |style| {
+                        style.head_comment.split('\n')
+                            .map(|line| line.strip_prefix("# ").unwrap_or(line))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                }
+            } else {
+                input.style.as_ref().map_or("", |style| match expression {
+                    "anchor" => style.anchor.as_deref().unwrap_or(""),
+                    "alias" => style.alias.as_ref().map_or("", |alias| alias.name.as_str()),
+                    _ => style.name(),
+                }).to_owned()
+            };
             if emit(Candidate {
                 source: None,
-                value: Rc::new(JVal::Str(style.into())),
+                value: Rc::new(JVal::Str(text)),
                 path: input.replacement_path(),
                 key_node: None,
                 parsed_children: false,

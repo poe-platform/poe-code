@@ -1,5 +1,62 @@
-use safe_bash_rust::{ExecOptions, Shell};
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+#[test]
+fn yq_head_comments_belong_to_selected_nodes() {
+    // Recorded Mike Farah yq 4.53.3/4.54.3 behavior; no reference tool runs here.
+    for header in ["# title\n", ""] {
+        let input = format!("{header}a: first\n# next\nb: second\n");
+        for (expression, yaml, json) in [
+            (
+                "head_comment",
+                if header.is_empty() { "\n" } else { "title\n" },
+                if header.is_empty() {
+                    "\"\"\n"
+                } else {
+                    "\"title\"\n"
+                },
+            ),
+            (".a | key | head_comment", "\n", "\"\"\n"),
+            (".b | key | head_comment", "next\n", "\"next\"\n"),
+            (".a | head_comment", "\n", "\"\"\n"),
+            (".b | head_comment", "\n", "\"\"\n"),
+            (
+                "[... | select(is_key) | head_comment]",
+                "- \"\"\n- next\n",
+                "[\"\",\"next\"]\n",
+            ),
+            ("[.[] | head_comment]", "- \"\"\n- \"\"\n", "[\"\",\"\"]\n"),
+        ] {
+            for (options, expected) in [("", yaml), ("-o=json -I=0", json)] {
+                let mut shell = Shell::new(
+                    Arc::new(MemoryVfs::new().fuse()),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let setup = shell
+                    .exec_with_options(
+                        "cat > /input.yml",
+                        ExecOptions {
+                            stdin: Some(input.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(setup.exit_code, 0, "{setup:?}");
+                let command = format!("yq {options} '{expression}' /input.yml");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+                assert_eq!(result.stderr, "", "{command}");
+                assert!(!result.used_typescript_bridge, "{command}");
+                assert_eq!(result.stdout, expected, "{command} on {input:?}");
+                assert_eq!(shell.exec("cat /input.yml").unwrap().stdout, input);
+            }
+        }
+    }
+}
 
 #[test]
 fn yq_comment_assignments_edit_metadata() {

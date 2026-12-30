@@ -301,6 +301,11 @@ export function wrapCallerInjectedBindings(
     if (progress !== undefined) {
       state.seen = new WeakMap(hostInputStates.get(progress)!.seen);
       state.progress = undefined;
+      // Later input sections copy data independently; only capabilities and
+      // shared native Promises still need the earlier native identities.
+      const completed = hostInputStates.get(progress)!.seen;
+      for (const [native, guest] of completed)
+        if (!isSandboxClosure(guest) && !isSandboxPromise(guest)) completed.delete(native);
     }
     return copied;
   } finally {

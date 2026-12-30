@@ -849,6 +849,13 @@ inspect the resulting state before repeating the action.
           if (parsed.flags.has("o")) {
             if (parsed.flags.has("v") && !await writeMatches(line, matches, position, offset, false)) return false;
           } else {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
+              subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+              if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) {
+                if (binaryFiles.mode === "binary") await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
+                return false;
+              }
+            }
             await writeOut(prefix(true, position, "-", offset));
             await writeLine(line.bytes, matches, false);
           }

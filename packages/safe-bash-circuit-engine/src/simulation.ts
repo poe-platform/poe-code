@@ -232,6 +232,12 @@ export class CircuitSimulation {
         for (const pin of pins) connect(pin, pin);
         continue; // Only the selected contact is connected by the conductor union.
       }
+      if (e.kind === "analog-switch") {
+        connect(pins[0]!, pins[1]!);
+        if (e.type === "160") connect(pins[0]!, pins[2]!);
+        connect(pins.at(-1)!, pins.at(-1)!); // The control draws no current.
+        continue;
+      }
       if (e.kind === "mosfet") {
         connect(pins[0]!, pins[0]!); // The insulated gate has no DC channel path.
         connect(pins[1]!, pins[2]!);
@@ -345,10 +351,11 @@ export class CircuitSimulation {
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
     }));
-    // Inverters read the current voltage guess but do not request nonlinear
+    // Inverters and analog switches read the voltage guess but do not request nonlinear
     // iterations. A purely linear circuit therefore propagates one stage per step.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !this.circuit.elements.some(e => ["opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
     const hasMosfet = this.circuit.elements.some(e => e.kind === "mosfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
@@ -359,7 +366,7 @@ export class CircuitSimulation {
         if (["and", "nand", "or", "nor", "xor"].includes(e.kind)) {
           const output = this.nodes[i]!.at(-1)!;
           if (output >= 0) solution[output] = e.params[1]!;
-        } else if (e.kind === "logic-input" && !junctionOnly) {
+        } else if (e.kind === "logic-input" && hasLogic) {
           const output = this.nodes[i]![0]!;
           if (output >= 0) solution[output] = e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1);
         }
@@ -394,6 +401,12 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "analog-switch") {
+        const pins = this.nodes[i]!, closed = (at(pins.at(-1)!) >= e.params[2]!) !== !!(e.flags & 1);
+        digital[i] = closed ? 1 : 0;
+        conductance(a, b, 1 / e.params[closed ? 0 : 1]!);
+        if (e.type === "160") conductance(a, pins[2]!, 1 / e.params[closed ? 1 : 0]!);
+      }
       else if (e.kind === "crystal") {
         const c = crystals.get(i)!;
         conductance(a, b, c.parallelConductance + c.seriesConductance);
@@ -495,7 +508,18 @@ export class CircuitSimulation {
     // constrained by leakage. Matrix roundoff can move that potential while
     // all branch equations are already satisfied. Check junction KCL residuals
     // instead of requiring an arbitrary common-mode voltage to stop moving.
-    const junctionsConverged = junctionOnly && this.circuit.elements.every((e, i) => {
+    const devicesConverged = this.circuit.elements.every((e, i) => {
+      if (["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind)) return false;
+      if (e.kind === "opamp") {
+        const [minus = -1, plus = -1] = this.nodes[i]!;
+        const before = e.params[2]! * (at(plus) - at(minus));
+        const after = e.params[2]! * ((plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!));
+        // A solved linear segment needs another iteration only if the input
+        // moved across a rail knee. Unrelated voltage changes do not force
+        // additional propagation through inverters or analog switches.
+        return (before > e.params[0]!) === (after > e.params[0]!)
+          && (before < e.params[1]!) === (after < e.params[1]!);
+      }
       if (e.kind === "transistor" || e.kind === "mosfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
         if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
@@ -514,7 +538,7 @@ export class CircuitSimulation {
       const actual = junction(voltage, e).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
-    if (!nonlinear || (!channelLimited && (delta < 1e-8 || junctionsConverged))) { solution = next; converged = true; break; }
+    if (!nonlinear || (!channelLimited && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = hasMosfet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
     // Keep the normal startup path that resolves symmetric CMOS latches. If
@@ -589,6 +613,14 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "analog-switch") {
+        const closed = !!digital[i];
+        for (let pin = 1; pin < voltages.length - 1; pin++) {
+          const current = (voltages[0]! - voltages[pin]!) / e.params[(pin === 1 ? closed : !closed) ? 0 : 1]!;
+          currents[pin] = -current; currents[0] = currents[0]! + current;
+        }
+        amperes = -currents[e.type === "160" && !closed ? 2 : 1]!;
+      }
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         amperes = solution[this.sourceIndices[i]!]!;

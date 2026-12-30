@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "159": "analog-switch", "160": "analog-switch", d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -132,7 +132,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(count) || count < 2 || count > 16) fail("decade output count must be 2..16");
       params = [count, ...Array.from({ length: count }, (_, i) => number(7 + i, i === 0 ? 5 : 0))];
     } else if (kind === "current") params = [number(6, 0.01)];
-    else if (kind === "switch") {
+    else if (kind === "analog-switch") {
+      params = [number(6, 20), number(7, 1e10), number(8, 2.5)];
+      if (params[0]! <= 0 || params[1]! <= 0) fail("analog switch resistances must be positive");
+      if (flags & ~5) fail("unsupported analog switch flags");
+    } else if (kind === "switch") {
       const count = type === "S" ? number(9, 2) : 1;
       const position = words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6);
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");

@@ -1,6 +1,6 @@
 export type Point = readonly [number, number];
 export type ElementKind = "wire" | "ground" | "resistor" | "capacitor" | "inductor" | "crystal" |
-  "voltage" | "rail" | "sweep" | "current" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
+  "voltage" | "rail" | "sweep" | "current" | "analog-switch" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
   "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor" | "mosfet";
 
 export interface CircuitElement {

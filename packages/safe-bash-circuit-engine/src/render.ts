@@ -196,6 +196,22 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M${f(length - 12)} 0q6 -14 12 0t12 0M${f(length - 10)} 12l20 -24m-6 1l6 -1l1 6"/>`);
     } else if (element.kind === "rail" || element.kind === "logic-input" || element.kind === "logic-output") {
       emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
+    } else if (element.kind === "analog-switch") {
+      const closed = (measurement.voltages.at(-1)! >= element.params[2]!) !== !!(element.flags & 1);
+      const pins = elementPins(element), side = element.flags & 4 ? -1 : 1;
+      const control = pins.at(-1)!, cx = ((control[0] - x) * dx + (control[1] - y) * dy) / length;
+      const cy = (-(control[0] - x) * dy + (control[1] - y) * dx) / length;
+      emit(`<path d="M0 0H${f(left)}"/><circle cx="${f(left)}" cy="0" r="2.5"/>`);
+      const count = element.type === "160" ? 2 : 1;
+      for (let pin = 0; pin < count; pin++) {
+        const offset = count === 1 ? 0 : (2 * pin - 1) * 16 * side;
+        const terminalColor = voltageColor(measurement.voltages[pin + 1]!);
+        emit(`<path d="M${f(right)} ${offset}H${f(length)}" stroke="${terminalColor}"/><circle cx="${f(right)}" cy="${offset}" r="2.5" stroke="${terminalColor}"/>`);
+      }
+      const contact = count === 2 ? (closed ? -16 : 16) * side : closed ? 0 : -12 * side;
+      emit(`<path d="M${f(left)} 0L${f(right)} ${contact}"/>`);
+      emit(`<path d="M${f(cx)} ${f(cy)}L${f(cx)} ${f(cy / 2)}" stroke="${voltageColor(measurement.voltages.at(-1)!)}"/>`);
+      emit(`<path d="M${f(cx)} ${f(cy / 2)}L${f(center)} ${f(contact / 2)}" stroke="${palette.muted}" stroke-dasharray="2 3"/>`);
     } else if (element.kind === "switch") {
       if (element.type === "S") {
         const count = element.params[1]!, position = element.params[0]!;

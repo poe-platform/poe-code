@@ -28,7 +28,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
-inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), probes
+inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFETs (`f`). Header timestep and saved
@@ -46,7 +46,13 @@ DTD declarations are rejected and XML parsing is bounded by resource limits.
 Variable rails retain the saved slider setting at its original resolution;
 the preview does not add editing controls. Logic inputs preserve custom high/low
 voltages; outputs respect thresholds and H/L or numeric labels. Changeover switches preserve the saved
-contact, including multiple throws and an optional center-off position.
+contact, including multiple throws and an optional center-off position. Analog switches
+preserve on/off resistance, control threshold, inversion and flipped terminal layout.
+Their control pin draws no current. Terminal currents include off-contact leakage;
+the scalar current reports the selected contact. Switches use the current solver
+estimate without requesting additional iterations, as in Falstad. The drawn arm
+follows the displayed control; measurements retain the contact used by that step.
+Analog-switch flag `2` is not yet supported.
 
 The solver uses modified nodal analysis, partial pivoting, damped Newton
 iterations for nonlinear devices, and trapezoidal integration from the imported
